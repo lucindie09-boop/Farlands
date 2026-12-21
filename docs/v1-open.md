@@ -14,9 +14,7 @@ exists, no run or picture shows it), **structural** (the engine gave it for free
 | gap | V1 today | the game | size |
 |---|---|---|---|
 | Screen wipe / title curtain | a falling pile of black squares on V1's own upright-column rule (`src/ui/curtain_fall.hpp`) | a block lattice dropped with 2D physics | M |
-| Mob draw path | triangles collected on the CPU per frame (`vk_mobs_draw.cpp`) | mobs drawn as GPU instances (`goblin_model_batch.cpp`) | S |
 | Block icon art | the three faces as lit 2D quads (`vk_block_icon.hpp`) | a 3D viewport pre-renders each block, lit, into an atlas | S |
-| Mob skin `.mtl` | the model's `.png` is read; the `.mtl` is not, and a part with no uv keeps one texel a triangle | the importer applies the PNG across every face | S |
 | Hotbar keys | digits are bindable actions like everything else | `KEY_1`..`KEY_9` hardcoded in code | S |
 
 ## Unproven -- code exists, nobody has watched it

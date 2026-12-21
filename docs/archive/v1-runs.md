@@ -2398,3 +2398,31 @@ scripted probes produced the lines.
 
 `bin/run_tests.exe`: 1347 cases, 411,523 assertions, all pass;
 `scons gates` clean.
+
+### Mob draw path and `.mtl` rows were already closed (run 274)
+
+Auditing the two remaining "mob" substitutes in `docs/v1-open.md`
+turned up that both rows described a client that no longer exists:
+
+- **Draw path.** `Mobs::draw_parts` (`tools/vk/vk_mobs_draw.cpp`) feeds
+  `SkinPass::add_mob_instance` one instance record per body (per-part
+  pose matrices plus light/layer) and the instanced vertex stage
+  (`shaders/skin_instanced.vert`) transforms and shades every vertex
+  on the GPU; `scene:bodies` is a single pass draw, not CPU-collected
+  triangles. `p.skins` is a member of `SceneResources`
+  (`vk_scene_setup.hpp:47`), never null, so every mob with a loaded
+  skin takes this path; only a model whose PNG fails to load falls
+  back to the flat overlay.
+- **Skin `.mtl`.** `load_mob_skin` (`tools/vk/vk_mobs_skin.hpp`) reads
+  the PNG beside the OBJ -- which is also all the game reads, since
+  neither `Goblin2.mtl` nor `zombie_atlas.mtl` ships in the tree
+  (the OBJs' `mtllib` lines point at files that do not exist; Godot's
+  `goblin_model_rig.cpp` hardcodes `Goblin.png` for the same reason).
+  The skin is uploaded as a texture-array layer and `skin.frag`
+  samples it per-pixel at the mesh's real uvs; the earlier probe
+  printed `Goblin.png 64x64, 180 of 180 triangles take its texel`.
+  The only approximation left is the source=2 flat-colour fallback a
+  face with no uv takes, which no shipped model exercises.
+
+Both rows removed from the open list; remaining substitutes are the
+screen wipe, block icon art and hotbar keys.

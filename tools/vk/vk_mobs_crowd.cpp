@@ -1,5 +1,5 @@
-// The crowd's pass: one walk over every body, the sleep policy, the push solve, the torches and
-// the route budget. See `src/engine/sleep_policy.hpp`, `src/engine/entity_push.hpp` and
+// The crowd's pass: one walk over every body, the sleep policy, the push solve and the
+// torches. See `src/engine/sleep_policy.hpp`, `src/engine/entity_push.hpp` and
 // `src/render/entity_lights.hpp` for the rules; this file is the adapter that feeds them.
 //
 // Before this pass V1 had no crowd: every body ran its own distance test, its own route and its
@@ -31,9 +31,6 @@ namespace {
 // twenty-four -- the number of bodies allowed inside the cutoff at once -- and this is the same
 // line: a crowd a player can see move without every one of thirty bodies paying for a route.
 constexpr int32_t kAwakeBudget = 24;
-// How many route plans the whole crowd may start in one frame. A plan is a bounded Dijkstra, so
-// the budget is what keeps a summon of twenty from stalling the frame that summoned them.
-constexpr int32_t kRoutesPerFrame = 2;
 // The game's physics frame: `MobSleep::run` is a `_physics_process` call and Godot's default
 // tick is 60 Hz, so the wake budget of eight is per 1/60 s, not per rendered frame.
 constexpr double kSleepStep = 1.0 / 60.0;
@@ -59,13 +56,6 @@ bool ground_solid(void* ctx, int slot) {
 }
 
 } // namespace
-
-bool Mobs::route_budget_left() {
-    if (route_budget_ <= 0) return false;
-    --route_budget_;
-    ++route_drained_;
-    return true;
-}
 
 float Mobs::nearest_distance(const farlands::Vec3& eye) const {
     float nearest = 0.0f;
@@ -93,9 +83,6 @@ void Mobs::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& ey
     // The map the draw shades from, kept for the same reason `drive` keeps it: the crowd is the
     // last thing to see this frame's world before the frame is recorded.
     map_ = &map;
-    // This frame's route budget, shared by every body: reset here, spent in `step_body`.
-    route_budget_ = kRoutesPerFrame;
-    route_drained_ = 0;
 
     std::vector<Body*> live;
     live.reserve(bodies_.size());
@@ -332,10 +319,10 @@ void Mobs::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& ey
     if (!crowd_reported_) {
         crowd_reported_ = true;
         std::printf("[v1] crowd: %d bodies, awake budget %d, cutoff %.1f blocks, wake budget %d, "
-                    "%d torches, %d routes a frame\n",
+                    "%d torches, %d route answers this frame\n",
                     static_cast<int>(live.size()), kAwakeBudget,
                     static_cast<double>(cutoff), knobs.wake_slots_per_frame, torches,
-                    kRoutesPerFrame);
+                    route_drained_);
         std::fflush(stdout);
     }
 }

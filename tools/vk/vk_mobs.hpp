@@ -49,6 +49,10 @@
 
 namespace VoxelEngine {
 class CollisionResolver;
+class ThreadPool;
+namespace nav {
+struct NavNode;
+}
 }
 
 namespace vk1 {
@@ -64,6 +68,10 @@ struct Camera;
 
 class Mobs {
 public:
+    // Out of line so `nav_`'s incomplete type is complete where Mobs is born and dies
+    // (`vk_mob_paths.cpp`).
+    Mobs();
+    ~Mobs();
     // Reads `data/mobs.json` and `data/behaviors.json` through the game's own two-file loader and
     // `assets/models/Goblin.obj` through the core's reader, so a mob V1 walks is the mob the game
     // describes and the body it draws is the file the game imports. False with a printed reason
@@ -103,12 +111,9 @@ public:
 
     // The crowd's pass, once a frame (`vk_mobs_crowd.cpp`): every body's distance to the player in
     // one walk, the sleep policy over the whole crowd with its wake budget, the push solve against
-    // every other body, the torches it carries and the one route budget the bodies share. Called
-    // after the 20 Hz decisions and before the sim, so a body parked this frame does not move.
+    // every other body and the torches it carries. Called after the 20 Hz decisions and before
+    // the sim, so a body parked this frame does not move.
     void crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye, double delta);
-    // The route drain's budget, spent by `step_body` when it replans: one poll a frame, shared by
-    // every body, rather than one plan a body.
-    [[nodiscard]] bool route_budget_left();
     [[nodiscard]] int32_t asleep_count() const;
     // The crowd's own numbers for the F3 mob page: the torches it carries, the plans this frame
     // drained, and how far the nearest body is from `eye`.
@@ -145,6 +150,10 @@ public:
     // run that never calls this keeps full daylight and white, which is the light the body had
     // before the cell lookup existed. One call a frame is enough; it is two numbers.
     void set_sky_light(float intensity, const float colour[3]);
+
+    // The route planner's worker pool (`vk_stream`'s, handed in each drive); null keeps the
+    // synchronous `plan_route` fallback.
+    void set_thread_pool(VoxelEngine::ThreadPool* pool) { pool_ = pool; }
 
     // The first live body's feet, and a death through the same path a blow takes -- for a run
     // that has to see the kit drop without a fight. False when no body is standing.
@@ -187,10 +196,14 @@ private:
         int32_t anger_ticks = 0;
         double tick_accum = 0.0;
         bool has_target = false;
-        // The route to the player, from the game's own planner (vk_mob_route.cpp): one waypoint
-        // a cell, eaten as the body reaches it, and replanned once a second while it chases.
+        // The route to the player, one waypoint a cell, replanned while it chases; the pending
+        // worker answer (`vk_mob_paths.cpp`) is job id (0 = none), trace word/ASK number, goal.
         std::vector<farlands::Vec3> route;
         size_t route_at = 0;
+        uint64_t route_job = 0;
+        const char* route_role = "";
+        int32_t route_trace_job = 0;
+        farlands::Vec3 route_goal{};
         int32_t fight_tick = 0;
         // The chase's clocks, the game's own (`goblin_think.cpp`): the gap has to close by
         // more than kStuckProgress a tick or `giveup.stalled_ticks` runs; past kStuckTicks the
@@ -205,9 +218,9 @@ private:
         int32_t chase_wait_ticks = 0;
         // The chase's escalating search budget (`goblin_plan.cpp`): a plan that answers empty or
         // cut-off doubles what the next one may spend, from kChaseMaxMs up to
-        // kChaseBudgetLimitMs, and a whole answer spends it back down. V1's planner has no clock
-        // budget, so the multiplier lands on the field's node cap instead -- the same "pay more
-        // for a chase that keeps failing" rule on the number this planner does bound.
+        // kChaseBudgetLimitMs, and a whole answer spends it back down. The multiplier lands on
+        // the worker ask's expansions AND milliseconds together (`vk_mob_route.hpp`'s
+        // kChaseExpansions/kChasePlanMs), the game's own pair.
         int32_t chase_search_scale = 1;
         // The notice scan's own clock: a hunting body asks every kHuntScanTicks, not every tick.
         int32_t hunt_scan_ticks = 0;
@@ -225,6 +238,8 @@ private:
         int32_t loot_near_until = 0;
         int32_t loot_repath_ticks = 0;
         farlands::Vec3 loot_path_to{};
+        // The errand's opening line waits for its route's answer (`vk_mob_paths.cpp` jobs).
+        bool loot_announce = false;
         farlands::Vec3 loot_ignore_at{};
         int32_t loot_ignore_until = 0;
         double loot_ignore_reach = 0.0;
@@ -374,6 +389,25 @@ private:
     bool loot_wish(Body& body, const ItemDrops& drops, const VoxelEngine::ChunkMap& map,
                    farlands::Vec3& out, int32_t& id);
 
+    // The worker planner (`vk_mob_paths.cpp`), the game's own shape: `PathService` runs the
+    // A* + string-pull on a worker, `NavFieldService` answers a crowd from one shared field,
+    // and finished jobs drain through `nav_`'s mailbox once a frame, before the bodies step.
+    void ensure_nav(const VoxelEngine::ChunkMap& map);
+    void poll_routes(const VoxelEngine::ChunkMap& map);
+    // One ask for `body`: the shared field answers synchronously when it can, a worker job
+    // otherwise, the field-less `plan_route` when there is no pool. False when nothing was
+    // asked (a job already out, or the service refused the submit).
+    bool ask_route(Body& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& feet,
+                   const farlands::Vec3& goal, const char* role, int32_t expansions,
+                   double max_ms, int32_t node_scale);
+    // A landed route answer, `body.route` already filled: the role's own bookkeeping, split
+    // so the loot errand's half lives beside its pile helpers (`vk_mob_loot_run.cpp`).
+    void route_answered(Body& body, const char* role, bool found, bool truncated);
+    // Support cells -> `body.route` through `cells_to_waypoints`, then `route_answered`.
+    void accept_route(Body& body, const char* role,
+                      const std::vector<VoxelEngine::nav::NavNode>& cells, bool found,
+                      bool truncated);
+    void loot_answered(Body& body);
     std::vector<std::unique_ptr<Body>> bodies_;
     // The run's own clock for the spawn rule: ticks, not frames, so a slow frame does not spawn
     // two goblins and a fast one does not skip the interval.
@@ -433,8 +467,7 @@ private:
     // D3: off unless `set_timed_spawn(true)`; the first frame says which it is.
     bool timed_spawn_ = false;
     bool timed_spawn_reported_ = false;
-    // The crowd's own numbers for the run's line, and the route drain's per-frame budget.
-    int32_t route_budget_ = 0;
+    // The crowd's own numbers for the run's line, and the route drain's per-frame count.
     int32_t route_drained_ = 0;
     // The sleep cutoff's own cadence: the game recomputes it every kCutoffEvery physics frames
     // (twelve, five times a second) and ranks against the stale answer between refreshes; V1
@@ -447,8 +480,12 @@ private:
     int32_t asleep_now_ = 0;
     int32_t torches_now_ = 0;
     bool crowd_reported_ = false;
-    // A name the file does not hold is said once: the frame loop would otherwise repeat it.
-    bool missing_reported_ = false;
+    // The worker planner's state, all of it in `vk_mob_paths.cpp`'s `NavState`; `pool_` stays
+    // here so a null pool means the sync fallback.
+    VoxelEngine::ThreadPool* pool_ = nullptr;
+    struct NavState;
+    std::unique_ptr<NavState> nav_;
+    bool missing_reported_ = false;  // a name the file does not hold is said once
 };
 
 // `--mob-demo`: one goblin's whole loop (notice, chase, blow, death, loot) on a scripted

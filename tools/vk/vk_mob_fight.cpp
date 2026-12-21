@@ -162,31 +162,25 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
             const double dz = static_cast<double>(eye.z) - body.planned_goal.z;
             moved = std::sqrt(dx * dx + dy * dy + dz * dz);
         }
-        // One drain for the whole crowd (`vk_mobs_crowd.cpp`): a plan is a bounded Dijkstra, and
-        // a body that cannot get one this frame keeps the route it has and asks again next frame.
-        // A wet fight never asks: the answer would anchor on dry ground the target is not on.
+        // One ask at a time per body (`vk_mob_paths.cpp`): the shared field answers on the
+        // spot, a worker job lands on a later frame, and the route is replaced THEN -- the
+        // old one is walked while the answer is out. A wet fight never asks: the answer
+        // would anchor on dry ground the target is not on.
         if ((force_replan || route_empty || moved >= 1.0) && body.repath_ticks <= 0 &&
-            !(mob_wet || target_wet) && route_budget_left()) {
+            body.route_job == 0 && !(mob_wet || target_wet)) {
             std::uniform_int_distribution<int32_t> repath(kChaseRepathMin, kChaseRepathMax);
             body.repath_ticks = repath(rng_);
             body.planned_goal = eye;
             body.has_planned_goal = true;
-            body.route.clear();
-            body.route_at = 0;
-            nav_trace::plan_asked("chase", feet, eye,
-                                  kPlanNodeCap * body.chase_search_scale);
-            // The escalating budget (`_take_route`'s chase_ms_): a whole answer spends it back
-            // down, an empty or cut-off one doubles it, 1x up to the game's 8x cap.
-            const bool planned = plan_route(sampler_for(map), feet, eye, attributes.height,
-                                            body.route, body.chase_search_scale);
-            nav_trace::plan_answered("chase", body.route);
-            if (planned && !body.route.empty()) {
-                body.chase_search_scale = 1;
-            } else {
-                body.chase_search_scale = std::min(body.chase_search_scale * 2, 8);
+            // The escalating budget (`_take_route`'s chase_ms_): expansions and milliseconds
+            // climb together on chase_search_scale, 1x up to the game's 8x cap, and the
+            // answer spends it back down (`route_answered`).
+            const int32_t scale = body.chase_search_scale;
+            if (ask_route(body, map, feet, eye, "chase", kChaseExpansions * scale,
+                          kChasePlanMs * scale, scale)) {
+                body.giveup.replans += 1;
+                body.giveup.last_reason = "target moved";
             }
-            body.giveup.replans += 1;
-            body.giveup.last_reason = "target moved";
         }
     } else {
         // Not chasing is a new attempt next time: the clock starts from wherever the body is.
@@ -270,6 +264,7 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
             body.anger_ticks = 0;
             body.route.clear();
             body.route_at = 0;
+            body.route_job = 0;
             body.has_planned_goal = false;
             body.repath_ticks = 0;
             body.giveup.gave_up += 1;
@@ -303,30 +298,17 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
             idle.idle_ticks = body.idle_ticks;
             idle.ticks = 1;
             idle.roll = std::uniform_real_distribution<double>(0.0, 1.0)(rng_);
-            if (VoxelEngine::mob_stroll::due(idle)) {
+            if (body.route_job == 0 && VoxelEngine::mob_stroll::due(idle)) {
                 const double angle =
                     std::uniform_real_distribution<double>(-3.14159265, 3.14159265)(rng_);
                 const VoxelEngine::mob_stroll::Goal goal =
                     VoxelEngine::mob_stroll::pick(feet.x, feet.z, angle, 4.0);
                 const farlands::Vec3 stand{static_cast<float>(goal.x), feet.y,
                                            static_cast<float>(goal.z)};
-                body.route.clear();
-                body.route_at = 0;
                 body.strolling = false;
-                nav_trace::plan_asked("idle", feet, stand, kPlanNodeCap);
-                const bool planned =
-                    plan_route(sampler_for(map), feet, stand, attributes.height, body.route);
-                nav_trace::plan_answered("idle", body.route);
-                if (planned) {
-                    body.strolling = true;
-                    body.giveup.replans += 1;
-                    body.giveup.last_reason = "stroll picked";
-                    body.idle_ticks = VoxelEngine::mob_stroll::kRestTicks;
-                    std::printf("[v1] mob: %s strolls %d waypoints toward %.2f,%.2f\n",
-                                body.name.c_str(), static_cast<int>(body.route.size()),
-                                static_cast<double>(stand.x), static_cast<double>(stand.z));
-                    std::fflush(stdout);
-                }
+                // The answer lands the stroll (`route_answered`'s idle branch): the walk,
+                // the rest clock and the trace's line all wait for it.
+                ask_route(body, map, feet, stand, "idle", kStrollExpansions, kStrollPlanMs, 1);
             }
         }
     }
@@ -343,6 +325,7 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     if (wet_chase && target_wet && !mob_wet) {
         body.route.clear();
         body.route_at = 0;
+        body.route_job = 0;
     }
     const bool routed =
         !wet_chase && (step.chase || body.strolling || body.looting) &&

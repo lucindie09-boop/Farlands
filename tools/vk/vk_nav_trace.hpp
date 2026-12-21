@@ -88,12 +88,18 @@ void tick(const Mobs& mobs, const VoxelEngine::ChunkMap* map,
 
 // A plan asked for and the route it answered with: the game's ASK/PLAN pair, in its column
 // format where V1 has the number (`node_cap` is the field's own bound; the answer's `found` is
-// a non-empty route and `end` the last waypoint's feet cell).
-void plan_asked(const char* role, const farlands::Vec3& from, const farlands::Vec3& to,
-                int32_t node_cap);
+// a non-empty route and `end` the last waypoint's feet cell). `plan_asked` answers the job
+// number it printed, which the body keeps until the answer lands -- worker answers arrive
+// frames later and out of ask order, so `plan_answered` takes it back rather than reading
+// the counter, which by then names a newer ask.
+int32_t plan_asked(const char* role, const farlands::Vec3& from, const farlands::Vec3& to,
+                   int32_t node_cap);
 // The answer is the route itself: `found` is a non-empty route, `nodes` its size, `end` the last
-// waypoint's feet cell and `path` the first cells the way the game prints them.
-void plan_answered(const char* role, const std::vector<farlands::Vec3>& route);
+// waypoint's feet cell and `path` the first cells the way the game prints them. `truncated` is
+// the worker answer's own flag -- a budget ran out and the route is a usable partial. `job` is
+// the number `plan_asked` answered, 0 for an answer that never had an ask line.
+void plan_answered(const char* role, const std::vector<farlands::Vec3>& route, bool truncated,
+                   int32_t job);
 
 // A route dropped with its reason word: counted for the summary's `route drops:` line and said
 // as an event, the game's `trace_route_dropped` pair.

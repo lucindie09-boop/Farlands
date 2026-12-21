@@ -25,6 +25,7 @@ namespace VoxelEngine {
 class BlockEditor;
 class Inventory;
 class MeshManager;
+class ThreadPool;
 class WorldUpdater;
 }
 
@@ -116,6 +117,10 @@ public:
     // a message that disagrees with the pool it describes is worse than no message: the
     // shared code's budgets come from this number.
     [[nodiscard]] int32_t worker_count() const;
+    // The worker pool itself, for the mob route planner (`Mobs::set_thread_pool`): the same
+    // pool generation and meshing share, so a path job queues behind them at normal priority
+    // rather than starting a second one. Null before `start`.
+    [[nodiscard]] VoxelEngine::ThreadPool* thread_pool();
     // The effective far-merge tuning, for the run's config line: an A/B on
     // other hardware has to say which region size and lod0 distance it ran.
     [[nodiscard]] int32_t far_region_size_xz() const;

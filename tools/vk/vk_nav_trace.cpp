@@ -357,10 +357,10 @@ void say(const char* text) {
     append_capped(r.events, stamp(r) + text, kMaxLines);
 }
 
-void plan_asked(const char* role, const farlands::Vec3& from,
+int32_t plan_asked(const char* role, const farlands::Vec3& from,
                            const farlands::Vec3& to, int32_t node_cap) {
     Recorder& r = rec();
-    if (!r.enabled) return;
+    if (!r.enabled) return 0;
     ++r.plans;
     ++r.job;
     char buf[256];
@@ -370,9 +370,11 @@ void plan_asked(const char* role, const farlands::Vec3& from,
                   role != nullptr ? role : "?", cell_text(from).c_str(), cell_text(to).c_str(),
                   node_cap);
     append_capped(r.events, stamp(r) + buf, kMaxLines);
+    return r.job;
 }
 
-void plan_answered(const char* role, const std::vector<farlands::Vec3>& route) {
+void plan_answered(const char* role, const std::vector<farlands::Vec3>& route,
+                   bool truncated, int32_t job) {
     Recorder& r = rec();
     if (!r.enabled) return;
     const bool found = !route.empty();
@@ -381,11 +383,16 @@ void plan_answered(const char* role, const std::vector<farlands::Vec3>& route) {
     } else {
         ++r.failed;
     }
+    if (truncated) ++r.truncated;
     std::string end = "none";
     if (found) end = cell_text(route.back());
-    std::string line = stamp(r) + "PLAN " + std::to_string(r.job) + " " +
+    // The ask's own number, not the counter's: worker answers land frames later, when the
+    // counter already names a newer ask. 0 is an answer that never had an ask line.
+    const int32_t plan_job = job > 0 ? job : r.job;
+    std::string line = stamp(r) + "PLAN " + std::to_string(plan_job) + " " +
                        (role != nullptr ? role : "?") + " found=" + (found ? "1" : "0") +
-                       " truncated=0 nodes=" + std::to_string(route.size()) + " end=" + end +
+                       " truncated=" + (truncated ? "1" : "0") +
+                       " nodes=" + std::to_string(route.size()) + " end=" + end +
                        " path=";
     const size_t shown = route.size() < static_cast<size_t>(kPathCellsShown)
                              ? route.size()

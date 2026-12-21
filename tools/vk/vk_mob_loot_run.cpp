@@ -184,6 +184,7 @@ void Mobs::take_loot(Body& body, ItemDrops& drops, const VoxelEngine::ChunkMap* 
         body.loot_repath_ticks = 0;
         body.route.clear();
         body.route_at = 0;
+        body.route_job = 0;
         body.loot_route_length = 0.0f;
         body.loot_scan_ticks = 0;
         return;
@@ -227,12 +228,52 @@ void Mobs::take_loot(Body& body, ItemDrops& drops, const VoxelEngine::ChunkMap* 
     body.loot_target_id = 0;
     body.route.clear();
     body.route_at = 0;
+    body.route_job = 0;
     body.loot_deadline = 0;
     body.loot_near_until = 0;
     body.loot_repath_ticks = 0;
     body.loot_route_length = 0.0f;
     std::printf("[v1] mob: %s looted %d %s\n", body.name.c_str(), count, name_of(id));
     std::fflush(stdout);
+}
+
+void Mobs::loot_answered(Body& body) {
+    const bool found = !body.route.empty();
+    if (body.loot_announce) {
+        // The errand's opening line, deferred from the ask to the answer: the plan's own
+        // length when a route landed, the straight distance when nothing could be planned
+        // -- the pile is where nothing can stand, which the deadline and near-miss exist for.
+        body.loot_announce = false;
+        float length = std::hypot(body.loot_target.x - body.loot_start.x,
+                                  body.loot_target.z - body.loot_start.z);
+        const char* how = "straight";
+        if (found) {
+            length = 0.0f;
+            farlands::Vec3 from = body.loot_start;
+            for (const farlands::Vec3& way : body.route) {
+                length += std::hypot(way.x - from.x, way.z - from.z);
+                from = way;
+            }
+            how = "by its route";
+            body.giveup.replans += 1;
+            body.giveup.last_reason = "pile moved";
+        }
+        body.loot_route_length = length;
+        std::printf("[v1] loot: %s walks %.2f blocks %s to the pile at %.2f,%.2f,%.2f\n",
+                    body.name.c_str(), static_cast<double>(length), how,
+                    static_cast<double>(body.loot_target.x),
+                    static_cast<double>(body.loot_target.y),
+                    static_cast<double>(body.loot_target.z));
+        std::fflush(stdout);
+        return;
+    }
+    // A re-plan's answer: the pile it was asked for becomes the route's own point, so the
+    // next move check compares against where the route actually goes.
+    if (found) {
+        body.loot_path_to = body.route_goal;
+        body.giveup.replans += 1;
+        body.giveup.last_reason = "pile moved";
+    }
 }
 
 void Mobs::loot_forget(Body& body, ItemDrops& drops, farlands::Vec3 at, double reach) {
@@ -277,6 +318,8 @@ void Mobs::cancel_loot(Body& body, ItemDrops& drops) {
     body.inspect_ticks = 0;
     body.route.clear();
     body.route_at = 0;
+    body.route_job = 0;
+    body.loot_announce = false;
     body.loot_route_length = 0.0f;
     std::fflush(stdout);
 }
@@ -307,6 +350,7 @@ void Mobs::loot_errand(Body& body, const VoxelEngine::ChunkMap& map, const farla
             body.loot_target_id = 0;
             body.route.clear();
             body.route_at = 0;
+            body.route_job = 0;
             body.loot_route_length = 0.0f;
         }
         int32_t id = 0;
@@ -323,40 +367,16 @@ void Mobs::loot_errand(Body& body, const VoxelEngine::ChunkMap& map, const farla
             body.loot_repath_ticks = 0;
             body.route.clear();
             body.route_at = 0;
-            float length = std::hypot(found.x - feet.x, found.z - feet.z);
-            const char* how = "straight";
-            // One ask, one drain: the old `else if (route_budget_left())` polled the budget a
-            // second time, so a refused plan could spend two of the crowd's slots.
-            const bool may_ask = route_budget_left();
-            bool planned = false;
-            if (may_ask) {
-                nav_trace::plan_asked("loot", feet, found, kPlanNodeCap);
-                planned = plan_route(sampler_for(map), feet, found, body.attributes->height,
-                                     body.route);
-                nav_trace::plan_answered("loot", body.route);
+            // A stroll job still out is dropped unclaimed: the errand's own ask replaces it,
+            // and its answer would otherwise stroll the body mid-errand.
+            body.route_job = 0;
+            // The opening line waits for the answer (`loot_answered`): the ask is a job
+            // now, so "walks N blocks" prints when the route lands, not at the ask. A
+            // refused ask answers straight away, the same line with the straight distance.
+            body.loot_announce = true;
+            if (!ask_route(body, map, feet, found, "loot", kLootExpansions, kLootPlanMs, 1)) {
+                loot_answered(body);
             }
-            if (planned) {
-                length = 0.0f;
-                farlands::Vec3 from = feet;
-                for (const farlands::Vec3& way : body.route) {
-                    length += std::hypot(way.x - from.x, way.z - from.z);
-                    from = way;
-                }
-                how = "by its route";
-                body.giveup.replans += 1;
-                body.giveup.last_reason = "pile moved";
-            } else if (may_ask) {
-                // The ask was refused or answered with nothing: the pile is where nothing can
-                // stand, which is the errand the deadline and the near-miss exist for.
-                body.route.clear();
-                body.route_at = 0;
-            }
-            body.loot_route_length = length;
-            std::printf("[v1] loot: %s walks %.2f blocks %s to the pile at %.2f,%.2f,%.2f\n",
-                        body.name.c_str(), static_cast<double>(length), how,
-                        static_cast<double>(found.x), static_cast<double>(found.y),
-                        static_cast<double>(found.z));
-            std::fflush(stdout);
         }
         return;
     }
@@ -374,19 +394,10 @@ void Mobs::loot_errand(Body& body, const VoxelEngine::ChunkMap& map, const farla
         const double dz = static_cast<double>(pile.z) - body.loot_path_to.z;
         if (std::sqrt(dx * dx + dy * dy + dz * dz) > kLootRepathMove) {
             body.loot_repath_ticks = kLootRepathTicks;
-            body.route.clear();
-            body.route_at = 0;
-            if (route_budget_left()) {
-                nav_trace::plan_asked("loot", feet, pile, kPlanNodeCap);
-                const bool planned =
-                    plan_route(sampler_for(map), feet, pile, body.attributes->height,
-                               body.route);
-                nav_trace::plan_answered("loot", body.route);
-                if (planned) {
-                    body.loot_path_to = pile;
-                    body.giveup.replans += 1;
-                    body.giveup.last_reason = "pile moved";
-                }
+            // The old route is walked until the answer lands; a refused ask leaves the old
+            // point, so the cooldown ends with another try rather than no route at all.
+            if (body.route_job == 0) {
+                ask_route(body, map, feet, pile, "loot", kLootExpansions, kLootPlanMs, 1);
             }
         }
     }

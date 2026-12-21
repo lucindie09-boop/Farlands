@@ -66,6 +66,8 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
     // The crowd's push list takes the player as one of its bodies (`vk_mobs_crowd.cpp`), and this
     // is the one call a frame that is handed them.
     player_ = player;
+    // The route answers, drained once a frame before any body steps (`vk_mob_paths.cpp`).
+    poll_routes(map);
     // Bodies already in the world keep their tick whatever `--mob` asked for: an egg, a
     // `/summon` or the G key puts one down without the option, and a run with nothing to
     // spawn AND nothing to drive is the only early return.
@@ -146,9 +148,7 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
         spawn_if_due(map, eye, delta, world_settled, player);
     }
 
-    // The crowd's own pass: every body's distance to the player in one walk, the sleep policy
-    // over the whole crowd, the push apart, the torches it carries and the route budget the
-    // bodies draw from (`vk_mobs_crowd.cpp`). Before the sim loop, so a body parked this
+    // The crowd's own pass (`vk_mobs_crowd.cpp`), before the sim loop so a body parked this
     // frame does not move this frame.
     crowd_step(map, eye, delta);
 

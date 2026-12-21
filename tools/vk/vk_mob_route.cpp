@@ -73,6 +73,13 @@ bool plan_route(const VoxelEngine::nav::NavView::Sampler& sampler, const farland
 
     std::vector<VoxelEngine::nav::NavNode> cells;
     if (field.route(from, kMaxWaypoints, cells) == 0) return false;
+    cells_to_waypoints(cells, out);
+    return true;
+}
+
+void cells_to_waypoints(const std::vector<VoxelEngine::nav::NavNode>& cells,
+                        std::vector<farlands::Vec3>& out) {
+    out.clear();
     out.reserve(cells.size());
     for (const VoxelEngine::nav::NavNode& cell : cells) {
         // Two nodes of one column share a support cell (a step up and back down inside it), and
@@ -92,7 +99,6 @@ bool plan_route(const VoxelEngine::nav::NavView::Sampler& sampler, const farland
                                      static_cast<float>(cell.y + 1),
                                      static_cast<float>(cell.z) + 0.5f});
     }
-    return true;
 }
 
 } // namespace detail

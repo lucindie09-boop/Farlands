@@ -410,8 +410,11 @@ void streamed_world_tick(StreamedTick& t, AimResult& aim) {
                 : farlands::Vec3{t.camera->x, t.camera->y - 1.62f, t.camera->z};
         t.drops->take_near(feet, *t.inventory);
     }
-    // A mob on the game's own body and numbers, decided once a 20 Hz tick.
+    // A mob on the game's own body and numbers, decided once a 20 Hz tick. The route planner
+    // shares the world's worker pool, handed over each frame the way the world hands it to
+    // its own users.
     if (t.mobs != nullptr && t.options != nullptr && t.drops != nullptr) {
+        t.mobs->set_thread_pool(t.world->thread_pool());
         t.mobs->drive(t.world->chunk_map(), t.world->collision_resolver(),
                       farlands::Vec3{t.camera->x, t.camera->y, t.camera->z},
                       t.options->mob_walk, t.dt, t.world->totals().settled, t.options->mob,

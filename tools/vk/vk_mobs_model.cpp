@@ -194,7 +194,7 @@ void Mobs::print_summary() const {
     if (bodies_.empty()) return;
     // The crowd's own line: how many the sleep policy parked, and how many carry a torch. A run
     // that summoned eight bodies and parked none would otherwise read as a crowd that never slept.
-    std::printf("[v1] crowd: %d of %d asleep, %d torches carried, %d routes drained this frame\n",
+    std::printf("[v1] crowd: %d of %d asleep, %d torches carried, %d route answers this frame\n",
                 asleep_count(), static_cast<int>(bodies_.size()), torches_now_, route_drained_);
     std::fflush(stdout);
     int32_t body_index = 0;

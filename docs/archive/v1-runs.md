@@ -2306,3 +2306,41 @@ not pay. Honest caveat: V1's >16.7 ms tail during flight is busier than
 Godot's (12 vs 1 events) -- the streaming-burst tail runs 269-270 have
 been bounding -- though nothing crossed 33 ms on either side, and V1's
 worst single frame (22.84 ms) is a burst, not a freeze.
+
+### Mob path planning on the worker pool (run 272)
+
+The run behind closing the "Mob path planner" row of `docs/v1-open.md`:
+V1's mob routes moved off the frame thread onto the engine-free
+`src/pathfinding/` services -- `nav::PathService` A* (string-pull
+smoothed waypoints) on `vk_stream`'s `ThreadPool`, a `NavFieldService`
+shared crowd field tried first on every ask, and a per-frame drain of
+finished jobs into each body's `route_job` mailbox
+(`tools/vk/vk_mob_paths.cpp`). `kRoutesPerFrame`/`route_budget_left()`
+are gone; the chase/stroll/loot asks submit and the body keeps its old
+route until the answer lands.
+
+Command:
+
+```
+bin/vulkan_v1_release.exe --user user/mobpaths --stream --player \
+    --novsync --novalidation --chunks 4 --frames 3000 \
+    --chat-after 90 \
+    --chat-line "/summon zombie 500" --chat-line "/summon zombie 500" \
+    --chat-line "/summon zombie 500" --press W
+```
+
+Result, exit 0:
+
+- `[v1] ran 3000 frames: 0.82 ms avg, 39.21 ms worst` with 1433 zombie
+  bodies (the summon ring seats fewer than the 1500 asked) chasing a
+  walking player -- the whole mob sim, crowd push and route mailbox
+  drain included, on a frame thread that never plans.
+- `[v1] nav trace: ... 4333 plans, found 4333, truncated 0, failed 0`
+  and the trace file's `ASK n`/`PLAN n` pairs match one-for-one: the
+  trace job number (`route_trace_job`) fixed the earlier bug where every
+  drained answer printed the latest counter.
+- `scons gates`, `scons v1release` and `bin/run_tests.exe` (1347 cases,
+  411,523 assertions) all pass.
+
+`plan_route` stays as the synchronous fallback for the pool-less demo
+and headless paths; `nav_route_cache.cpp` stays Godot-side.

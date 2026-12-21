@@ -14,38 +14,6 @@ exists, no run or picture shows it), **structural** (the engine gave it for free
 | gap | V1 today | the game | size |
 |---|---|---|---|
 | Screen wipe / title curtain | a falling pile of black squares on V1's own upright-column rule (`src/ui/curtain_fall.hpp`) | a block lattice dropped with 2D physics | M |
-| Mob path planner | private `NavField` Dijkstra per mob on the frame thread, `kRoutesPerFrame = 2`, no smoothing, no worker, no route cache, no shared crowd field (`tools/vk/vk_mob_route.cpp`) | `path_service` A* + `path_smoother` on a worker, `nav_route_cache` mailbox, crowds share one `NavFieldService` field | L |
-
-**Port plan (scoped 21 December):** the core is already engine-free —
-`src/pathfinding/` (`NavView`, `NavField`, `NavFieldService`, `PathFinder`,
-`PathSmoother`, `PathService`, `ChunkMapNavSource`) builds into the test binary
-with no `godot::` names, and V1 already links `NavField`/`NavView` for
-`plan_route`. `PathService::run` already returns string-pull-smoothed
-`waypoints`. The work is wiring, ~300-500 lines:
-
-1. `Mobs` gains `nav::PathService` + `nav::NavFieldService` over its `ChunkMap`,
-   a `done_` map (`uint64_t` job → `PathResult`), and a `ThreadPool&` — today
-   `Mobs::drive` never sees `vk_stream`'s `s.pool`; plumb it through `drive()`
-   or a setter like `set_thread_pool`.
-2. `Body` gains `uint64_t route_job` (0 = none). Both ask sites
-   (`vk_mob_fight.cpp:168` chase, `:318` idle stroll) submit instead of calling
-   `plan_route`; the body keeps its old route until the answer lands (do NOT
-   clear `route`/`route_at` at ask time — an empty route mid-cook reads as
-   "arrived").
-3. Once per frame before bodies step: `paths_.poll()` → `done_`; a body whose
-   `route_job` is in `done_` takes `result.waypoints` (NavNode support cells →
-   the same `x+0.5, y+1, z+0.5` Vec3 conversion `plan_route`'s tail does), sets
-   `route`/`route_at`, clears `route_job`.
-4. Try `fields_.route(pool, from, goal, count, height)` FIRST on each ask —
-   crowds (≥`kMinWants`=12 in a 1 s window) get the shared field for free;
-   empty answer falls through to the `PathService` submit.
-5. `kRoutesPerFrame`/`route_budget_left()` die with the frame-thread cost;
-   `chase_search_scale` escalation maps to `submit`'s `max_expansions`.
-6. Keep `plan_route` for now as the field-less fallback path or delete once
-   unused; `nav_route_cache.cpp` stays Godot-side (its Dictionary glue is
-   binding-only — V1's `done_` map is the equivalent).
-7. Verify: `scons v1release`, `scons test`, then a crowd chase at distance —
-   the 1500-goblin scenario from run 270 — plus `/nav_trace` route-drops.
 | Mob draw path | triangles collected on the CPU per frame (`vk_mobs_draw.cpp`) | mobs drawn as GPU instances (`goblin_model_batch.cpp`) | S |
 | Block icon art | the three faces as lit 2D quads (`vk_block_icon.hpp`) | a 3D viewport pre-renders each block, lit, into an atlas | S |
 | Mob skin `.mtl` | the model's `.png` is read; the `.mtl` is not, and a part with no uv keeps one texel a triangle | the importer applies the PNG across every face | S |
@@ -88,6 +56,4 @@ with no `godot::` names, and V1 already links `NavField`/`NavView` for
 
 1. Walk the launch loop at the keyboard (the unproven rows above are the reason).
 2. The visible substitutes, cheapest first: mob `.mtl`, block icons, mob draw path.
-3. The path planner port -- reuse the game's `path_service`/smoother/crowd field, moving its
-   Godot-coupled parts out first.
-4. P5: retire the extension, last, after the rows above close.
+3. P5: retire the extension, last, after the rows above close.

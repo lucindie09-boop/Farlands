@@ -27,6 +27,20 @@ namespace detail {
 // the trace's ASK line prints it as the plan's budget, the game's `expansions` slot.
 inline constexpr int32_t kPlanNodeCap = 4000;
 
+// The worker planner's budgets, the game's own numbers (`goblin_config.hpp`): a chase's
+// expansions and milliseconds climb together on `Body::chase_search_scale` (1x to 8x, the
+// game's kChaseMaxMs..kChaseBudgetLimitMs ratio), a stroll and a loot errand ask once at
+// theirs. `PathService::submit` takes both; the field-less `plan_route` keeps its node cap.
+inline constexpr int32_t kChaseExpansions = 20000;
+inline constexpr double kChasePlanMs = 24.0;
+inline constexpr int32_t kStrollExpansions = 4000;
+inline constexpr double kStrollPlanMs = 8.0;
+inline constexpr int32_t kLootExpansions = 12000;
+inline constexpr double kLootPlanMs = 16.0;
+// The most support cells one field answer carries: a longer route is walked to its end and
+// asked again, which the per-tick clocks already do.
+inline constexpr int32_t kRouteCellCap = 64;
+
 // ---------------------------------------------------------------------------
 // The chase's clocks and the route's tally
 //
@@ -92,6 +106,15 @@ struct RouteGiveup {
                               const farlands::Vec3& feet, const farlands::Vec3& goal,
                               float body_height, std::vector<farlands::Vec3>& out,
                               int32_t node_scale = 1);
+
+// Support cells -> the walk waypoints every route answer shares, `plan_route`'s own tail:
+// one waypoint per cell at the centre of the support block's top (cell index + 1 is where a
+// body's feet rest), first step first, and a support cell repeated inside one column kept
+// once -- two nodes of one column share it, and a waypoint walked to twice is a body that
+// stops twice. The worker's `PathResult` answers in the same support-cell convention
+// (`PathService::to_support`, `NavField::route`), so `vk_mob_paths.cpp` converts through here.
+void cells_to_waypoints(const std::vector<VoxelEngine::nav::NavNode>& cells,
+                        std::vector<farlands::Vec3>& out);
 
 } // namespace detail
 } // namespace vk1

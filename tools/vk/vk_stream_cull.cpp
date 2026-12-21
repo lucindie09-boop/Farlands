@@ -32,5 +32,11 @@ void StreamedWorld::set_world_bend(float amount) {
     impl_->mesh.set_world_bend(bent > 0.0f, bent, 256.0f, 1.0f);
 }
 
+VoxelEngine::ThreadPool* StreamedWorld::thread_pool() {
+    // The pool `start` built, handed out per call the way `PathService::submit` takes it:
+    // the pointer is only ever dereferenced while this world is being driven.
+    return impl_ ? &impl_->pool : nullptr;
+}
+
 } // namespace detail
 } // namespace vk1

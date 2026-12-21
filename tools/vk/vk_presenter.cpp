@@ -1,5 +1,19 @@
 #include "tools/vk/vk_presenter.hpp"
 
+#ifdef _WIN32
+// Same dance as vk_render_device_walk.cpp: windows.h's far/near macros must
+// not leak into project headers, so it is included here and nowhere shared.
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#undef far
+#undef near
+#endif
+
 namespace vk1 {
 
 void Presenter::start(VkQueue queue) {
@@ -51,6 +65,14 @@ bool Presenter::poll_result(VkResult& result) {
 }
 
 void Presenter::run() {
+#ifdef _WIN32
+    // Present is the frame's most latency-critical call and the pool's 15
+    // streaming workers can saturate every core: an above-normal priority is
+    // what keeps a queued present from waiting out a worker's run queue,
+    // which is how swapchain images stayed checked out until acquire timed
+    // out (the ~270 ms freezes seen on crossings and during the fill).
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+#endif
     for (;;) {
         Request request;
         {

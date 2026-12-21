@@ -103,7 +103,12 @@ bool Context::create_swapchain() {
         return false;
     }
 
-    uint32_t image_count = caps.minImageCount + 1;
+    // One more than the classic +1: a present holds its image until the
+    // compositor releases it, and at uncapped frame rates the acquire starves
+    // whenever every image is checked out at once -- the 250 ms timeouts seen
+    // while the presenter thread queued behind streaming workers. The extra
+    // image is cheap slack in mailbox mode.
+    uint32_t image_count = caps.minImageCount + 2;
     if (caps.maxImageCount > 0 && image_count > caps.maxImageCount) {
         image_count = caps.maxImageCount;
     }

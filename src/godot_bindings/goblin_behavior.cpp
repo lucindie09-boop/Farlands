@@ -91,8 +91,16 @@ VoxelEngine::BehaviorState Goblin::behavior_state(Node3D* target) const {
     }
     const Vector3 feet = tick_feet();
     const Vector3 at = target->get_global_position();
-    state.sees = sees(feet, at);
     state.gap = static_cast<float>(feet.distance_to(at));
+    // `sees` feeds only decisions inside the profile's own sight ranges -- the
+    // reach, the close-press gap, the aggro ring -- so past the widest of them
+    // the flag is never read and the block ray, one step per fraction of a
+    // block of gap, is skipped. A crowd at a hundred blocks was paying it per
+    // body per tick for an answer nothing could use.
+    const float sight_range = std::max({behavior_.close_gap,
+                                        behavior_.reach + behavior_.reach_slack,
+                                        behavior_.aggro_range});
+    state.sees = state.gap <= sight_range && sees(feet, at);
     state.away = static_cast<float>(goblin::flat_length(feet, at));
     state.dy = static_cast<float>(static_cast<double>(at.y) - static_cast<double>(feet.y));
     state.target_dead = target_is_dead(target);

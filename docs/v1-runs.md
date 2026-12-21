@@ -2214,10 +2214,11 @@ cap forced the split) and the constant to `world_updater_internal.hpp`.
 **Godrays tap curve retuned** (`vk_post.cpp`): full taps at
 visibility >= 0.3 (was 0.5), floor scale 0.1 below that. Fewer tap-count
 transitions in the band where rays are actually visible; the pass skip
-at <= 0.02 is unchanged. Dusk/dawn shots for the eyeball check:
-`bin/dusk_y270.png`, `bin/dawn_y90.png` (yaw 270 faces the dusk sun at
--X, yaw 90 the dawn sun at +X; `--chat-line "/time set dusk|dawn"`
-needs `MSYS_NO_PATHCONV=1` under Git Bash or `/time` becomes a path).
+at <= 0.02 is unchanged. Dusk/dawn shots were captured for the eyeball
+check (local `bin/` BMPs, not committed): `--cam 270,0` faces the dusk
+sun at -X, `--cam 90,0` the dawn sun at +X, and `--chat-line
+"/time set dusk|dawn"` needs `MSYS_NO_PATHCONV=1` under Git Bash or
+`/time` becomes a path.
 
 **Where the tail stands**: 60 s fly runs went 697 -> ~126 slow-world
 events (>12 ms update) and worst frame ~73 -> ~34-37 ms. The residual
@@ -2227,5 +2228,32 @@ ChunkLoadUnload scans (up to ~18 ms), occasional DirtyMeshQueue /
 MeshQueueOverhead / FluidSimAdvance / FarRegionVisibility spikes. Each
 is now budgeted or bounded; what remains is per-iteration cost inside
 the loops, the next place to look if the tail still feels busy.
+
+Gates clean, 1347 tests / 411,523 assertions pass.
+
+### Mob sight ray was O(distance) per body per tick (run 270)
+
+Reported: ~1500 goblins at ~200 fps beside the player, ~10 fps at
+100-200 blocks. The cause was the sight check, not the crowd.
+
+`Goblin::behavior_state` (`goblin_behavior.cpp`) and V1's port
+(`vk_mob_fight.cpp::step_body`) both computed `sees` -- a block ray
+from the body's eyes to the player's -- for every body with a target,
+every 20 Hz think tick, at any distance. The Godot ray walks the line
+through the chunk map; the vk port samples it every quarter block, so
+a 150-block gap is ~600 `get_block_world` calls per body per tick.
+1500 bodies x 20 Hz x ~600 lookups is tens of millions of map queries
+a second; beside the player the same rays are a few dozen samples,
+which is why the cost only appeared with distance.
+
+The flag feeds exactly three policy reads, all short-range: `in_reach`
+(gap <= reach + slack), `press` (gap <= close_gap) and the hunt
+acquisition (gap <= aggro_range, itself already distance-gated on the
+Godot side). Past `max(close_gap, reach + reach_slack, aggro_range)`
+the value cannot change a decision, so both sides now skip the ray and
+report `sees = false` there -- behaviour identical, cost bounded at
+~16 blocks of ray per body per tick regardless of crowd size or
+spacing. `hunt_player`'s own `sees` call was already behind its
+aggro-range check and is unchanged.
 
 Gates clean, 1347 tests / 411,523 assertions pass.

@@ -112,9 +112,15 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
         body.swim_reported = false;
     }
     const farlands::Vec3 head = body_eye(feet, attributes.height);
-    const bool sees = clear_line(map, head, eye);
     const farlands::Vec3 span = sub(eye, head);
     const float gap = std::sqrt(span.x * span.x + span.y * span.y + span.z * span.z);
+    // `sees` only feeds decisions inside the profile's own sight ranges -- the
+    // reach, the close-press gap, the aggro ring -- so past the widest of them
+    // the flag is never read and the ray, one block lookup per quarter block of
+    // gap, is skipped. At 150 blocks it was ~600 lookups a body a tick.
+    const float sight_range = std::max({profile->reach + profile->reach_slack,
+                                        profile->close_gap, profile->aggro_range});
+    const bool sees = gap <= sight_range && clear_line(map, head, eye);
 
     // The chase's water rule (`goblin_think.cpp`'s `wet_target_`): a target standing in liquid
     // is a cell a route cannot answer -- the goal anchors on dry ground -- so the body wades

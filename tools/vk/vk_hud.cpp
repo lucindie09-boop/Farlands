@@ -405,8 +405,14 @@ void Hud::on_text(uint32_t codepoint) {
     }
     if (skin_maker().is_open() && skin_maker().name_focused()) {
         skin_maker().type_char(codepoint);
-    } else if (block_maker().is_open() && block_maker().name_focused()) {
+        return;
+    }
+    if (block_maker().is_open() && block_maker().name_focused()) {
         block_maker().type_char(codepoint);
+        return;
+    }
+    if (liquid_lab_screen().is_open() && liquid_lab_screen().text_focused()) {
+        liquid_lab_screen().type_char(codepoint);
         return;
     }
     chat_.on_char(codepoint);

@@ -1,24 +1,24 @@
-// The Liquid Texture Lab's picture. See vk_liquid_screen.hpp.
-//
-// Split from `vk_liquid_screen.cpp` at the line cap, along the responsibility: that file owns
-// the settings, the presses and the generated strip, this one turns them into the panel's
-// quads. The placements are still `ui/liquid_lab_panel.hpp`'s, so nothing here decides where a
-// preview sits.
+// The Liquid Texture Lab's picture: the shell, the two settings columns and the
+// preview column. See vk_liquid_screen.hpp; the footer and the popups are
+// vk_liquid_screen_draw_popups.cpp, the shared painters vk_liquid_screen_draw_internal.hpp.
 
 #include "tools/vk/vk_liquid_screen.hpp"
 
 #include "core/platform.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
+#include "tools/vk/vk_liquid_screen_draw_internal.hpp"
+#include "tools/vk/vk_liquid_screen_internal.hpp"
 #include "tools/vk/vk_menu_widgets.hpp"
+#include "tools/vk/vk_ui_font.hpp"
 #include "tools/vk/vk_widgets.hpp"
+
+#include "ui/ui_art.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <string>
-#include <vector>
 
 namespace vk1 {
 namespace detail {
@@ -28,23 +28,16 @@ namespace {
 namespace lab = VoxelEngine::liquid_lab;
 namespace liquid = VoxelEngine::liquid;
 namespace panel = farlands::ui::liquid_lab_panel;
+namespace fd = liquid_screen_detail;
+namespace dr = lab_draw;
+namespace art = farlands::ui::art;
 
-// The page's own box, the plate's colours and the caption's grey: the gallery screen's set.
-constexpr float kPageW = 640.0f;
-constexpr UiColour kPanelFrame{255, 255, 255, 220};
-constexpr UiColour kPanelFill{28, 28, 32, 232};
-constexpr UiColour kHintText{190, 190, 190, 255};
-constexpr UiColour kPreviewFrame{255, 255, 255, 120};
-// A preview samples at most every this many screen pixels a side. The batch holds 8,192 quads
-// a frame (`vk_ui_device.cpp`), and the three previews plus the eight thumbnails share it with
-// the rows: a finer sample pushed the later previews past the cap and they vanished, which is a
-// drop a picture shows and a log does not.
+// One preview's pixels: `from` says which pixel of the strip a uv names. Every sample
+// is at most kSamplePixels wide, so the quad count follows the rectangle and not the
+// strip -- the batch holds 8,192 quads a frame and the previews share it with the rows.
 constexpr float kSamplePixels = 5.0f;
-// The guard that keeps the shared batch whole: a preview that would not fit stops drawing.
 constexpr uint32_t kQuadBudget = 7400;
 
-// One preview's pixels: `from` says which pixel of the strip a uv names. Every sample is at
-// most kSamplePixels wide, so the quad count follows the rectangle and not the strip.
 template <typename Sampler>
 void draw_pixels(UiRenderer& ui, const farlands::ui::Rect& rect, Sampler from) {
     if (rect.w < 1.0f || rect.h < 1.0f) return;
@@ -69,157 +62,367 @@ void draw_pixels(UiRenderer& ui, const farlands::ui::Rect& rect, Sampler from) {
     }
 }
 
+// A slider row the game's way (`slider_stack` in liquid_texture_lab_ui.cpp): the 140 px
+// label, then the track art with the handle at the value's fraction and the number
+// centred ON the track (12 px, pale yellow).
+void draw_lab_slider(UiRenderer& ui, const farlands::ui::Rect& row,
+                     const lab::SliderRow& spec, double value, bool hovered,
+                     bool dragging) {
+    draw_line(ui, row.x, dr::text_y(ui, row.y, row.h, 13.0f), spec.label, dr::kRowLabel,
+              dr::px_scale(13.0f));
+    const farlands::ui::Rect track{row.x + panel::kRowLabelW + 6.0f, row.y,
+                                   row.w - panel::kRowLabelW - 6.0f, row.h};
+    if (track.w <= 0.0f) return;
+    // The track is slider_button.png nine-sliced at its own 20 px height, the handle
+    // slider.png (8x20) at the fraction -- `UIArt::style_slider`, the same art
+    // draw_slider_row uses, so the cap and the travel match it exactly.
+    const float cap = track.h * (art::kSliderCap / 20.0f);
+    draw_nine_slice(ui, track, ui.art_slider_track(), cap, UiColour{});
+    if (ui.art_slider_track().sprite.u1 <= ui.art_slider_track().sprite.u0) {
+        ui.add_rect(track.x, track.y, track.w, track.h, UiColour{255, 255, 255, 40});
+    }
+    const float fraction = static_cast<float>(panel::knob_fraction(spec, value));
+    const float handle_w = std::max(1.0f, track.h * (8.0f / 20.0f));
+    const farlands::ui::Rect handle{track.x + (track.w - handle_w) * fraction, track.y,
+                                    handle_w, track.h};
+    draw_sprite(ui, handle, ui.art_slider_handle(), UiColour{});
+    if (ui.art_slider_handle().u1 <= ui.art_slider_handle().u0) {
+        ui.add_rect(handle.x, handle.y, handle.w, handle.h, UiColour{255, 255, 255, 90});
+    }
+    if (hovered || dragging) {
+        ui.add_rect(track.x, track.y, track.w, track.h, UiColour{255, 255, 255, 18});
+    }
+    // The value, centred on the track: an int row prints whole, a float row the game's
+    // `String::num(value, 3)`.
+    char buffer[32] = {};
+    const int32_t decimals = panel::label_decimals(spec);
+    if (decimals == 0) {
+        std::snprintf(buffer, sizeof buffer, "%.0f", value);
+    } else {
+        std::snprintf(buffer, sizeof buffer, "%.*f", decimals, value);
+    }
+    const float ts = dr::px_scale(12.0f);
+    const float tw = static_cast<float>(text_width(ui.font(), buffer)) * ts;
+    draw_line(ui, track.x + (track.w - tw) * 0.5f,
+              dr::text_y(ui, track.y, track.h, 12.0f), buffer, dr::kValueText, ts);
+}
+
+// The texel a frame-local uv names, for the three frame previews and the thumbs.
+const std::uint8_t* frame_texel(const liquid::Strip& strip, int32_t frame, float u,
+                                float v) {
+    const int32_t px = std::min(strip.width - 1,
+                                static_cast<int32_t>(u * strip.width));
+    const int32_t py = std::min(strip.frame_size - 1,
+                                static_cast<int32_t>(v * strip.frame_size));
+    return strip.frame_data(frame) +
+           (static_cast<std::size_t>(py) * strip.frame_size +
+            static_cast<std::size_t>(px)) * 4u;
+}
+
+// The framed box a preview sits in: a thin edge keeps the three previews readable
+// against the dark panel (the game's TextureRects carry no frame of their own).
+void frame_edge(UiRenderer& ui, const farlands::ui::Rect& r) {
+    ui.add_rect(r.x, r.y, r.w, 1.0f, dr::kPreviewEdge);
+    ui.add_rect(r.x, r.y + r.h - 1.0f, r.w, 1.0f, dr::kPreviewEdge);
+    ui.add_rect(r.x, r.y, 1.0f, r.h, dr::kPreviewEdge);
+    ui.add_rect(r.x + r.w - 1.0f, r.y, 1.0f, r.h, dr::kPreviewEdge);
+}
+
 }  // namespace
 
 void LiquidLabScreen::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
     if (!open_) return;
-    layout(extent, scale);
+    (void)scale;
+    layout(extent);
+    layout_footer(&ui);
     // The debounce: a change that has settled for the game's 0.12 s generates once.
-    if (changed_ &&
-        farlands::active_platform().monotonic_seconds() - changed_at_ >= lab::kDebounceSeconds) {
+    if (changed_ && fd::now_seconds() - changed_at_ >= lab::kDebounceSeconds) {
         regenerate();
     }
-    const float page = boxes_.panel.w / kPageW;
+    // Playback on the game's clock: frame_time ticks at 20/s, Pause freezes it. The
+    // delta is the wall clock between draws, clamped so a stall cannot fast-forward.
+    {
+        const double now = fd::now_seconds();
+        const double dt = draw_clock_ >= 0.0 ? std::clamp(now - draw_clock_, 0.0, 0.25)
+                                             : 0.0;
+        draw_clock_ = now;
+        if (playing_ && generated_) {
+            accum_ += dt;
+            const double hold = std::max(1.0, static_cast<double>(settings_.frame_time)) /
+                                fd::kTickRate;
+            int32_t guard = 0;
+            while (accum_ >= hold && guard < 64) {
+                accum_ -= hold;
+                advance_frame();
+                ++guard;
+            }
+        }
+    }
 
-    // The lab is its own overlay, not a menu page: the game's backdrop is black at 0.55
-    // (`liquid_texture_lab_ui.cpp`), heavier than the menu's 0.35 scrim.
+    // The backdrop and the shell: black at 0.55, then the panel filling the window
+    // less 16 px, wearing the same framed art the menus use.
     ui.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
-                static_cast<float>(extent.height), UiColour{0, 0, 0, 140});
-    draw_slice_panel(ui, boxes_.panel, page, kPanelFrame, kPanelFill);
+                static_cast<float>(extent.height), dr::kBackdrop);
+    draw_slice_panel(ui, dr::to_rect(lay_.panel), 1.0f, UiColour{255, 255, 255, 220},
+                     dr::kPanelFill);
 
-    const WidgetColours colours{};
-    const float text_scale = page * hud_detail::font_scale(hud_detail::kMenuFontUnits);
-    // The rows: the table's sliders, then the checks, the three option buttons and the four
-    // actions, one scrolling column.
-    for (int32_t item = 0; item < kRowItems; ++item) {
-        float x = 0.0f;
-        float y = 0.0f;
-        float w = 0.0f;
-        float h = 0.0f;
-        if (!row_rect(item, x, y, w, h)) continue;
-        const farlands::ui::Rect rect{x, y, w, h};
-        const bool hovered = hover_row_ == item;
-        if (item < kSliderRows) {
-            const lab::SliderRow* row = lab::slider_at(item);
-            if (row == nullptr) continue;
-            farlands::ui::Slider slider;
-            slider.rect = rect;
-            slider.min = row->low;
-            slider.max = row->high;
-            slider.step = row->step;
-            slider.value = slider_value(item);
-            slider.hovered = hovered;
-            slider.dragging = drag_row_ == item;
-            // The row's own label and value: the table has no unit suffix on any row.
-            draw_slider_row(ui, rect, page, row->label, slider, "", false, hovered, colours,
-                            drag_row_ == item);
-            continue;
-        }
-        int32_t index = item - kSliderRows;
-        if (index < lab::kCheckCount) {
-            const bool on = index == 0 ? settings_.flow_box : settings_.wrap;
-            draw_toggle_row(ui, rect, page, lab::kChecks[index].label, on, false, hovered,
-                            colours);
-            continue;
-        }
-        index -= lab::kCheckCount;
-        if (index < lab::kLoopCheckCount) {
-            draw_toggle_row(ui, rect, page, lab::kLoopChecks[index].label, settings_.loop, false,
-                            hovered, colours);
-            continue;
-        }
-        index -= lab::kLoopCheckCount;
-        if (index < kOptionRows) {
-            const char* label = index == 0 ? "Kernel" : (index == 1 ? "Style" : "Target");
-            const char* value = index == 0 ? liquid::kernel_name(settings_.kernel)
-                               : index == 1 ? liquid::style_name(static_cast<liquid::Style>(
-                                                  style_index_))
-                                            : lab::kTargets[target_index_];
-            draw_value_row(ui, rect, page, label, value, false, hovered, colours);
-            continue;
-        }
-        index -= kOptionRows;
-        if (index == 0) {
-            draw_value_row(ui, rect, page, "Name", lab::kDefaultName, false, hovered, colours);
-        } else if (index == 1) {
-            // The game's Roll, beside the seed field the Name row stands in for
-            // (`liquid_texture_lab_ui.cpp:284-292`).
-            draw_button(ui, rect, page, "Roll", hovered, colours);
-        } else if (index == 2) {
-            draw_button(ui, rect, page, "Save", hovered, colours);
-        } else if (index == 3) {
-            draw_value_row(ui, rect, page, "Live", live_line_, false, hovered, colours);
-        } else {
-            draw_button(ui, rect, page, "Close", hovered, colours);
+    draw_line(ui, lay_.title.x, dr::text_y(ui, lay_.title.y, lay_.title.h, 18.0f),
+              "LIQUID TEXTURE LAB   -   ESC to close", dr::kTitleText, dr::px_scale(18.0f));
+
+    draw_settings(ui);
+    draw_preview(ui);
+    draw_footer(ui);
+    if (open_pick_ != kPickNone) draw_dropdown(ui);
+    if (picker_open()) draw_picker_popup(ui);
+}
+
+void LiquidLabScreen::draw_settings(UiRenderer& ui) {
+    // The ScrollContainer's viewport edge, so a reader sees there is more below.
+    const farlands::ui::Rect view{lay_.settings.x, lay_.settings.y, lay_.settings.w,
+                                  lay_.settings.h};
+    for (int32_t column = 0; column < 2; ++column) {
+        const ColumnRow* rows = column_rows(column);
+        const int32_t count = column_count(column);
+        for (int32_t row = 0; row < count; ++row) {
+            float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+            if (!row_rect(column, row, x, y, w, h)) continue;
+            const farlands::ui::Rect rect{x, y, w, h};
+            const bool hovered = hover_row_ == (column * 64 + row);
+            const ColumnRow& spec = rows[row];
+            switch (spec.kind) {
+                case panel::RowKind::kSection:
+                    draw_line(ui, x, dr::text_y(ui, y, h, 13.0f), spec.header,
+                              dr::kSectionText, dr::px_scale(13.0f));
+                    break;
+                case panel::RowKind::kSlider: {
+                    const lab::SliderRow* slider = lab::slider_at(spec.slider);
+                    if (slider == nullptr) break;
+                    draw_lab_slider(ui, rect, *slider, slider_value(spec.slider), hovered,
+                                    drag_row_ == row && drag_column_ == column);
+                    break;
+                }
+                case panel::RowKind::kCheck: {
+                    // A toggle button, not a CheckButton: the bevel held down IS on.
+                    const char* label = spec.check == 2 ? lab::kLoopChecks[0].label
+                                      : spec.check == 0 ? lab::kChecks[0].label
+                                                        : lab::kChecks[1].label;
+                    const bool on = spec.check == 2 ? settings_.loop
+                                      : spec.check == 0 ? settings_.flow_box
+                                                        : settings_.wrap;
+                    const float ts = dr::px_scale(13.0f);
+                    const float tw =
+                        static_cast<float>(text_width(ui.font(), label)) * ts;
+                    const farlands::ui::Rect button{
+                        x, y + (h - panel::kButtonH) * 0.5f,
+                        std::max(40.0f, tw + 14.0f), panel::kButtonH};
+                    dr::draw_lab_button(ui, button, label, 13.0f, hovered, on,
+                                        dr::kRowLabel);
+                    // Left-aligned text, the game's text_alignment on the toggle.
+                    // (draw_lab_button centres; the inset path is below.)
+                    break;
+                }
+                case panel::RowKind::kPreset: {
+                    static const char* const kNames[] = {"Water", "Lava", "Acid"};
+                    // SHRINK_BEGIN at a 90 px minimum: as wide as the name needs.
+                    const float ts = dr::px_scale(13.0f);
+                    const float tw = static_cast<float>(
+                                         text_width(ui.font(), kNames[style_index_])) *
+                                     ts;
+                    const farlands::ui::Rect button{x, y + (h - panel::kButtonH) * 0.5f,
+                                                    std::max(90.0f, tw + 14.0f),
+                                                    panel::kButtonH};
+                    dr::draw_lab_button(ui, button, kNames[style_index_], 13.0f, hovered,
+                                        false, dr::kRowLabel);
+                    break;
+                }
+                case panel::RowKind::kSeed: {
+                    draw_line(ui, x, dr::text_y(ui, y, h, 12.0f), "Seed", dr::kRowLabel,
+                              dr::px_scale(12.0f));
+                    const float control_x = x + panel::kRowLabelW + 6.0f;
+                    const float control_w = w - panel::kRowLabelW - 6.0f;
+                    const float edit_w = control_w - 52.0f - 6.0f;
+                    const float edit_y = y + (h - panel::kEditH) * 0.5f;
+                    seed_edit_rect_ = farlands::ui::Rect{control_x, edit_y, edit_w,
+                                                         panel::kEditH};
+                    draw_text_field(ui, seed_edit_rect_, 13.0f / 8.0f, seed_field_,
+                                    WidgetColours{});
+                    const farlands::ui::Rect roll{control_x + edit_w + 6.0f, edit_y, 52.0f,
+                                                  panel::kEditH};
+                    roll_rect_ = roll;
+                    dr::draw_lab_button(ui, roll, "Roll", 13.0f,
+                                        roll.contains(hover_px_, hover_py_), false,
+                                        dr::kRowLabel);
+                    break;
+                }
+                case panel::RowKind::kKernel: {
+                    draw_line(ui, x, dr::text_y(ui, y, h, 12.0f), "Kernel", dr::kRowLabel,
+                              dr::px_scale(12.0f));
+                    const float control_x = x + panel::kRowLabelW + 6.0f;
+                    const float control_w = w - panel::kRowLabelW - 6.0f;
+                    const float edit_y = y + (h - panel::kEditH) * 0.5f;
+                    kernel_rect_ = farlands::ui::Rect{control_x, edit_y, control_w,
+                                                      panel::kEditH};
+                    dr::draw_option_button(ui, kernel_rect_,
+                                           lab::kKernels[static_cast<int>(
+                                               settings_.kernel)],
+                                           hovered, open_pick_ == 0);
+                    break;
+                }
+                case panel::RowKind::kStops: {
+                    draw_line(ui, x, dr::text_y(ui, y, h, 12.0f), "Stops", dr::kRowLabel,
+                              dr::px_scale(12.0f));
+                    const float control_x = x + panel::kRowLabelW + 6.0f;
+                    const float picker_y = y + (h - 22.0f) * 0.5f;
+                    // All four ColorPickerButtons always; `ramp_stops` only picks how
+                    // many the ramp samples. The row is wider than the column, so the
+                    // ScrollContainer clips its right end -- the same clamp here, since
+                    // the batch has no scissor.
+                    const float clip_r = lay_.settings.x + lay_.settings.w;
+                    for (int32_t i = 0; i < 4; ++i) {
+                        const float bx = control_x + static_cast<float>(i) * 40.0f;
+                        stops_rects_[i] = farlands::ui::Rect{bx, picker_y, 34.0f, 22.0f};
+                        farlands::ui::Rect swatch = stops_rects_[i];
+                        if (swatch.x + swatch.w > clip_r) {
+                            swatch.w = std::max(0.0f, clip_r - swatch.x);
+                        }
+                        if (swatch.w <= 0.0f) continue;
+                        const float r = std::clamp(settings_.ramp[i][0], 0.0f, 1.0f);
+                        const float g = std::clamp(settings_.ramp[i][1], 0.0f, 1.0f);
+                        const float b = std::clamp(settings_.ramp[i][2], 0.0f, 1.0f);
+                        const float a = std::clamp(settings_.ramp[i][3], 0.0f, 1.0f);
+                        ui.add_rect(swatch.x, swatch.y, swatch.w, swatch.h,
+                                    UiColour{static_cast<uint8_t>(r * 255.0f + 0.5f),
+                                             static_cast<uint8_t>(g * 255.0f + 0.5f),
+                                             static_cast<uint8_t>(b * 255.0f + 0.5f),
+                                             static_cast<uint8_t>(a * 255.0f + 0.5f)});
+                        if (swatch.contains(hover_px_, hover_py_) || picker_stop_ == i) {
+                            ui.add_rect(swatch.x, swatch.y, swatch.w, 1.0f,
+                                        dr::kPreviewEdge);
+                            ui.add_rect(swatch.x, swatch.y + swatch.h - 1.0f, swatch.w, 1.0f,
+                                        dr::kPreviewEdge);
+                            ui.add_rect(swatch.x, swatch.y, 1.0f, swatch.h, dr::kPreviewEdge);
+                            ui.add_rect(swatch.x + swatch.w - 1.0f, swatch.y, 1.0f,
+                                        swatch.h, dr::kPreviewEdge);
+                        }
+                    }
+                    break;
+                }
+            }
         }
     }
-
-    // The previews, each in `layout_of`'s own box: the caption above it and a frame round it.
-    const float caption_gap = 10.0f * page;
-    for (int32_t i = 0; i < panel::kPreviewCount; ++i) {
-        const farlands::ui::Rect& rect = boxes_.previews[i];
-        draw_line(ui, rect.x, rect.y - caption_gap, panel::kCaptions[i], kHintText, text_scale);
-        if (!generated_ || strip_.pixels.empty()) continue;
-        const liquid::Strip& strip = strip_;
-        if (i == 0) {
-            draw_pixels(ui, rect, [&strip](float u, float v) {
-                const int32_t px = std::min(strip.width - 1, static_cast<int32_t>(u * strip.width));
-                const int32_t py = std::min(strip.frame_size - 1,
-                                            static_cast<int32_t>(v * strip.frame_size));
-                return strip.frame_data(0) + (static_cast<std::size_t>(py) * strip.frame_size +
-                                              static_cast<std::size_t>(px)) * 4u;
-            });
-        } else if (i == 1) {
-            draw_pixels(ui, rect, [&strip](float u, float v) {
-                const float tu = u * 3.0f - std::floor(u * 3.0f);
-                const float tv = v * 3.0f - std::floor(v * 3.0f);
-                const int32_t px =
-                    std::min(strip.width - 1, static_cast<int32_t>(tu * strip.width));
-                const int32_t py = std::min(strip.frame_size - 1,
-                                            static_cast<int32_t>(tv * strip.frame_size));
-                return strip.frame_data(0) + (static_cast<std::size_t>(py) * strip.frame_size +
-                                              static_cast<std::size_t>(px)) * 4u;
-            });
-        } else {
-            draw_pixels(ui, rect, [&strip](float u, float v) {
-                const int32_t frame =
-                    std::min(strip.frames - 1, static_cast<int32_t>(u * strip.frames));
-                const float within = u * static_cast<float>(strip.frames) -
-                                     static_cast<float>(frame);
-                const int32_t px = std::min(strip.width - 1,
-                                            static_cast<int32_t>(within * strip.width));
-                const int32_t py = std::min(strip.frame_size - 1,
-                                            static_cast<int32_t>(v * strip.frame_size));
-                return strip.frame_data(frame) +
-                       (static_cast<std::size_t>(py) * strip.frame_size +
-                        static_cast<std::size_t>(px)) * 4u;
-            });
-        }
-        ui.add_rect(rect.x - 1.0f, rect.y - 1.0f, rect.w + 2.0f, 1.0f, kPreviewFrame);
-        ui.add_rect(rect.x - 1.0f, rect.y + rect.h, rect.w + 2.0f, 1.0f, kPreviewFrame);
+    // The scrollbar: a thin pill on the viewport's right edge when the columns overflow.
+    if (lay_.column_content_h > lay_.settings.h) {
+        const float travel = lay_.settings.h;
+        const float bar_h = std::max(20.0f, travel * travel / lay_.column_content_h);
+        const float most = lay_.column_content_h - lay_.settings.h;
+        const float at = most > 0.0f ? scroll_ / most : 0.0f;
+        draw_pill(ui,
+                  farlands::ui::Rect{view.right() - 4.0f, view.y + 2.0f, 3.0f,
+                                     travel - 4.0f},
+                  UiColour{255, 255, 255, 60}, 1.5f);
+        draw_pill(ui,
+                  farlands::ui::Rect{view.right() - 4.0f,
+                                     view.y + 2.0f + (travel - 4.0f - bar_h) * at, 3.0f,
+                                     bar_h},
+                  UiColour{255, 255, 255, 140}, 1.5f);
     }
-    // The eight thumbnails: frames 0..7, or the strip's own count when it has fewer.
-    for (int32_t i = 0; i < lab::kThumbnails; ++i) {
-        const farlands::ui::Rect& rect = boxes_.thumbs[i];
-        if (!generated_ || strip_.pixels.empty()) continue;
-        const liquid::Strip& strip = strip_;
-        const int32_t frame = strip.frames > 0 ? i % strip.frames : 0;
-        draw_pixels(ui, rect, [&strip, frame](float u, float v) {
-            const int32_t px = std::min(strip.width - 1, static_cast<int32_t>(u * strip.width));
-            const int32_t py = std::min(strip.frame_size - 1,
-                                        static_cast<int32_t>(v * strip.frame_size));
-            return strip.frame_data(frame) +
-                   (static_cast<std::size_t>(py) * strip.frame_size +
+}
+
+void LiquidLabScreen::draw_preview(UiRenderer& ui) {
+    // The framed live panel: UIArt::panel's dark tint over the same art.
+    draw_slice_panel(ui, dr::to_rect(lay_.live_panel), 1.0f, UiColour{255, 255, 255, 220},
+                     dr::kLivePanelFill);
+
+    // The captions and the three previews. LIVE is the current frame, TILED is it
+    // 3x3 (the seam check), SHEET is the strip itself -- what the saved file holds.
+    const auto caption = [&](const panel::Placement& box, int32_t which) {
+        draw_line(ui, box.x,
+                  dr::text_y(ui, box.y - panel::kCaptionBand - 1.0f, panel::kCaptionBand,
+                             11.0f),
+                  panel::kCaptions[which], dr::kCaptionText, dr::px_scale(11.0f));
+    };
+    const liquid::Strip& strip = strip_;
+    const bool have = generated_ && !strip.pixels.empty() && strip.frames > 0;
+    const int32_t cur = have ? std::clamp(frame_, 0, strip.frames - 1) : 0;
+
+    caption(lay_.live_box, 0);
+    caption(lay_.tiled_box, 1);
+    caption(lay_.sheet_box, 2);
+
+    if (have) {
+        // LIVE and TILED are square frames in KEEP_ASPECT boxes; SHEET is the whole
+        // strip -- `width` cells across, `frame_size * frames` rows down.
+        const farlands::ui::Rect live = dr::fit_inside(dr::to_rect(lay_.live_box),
+                                                       strip.width, strip.frame_size);
+        const farlands::ui::Rect tiled = dr::fit_inside(dr::to_rect(lay_.tiled_box),
+                                                        strip.width, strip.frame_size);
+        const farlands::ui::Rect sheet = dr::fit_inside(
+            dr::to_rect(lay_.sheet_box), strip.width,
+            static_cast<float>(strip.frame_size) * strip.frames);
+        draw_pixels(ui, live, [&strip, cur](float u, float v) {
+            return frame_texel(strip, cur, u, v);
+        });
+        // TILED: the same frame three across and down, seams left visible.
+        draw_pixels(ui, tiled, [&strip, cur](float u, float v) {
+            const float tu = u * 3.0f - std::floor(u * 3.0f);
+            const float tv = v * 3.0f - std::floor(v * 3.0f);
+            return frame_texel(strip, cur, tu, tv);
+        });
+        // SHEET: the strip's own pixels, frames stacked downward.
+        draw_pixels(ui, sheet, [&strip](float u, float v) {
+            const float gx = u * strip.width;
+            const float gy = v * strip.height;
+            const int32_t px = std::min(strip.width - 1,
+                                        static_cast<int32_t>(gx));
+            const int32_t py = std::min(strip.height - 1,
+                                        static_cast<int32_t>(gy));
+            return strip.pixels.data() +
+                   (static_cast<std::size_t>(py) * strip.width +
                     static_cast<std::size_t>(px)) * 4u;
         });
+        // The eight thumbnails: frames 0..7, wrapping when the strip is shorter.
+        for (int32_t i = 0; i < lab::kThumbnails; ++i) {
+            const int32_t frame = i % strip.frames;
+            draw_pixels(ui, dr::to_rect(lay_.thumbs[i]),
+                        [&strip, frame](float u, float v) {
+                            return frame_texel(strip, frame, u, v);
+                        });
+            frame_edge(ui, dr::to_rect(lay_.thumbs[i]));
+        }
+    }
+    for (const panel::Placement* box : {&lay_.live_box, &lay_.tiled_box, &lay_.sheet_box}) {
+        frame_edge(ui, dr::to_rect(*box));
     }
 
-    draw_line(ui, boxes_.panel.x + 8.0f * page,
-              boxes_.panel.y + boxes_.panel.h - 12.0f * page,
-              // The game's title line, in its words and its capitals
-              // (`liquid_texture_lab_ui.cpp:107`). Its em dash is a glyph the HUD's bitmap font
-              // does not carry, so the same line uses a hyphen here.
-              "LIQUID TEXTURE LAB   -   ESC to close", kHintText, text_scale);
+    // "FRAMES 0-7" over the thumbnail grid.
+    draw_line(ui, lay_.thumbs_label.x,
+              dr::text_y(ui, lay_.thumbs_label.y, lay_.thumbs_label.h, 12.0f), "FRAMES 0-7",
+              dr::kRowLabel, dr::px_scale(12.0f));
+
+    // The status readout, the game's own two lines.
+    if (generated_) {
+        char line1[160] = {};
+        std::snprintf(line1, sizeof line1,
+                      "%s  %dx%d  %d frames (strip %dx%d)  %s  %.1f ms",
+                      lab::kStyles[style_index_], settings_.resolution,
+                      settings_.resolution, strip_.frames, strip_.width,
+                      strip_.height, strip_.looped ? "loop" : "no loop", generate_ms_);
+        char line2[160] = {};
+        std::snprintf(line2, sizeof line2, "flat top %.1f%%   flat bottom %.1f%%",
+                      flat_high_ * 100.0, flat_low_ * 100.0);
+        draw_line(ui, lay_.status.x, dr::text_y(ui, lay_.status.y, 15.0f, 12.0f), line1,
+                  dr::kStatusText, dr::px_scale(12.0f));
+        draw_line(ui, lay_.status.x, dr::text_y(ui, lay_.status.y + 15.0f, 15.0f, 12.0f),
+                  line2, dr::kStatusText, dr::px_scale(12.0f));
+    }
+    draw_line(ui, lay_.live_label.x,
+              dr::text_y(ui, lay_.live_label.y, lay_.live_label.h, 12.0f),
+              live_line_.empty() ? "live: off" : live_line_.c_str(), dr::kLiveText,
+              dr::px_scale(12.0f));
+    draw_line(ui, lay_.world_label.x,
+              dr::text_y(ui, lay_.world_label.y, lay_.world_label.h, 12.0f),
+              world_line_.empty() ? "world: animator not running" : world_line_.c_str(),
+              dr::kWorldText, dr::px_scale(12.0f));
 }
 
 void draw_liquid_lab(UiRenderer& ui, VkExtent2D extent, float scale) {

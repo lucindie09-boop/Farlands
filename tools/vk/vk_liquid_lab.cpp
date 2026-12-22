@@ -123,17 +123,23 @@ int run_liquid_lab_demo() {
 
     // --- the panel's layout ---------------------------------------------------
     const farlands::ui::liquid_lab_panel::Layout layout =
-        farlands::ui::liquid_lab_panel::layout_of(0.0f, 0.0f, 640.0f, 360.0f, 1.0f);
-    std::printf("[v1] liquid lab: layout label %.0f, pitch %.0f, previews %.0fx%.0f at %.0f,%.0f "
-                "and %.0f,%.0f, %d thumbs of %.0f\n",
-                static_cast<double>(layout.label_w), static_cast<double>(layout.row_pitch),
-                static_cast<double>(layout.previews[0].w),
-                static_cast<double>(layout.previews[0].h),
-                static_cast<double>(layout.previews[0].x),
-                static_cast<double>(layout.previews[0].y),
-                static_cast<double>(layout.previews[1].x),
-                static_cast<double>(layout.previews[1].y),
-                static_cast<int>(lab::kThumbnails), static_cast<double>(layout.thumbs[0].w));
+        farlands::ui::liquid_lab_panel::layout_of(1280.0f, 720.0f);
+    std::printf("[v1] liquid lab: layout panel %.0fx%.0f, settings %.0fx%.0f, preview "
+                "%.0fx%.0f, footer %.0fx%.0f, column %.0f content %.0f, live %.0fx%.0f, "
+                "tiled %.0fx%.0f, sheet %.0fx%.0f, %d thumbs of %.0f\n",
+                static_cast<double>(layout.panel.w), static_cast<double>(layout.panel.h),
+                static_cast<double>(layout.settings.w), static_cast<double>(layout.settings.h),
+                static_cast<double>(layout.preview.w), static_cast<double>(layout.preview.h),
+                static_cast<double>(layout.footer.w), static_cast<double>(layout.footer.h),
+                static_cast<double>(layout.column_w),
+                static_cast<double>(layout.column_content_h),
+                static_cast<double>(layout.live_box.w), static_cast<double>(layout.live_box.h),
+                static_cast<double>(layout.tiled_box.w),
+                static_cast<double>(layout.tiled_box.h),
+                static_cast<double>(layout.sheet_box.w),
+                static_cast<double>(layout.sheet_box.h),
+                static_cast<int>(lab::kThumbnails),
+                static_cast<double>(layout.thumbs[0].w));
 
     // --- a strip, through the same generator the animator plays ---------------
     const liquid::Settings settings = liquid::style_settings(liquid::Style::Water, 16);

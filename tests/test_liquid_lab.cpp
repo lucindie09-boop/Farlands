@@ -102,26 +102,79 @@ TEST_CASE("the live push needs the world's layer and the strip to be the same si
     CHECK(lab::live_answer(32, 16) == "Live refused: the world's layer is 32 px, the strip is 16");
 }
 
-TEST_CASE("the panel puts three previews and eight thumbnails beside the rows") {
-    const panel::Layout layout = panel::layout_of(0.0f, 0.0f, 640.0f, 360.0f, 1.0f);
-    // The label column and the row pitch are the game's own units.
-    CHECK(layout.label_w == doctest::Approx(140.0f));
-    CHECK(layout.row_pitch == doctest::Approx(24.0f));
-    // The two previews of the first row are side by side and do not overlap.
-    CHECK(layout.previews[0].w == doctest::Approx(140.0f));
-    CHECK(layout.previews[0].h == doctest::Approx(110.0f));
-    CHECK(layout.previews[1].x > layout.previews[0].x + layout.previews[0].w);
-    CHECK(layout.previews[1].y == doctest::Approx(layout.previews[0].y));
-    // The sheet sits under them.
-    CHECK(layout.previews[2].y > layout.previews[0].y + layout.previews[0].h);
-    // Eight thumbnails, four across, two down, each 32 units.
+TEST_CASE("the panel fills the window less its margin, previews beside the rows") {
+    const panel::Layout layout = panel::layout_of(1280.0f, 720.0f);
+    // The shell is the window less the MarginContainer's 16 px, and the content
+    // inside it the stylebox's 10 px.
+    CHECK(layout.panel.x == doctest::Approx(16.0f));
+    CHECK(layout.panel.y == doctest::Approx(16.0f));
+    CHECK(layout.panel.w == doctest::Approx(1248.0f));
+    CHECK(layout.panel.h == doctest::Approx(688.0f));
+    CHECK(layout.content.x == doctest::Approx(26.0f));
+    CHECK(layout.content.w == doctest::Approx(1228.0f));
+    // The body splits 1.0 : 1.5 between the settings scroll and the preview column.
+    CHECK(layout.settings.w == doctest::Approx((layout.body.w - 12.0f) * 0.4f));
+    CHECK(layout.preview.w == doctest::Approx((layout.body.w - 12.0f) * 0.6f));
+    CHECK(layout.preview.x > layout.settings.x + layout.settings.w);
+    // Two settings columns inside the scroll, 14 px apart.
+    CHECK(layout.column_w == doctest::Approx((layout.settings.w - 14.0f) * 0.5f));
+    CHECK(layout.column_x[1] > layout.column_x[0]);
+    // The previews sit inside the live panel: LIVE and TILED share a row, SHEET under.
+    CHECK(layout.live_box.y == doctest::Approx(layout.tiled_box.y));
+    CHECK(layout.sheet_box.y > layout.live_box.y + layout.live_box.h);
+    CHECK(layout.live_box.x < layout.tiled_box.x);
+    // Eight thumbnails, four across, two down, each 32 px.
     CHECK(lab::kThumbnails == 8);
     CHECK(layout.thumbs[0].w == doctest::Approx(32.0f));
     CHECK(layout.thumbs[4].x == doctest::Approx(layout.thumbs[0].x));
     CHECK(layout.thumbs[4].y > layout.thumbs[0].y);
     CHECK(layout.thumbs[3].x > layout.thumbs[0].x);
-    // The rows' column ends before the previews begin.
-    CHECK(layout.rows.x + layout.rows.w < layout.previews[0].x);
+    // The status lines stack under the live panel, inside the preview column.
+    CHECK(layout.status.y > layout.live_panel.y + layout.live_panel.h);
+    CHECK(layout.world_label.y > layout.live_label.y);
+    CHECK(layout.footer.y + layout.footer.h <= layout.content.y + layout.content.h + 0.01f);
+}
+
+TEST_CASE("the settings columns carry the game's own rows") {
+    // Left: STYLE header, preset, seed row, SHAPE header, eight sliders, LOOP header,
+    // the loop check and its window slider.
+    CHECK(panel::kLeftRowCount == 15);
+    CHECK(panel::kLeftRows[0].kind == panel::RowKind::kSection);
+    CHECK(panel::kLeftRows[1].kind == panel::RowKind::kPreset);
+    CHECK(panel::kLeftRows[2].kind == panel::RowKind::kSeed);
+    CHECK(panel::kLeftRows[4].slider == 0);
+    CHECK(panel::kLeftRows[11].slider == 7);
+    CHECK(panel::kLeftRows[13].check == 2);
+    CHECK(panel::kLeftRows[14].slider == 8);
+    // Right: AUTOMATON header, kernel row, ten sliders, two checks, RAMP header,
+    // the stops row and the two ramp sliders.
+    CHECK(panel::kRightRowCount == 18);
+    CHECK(panel::kRightRows[1].kind == panel::RowKind::kKernel);
+    CHECK(panel::kRightRows[2].slider == 9);
+    CHECK(panel::kRightRows[11].slider == 18);
+    CHECK(panel::kRightRows[12].check == 0);
+    CHECK(panel::kRightRows[13].check == 1);
+    CHECK(panel::kRightRows[15].kind == panel::RowKind::kStops);
+    CHECK(panel::kRightRows[16].slider == 19);
+    CHECK(panel::kRightRows[17].slider == 20);
+    // Every slider the table holds is placed exactly once across the two columns.
+    int32_t placed = 0;
+    for (int32_t i = 0; i < panel::kLeftRowCount; ++i) {
+        if (panel::kLeftRows[i].kind == panel::RowKind::kSlider) ++placed;
+    }
+    for (int32_t i = 0; i < panel::kRightRowCount; ++i) {
+        if (panel::kRightRows[i].kind == panel::RowKind::kSlider) ++placed;
+    }
+    CHECK(placed == lab::kSliderCount);
+    // A column's rows stack with the 4 px separation and never overlap.
+    const panel::ColumnRow* rows = panel::kLeftRows;
+    float y = 0.0f;
+    for (int32_t i = 0; i < panel::kLeftRowCount; ++i) {
+        const panel::Placement r = panel::column_row_rect(0.0f, 100.0f, rows,
+                                                          panel::kLeftRowCount, i);
+        CHECK(r.y == doctest::Approx(y));
+        y += panel::row_height(rows[i]) + panel::kColumnSep;
+    }
 }
 
 TEST_CASE("a slider's knob and its value are the same rule read both ways") {
@@ -134,8 +187,9 @@ TEST_CASE("a slider's knob and its value are the same rule read both ways") {
     // Halfway along the track is the row's own snap of the halfway value.
     CHECK(panel::value_at(*coupling, 0.5f) == doctest::Approx(0.5));
     CHECK(panel::value_at(*coupling, 0.333f) == doctest::Approx(0.33));
-    // The label's decimals follow the step: a 0.001 row needs three.
-    CHECK(panel::label_decimals(*coupling) == 2);
+    // The label is the game's `String::num(value, 3)`: a fractional row always prints
+    // three decimals, an integral one none.
+    CHECK(panel::label_decimals(*coupling) == 3);
     CHECK(panel::label_decimals(*lab::slider_by_key("flow_gain")) == 3);
     CHECK(panel::label_decimals(*lab::slider_by_key("frames")) == 0);
 }

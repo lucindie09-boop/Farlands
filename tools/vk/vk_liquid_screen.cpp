@@ -1,31 +1,23 @@
 // The Liquid Texture Lab as a screen. See vk_liquid_screen.hpp.
 //
-// The panel is `ui/liquid_lab_panel.hpp`'s arithmetic and the rows are
-// `render/liquid_lab_state.hpp`'s table, so nothing here decides where a row sits or what it
-// can hold: this file turns a press into a setting, a setting into a generated strip, and the
-// strip into the three previews and the eight thumbnails. The strip's own Save (the `.rgba` the
-// animator reads and the `.json` sidecar) is the headless demo's file shape, written here
-// through the platform so a windowed run lands in its own `user://`.
+// This file owns the state: opening, the settings table's reads and writes, the
+// debounce and `liquid::generate`, playback, and the footer's layout. The pointer
+// lives in vk_liquid_screen_input.cpp, the picture in vk_liquid_screen_draw.cpp, and
+// the files in vk_liquid_screen_files.cpp; the shared helpers are
+// vk_liquid_screen_internal.hpp.
 
 #include "tools/vk/vk_liquid_screen.hpp"
 
 #include "core/platform.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
-#include "tools/vk/vk_menu_widgets.hpp"
-#include "tools/vk/vk_platform.hpp"
-#include "tools/vk/vk_widgets.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "tools/vk/vk_liquid_screen_internal.hpp"
+#include "tools/vk/vk_ui_font.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <filesystem>
-#include <fstream>
 #include <string>
-#include <system_error>
-#include <vector>
 
 namespace vk1 {
 namespace detail {
@@ -35,106 +27,7 @@ namespace {
 namespace lab = VoxelEngine::liquid_lab;
 namespace liquid = VoxelEngine::liquid;
 namespace panel = farlands::ui::liquid_lab_panel;
-
-// The page's own box, in atlas units: the game's panel is a 640 x 360 column pair.
-constexpr float kPageW = 640.0f;
-constexpr float kPageH = 360.0f;
-// The live push's own layer: the world samples one 16 px row of the liquid atlas.
-constexpr int32_t kWorldLayerWidth = 16;
-
-std::uint64_t digest_of(const std::vector<std::uint8_t>& bytes) {
-    std::uint64_t hash = 1469598103934665603ull;
-    for (const std::uint8_t byte : bytes) {
-        hash ^= byte;
-        hash *= 1099511628211ull;
-    }
-    return hash;
-}
-
-// `user://` becomes a real path: V1's own host when one is installed (a windowed run), and
-// the plain `user/` a headless demo uses when it is not.
-std::string real_path(const std::string& path) {
-    const std::string prefix = "user://";
-    if (path.rfind(prefix, 0) != 0) return path;
-    std::string resolved;
-    if (VkPlatform* host = VkPlatform::installed(); host != nullptr) {
-        resolved = host->resolve("user://");
-    }
-    if (resolved.empty()) resolved = "user/";
-    if (resolved.back() != '/' && resolved.back() != '\\') resolved += '/';
-    return resolved + path.substr(prefix.size());
-}
-
-bool write_file(const std::string& path, const std::vector<std::uint8_t>& bytes) {
-    const std::string real = real_path(path);
-    std::error_code code;
-    const std::filesystem::path parent = std::filesystem::path(real).parent_path();
-    if (!parent.empty()) std::filesystem::create_directories(parent, code);
-    std::ofstream out(real, std::ios::binary | std::ios::trunc);
-    if (!out) return false;
-    out.write(reinterpret_cast<const char*>(bytes.data()),
-              static_cast<std::streamsize>(bytes.size()));
-    return out.good();
-}
-
-// The strip file the animator reads: the header `vk_liquid.cpp` writes, then the RGBA pixels.
-std::vector<std::uint8_t> strip_file(const liquid::Strip& strip, int32_t frame_time) {
-    std::vector<std::uint8_t> out;
-    const auto put32 = [&out](std::uint32_t value) {
-        for (int shift = 0; shift < 32; shift += 8) {
-            out.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFFu));
-        }
-    };
-    for (const char c : std::string("FARLLIQ1")) out.push_back(static_cast<std::uint8_t>(c));
-    put32(1);
-    put32(static_cast<std::uint32_t>(strip.width));
-    put32(static_cast<std::uint32_t>(strip.frames));
-    put32(strip.looped ? 1u : 0u);
-    // The hold, then the frame time: the animator's hold is the strip's own frame time, which is
-    // what `vk_liquid.cpp` writes after `set_hold_ticks(settings.frame_time)`.
-    put32(static_cast<std::uint32_t>(frame_time));
-    put32(static_cast<std::uint32_t>(frame_time));
-    out.insert(out.end(), strip.pixels.begin(), strip.pixels.end());
-    return out;
-}
-
-// The sidecar, in the game's own shape: one key a row, the seed and the switches beside them.
-std::vector<std::uint8_t> sidecar_json(const liquid::Settings& s) {
-    const auto number = [](double value) {
-        char text[32] = {};
-        std::snprintf(text, sizeof text, "%.4g", value);
-        return std::string(text);
-    };
-    std::string out = "{\n";
-    out += "  \"resolution\": " + std::to_string(s.resolution) + ",\n";
-    out += "  \"frames\": " + std::to_string(s.frames) + ",\n";
-    out += "  \"frame_time\": " + std::to_string(s.frame_time) + ",\n";
-    out += "  \"interpolate\": " + std::to_string(s.interpolate) + ",\n";
-    out += "  \"warmup_steps\": " + std::to_string(s.warmup_steps) + ",\n";
-    out += "  \"steps_per_frame\": " + std::to_string(s.steps_per_frame) + ",\n";
-    out += "  \"shift_rows\": " + std::to_string(s.shift_rows) + ",\n";
-    out += "  \"shift_period\": " + std::to_string(s.shift_period) + ",\n";
-    out += "  \"loop_window\": " + std::to_string(s.loop_window) + ",\n";
-    out += "  \"surface_divisor\": " + number(s.surface_divisor) + ",\n";
-    out += "  \"flow_coupling\": " + number(s.flow_coupling) + ",\n";
-    out += "  \"flow_gain\": " + number(s.flow_gain) + ",\n";
-    out += "  \"surge_decay\": " + number(s.surge_decay) + ",\n";
-    out += "  \"excite_chance\": " + number(s.excite_chance) + ",\n";
-    out += "  \"excite_strength\": " + number(s.excite_strength) + ",\n";
-    out += "  \"warp_shift\": " + number(s.warp_shift) + ",\n";
-    out += "  \"field_scale\": " + number(s.field_scale) + ",\n";
-    out += "  \"ramp_curve\": " + number(s.ramp_curve) + ",\n";
-    out += "  \"grain\": " + number(s.grain) + ",\n";
-    out += "  \"ramp_stops\": " + std::to_string(s.ramp_stops) + ",\n";
-    out += "  \"posterize\": " + std::to_string(s.posterize) + ",\n";
-    out += "  \"seed\": " + std::to_string(s.seed) + ",\n";
-    out += std::string("  \"kernel\": \"") + liquid::kernel_name(s.kernel) + "\",\n";
-    out += std::string("  \"flow_box\": ") + (s.flow_box ? "true" : "false") + ",\n";
-    out += std::string("  \"wrap\": ") + (s.wrap ? "true" : "false") + ",\n";
-    out += std::string("  \"loop\": ") + (s.loop ? "true" : "false") + "\n";
-    out += "}\n";
-    return std::vector<std::uint8_t>(out.begin(), out.end());
-}
+namespace fd = liquid_screen_detail;
 
 }  // namespace
 
@@ -148,55 +41,123 @@ void LiquidLabScreen::open() {
     laid_out_ = false;
     hover_row_ = -1;
     drag_row_ = -1;
+    drag_column_ = -1;
     left_prev_ = false;
     scroll_ = 0.0f;
-    // A screen that opens is a screen that generates once, at once: the preview column is the
-    // panel's whole point and an empty one is not a lab.
+    open_pick_ = kPickNone;
+    picker_stop_ = -1;
+    playing_ = true;
+    frame_ = 0;
+    accum_ = 0.0;
+    draw_clock_ = -1.0;
+    live_on_ = false;
     changed_ = true;
     changed_at_ = -1.0;
-    std::printf("[v1] liquid lab screen: %d rows (%d sliders, %d checks, %d options), name '%s' "
-                "(V1 has no text field here)\n",
-                static_cast<int>(kRowItems), static_cast<int>(kSliderRows),
-                static_cast<int>(kCheckRows), static_cast<int>(kOptionRows), lab::kDefaultName);
+    seed_field_.clear();
+    {
+        char text[24] = {};
+        std::snprintf(text, sizeof text, "%u", settings_.seed);
+        seed_field_.insert(text);
+    }
+    seed_field_.focused = false;
+    seed_dirty_ = false;
+    name_field_.clear();
+    name_field_.insert(lab::kDefaultName);
+    name_field_.focused = false;
+    refresh_load_list();
+    live_line_ = "live: off";
+    world_line_ = "world: animator not running";
+    std::printf("[v1] liquid lab screen: open, %d+%d settings rows, %d saved strips\n",
+                panel::kLeftRowCount, panel::kRightRowCount,
+                static_cast<int>(load_names_.size()));
     std::fflush(stdout);
 }
 
 void LiquidLabScreen::close() {
+    // The seed's LineEdit commits on focus_exited, and closing the lab is the
+    // biggest focus exit there is.
+    commit_seed();
     open_ = false;
     drag_row_ = -1;
+    drag_column_ = -1;
     hover_row_ = -1;
+    open_pick_ = kPickNone;
+    picker_stop_ = -1;
+    seed_field_.focused = false;
+    name_field_.focused = false;
 }
 
 void LiquidLabScreen::mark_changed() {
     changed_ = true;
-    changed_at_ = farlands::active_platform().monotonic_seconds();
+    changed_at_ = fd::now_seconds();
+}
+
+void LiquidLabScreen::regenerate() {
+    const double started = fd::now_seconds();
+    strip_ = liquid::generate(settings_);
+    generate_ms_ = (fd::now_seconds() - started) * 1000.0;
+    generated_ = true;
+    changed_ = false;
+    frame_ = 0;
+    accum_ = 0.0;
+    ++generated_once_;
+    // The flatness readout, the game's own measure: sample at most 4096 pixels and count
+    // the ones sitting exactly on the bottom/top ramp stop.
+    flat_low_ = 0.0;
+    flat_high_ = 0.0;
+    const int32_t stops = std::clamp(settings_.ramp_stops, 2, liquid::kMaxRampStops);
+    const auto ramp_byte = [&](int stop, int channel) {
+        double v = std::clamp(static_cast<double>(settings_.ramp[stop][channel]), 0.0, 1.0);
+        if (settings_.posterize > 1 && channel < 3) {
+            v = std::round(v * (settings_.posterize - 1)) / (settings_.posterize - 1);
+        }
+        return static_cast<int>(std::lround(v * 255.0));
+    };
+    if (!strip_.pixels.empty()) {
+        const std::size_t cells = strip_.pixels.size() / 4;
+        const std::size_t stride = std::max<std::size_t>(1, cells / 4096);
+        std::size_t total = 0, at_low = 0, at_high = 0;
+        for (std::size_t i = 0; i < cells; i += stride) {
+            const std::uint8_t* px = strip_.pixels.data() + i * 4;
+            ++total;
+            if (px[0] == ramp_byte(0, 0) && px[1] == ramp_byte(0, 1) &&
+                px[2] == ramp_byte(0, 2)) {
+                ++at_low;
+            } else if (px[0] == ramp_byte(stops - 1, 0) &&
+                       px[1] == ramp_byte(stops - 1, 1) &&
+                       px[2] == ramp_byte(stops - 1, 2)) {
+                ++at_high;
+            }
+        }
+        if (total > 0) {
+            flat_low_ = static_cast<double>(at_low) / total;
+            flat_high_ = static_cast<double>(at_high) / total;
+        }
+    }
+    std::printf("[v1] liquid lab screen: strip %dx%d, %d frames, digest %016llx, %.1f ms\n",
+                strip_.width, strip_.frame_size, strip_.frames,
+                static_cast<unsigned long long>(fd::digest_of(strip_.pixels)), generate_ms_);
+    std::fflush(stdout);
+}
+
+void LiquidLabScreen::advance_frame() {
+    if (!generated_ || strip_.frames <= 0) return;
+    // The game's own wrap: a looping strip's last frame IS the first frame's image, so the
+    // frame after it is index 1 (`liquid_texture_lab_generate.cpp` advance).
+    int32_t next = frame_ + 1;
+    if (next >= strip_.frames) next = (strip_.looped && strip_.frames > 1) ? 1 : 0;
+    frame_ = next;
 }
 
 std::uint32_t LiquidLabScreen::roll_seed() {
-    // A counter that starts from the clock, so two runs do not roll the same strip, and moves
-    // every press: the game asks `randi()`, and this needs no global random state.
     if (roll_state_ == 0) {
-        roll_state_ = static_cast<std::uint32_t>(
-            farlands::active_platform().monotonic_seconds() * 1000000.0);
+        roll_state_ = static_cast<std::uint32_t>(fd::now_seconds() * 1000000.0);
         if (roll_state_ == 0) roll_state_ = 0x2545F491u;
     }
     roll_state_ = roll_state_ * 1664525u + 1013904223u;
     return roll_state_ & 0x7FFFFFFFu;
 }
 
-void LiquidLabScreen::regenerate() {
-    strip_ = liquid::generate(settings_);
-    generated_ = true;
-    changed_ = false;
-    ++generated_once_;
-    std::printf("[v1] liquid lab screen: strip %dx%d, %d frames, digest %016llx\n", strip_.width,
-                strip_.frame_size, strip_.frames,
-                static_cast<unsigned long long>(digest_of(strip_.pixels)));
-    std::fflush(stdout);
-}
-
-// The row's setting, by the table's own index: the slider table's order, so a row and its
-// field cannot drift apart.
 double LiquidLabScreen::slider_value(int32_t index) const {
     switch (index) {
         case 0: return settings_.resolution;
@@ -252,223 +213,150 @@ bool LiquidLabScreen::set_slider_value(int32_t index, double value) {
     return true;
 }
 
-void LiquidLabScreen::layout(VkExtent2D extent, float scale) {
-    // The page is 640 x 360 units; a window that cannot hold that at the HUD's scale gets a
-    // smaller page, because a plate wider than the screen is a screen nobody can read.
-    const float width = static_cast<float>(extent.width);
-    const float height = static_cast<float>(extent.height);
-    const float fit_w = extent.width > 0 ? width * 0.96f / kPageW : 0.0f;
-    const float fit_h = extent.height > 0 ? height * 0.92f / kPageH : 0.0f;
-    const float page = std::max(0.5f, std::min(scale, std::min(fit_w, fit_h)));
-    const float w = kPageW * page;
-    const float h = kPageH * page;
-    boxes_.panel.x = (static_cast<float>(extent.width) - w) * 0.5f;
-    boxes_.panel.y = (static_cast<float>(extent.height) - h) * 0.5f;
-    boxes_.panel.w = w;
-    boxes_.panel.h = h;
-    const panel::Layout placed =
-        panel::layout_of(boxes_.panel.x, boxes_.panel.y, w, h, page);
-    boxes_.rows = farlands::ui::Rect{placed.rows.x, placed.rows.y, placed.rows.w, placed.rows.h};
-    boxes_.pitch = placed.row_pitch;
-    boxes_.label_w = placed.label_w;
-    for (int32_t i = 0; i < panel::kPreviewCount; ++i) {
-        boxes_.previews[i] = farlands::ui::Rect{placed.previews[i].x, placed.previews[i].y,
-                                                placed.previews[i].w, placed.previews[i].h};
-    }
-    for (int32_t i = 0; i < lab::kThumbnails; ++i) {
-        boxes_.thumbs[i] = farlands::ui::Rect{placed.thumbs[i].x, placed.thumbs[i].y,
-                                              placed.thumbs[i].w, placed.thumbs[i].h};
-    }
-    laid_out_ = true;
+const LiquidLabScreen::ColumnRow* LiquidLabScreen::column_rows(int32_t column) {
+    return column == 0 ? panel::kLeftRows : panel::kRightRows;
 }
 
-bool LiquidLabScreen::row_rect(int32_t item, float& x, float& y, float& w, float& h) const {
-    if (!laid_out_ || item < 0 || item >= kRowItems) return false;
-    x = boxes_.rows.x;
-    y = boxes_.rows.y + (static_cast<float>(item) - scroll_) * boxes_.pitch;
-    w = boxes_.rows.w;
-    h = boxes_.pitch * 0.92f;
-    // A row wholly outside the column is not drawn and not answered: the batch has no
-    // scissor, so a half row would stand on the plate's own edge.
-    if (y < boxes_.rows.y - 1.0f || y + h > boxes_.rows.y + boxes_.rows.h + 1.0f) return false;
+int32_t LiquidLabScreen::column_count(int32_t column) {
+    return column == 0 ? panel::kLeftRowCount : panel::kRightRowCount;
+}
+
+void LiquidLabScreen::layout(VkExtent2D extent) {
+    lay_ = panel::layout_of(static_cast<float>(extent.width),
+                            static_cast<float>(extent.height));
+    laid_out_ = true;
+    // The scroll range: the taller column's content less the viewport.
+    const float most = std::max(0.0f, lay_.column_content_h - lay_.settings.h);
+    scroll_ = std::clamp(scroll_, 0.0f, most);
+    // The colour picker's popup: the shared 340x478 control centred in the window,
+    // OK/Cancel centred under it. Fixed pixels, as the makers' picker is.
+    constexpr float kPopupH = ColourPicker::kHeight + 8.0f + panel::kButtonH + 8.0f;
+    const float pw = ColourPicker::kWidth;
+    const float ph = kPopupH;
+    const float pop_x = (static_cast<float>(extent.width) - pw) * 0.5f;
+    const float pop_y = (static_cast<float>(extent.height) - ph) * 0.5f;
+    picker_rect_ = farlands::ui::Rect{pop_x, pop_y, pw, ColourPicker::kHeight};
+    const float btn_w = 64.0f;
+    const float btn_y = pop_y + ColourPicker::kHeight + 8.0f;
+    picker_ok_rect_ = farlands::ui::Rect{pop_x + (pw - 2.0f * btn_w - 6.0f) * 0.5f, btn_y,
+                                         btn_w, panel::kButtonH};
+    picker_cancel_rect_ =
+        farlands::ui::Rect{picker_ok_rect_.x + btn_w + 6.0f, btn_y, btn_w, panel::kButtonH};
+}
+
+bool LiquidLabScreen::row_rect(int32_t column, int32_t index, float& x, float& y, float& w,
+                               float& h) const {
+    if (!laid_out_ || column < 0 || column > 1) return false;
+    const ColumnRow* rows = column_rows(column);
+    const int32_t count = column_count(column);
+    if (index < 0 || index >= count) return false;
+    const panel::Placement cell =
+        panel::column_row_rect(lay_.column_x[column], lay_.column_w, rows, count, index);
+    const float top = lay_.settings.y;
+    const float bottom = lay_.settings.y + lay_.settings.h;
+    y = top + cell.y - scroll_;
+    // A row wholly outside the viewport is clipped by the ScrollContainer; one that
+    // straddles the edge is clipped too, so only rows fully inside answer a press.
+    // (The batch has no scissor, so a half row would stand on the viewport's edge.)
+    if (y < top || y + cell.h > bottom) return false;
+    x = cell.x;
+    w = cell.w;
+    h = cell.h;
     return true;
 }
 
-int32_t LiquidLabScreen::row_at(float px, float py) const {
-    if (!laid_out_ || boxes_.rows.w <= 0.0f || boxes_.pitch <= 0.0f) return -1;
-    if (!boxes_.rows.contains(px, py)) return -1;
-    const int32_t offset = static_cast<int32_t>((py - boxes_.rows.y) / boxes_.pitch);
-    const int32_t item = offset + static_cast<int32_t>(scroll_ + 0.5f);
-    if (item < 0 || item >= kRowItems) return -1;
-    float x = 0.0f;
-    float y = 0.0f;
-    float w = 0.0f;
-    float h = 0.0f;
-    if (!row_rect(item, x, y, w, h)) return -1;
-    return item;
-}
-
-void LiquidLabScreen::press_row(int32_t item, float px) {
-    if (item < 0 || item >= kRowItems) return;
-    if (item < kSliderRows) {
-        const lab::SliderRow* row = lab::slider_at(item);
-        if (row == nullptr) return;
-        float x = 0.0f;
-        float y = 0.0f;
+void LiquidLabScreen::layout_footer(UiRenderer* ui) {
+    foot_.clear();
+    foot_.reserve(static_cast<std::size_t>(kFootCount));
+    // Text metrics for the auto-sized buttons: the same scale the draw uses for the
+    // footer's 13 px labels. `ui` may be null in the headless demo; then a flat
+    // per-character estimate stands in.
+    const float text_scale = hud_detail::font_scale(13.0f);
+    const auto text_w = [ui, text_scale](const char* s) {
         float w = 0.0f;
-        float h = 0.0f;
-        if (!row_rect(item, x, y, w, h) || w <= 0.0f) return;
-        const float fraction = std::clamp((px - x) / w, 0.0f, 1.0f);
-        if (set_slider_value(item, panel::value_at(*row, fraction))) mark_changed();
-        drag_row_ = item;
-        return;
-    }
-    int32_t index = item - kSliderRows;
-    if (index < lab::kCheckCount) {
-        if (index == 0) {
-            settings_.flow_box = !settings_.flow_box;
+        if (ui != nullptr) {
+            w = static_cast<float>(text_width(ui->font(), s)) * text_scale;
         } else {
-            settings_.wrap = !settings_.wrap;
+            for (const char* p = s; p != nullptr && *p != '\0'; ++p) w += 7.0f;
         }
-        std::printf("[v1] liquid lab screen: %s %s\n", lab::kChecks[index].key,
-                    (index == 0 ? settings_.flow_box : settings_.wrap) ? "on" : "off");
-        mark_changed();
-        return;
+        return w;
+    };
+    // Godot's Button is its label plus the stylebox's content margins and the art's
+    // border; ~14 px of chrome either side reads right beside the pickers.
+    const auto button_w = [&](const char* label) {
+        return std::max(34.0f, text_w(label) + 14.0f);
+    };
+    float x = lay_.footer.x;
+    const float y = lay_.footer.y;
+    const float h = lay_.footer.h;
+    const auto add = [&](FootKind kind, const char* label) {
+        FootWidget w;
+        w.kind = kind;
+        w.rect = farlands::ui::Rect{x, y, button_w(label), h};
+        foot_.push_back(w);
+        x += w.rect.w + 6.0f;
+    };
+    add(kPlay, playing_ ? "Pause" : "Play");
+    add(kStep, "Step");
+    add(kRegenerate, "Regenerate");
+    add(kResetStyle, "Reset style");
+    // The "Name" label and its field.
+    {
+        FootWidget w;
+        w.kind = kNameLabel;
+        w.rect = farlands::ui::Rect{x, y + (h - 14.0f) * 0.5f, text_w("Name"), 14.0f};
+        foot_.push_back(w);
+        x += w.rect.w + 6.0f;
     }
-    index -= lab::kCheckCount;
-    if (index < lab::kLoopCheckCount) {
-        settings_.loop = !settings_.loop;
-        std::printf("[v1] liquid lab screen: loop %s\n", settings_.loop ? "on" : "off");
-        mark_changed();
-        return;
+    {
+        const float w = std::max(110.0f, text_w(name_field_.text.c_str()) + 16.0f);
+        FootWidget widget;
+        widget.kind = kNameEdit;
+        widget.rect = farlands::ui::Rect{x, y + (h - panel::kEditH) * 0.5f, w, panel::kEditH};
+        foot_.push_back(widget);
+        name_edit_rect_ = widget.rect;
+        x += w + 6.0f;
     }
-    index -= lab::kLoopCheckCount;
-    if (index < kOptionRows) {
-        if (index == 0) {
-            settings_.kernel = static_cast<liquid::Kernel>(
-                (static_cast<int32_t>(settings_.kernel) + 1) % liquid::kKernelCount);
-            std::printf("[v1] liquid lab screen: kernel %s\n",
-                        liquid::kernel_name(settings_.kernel));
-        } else if (index == 1) {
-            style_index_ = (style_index_ + 1) % liquid::kStyleCount;
-            settings_ = liquid::style_settings(static_cast<liquid::Style>(style_index_),
-                                               settings_.resolution);
-            std::printf("[v1] liquid lab screen: style %s\n",
-                        liquid::style_name(static_cast<liquid::Style>(style_index_)));
-        } else {
-            target_index_ = (target_index_ + 1) % lab::kTargetCount;
-            std::printf("[v1] liquid lab screen: target %s (V1 has no Bind)\n",
-                        lab::kTargets[target_index_]);
+    add(kSave, "Save");
+    add(kDelete, "Delete");
+    // The load picker: at least 130 px, as wide as its longest item plus the arrow.
+    {
+        float widest = text_w("Load");
+        for (const std::string& name : load_names_) {
+            widest = std::max(widest, text_w(name.c_str()));
         }
-        mark_changed();
-        return;
+        const float w = std::max(130.0f, widest + 22.0f);
+        FootWidget widget;
+        widget.kind = kLoadPick;
+        widget.rect = farlands::ui::Rect{x, y + (h - panel::kEditH) * 0.5f, w, panel::kEditH};
+        foot_.push_back(widget);
+        load_pick_rect_ = widget.rect;
+        x += w + 6.0f;
     }
-    index -= kOptionRows;
-    // The five actions: the name, Roll, Save, Live, Close. Roll stands beside the name because
-    // the game puts it beside the seed field the name stands in for.
-    if (index == 0) {
-        std::printf("[v1] liquid lab screen: the strip saves as '%s'\n", lab::kDefaultName);
-        return;
+    add(kLoad, "Load");
+    {
+        FootWidget w;
+        w.kind = kLiveLabel;
+        w.rect = farlands::ui::Rect{x, y + (h - 14.0f) * 0.5f, text_w("Live onto"), 14.0f};
+        foot_.push_back(w);
+        x += w.rect.w + 6.0f;
     }
-    if (index == 1) {
-        settings_.seed = roll_seed();
-        std::printf("[v1] liquid lab screen: roll seed %u\n", settings_.seed);
-        std::fflush(stdout);
-        mark_changed();
-        return;
+    {
+        float widest = 0.0f;
+        for (const char* target : lab::kTargets) widest = std::max(widest, text_w(target));
+        const float w = std::max(56.0f, widest + 22.0f);
+        FootWidget widget;
+        widget.kind = kTargetPick;
+        widget.index = target_index_;
+        widget.rect = farlands::ui::Rect{x, y + (h - panel::kEditH) * 0.5f, w, panel::kEditH};
+        foot_.push_back(widget);
+        target_pick_rect_ = widget.rect;
+        x += w + 6.0f;
     }
-    if (index == 2) {
-        save();
-        return;
-    }
-    if (index == 3) {
-        const std::string answer = lab::live_answer(kWorldLayerWidth, strip_.width);
-        std::snprintf(live_line_, sizeof live_line_, "%s", answer.c_str());
-        std::printf("[v1] liquid lab screen: %s\n", answer.c_str());
-        std::fflush(stdout);
-        return;
-    }
-    close();
-}
-
-void LiquidLabScreen::scroll(double notches) {
-    if (!open_ || notches == 0.0 || !laid_out_ || boxes_.pitch <= 0.0f) return;
-    const float visible = boxes_.rows.h / boxes_.pitch;
-    const float most = std::max(0.0f, static_cast<float>(kRowItems) - visible);
-    // Three rows a notch, the game's own step.
-    scroll_ = std::clamp(scroll_ - static_cast<float>(notches) * 3.0f, 0.0f, most);
-}
-
-void LiquidLabScreen::pointer(Window& window, float px, float py) {
-    if (!open_) return;
-    scroll(window.take_wheel());
-    hover_row_ = row_at(px, py);
-    const bool down = window.mouse_down(MouseButton::kLeft);
-    if (down && !left_prev_) {
-        press_row(hover_row_, px);
-    } else if (down && drag_row_ >= 0 && drag_row_ < kSliderRows) {
-        const lab::SliderRow* row = lab::slider_at(drag_row_);
-        float x = 0.0f;
-        float y = 0.0f;
-        float w = 0.0f;
-        float h = 0.0f;
-        if (row != nullptr && row_rect(drag_row_, x, y, w, h) && w > 0.0f) {
-            const float fraction = std::clamp((px - x) / w, 0.0f, 1.0f);
-            if (set_slider_value(drag_row_, panel::value_at(*row, fraction))) mark_changed();
-        }
-    }
-    if (!down) drag_row_ = -1;
-    left_prev_ = down;
-}
-
-// The value a row prints beside its label, in the row's own decimals.
-void LiquidLabScreen::save() {
-    if (!generated_) regenerate();
-    const std::string base = lab::save_base("");
-    const std::string pixels_path = lab::strip_path(base, "rgba");
-    const std::string sidecar_path = lab::strip_path(base, "json");
-    const std::vector<std::uint8_t> pixels = strip_file(strip_, settings_.frame_time);
-    const std::vector<std::uint8_t> sidecar = sidecar_json(settings_);
-    if (!write_file(pixels_path, pixels) || !write_file(sidecar_path, sidecar)) {
-        std::printf("[v1] liquid lab screen: cannot save %s\n", pixels_path.c_str());
-        std::fflush(stdout);
-        return;
-    }
-    std::printf("[v1] liquid lab screen: saved %s (%zu bytes) and %s (%zu bytes)\n",
-                pixels_path.c_str(), pixels.size(), sidecar_path.c_str(), sidecar.size());
-    std::fflush(stdout);
-}
-
-int LiquidLabScreen::demo() {
-    layout(VkExtent2D{1152, 648}, 2.0f);
-    std::printf("[v1] liquid lab screen: %d rows, panel %.0fx%.0f at %.0f,%.0f, rows column "
-                "%.0fx%.0f, pitch %.0f, label %.0f\n",
-                static_cast<int>(kRowItems), static_cast<double>(boxes_.panel.w),
-                static_cast<double>(boxes_.panel.h), static_cast<double>(boxes_.panel.x),
-                static_cast<double>(boxes_.panel.y), static_cast<double>(boxes_.rows.w),
-                static_cast<double>(boxes_.rows.h), static_cast<double>(boxes_.pitch),
-                static_cast<double>(boxes_.label_w));
-    for (int32_t i = 0; i < panel::kPreviewCount; ++i) {
-        std::printf("[v1] liquid lab screen: preview '%s' %.0fx%.0f at %.0f,%.0f\n",
-                    panel::kCaptions[i], static_cast<double>(boxes_.previews[i].w),
-                    static_cast<double>(boxes_.previews[i].h),
-                    static_cast<double>(boxes_.previews[i].x),
-                    static_cast<double>(boxes_.previews[i].y));
-    }
-    settings_ = liquid::style_settings(liquid::Style::Water, 16);
-    regenerate();
-    const int32_t after_last = lab::next_frame(strip_.frames - 1, strip_.frames, strip_.looped);
-    std::printf("[v1] liquid lab screen: after frame %d comes %d, thumbnails %d\n",
-                strip_.frames - 1, after_last, static_cast<int>(lab::kThumbnails));
-    save();
-    std::printf("[v1] liquid lab screen: %s\n",
-                lab::live_answer(kWorldLayerWidth, strip_.width).c_str());
-    std::fflush(stdout);
-    return 0;
-}
-
-int run_liquid_lab_screen_demo() {
-    return liquid_lab_screen().demo();
+    add(kLiveToggle, "Live");
+    add(kBind, "Bind to world");
+    add(kWorldToggle, "World anim");
+    add(kClose, "Close");
 }
 
 }  // namespace detail

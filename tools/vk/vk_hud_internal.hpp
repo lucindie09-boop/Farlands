@@ -323,6 +323,9 @@ struct HudKeyEdges {
     std::array<bool, 6> menu{};
     bool menu_enter = false;
     bool menu_backspace = false;
+    // The makers' and the lab's fields: Backspace edits, Enter submits the lab's seed.
+    bool maker_backspace = false;
+    bool maker_enter = false;
 };
 
 // The FPS counter's own window: frames and seconds since the last reading, the interval the

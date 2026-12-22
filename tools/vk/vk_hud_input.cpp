@@ -177,6 +177,28 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
                 block_maker().pointer(*window, px, py);
             }
         }
+        // The makers' name fields and the lab's seed/name fields take Backspace on the
+        // press edge, and the lab's seed submits on Enter -- the same edge rule the
+        // menu's search follows. (The menu's own backspace path sits below this early
+        // return, so the makers need their own.)
+        const bool maker_backspace_down = window->key_down(Key::kBackspace);
+        if (maker_backspace_down && !key_edges_.maker_backspace) {
+            if (skin_maker().is_open() && skin_maker().name_focused()) {
+                skin_maker().name_backspace();
+            } else if (block_maker().is_open() && block_maker().name_focused()) {
+                block_maker().name_backspace();
+            } else if (liquid_lab_screen().is_open() &&
+                       liquid_lab_screen().text_focused()) {
+                liquid_lab_screen().field_backspace();
+            }
+        }
+        key_edges_.maker_backspace = maker_backspace_down;
+        const bool maker_enter_down = window->key_down(Key::kEnter);
+        if (maker_enter_down && !key_edges_.maker_enter &&
+            liquid_lab_screen().is_open() && liquid_lab_screen().text_focused()) {
+            liquid_lab_screen().field_submit();
+        }
+        key_edges_.maker_enter = maker_enter_down;
         return;
     }
 

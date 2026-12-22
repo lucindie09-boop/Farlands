@@ -161,7 +161,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     // The title, when it is up, is the whole screen: no hotbar, no name over it. The cover it
     // leaves behind after PLAY draws on its own, so the frame that closes the title still has
     // the page to reveal through.
-    if (launcher_.active() || launcher_.cover() > 0.0f) {
+    if (launcher_.active() || launcher_.cover() > 0.0f || launcher_.curtain_active()) {
         launcher_.draw(ui_);
         if (launcher_.active()) return;
     }

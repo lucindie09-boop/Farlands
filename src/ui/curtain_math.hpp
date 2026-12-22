@@ -26,19 +26,32 @@ inline constexpr double kRevealAccel = 3800.0;      // pixels a second squared
 inline constexpr double kRevealRowStagger = 0.045;  // seconds between two rows starting
 inline constexpr double kRevealSpread = 0.06;       // the random extra a square waits
 inline constexpr double kRevealDrift = 45.0;        // pixels a second, sideways
+inline constexpr double kRevealSpin = 1.1;          // radians a second, the fall's turn
 inline constexpr double kRevealGuard = 1.5;         // a reveal that will not finish ends here
 inline constexpr double kBlastSpeed = 2900.0;
 inline constexpr double kBlastDamp = 1.5;
 inline constexpr double kBlastMargin = 8.0;
+inline constexpr double kBlastVary = 0.28;          // the throw's speed spread, a share
+inline constexpr double kBlastSpin = 7.0;           // radians a second, the throw's turn
 inline constexpr double kHoldTime = 0.6;
 inline constexpr double kSealedHold = 0.5;
 
 // One square of the lattice: where it sits in the viewport, its side, and how long it waits.
+// `drift` and `spin` are the fall's own motion once the wait is up; a blast square ignores
+// them and is thrown instead (`blast_speed` nonzero marks one).
 struct Cell {
     double x = 0.0;
     double y = 0.0;
     double size = 0.0;
     double delay = 0.0;
+    double drift = 0.0;
+    double spin = 0.0;
+    // The press-to-skip throw: the unit direction away from the press, the speed it left at,
+    // and the turn it keeps. `blast_offset` is the damped distance it has covered.
+    double blast_dx = 0.0;
+    double blast_dy = 0.0;
+    double blast_speed = 0.0;
+    double blast_spin = 0.0;
 };
 
 // A square's side is the viewport's width over twelve, so the columns always tile exactly.
@@ -52,6 +65,16 @@ struct Cell {
     const double side = cell_side(width);
     if (side <= 0.0 || height <= 0.0) return 0;
     return static_cast<int32_t>(std::ceil(height / side));
+}
+
+// A deterministic 0..1 roll for one cell and one purpose: the lattice's drift and spin are
+// the game's own `randf_range` rolls, kept per-square so a run repeats.
+[[nodiscard]] inline double cell_roll(uint32_t index, uint32_t salt) {
+    uint32_t h = index * 2654435761u + salt * 2246822519u + 0x9E3779B9u;
+    h ^= h >> 16;
+    h *= 2246822519u;
+    h ^= h >> 13;
+    return static_cast<double>(h & 0xFFFFFFu) / 16777216.0;
 }
 
 // The lattice for a viewport, written top row first, with the BOTTOM row's delay at zero: the
@@ -73,9 +96,44 @@ struct Cell {
             cell.size = side;
             const double roll = jitter != nullptr ? jitter[count] : 0.0;
             cell.delay = depth * kRevealRowStagger + roll * kRevealSpread;
+            cell.drift = (cell_roll(static_cast<uint32_t>(count), 1u) - 0.5) * 2.0 *
+                         kRevealDrift;
+            cell.spin = (cell_roll(static_cast<uint32_t>(count), 2u) - 0.5) * 2.0 *
+                        kRevealSpin;
         }
     }
     return count;
+}
+
+// The press-to-skip: the lattice is thrown away from `press` at `kBlastSpeed` with the game's
+// own speed and spin spreads. The pile is not what the player is looking at -- the lattice
+// covers the screen by construction -- so the blast throws the lattice, delays cleared.
+inline void blast_lattice(Cell* cells, int32_t count, double press_x, double press_y) {
+    if (cells == nullptr || count <= 0) return;
+    for (int32_t i = 0; i < count; ++i) {
+        Cell& cell = cells[i];
+        const double cx = cell.x + cell.size * 0.5;
+        const double cy = cell.y + cell.size * 0.5;
+        double dx = cx - press_x;
+        double dy = cy - press_y;
+        const double len = std::sqrt(dx * dx + dy * dy);
+        if (len < 1.0) {
+            const double angle = cell_roll(static_cast<uint32_t>(i), 3u) * 6.283185307179586;
+            dx = std::cos(angle);
+            dy = std::sin(angle);
+        } else {
+            dx /= len;
+            dy /= len;
+        }
+        const double vary = cell_roll(static_cast<uint32_t>(i), 4u) * 2.0 - 1.0;
+        cell.delay = 0.0;
+        cell.blast_dx = dx;
+        cell.blast_dy = dy;
+        cell.blast_speed = kBlastSpeed * (1.0 + vary * kBlastVary);
+        cell.blast_spin = (cell_roll(static_cast<uint32_t>(i), 5u) * 2.0 - 1.0) * kBlastSpin;
+        cell.drift = 0.0;
+        cell.spin = 0.0;
+    }
 }
 
 // How far a square has fallen `age` seconds into the reveal: nothing until its delay is up,

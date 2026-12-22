@@ -4,11 +4,11 @@
 // maths (`ui/inventory_effects.hpp`), the settings page's unit constants
 // (`ui/settings_geometry.hpp`), the first-person arm's skin-island uv
 // (`ui/arm_sleeve_uv.hpp`), the screen-change curtain's falling pile
-// (`ui/curtain_fall.hpp`), and the settings page tables themselves
+// (`ui/curtain_bodies.hpp`), and the settings page tables themselves
 // (`ui/settings_table*.hpp`).
 
 #include "ui/arm_sleeve_uv.hpp"
-#include "ui/curtain_fall.hpp"
+#include "ui/curtain_bodies.hpp"
 #include "ui/inventory_effects.hpp"
 #include "ui/settings_geometry.hpp"
 #include "ui/settings_schema.hpp"
@@ -130,16 +130,16 @@ TEST_CASE("arm sleeve uv: each face names its island, V mirrored on the sides") 
     }
 }
 
-TEST_CASE("curtain fall: the pile lands, settles and reports covered") {
+TEST_CASE("curtain bodies: the pile lands, settles and reports covered") {
     namespace fall = farlands::ui::curtain;
-    fall::FallSim sim;
-    fall::build_fall(sim, 1200.0, 800.0, 7u);
+    fall::BodySim sim;
+    fall::build_bodies(sim, 1200.0, 800.0, 7u);
     // 1200/12 = 100 a side; 800 needs 8 rows, plus the game's one extra = 9 rows of 12.
     CHECK(sim.side == doctest::Approx(100.0));
     CHECK(sim.count == 9 * fall::kColumns);
     // The same seed builds the same sheet: a run's picture can be compared.
-    fall::FallSim again;
-    fall::build_fall(again, 1200.0, 800.0, 7u);
+    fall::BodySim again;
+    fall::build_bodies(again, 1200.0, 800.0, 7u);
     CHECK(again.blocks[0].x == doctest::Approx(sim.blocks[0].x));
     CHECK(again.blocks[0].y == doctest::Approx(sim.blocks[0].y));
     CHECK(again.blocks[0].vy == doctest::Approx(sim.blocks[0].vy));
@@ -147,17 +147,27 @@ TEST_CASE("curtain fall: the pile lands, settles and reports covered") {
     // pixels in; its centre cannot).
     for (int32_t i = 0; i < sim.count; ++i) {
         CHECK(sim.blocks[i].y < 0.0);
-        CHECK_FALSE(sim.blocks[i].resting);
+        CHECK_FALSE(sim.blocks[i].frozen);
     }
-    // Twenty seconds of steps: the fuse (4 s) guarantees covered, and every square has
-    // long since landed on the floor or a settled one -- none sinks through.
-    for (int step = 0; step < 1200; ++step) fall::step_fall(sim, 1.0 / 60.0);
+    // Twenty seconds of steps: the fuse (4 s) guarantees covered, and the pile has long
+    // since landed -- nothing sinks through the floor or NaNs out of the solve.
+    for (int step = 0; step < 1200; ++step) fall::step_bodies(sim, 1.0 / 60.0);
     CHECK(sim.covered);
     for (int32_t i = 0; i < sim.count; ++i) {
-        CHECK(sim.blocks[i].resting);
+        CHECK(std::isfinite(sim.blocks[i].x));
+        CHECK(std::isfinite(sim.blocks[i].y));
         CHECK(sim.blocks[i].y <= sim.height);
     }
-    CHECK(sim.filled >= fall::kFallFill);
+    CHECK(sim.filled >= fall::kCoverFill);
+    // The seal: the drawn squares swell until the coverage read calls the wall exact, or
+    // the hold fuse does it. Either way the lattice takes over within a few seconds.
+    fall::freeze_bodies(sim);
+    bool sealed = false;
+    for (int step = 0; step < 600 && !sealed; ++step) {
+        sealed = fall::step_seal(sim, 1.0 / 60.0);
+    }
+    CHECK(sealed);
+    CHECK(sim.draw_scale > fall::kBodyDrawScale);
 }
 
 TEST_CASE("settings tables: every row is well-formed and every key is unique") {

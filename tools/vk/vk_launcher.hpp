@@ -22,7 +22,7 @@
 
 #include "ui/boot_phase.hpp"
 #include "ui/changelog.hpp"
-#include "ui/curtain_fall.hpp"
+#include "ui/curtain_bodies.hpp"
 #include "ui/curtain_math.hpp"
 #include "ui/title_wind.hpp"
 #include "ui/launcher_cards.hpp"
@@ -80,11 +80,18 @@ public:
     void advance(double dt);
     [[nodiscard]] const farlands::ui::title_wind::Wind& wind() const { return wind_; }
     [[nodiscard]] int32_t curtain_cells() const { return curtain_cells_; }
+    // The curtain's own phases outlive `cover_`'s 0.3 s fade by seconds: the draw gate has
+    // to ask this, or the pile and the lattice are only ever seen for the fade itself.
+    [[nodiscard]] bool curtain_active() const { return curtain_phase_ != 0; }
     // The plate behind the menu's column, a square at a time.
     void draw_scrim(UiRenderer& ui) const;
-    // The cover: the pile of falling squares (`ui/curtain_fall.hpp`) while it drops, then the
-    // game's lattice of black squares for the hold and the reveal.
+    // The cover: the pile of falling blocks (`ui/curtain_bodies.hpp`) while it drops and
+    // seals, then the game's lattice of black squares for the hold and the reveal.
     void draw_curtain(UiRenderer& ui) const;
+    // A press while the cover is up, the game's `_unhandled_input` skip: the wall comes
+    // apart around `x`,`y` (framebuffer pixels; the lattice is thrown from there). Safe to
+    // call every frame -- it answers only while a curtain phase is running.
+    void curtain_press(double x, double y);
 
     [[nodiscard]] farlands::ui::launcher::State& state() { return state_; }
     [[nodiscard]] const farlands::ui::launcher::State& state() const { return state_; }
@@ -146,10 +153,13 @@ private:
     // the cover starts the drop and the curtain then runs on this clock.
     int32_t curtain_phase_ = 0;
     double curtain_clock_ = 0.0;
+    // Seconds the curtain has been up across all its phases: the game's 80 ms guard, so
+    // the click that started the transition cannot read as a skip.
+    double curtain_wall_ = 0.0;
     // True once a cover has been shown and revealed, so a `cover_` that stays up does not drop
     // the pile again; a cover that falls back to zero clears it for the next one.
     bool curtain_done_ = false;
-    farlands::ui::curtain::FallSim fall_{};
+    farlands::ui::curtain::BodySim bodies_{};
     // The plate's wind and the curtain's lattice, rebuilt when the window changes size.
     farlands::ui::title_wind::Wind wind_{};
     float wind_width_ = 0.0f;

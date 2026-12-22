@@ -77,6 +77,9 @@ public:
 
     [[nodiscard]] bool key_down(Key key) const;
     [[nodiscard]] bool mouse_down(MouseButton button) const;
+    // Whether ANY key or mouse button went down since the last call, edges only. The
+    // curtain's skip is the game's "any press" rule, which no single binding answers.
+    [[nodiscard]] bool any_press_edge();
     // Synthetic input for scripts (`vk_input_script.cpp`): held keys/buttons and a
     // pointer position the frame loop reads through the same methods as the device's.
     // The backends OR these with their own state, so a script reaches every reader.
@@ -163,6 +166,9 @@ private:
     double pending_dy_ = 0.0;
     std::array<bool, static_cast<size_t>(Key::kKeyCount)> virtual_keys_{};
     std::array<bool, 3> virtual_mouse_{};
+    // `any_press_edge`'s memory of the last frame's held set.
+    std::array<bool, static_cast<size_t>(Key::kKeyCount)> press_keys_{};
+    std::array<bool, 3> press_mouse_{};
     bool virtual_cursor_ = false;
     double virtual_x_ = 0.0;
     double virtual_y_ = 0.0;
@@ -171,6 +177,24 @@ private:
     // A close request the backend's event loop set: SDL has no close flag to query.
     bool close_requested_ = false;
 };
+
+inline bool Window::any_press_edge() {
+    bool pressed = false;
+    for (int32_t i = 1; i < static_cast<int32_t>(Key::kKeyCount); ++i) {
+        const auto key = static_cast<Key>(i);
+        const bool down = key_down(key);
+        const auto index = static_cast<size_t>(key);
+        if (down && !press_keys_[index]) pressed = true;
+        press_keys_[index] = down;
+    }
+    for (int32_t i = 0; i < 3; ++i) {
+        const auto button = static_cast<MouseButton>(i);
+        const bool down = mouse_down(button);
+        if (down && !press_mouse_[static_cast<size_t>(button)]) pressed = true;
+        press_mouse_[static_cast<size_t>(button)] = down;
+    }
+    return pressed;
+}
 
 } // namespace vk1
 

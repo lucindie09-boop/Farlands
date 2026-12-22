@@ -1,13 +1,14 @@
 // The title's dark half: the plate behind the menu's column, a square at a time, and the
-// curtain that covers the screen when the world changes. See `ui/title_wind.hpp` and
-// `ui/curtain_math.hpp` for the rules; this file is the drawing and the two clocks.
+// curtain that covers the screen when the world changes. See `ui/title_wind.hpp`,
+// `ui/curtain_bodies.hpp` and `ui/curtain_math.hpp` for the rules; this file is the drawing
+// and the clocks.
 //
 // The plate was three flat bands, "the same shape as the game's scrim" as vk_launcher.cpp said.
 // The game's scrim is a grid of squares with per-square noise and a wind, and this is that grid.
 // The curtain was one page of black; the game's is a pile of blocks that falls, seals, and
-// then a lattice of twelve columns that leaves from underneath. The pile is V1's own small
-// falling-square rule (`ui/curtain_fall.hpp`, not Godot's 2D solver); the hold and the reveal
-// are the game's lattice (`ui/curtain_math.hpp`).
+// then a lattice of twelve columns that leaves from underneath -- all three now the game's
+// own shape: `curtain_bodies.hpp` is the pile (gravity, contacts, the still freeze, the
+// coverage read, the seal swell), `curtain_math.hpp` is the lattice and the blast.
 
 #include "tools/vk/vk_launcher.hpp"
 
@@ -72,34 +73,41 @@ void Launcher::advance(double dt) {
     }
 
     // The curtain's phases: the cover starts the drop, the drop settles (or its fuse ends),
-    // the lattice closes over the pile and holds, then the rows fall away. The reveal keeps the
-    // game's own length, `kRevealGuard`.
+    // the pile seals under its own swell and the lattice takes over for the hold, then the
+    // rows fall away. The reveal keeps the game's own length, `kRevealGuard`.
     namespace curtain = farlands::ui::curtain;
     if (cover_ <= 0.0f) curtain_done_ = false;
+    if (curtain_phase_ != 0) curtain_wall_ += dt;
     if (cover_ > 0.0f && curtain_phase_ == 0 && !curtain_done_) {
         curtain_phase_ = 1;
         curtain_clock_ = 0.0;
-        curtain::build_fall(fall_, static_cast<double>(width), static_cast<double>(height),
-                            0x7a11u);
+        curtain_wall_ = 0.0;
+        curtain::build_bodies(bodies_, static_cast<double>(width), static_cast<double>(height),
+                              0x7a11u);
         // A viewport too small to take one cell of the rule has no cover to draw.
-        if (fall_.count <= 0) curtain_phase_ = 0;
+        if (bodies_.count <= 0) curtain_phase_ = 0;
     }
     if (curtain_phase_ == 1) {
         curtain_clock_ += dt;
-        curtain::step_fall(fall_, dt);
-        if (fall_.covered) {
+        curtain::step_bodies(bodies_, dt);
+        if (bodies_.covered) {
             if (!curtain_reported_) {
                 curtain_reported_ = true;
                 std::printf("[v1] curtain: %d blocks, %.2f covered, settled in %.2f s\n",
-                            fall_.count, fall_.filled, fall_.age);
+                            bodies_.count, bodies_.filled, bodies_.age);
                 std::fflush(stdout);
             }
+            curtain::freeze_bodies(bodies_);
             curtain_phase_ = 2;
             curtain_clock_ = 0.0;
         }
     } else if (curtain_phase_ == 2) {
         curtain_clock_ += dt;
-        if (curtain_clock_ >= curtain::kHoldTime) {
+        curtain::step_seal(bodies_, dt);
+        // The hold ends once the swell has sealed and both of the game's clocks have run:
+        // kHoldTime since the pile froze and kSealedHold since the wall went exact.
+        if (bodies_.sealed && bodies_.hold_clock >= curtain::kHoldTime &&
+            bodies_.hold_clock - bodies_.sealed_at >= curtain::kSealedHold) {
             curtain_phase_ = 3;
             curtain_clock_ = 0.0;
         }
@@ -108,10 +116,29 @@ void Launcher::advance(double dt) {
         if (curtain_clock_ >= curtain::kRevealGuard) {
             curtain_phase_ = 0;
             curtain_clock_ = 0.0;
+            curtain_wall_ = 0.0;
             curtain_done_ = true;
         }
     }
 }
+
+// One black square at four corners, turned `angle` about its centre: what the pile's blocks
+// and the lattice's cells both are once they are not axis-aligned.
+namespace {
+
+void add_turn(UiRenderer& ui, double cx, double cy, double half, double angle) {
+    const double c = std::cos(angle);
+    const double s = std::sin(angle);
+    float corners[4][2];
+    const double local[4][2] = {{-half, -half}, {half, -half}, {half, half}, {-half, half}};
+    for (int32_t i = 0; i < 4; ++i) {
+        corners[i][0] = static_cast<float>(cx + local[i][0] * c - local[i][1] * s);
+        corners[i][1] = static_cast<float>(cy + local[i][0] * s + local[i][1] * c);
+    }
+    ui.add_solid_quad(corners, UiColour{0, 0, 0, 255});
+}
+
+} // namespace
 
 void Launcher::draw_scrim(UiRenderer& ui) const {
     if (wind_.grid_w <= 0 || wind_.grid_h <= 0) return;
@@ -150,38 +177,83 @@ void Launcher::draw_scrim(UiRenderer& ui) const {
 }
 
 void Launcher::draw_curtain(UiRenderer& ui) const {
-    if (curtain_phase_ == 0 || curtain_cells_ <= 0) return;
+    if (curtain_phase_ == 0) return;
     namespace curtain = farlands::ui::curtain;
     const float height = static_cast<float>(extent_.height);
-    // The drop and the hold: the pile where the rule left it, one black square a cell.
-    if (curtain_phase_ == 1 || curtain_phase_ == 2) {
-        const double side = fall_.side;
-        for (int32_t i = 0; i < fall_.count; ++i) {
-            const curtain::FallBlock& block = fall_.blocks[i];
-            ui.add_rect(static_cast<float>(block.x - side * 0.5),
-                        static_cast<float>(block.y - side * 0.5), static_cast<float>(side) + 1.0f,
-                        static_cast<float>(side) + 1.0f, UiColour{0, 0, 0, 255});
+    // The drop, and the hold until the seal: the pile where the bodies left it, each block a
+    // turned square at the game's own drawn scale (0.92 of its cell, swelling to 3.4 as the
+    // seal runs). Once the seal says the wall is exact the lattice takes over -- it tiles
+    // the screen by construction, which is what covers the last hairlines.
+    if (curtain_phase_ == 1 || (curtain_phase_ == 2 && !bodies_.sealed)) {
+        const double half = bodies_.side * bodies_.draw_scale * 0.5;
+        for (int32_t i = 0; i < bodies_.count; ++i) {
+            const curtain::BodyBlock& block = bodies_.blocks[i];
+            add_turn(ui, block.x, block.y, half, block.angle);
         }
     }
-    // The hold and the reveal are the lattice: the wall closed over the pile, then the rows
-    // leaving from underneath, the bottom row first as the game's does.
-    if (curtain_phase_ == 2 || curtain_phase_ == 3) {
+    if ((curtain_phase_ == 2 && bodies_.sealed) || curtain_phase_ == 3) {
         const double age = curtain_phase_ == 3 ? curtain_clock_ : 0.0;
+        const double reach = curtain::cell_side(static_cast<double>(extent_.width)) *
+                             curtain::kMaxScale * 0.75;
         for (int32_t i = 0; i < curtain_cells_; ++i) {
             const curtain::Cell& cell = curtain_[i];
-            const double fallen = curtain::fall_offset(age, cell.delay);
-            const double drift =
-                (static_cast<double>(farlands::ui::title_wind::hash01(i % 12, i / 12)) - 0.5) *
-                curtain::kRevealDrift * age;
-            const double y = cell.y + fallen;
-            if (y >= static_cast<double>(height)) continue;
-            // A square a pixel larger than its cell while it is still in place, so the tiling
-            // has no seams; once it falls, the same pixel is the gap between neighbours.
-            const float size = static_cast<float>(cell.size) + (fallen > 0.0 ? 0.0f : 1.0f);
-            ui.add_rect(static_cast<float>(cell.x + drift), static_cast<float>(y), size, size,
-                        UiColour{0, 0, 0, 255});
+            double cx = cell.x + cell.size * 0.5;
+            double cy = cell.y + cell.size * 0.5;
+            double angle = 0.0;
+            if (cell.blast_speed > 0.0) {
+                // The blast: thrown from the press, slowing under drag, still turning.
+                const double gone = curtain::blast_offset(cell.blast_speed, age,
+                                                          curtain::kBlastDamp);
+                cx += cell.blast_dx * gone;
+                cy += cell.blast_dy * gone;
+                angle = cell.blast_spin * age;
+                const double half = cell.size * 0.5 + 0.5;
+                if (!curtain::blast_on_screen(cx, cy, cell.size, curtain::kBlastMargin,
+                                              static_cast<double>(extent_.width),
+                                              static_cast<double>(height))) {
+                    continue;
+                }
+                add_turn(ui, cx, cy, half, angle);
+                continue;
+            }
+            // The reveal: a wait, then the constant acceleration, the cell's own drift and
+            // turn. `age` is the reveal's clock; the wait is the delay's.
+            const double t = age - cell.delay;
+            if (t <= 0.0) {
+                // Still waiting out its delay: it holds its place, upright and a pixel
+                // larger than its cell so the tiling has no seams -- the game's own draw.
+                add_turn(ui, cx, cy, cell.size * 0.5 + 0.5, 0.0);
+                continue;
+            }
+            const double fallen = 0.5 * curtain::kRevealAccel * t * t;
+            cx += cell.drift * t;
+            cy += fallen;
+            angle = cell.spin * t;
+            // Gone once its middle has passed the bottom edge, turn or no turn.
+            if (cy - reach > static_cast<double>(height)) continue;
+            if (cx + reach < 0.0 || cx - reach > static_cast<double>(extent_.width)) continue;
+            add_turn(ui, cx, cy, cell.size * 0.5 + 0.5, angle);
         }
     }
+}
+
+void Launcher::curtain_press(double x, double y) {
+    // The game's `_unhandled_input`: only the cover and the hold take a press, and only
+    // after the 80 ms that keeps the starting click from reading as a skip.
+    if (curtain_phase_ == 0 || curtain_wall_ < 0.08) return;
+    if (curtain_phase_ == 3) {
+        // A second press ends the reveal outright: the game's finish_reveal.
+        curtain_phase_ = 0;
+        curtain_clock_ = 0.0;
+        curtain_wall_ = 0.0;
+        curtain_done_ = true;
+        return;
+    }
+    if (curtain_cells_ <= 0) return;
+    // The wall comes apart around the press: the lattice is thrown, pile or no pile.
+    farlands::ui::curtain::blast_lattice(curtain_, curtain_cells_, x, y);
+    curtain_phase_ = 3;
+    curtain_clock_ = 0.0;
 }
 
 } // namespace detail

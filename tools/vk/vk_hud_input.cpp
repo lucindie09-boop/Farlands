@@ -39,6 +39,11 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     const bool escape_down = window->key_down(Key::kEscape);
     const bool escape_press = escape_edges_.pressed(kEscapeSlot, escape_down);
 
+    // Every press edge, read EVERY frame like Escape's: the curtain's skip is the game's
+    // "any press" rule, and a tracker a title or death early-return skips would measure a
+    // held key as a fresh press when the cover comes up.
+    const bool any_press = window->any_press_edge();
+
     // Death owns the input: the world is not driven, the cursor is free, and the one thing
     // read is Respawn. The Escape edge above still runs, so it cannot read as a press later.
     if (dead_) {
@@ -51,6 +56,29 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     if (launcher_.active() && !menu_.is_open()) {
         launcher_.drive(*window);
         return;
+    }
+
+    // The curtain's skip: any press while the cover runs throws the lattice away from the
+    // pointer, the game's `_unhandled_input` rule. Read before the screens below take their
+    // own presses, so the press does both -- which is what the game does too.
+    if (any_press) {
+        uint32_t win_w = 0;
+        uint32_t win_h = 0;
+        window->window_size(win_w, win_h);
+        double cursor_x = 0.0;
+        double cursor_y = 0.0;
+        window->cursor_pos(cursor_x, cursor_y);
+        const float px = win_w != 0
+                             ? static_cast<float>(cursor_x) *
+                                   static_cast<float>(extent_.width) /
+                                   static_cast<float>(win_w)
+                             : 0.0f;
+        const float py = win_h != 0
+                             ? static_cast<float>(cursor_y) *
+                                   static_cast<float>(extent_.height) /
+                                   static_cast<float>(win_h)
+                             : 0.0f;
+        launcher_.curtain_press(px, py);
     }
     // The wheel is drained every frame, even while no screen takes it, so a notch scrolled
     // in the world is not saved up and spent the next time the menu opens.

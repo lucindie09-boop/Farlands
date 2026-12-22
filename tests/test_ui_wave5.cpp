@@ -150,6 +150,39 @@ TEST_CASE("a curtain blast slows under drag") {
     CHECK_FALSE(blast_on_screen(-100.0, 300.0, 60.0, kBlastMargin, 1200.0, 700.0));
 }
 
+TEST_CASE("the lattice's squares each carry their own drift and turn") {
+    using namespace farlands::ui::curtain;
+    double jitter[12 * 8]{};
+    Cell cells[12 * 8]{};
+    const int32_t count = build_lattice(cells, 12 * 8, 1200.0, 700.0, jitter);
+    CHECK(count == 12 * 7);
+    // The rolls are the game's randf_range answers kept per square: inside the spreads,
+    // different between neighbours, and the same on a rebuild.
+    bool any_drift = false;
+    for (int32_t i = 0; i < count; ++i) {
+        CHECK(std::abs(cells[i].drift) <= kRevealDrift + 1e-9);
+        CHECK(std::abs(cells[i].spin) <= kRevealSpin + 1e-9);
+        any_drift = any_drift || cells[i].drift != 0.0;
+    }
+    CHECK(any_drift);
+    Cell again[12 * 8]{};
+    CHECK(build_lattice(again, 12 * 8, 1200.0, 700.0, jitter) == count);
+    CHECK(near(again[3].drift, cells[3].drift, 1e-9));
+    CHECK(near(again[3].spin, cells[3].spin, 1e-9));
+    // A press throws every square away from it: delays cleared, speeds inside the spread,
+    // and a corner cell's direction points away from the press.
+    blast_lattice(cells, count, 600.0, 350.0);
+    for (int32_t i = 0; i < count; ++i) {
+        CHECK(cells[i].delay == 0.0);
+        CHECK(cells[i].blast_speed >= kBlastSpeed * (1.0 - kBlastVary) - 1e-6);
+        CHECK(cells[i].blast_speed <= kBlastSpeed * (1.0 + kBlastVary) + 1e-6);
+        CHECK(std::abs(cells[i].blast_spin) <= kBlastSpin + 1e-9);
+    }
+    const Cell& corner = cells[count - 1];   // bottom-right, far from a centre press
+    CHECK(corner.blast_dx > 0.0);
+    CHECK(corner.blast_dy > 0.0);
+}
+
 TEST_CASE("a shatter throws one square per texel and drops them") {
     using namespace farlands::ui::shatter;
     uint8_t mask[8 * 8]{};

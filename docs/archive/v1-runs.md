@@ -2460,3 +2460,27 @@ parity bug.
 
 Row removed from `docs/v1-open.md`; remaining substitutes are the
 screen wipe and hotbar keys.
+
+### Hotbar digits: gated like the game's, kept bindable (run 276)
+
+The "hotbar keys" row is closed. Two halves:
+
+- **A parity bug, fixed.** The game reads `KEY_1..KEY_9` in
+  `PlayerController::_input`, which returns early while inventory,
+  table, chat, settings or the wand menu is up, and `Hotbar::_input`
+  gates the same way -- a screen up keeps the digits. V1's hotbar
+  action loop had no such gate, so a digit press with a screen open
+  moved the held slot. `vk_hud_input.cpp` now wraps the loop in
+  `!screen_open()`, the same gate the wheel and drop already use.
+  Verified with scripted input: `--inventory --input 3,3` and
+  `--input 6,6` print nothing and select nothing; without a screen
+  the same presses pick slots 2 and 5.
+- **The deliberate difference stays.** The game's digits are hardcoded
+  physical keycodes; V1's are `hotbar_1..9` actions with defaults on
+  the same physical keys (`GLFW_KEY_1`/`SDL_SCANCODE_1`, matching
+  `get_physical_keycode`), bindable through the shared
+  `settings.cfg [controls]` like every other action. Rebinding is a
+  superset of the game's behaviour, not a gap.
+
+Row removed from `docs/v1-open.md`; the substitutes table is now the
+screen wipe alone.

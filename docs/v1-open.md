@@ -14,7 +14,6 @@ exists, no run or picture shows it), **structural** (the engine gave it for free
 | gap | V1 today | the game | size |
 |---|---|---|---|
 | Screen wipe / title curtain | a falling pile of black squares on V1's own upright-column rule (`src/ui/curtain_fall.hpp`) | a block lattice dropped with 2D physics | M |
-| Hotbar keys | digits are bindable actions like everything else | `KEY_1`..`KEY_9` hardcoded in code | S |
 
 ## Unproven -- code exists, nobody has watched it
 

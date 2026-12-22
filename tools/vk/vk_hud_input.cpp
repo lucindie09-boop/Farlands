@@ -203,11 +203,15 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     }
     // The hotbar's digits are actions as well (hotbar_1..9), so a slot is as bindable as a step:
     // the game reads KEY_1..KEY_9 in code and has no action for them, which is why these nine are
-    // V1's own rather than the game's.
-    for (int32_t slot = 0; slot < VoxelEngine::Inventory::HOTBAR_SIZE; ++slot) {
-        if (input_.pressed(hotbar_action(slot))) {
-            inventory.select_slot(slot);
-            held_block = static_cast<int>(inventory.get_selected_block());
+    // V1's own rather than the game's. Like the game's `_input` (`player_controller_input.cpp`)
+    // and `Hotbar::_input`, a screen up keeps the digits for itself -- typing or browsing must
+    // not move the held slot.
+    if (!screen_open()) {
+        for (int32_t slot = 0; slot < VoxelEngine::Inventory::HOTBAR_SIZE; ++slot) {
+            if (input_.pressed(hotbar_action(slot))) {
+                inventory.select_slot(slot);
+                held_block = static_cast<int>(inventory.get_selected_block());
+            }
         }
     }
 

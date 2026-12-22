@@ -53,6 +53,7 @@ int code_for(Key key) {
         case Key::kT: return GLFW_KEY_T;
         case Key::kW: return GLFW_KEY_W;
         case Key::kN: return GLFW_KEY_N;
+        case Key::kZ: return GLFW_KEY_Z;
         case Key::kQ: return GLFW_KEY_Q;
         case Key::kF1: return GLFW_KEY_F1;
         case Key::kF2: return GLFW_KEY_F2;

@@ -403,6 +403,10 @@ void Hud::on_text(uint32_t codepoint) {
         menu_.type_char(codepoint);
         return;
     }
+    if (skin_maker().is_open() && skin_maker().name_focused()) {
+        skin_maker().type_char(codepoint);
+        return;
+    }
     chat_.on_char(codepoint);
 }
 

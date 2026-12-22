@@ -108,8 +108,10 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
             if (tools_screen().is_open()) {
                 tools_screen().close();
             } else if (skin_maker().is_open()) {
-                skin_maker().close();
-                tools_screen().open();
+                if (!skin_maker().dismiss_top()) {
+                    skin_maker().close();
+                    tools_screen().open();
+                }
             } else if (liquid_lab_screen().is_open()) {
                 liquid_lab_screen().close();
                 tools_screen().open();
@@ -311,7 +313,11 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
         // every other key, so a held key deletes one character, not the line.
         const bool backspace_down = window->key_down(Key::kBackspace);
         if (backspace_down && !key_edges_.menu_backspace) {
-            menu_.search_backspace();
+            if (skin_maker().is_open() && skin_maker().name_focused()) {
+                skin_maker().name_backspace();
+            } else {
+                menu_.search_backspace();
+            }
         }
         key_edges_.menu_backspace = backspace_down;
     }

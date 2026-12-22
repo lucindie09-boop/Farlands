@@ -58,6 +58,7 @@ SDL_Scancode scancode_for(Key key) {
         case Key::kT: return SDL_SCANCODE_T;
         case Key::kW: return SDL_SCANCODE_W;
         case Key::kN: return SDL_SCANCODE_N;
+        case Key::kZ: return SDL_SCANCODE_Z;
         case Key::kQ: return SDL_SCANCODE_Q;
         case Key::kF1: return SDL_SCANCODE_F1;
         case Key::kF2: return SDL_SCANCODE_F2;

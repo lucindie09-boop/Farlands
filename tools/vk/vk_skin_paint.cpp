@@ -50,10 +50,16 @@ void cycle_skin_tool(SkinPainter& painter) {
     painter.painting = false;
     painter.boxing = false;
     painter.stroke_open = false;
+    painter.box_face = farlands::skin::Rect{};
 }
 
 int32_t skin_press(SkinPainter& painter, int32_t x, int32_t y) {
     if (painter.image.empty() || !clamp_to_face(painter.face, x, y)) return 0;
+    // The face this press landed on: the body's ray hit names it, the canvas's own rect is
+    // the fallback, exactly the canvas's old bound.
+    const farlands::skin::Rect press_face =
+        painter.hit_face.valid() ? painter.hit_face : painter.face;
+    painter.hit_face = farlands::skin::Rect{};
     painter.painting = true;
     painter.last_x = x;
     painter.last_y = y;
@@ -62,6 +68,7 @@ int32_t skin_press(SkinPainter& painter, int32_t x, int32_t y) {
     painter.box_x = x;
     painter.box_y = y;
     painter.stroke_open = false;
+    painter.box_face = press_face;
 
     std::vector<int32_t> cells;
     paint::Stroke stroke;
@@ -75,9 +82,9 @@ int32_t skin_press(SkinPainter& painter, int32_t x, int32_t y) {
             if (painter.stroke_open) ++painter.strokes;
             break;
         case paint::Tool::kFill:
-            // The face that was pressed, which is the atlas rectangle the canvas shows: the
-            // game's fill floods the face it hit, and this face is the one on screen.
-            paint::face_cells(painter.face, painter.image.width, painter.image.height, cells);
+            // The face that was pressed floods, which on the body is the ray's own hit
+            // rectangle and on the canvas the head's front, as the game's fill_face does.
+            paint::face_cells(press_face, painter.image.width, painter.image.height, cells);
             changed = paint::apply(painter.image, cells, painter.colour, stroke);
             if (painter.history.push(std::move(stroke))) ++painter.strokes;
             painter.painting = false;
@@ -95,7 +102,11 @@ int32_t skin_press(SkinPainter& painter, int32_t x, int32_t y) {
 
 int32_t skin_drag(SkinPainter& painter, int32_t x, int32_t y) {
     if (!painter.painting || painter.image.empty()) return 0;
-    if (!clamp_to_face(painter.face, x, y)) return 0;
+    // A box stays on the face it opened on; a draw is free over the whole canvas bound.
+    const farlands::skin::Rect bound =
+        painter.tool == paint::Tool::kBox && painter.box_face.valid() ? painter.box_face
+                                                                       : painter.face;
+    if (!clamp_to_face(bound, x, y)) return 0;
     if (painter.tool == paint::Tool::kBox) {
         painter.box_x = x;
         painter.box_y = y;
@@ -138,7 +149,10 @@ int32_t skin_release(SkinPainter& painter, int32_t x, int32_t y) {
         return 0;
     }
     painter.boxing = false;
-    if (!clamp_to_face(painter.face, x, y)) return 0;
+    const farlands::skin::Rect bound = painter.box_face.valid() ? painter.box_face
+                                                              : painter.face;
+    painter.box_face = farlands::skin::Rect{};
+    if (!clamp_to_face(bound, x, y)) return 0;
     painter.box_x = x;
     painter.box_y = y;
     std::vector<int32_t> cells;
@@ -155,6 +169,7 @@ bool skin_undo(SkinPainter& painter) {
     painter.painting = false;
     painter.boxing = false;
     painter.stroke_open = false;
+    painter.box_face = farlands::skin::Rect{};
     if (!paint::undo(painter.image, painter.history)) return false;
     painter.last_texels = 0;
     return true;

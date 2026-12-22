@@ -66,7 +66,17 @@ void draw_skin_face(UiRenderer& ui, std::array<std::array<std::uint8_t, 4>, 64> 
 // degrees, the game's own preview camera being -35 and 14 (`skin_preview.hpp`'s `yaw_`, `pitch_`).
 // A skin with no image draws nothing, which is what a run without `--skin-preview` asks for.
 void draw_skin_body(UiRenderer& ui, const farlands::skin::Image& image, float x, float y,
-                    float height, float yaw = -35.0f, float pitch = 14.0f);
+                    float height, float yaw = -35.0f, float pitch = 14.0f,
+                    bool uv_grid = false);
+
+// The body's ray cast, the picker's `raycast_uv`: which atlas texel the pointer at (px, py)
+// lands on when the figure is drawn exactly as `draw_skin_body` draws it -- same box `x, y,
+// height`, same `yaw`/`pitch` degrees. `out_face` is the hit face's atlas rectangle, the
+// bound the fill and box tools paint inside. False on empty space or an empty image, which
+// is the game's orbit-instead-of-paint case.
+bool pick_skin_body(float px, float py, const farlands::skin::Image& image, float x, float y,
+                    float height, float yaw, float pitch, int32_t& out_tx, int32_t& out_ty,
+                    farlands::skin::Rect& out_face);
 
 // The inventory screen's player view: the same figure in the field's rectangle (x, y, w, h),
 // orthographic and straight on like the game's SubViewport preview. `turn`, `head_yaw` and

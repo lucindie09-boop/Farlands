@@ -61,6 +61,9 @@ enum class Key : int32_t {
     kW,
     // Screen Blur's switch, the game's own N (`ShaderOverlay::handle_input`).
     kN,
+    // The Skin Maker's undo, the game's own Ctrl+Z (`skin_preview.cpp`'s _input). Read as a
+    // key like G/H/K/L, gated to the maker's own page.
+    kZ,
     kF1,
     kF2,
     kF3,
@@ -126,7 +129,7 @@ inline constexpr KeyName kKeyNames[] = {
     {Key::kL, "L"},                   {Key::kP, "P"},
     {Key::kQ, "Q"},
     {Key::kS, "S"},                   {Key::kT, "T"},
-    {Key::kW, "W"},                   {Key::kN, "N"},
+    {Key::kW, "W"},                   {Key::kN, "N"},   {Key::kZ, "Z"},
     {Key::kF1, "F1"},                 {Key::kF2, "F2"},                 {Key::kF12, "F12"},
     {Key::kB, "B"},
     {Key::kF3, "F3"},                 {Key::kF4, "F4"},

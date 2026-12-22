@@ -48,6 +48,13 @@ struct SkinPainter {
     bool stroke_open = false;
     int32_t last_x = -1;
     int32_t last_y = -1;
+    // The body mode's bounds: `hit_face` is the atlas rectangle the press's ray landed on
+    // (the game's fill floods that face and its box stays inside it), set by the page before
+    // `skin_press` and consumed by it. `box_face` is the same rectangle remembered for the
+    // drag and the release, so a box cannot leave the face it opened on. Both invalid means
+    // the canvas path: `face` alone bounds everything, as before.
+    farlands::skin::Rect hit_face{};
+    farlands::skin::Rect box_face{};
     int32_t anchor_x = 0;
     int32_t anchor_y = 0;
     int32_t box_x = 0;

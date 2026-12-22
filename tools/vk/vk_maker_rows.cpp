@@ -2,7 +2,7 @@
 
 #include "tools/vk/vk_maker_rows.hpp"
 
-#include "tools/vk/vk_block_gallery.hpp"
+#include "tools/vk/vk_block_maker.hpp"
 #include "tools/vk/vk_skin_maker.hpp"
 
 #include <cstddef>
@@ -40,7 +40,7 @@ bool take_maker_row_change() {
 void collect_maker_rows(table_file::Store& store) {
     const bool dark = skin_maker().dark();
     write_row(store, "skin_dark_mode", farlands::ui::Value::of_flag(dark));
-    write_row(store, "block_noise", farlands::ui::Value::of_number(block_gallery().noise()));
+    write_row(store, "block_noise", farlands::ui::Value::of_number(block_maker().noise()));
 }
 
 }  // namespace detail

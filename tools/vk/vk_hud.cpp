@@ -108,7 +108,7 @@ void Hud::startup_screens(bool inventory, bool chat, bool menu, bool table, int3
     // The Tools page and the three makers, from the command line: a shot has no pointer to open
     // them with, and the pause column is a click away only for a person.
     switch (maker) {
-        case 1: block_gallery().open(); break;
+        case 1: block_maker().open(); break;
         case 2: skin_maker().open(); break;
         case 3: liquid_lab_screen().open(); break;
         case 4: tools_screen().open(); break;
@@ -405,6 +405,8 @@ void Hud::on_text(uint32_t codepoint) {
     }
     if (skin_maker().is_open() && skin_maker().name_focused()) {
         skin_maker().type_char(codepoint);
+    } else if (block_maker().is_open() && block_maker().name_focused()) {
+        block_maker().type_char(codepoint);
         return;
     }
     chat_.on_char(codepoint);

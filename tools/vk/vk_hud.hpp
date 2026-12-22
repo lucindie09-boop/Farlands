@@ -11,7 +11,7 @@
 // -----------------------------------------------------------------------------
 
 #include "core/inventory.hpp"
-#include "tools/vk/vk_block_gallery.hpp"
+#include "tools/vk/vk_block_maker.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_hud_shatter.hpp"
 #include "tools/vk/vk_liquid_screen.hpp"
@@ -135,7 +135,7 @@ public:
     }
     // The Tools page and its makers take the pointer and stop the world's keys, like pause.
     [[nodiscard]] bool maker_open() const {
-        return tools_screen().is_open() || block_gallery().is_open() ||
+        return tools_screen().is_open() || block_maker().is_open() ||
                skin_maker().is_open() || liquid_lab_screen().is_open();
     }
     // The title is up: no chat line or held block over it, as the game's has neither.

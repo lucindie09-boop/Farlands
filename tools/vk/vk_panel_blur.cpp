@@ -61,7 +61,7 @@ bool blur_screen_open(Hud& hud) {
     // pages blur the world with it (`SettingsMenu::blur_begin`). The liquid lab is the exception:
     // it is its own overlay with a heavier scrim, not a menu page, so it borrows no blur.
     return hud.menu().is_open() || hud.inventory_open() || tools_screen().is_open() ||
-           block_gallery().is_open() || skin_maker().is_open();
+           block_maker().is_open() || skin_maker().is_open();
 }
 
 void sync_panel_blur(PostChain& post, bool open, Window* window) {

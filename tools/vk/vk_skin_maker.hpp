@@ -180,7 +180,7 @@ private:
     farlands::ui::Button close_;
     farlands::ui::Slider noise_slider_;
 
-    bool grid_ = true;
+    bool grid_ = false;
     bool dark_ = false;
     float noise_ = 0.0f;
     // The layout the last frame drew: the pointer hit-tests the picture on screen.

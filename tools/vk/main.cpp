@@ -5,7 +5,7 @@
 // Which library makes the window is the seam's business (vk_window.hpp): this
 // file does not name one, and the backend is the only file that does.
 
-#include "tools/vk/vk_block_painter.hpp"
+#include "tools/vk/vk_block_maker.hpp"
 #include "tools/vk/vk_block_tools.hpp"
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_liquid_screen.hpp"
@@ -218,8 +218,7 @@ int main(int argc, char** argv) {
         return vk1::detail::run_liquid_lab_screen_demo();
     }
     if (options.block_painter_demo) {
-        vk1::detail::load_block_table();
-        return vk1::detail::run_block_painter_demo();
+        return vk1::detail::run_block_maker_demo();
     }
 
     // `--ui-demo`: the pointer script through the menu's own entry point, with no window

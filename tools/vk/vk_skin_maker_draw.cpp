@@ -123,18 +123,20 @@ SkinMakerScreen::Layout SkinMakerScreen::layout_of(VkExtent2D extent, float scal
                                   190.0f * s, kUnitButtonH * s};
 
     // LOAD's dialog: the dim covers the page, the panel is centred at 660s x 504s, and the
-    // grid scrolls under its header.
+    // grid scrolls under its header. The insets are the stylebox's 12-unit content margin
+    // plus the MarginContainer's 8/6/4 (`UIArt::panel`'s `content_units` and
+    // `build_skin_gallery`'s margins), so 20s sides, 18s top, 16s foot.
     out.panel = farlands::ui::Rect{cx - 330.0f * s, cy - 252.0f * s, 660.0f * s,
                                    504.0f * s};
-    const float inner_x = out.panel.x + 8.0f * s;
-    const float inner_right = out.panel.x + out.panel.w - 8.0f * s;
+    const float inner_x = out.panel.x + 20.0f * s;
+    const float inner_right = out.panel.x + out.panel.w - 20.0f * s;
     const float header_h = kUnitButtonH * s;
-    out.close = farlands::ui::Rect{inner_right - kUnitResetW * s,
-                                   out.panel.y + 6.0f * s, kUnitResetW * s, header_h};
-    out.grid = farlands::ui::Rect{inner_x, out.panel.y + 6.0f * s + header_h + 8.0f * s,
-                                  inner_right - inner_x,
-                                  out.panel.y + out.panel.h - 4.0f * s -
-                                      (out.panel.y + 6.0f * s + header_h + 8.0f * s)};
+    const float header_y = out.panel.y + 18.0f * s;
+    out.close = farlands::ui::Rect{inner_right - kUnitResetW * s, header_y, kUnitResetW * s,
+                                   header_h};
+    out.grid = farlands::ui::Rect{inner_x, header_y + header_h + 8.0f * s, inner_right - inner_x,
+                                  out.panel.y + out.panel.h - 16.0f * s -
+                                      (header_y + header_h + 8.0f * s)};
     const float card_w = kCard * s;
     const float pitch_x = (card_w + kCardGap * s);
     const float pitch_y = card_w + 4.0f * s + 12.0f * s + kCardGap * s;
@@ -233,14 +235,14 @@ void SkinMakerScreen::draw_gallery(UiRenderer& ui, const Layout& layout, float s
     // The header: "LOAD SKIN" on the left, CLOSE on the right.
     const float text_scale = s * hud_detail::font_scale(kUnitFont);
     const float line = static_cast<float>(ui.font().line_height) * text_scale;
-    draw_line(ui, layout.panel.x + 8.0f * s,
-              layout.panel.y + 6.0f * s + (kUnitButtonH * s - line) * 0.5f, "LOAD SKIN", ink,
+    draw_line(ui, layout.panel.x + 20.0f * s,
+              layout.panel.y + 18.0f * s + (kUnitButtonH * s - line) * 0.5f, "LOAD SKIN", ink,
               text_scale);
     close_.rect = layout.close;
     draw_widget_button(ui, layout.close, s, "CLOSE", close_.hovered, close_.armed, ink);
 
     if (gallery_count_ == 0) {
-        draw_line(ui, layout.grid.x + 8.0f * s, layout.grid.y + 8.0f * s,
+        draw_line(ui, layout.grid.x, layout.grid.y + 8.0f * s,
                   "No saved skins yet - use SAVE to create one.", hint, text_scale);
         return;
     }

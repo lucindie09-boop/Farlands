@@ -14,6 +14,11 @@ exists, no run or picture shows it), **structural** (the engine gave it for free
 - None left: run 275 ported the pile itself (`src/ui/curtain_bodies.hpp` -- the
   game's own gravity, contacts, still-freeze, coverage read and seal swell), the
   lattice's per-square drift and turn, and the press-to-skip blast.
+- The Liquid Texture Lab still wears V1's own layout (run 279's note): the game's
+  page is two scrollable columns -- STYLE/SHAPE/LOOP and AUTOMATON/RAMP -- with
+  section headers, a style-cycle button, a seed field and Roll, a kernel
+  OptionButton and four ramp colour pickers. Runs 279-281 ported the Tools page
+  and the Skin/Block makers to the game's frames; the lab is the last page.
 
 ## Unproven -- code exists, nobody has watched it
 

@@ -5,7 +5,7 @@
 
 #include "tools/vk/vk_hud.hpp"
 
-#include "tools/vk/vk_block_gallery.hpp"
+#include "tools/vk/vk_block_maker.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_widgets.hpp"
 
@@ -375,7 +375,7 @@ void Hud::draw_overlays(VkExtent2D extent) {
     // The Tools page and its three makers, while one is open: the game's rows, cards and panels
     // over the world, each a screen of its own.
     draw_tools_screen(ui_, extent, scale_);
-    draw_block_gallery(ui_, extent, scale_);
+    draw_block_maker(ui_, extent, scale_);
     draw_skin_maker(ui_, extent, scale_);
     draw_liquid_lab(ui_, extent, scale_);
     // The F12 pose adjuster's line, while it is up: the game's own panel, one line of it.

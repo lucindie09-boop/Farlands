@@ -9,7 +9,7 @@
 #include "tools/vk/vk_hud.hpp"
 
 #include "tools/vk/vk_actions.hpp"
-#include "tools/vk/vk_block_gallery.hpp"
+#include "tools/vk/vk_block_maker.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
 
 #include "ui/inventory_layout.hpp"
@@ -115,9 +115,11 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
             } else if (liquid_lab_screen().is_open()) {
                 liquid_lab_screen().close();
                 tools_screen().open();
-            } else if (block_gallery().is_open()) {
-                block_gallery().close();
-                tools_screen().open();
+            } else if (block_maker().is_open()) {
+                if (!block_maker().dismiss_top()) {
+                    block_maker().close();
+                    tools_screen().open();
+                }
             } else if (screens_.top() == ui::Screen::kMenu && menu_.shader_open()) {
                 // The game's `back_page_for` sends every page but the makers back to the pause
                 // column, a shader's own page included; its own Back button is what returns to
@@ -171,8 +173,8 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
             } else if (liquid_lab_screen().is_open()) {
                 liquid_lab_screen().scroll(wheel_notches);
                 liquid_lab_screen().pointer(*window, px, py);
-            } else if (block_gallery().is_open()) {
-                block_gallery().pointer(*window, px, py);
+            } else if (block_maker().is_open()) {
+                block_maker().pointer(*window, px, py);
             }
         }
         return;
@@ -315,6 +317,8 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
         if (backspace_down && !key_edges_.menu_backspace) {
             if (skin_maker().is_open() && skin_maker().name_focused()) {
                 skin_maker().name_backspace();
+            } else if (block_maker().is_open() && block_maker().name_focused()) {
+                block_maker().name_backspace();
             } else {
                 menu_.search_backspace();
             }

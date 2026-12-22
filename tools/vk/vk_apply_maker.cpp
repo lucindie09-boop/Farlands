@@ -6,7 +6,7 @@
 
 #include "tools/vk/vk_apply.hpp"
 
-#include "tools/vk/vk_block_gallery.hpp"
+#include "tools/vk/vk_block_maker.hpp"
 #include "tools/vk/vk_skin_maker.hpp"
 
 #include <cstdio>
@@ -24,7 +24,7 @@ bool apply_skin_dark_mode(const farlands::ui::Value& value, const MenuKnobs&) {
 }
 
 bool apply_block_noise(const farlands::ui::Value& value, const MenuKnobs&) {
-    block_gallery().set_noise(static_cast<float>(value.number));
+    block_maker().set_noise(static_cast<float>(value.number));
     std::printf("[v1] settings: block maker noise %.0f\n", value.number);
     std::fflush(stdout);
     return true;

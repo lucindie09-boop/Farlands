@@ -10,7 +10,7 @@
 
 #include "tools/vk/vk_tools_screen.hpp"
 
-#include "tools/vk/vk_block_gallery.hpp"
+#include "tools/vk/vk_block_maker.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_hud_inventory_effects.hpp"
 #include "tools/vk/vk_liquid_screen.hpp"
@@ -172,7 +172,7 @@ void ToolsScreen::pointer(Window& window, float px, float py) {
             break;
         case 1:
             close();
-            block_gallery().open();
+            block_maker().open();
             break;
         case 2:
             close();

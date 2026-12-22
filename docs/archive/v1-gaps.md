@@ -46,7 +46,7 @@ Ordered by how much of the game's look it holds. Effort is `S` under about a day
 | Thrown icon, heart shards | closed: the icon turns (`UiRenderer::add_icon_quad`, four given corners, runs 137-139); a heart shard has no angle because the game's own shards do not turn either (`src/godot_bindings/ui_shatter.hpp`) | rotated quads, and a shard angle in the rule | S |
 | Settings page | **closed 14 December**: a shader's parameters are their own sub-page (`vk_menu_shaders.cpp`). The game's "cards" are its `FARLANDS_SETTINGS_RAIL` / `--settings-cards` preview (`settings_menu_state.cpp:141`), not its shipped page, so V1's plain page is the game's page | the preview card, and the shader's own sub-page | S |
 | Render page | closed 14 December: MSAA, mipmaps, bias and compression all have hooks (`tools/vk/vk_apply_render.cpp`), and MSAA is a pass rebuild rather than a restart | applied through Godot's project settings | -- |
-| Makers | closed 14 December: the Skin Maker, the block maker and the Liquid Lab are screens that paint, save and load (`tools/vk/vk_skin_maker.cpp`, `vk_block_gallery.cpp`, `vk_liquid_screen.cpp`; runs 184-190). The pointer path is now walkable headless too: `--input` and `--pointer` inject timed keys, mouse buttons and pointer positions through `Window`, and run 210 clicks the pause column's Tools button | all three edit pixels | L |
+| Makers | closed 14 December: the Skin Maker, the block maker and the Liquid Lab are screens that paint, save and load (`tools/vk/vk_skin_maker.cpp`, `vk_block_maker.cpp`, `vk_liquid_screen.cpp`; runs 184-190). The pointer path is now walkable headless too: `--input` and `--pointer` inject timed keys, mouse buttons and pointer positions through `Window`, and run 210 clicks the pause column's Tools button | all three edit pixels | L |
 
 The title screen's two picture defects -- the chat line across SETTINGS and QUIT, and the held
 block and arm across the right-hand cards -- are closed: `Hud::title_up()` keeps both off while
@@ -74,7 +74,7 @@ outdated.
 | card sheen | `src/ui/sheen_math.hpp` | **dropped by the owner**: not wanted. `Overlay::add_sheen` stays defined and unused |
 | section shadow | `src/ui/sheen_math.hpp` | the menu draws its own plates (`tools/vk/vk_menu_shadow.cpp`); only `Overlay::add_section_shadow` has no caller |
 | skin painter grid | `src/render/skin_uv_overlay.hpp` | closed: `draw_skin_grid` is called by `tools/vk/vk_skin_paint.cpp` |
-| block painter grid | `src/render/block_uv_overlay.hpp` | closed: `draw_block_grid` is called by `tools/vk/vk_block_painter.cpp` and `vk_block_gallery.cpp` |
+| block painter grid | `src/render/block_uv_overlay.hpp` | closed: `draw_block_grid` is called by `tools/vk/vk_block_tools_gallery.cpp` |
 | pivot markers | `src/render/pose_marker.hpp` | closed: `draw_pose_markers` is called by `tools/vk/vk_debug_marks.cpp` and `vk_pose_clone.cpp` |
 | dummy body | `src/engine/dummy_knockback.hpp` | closed: `tools/vk/vk_dummy.*`, spawned from the dummy egg in `vk_edit_use.cpp` |
 | tooltip | `src/ui/tooltip_box.hpp` | drawn (`vk_hud_overlay.cpp`); **evidence only**: no run hovers a row with the mouse |

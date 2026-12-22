@@ -2610,3 +2610,40 @@ outside it; `--skin-maker-demo` still round-trips a stroke through
 save/load headless; the gallery opens on a scripted LOAD click and
 wears the game's own dark panel art. `Key::kZ` joined the key table for
 the game's Ctrl+Z undo. Gates clean; 1354 tests / 412,212 assertions.
+
+### The Block Maker takes the game's own frame (run 281)
+
+The old `vk_block_gallery`/`vk_block_painter` pair is gone; the page is
+the skin maker's twin on the game's `build_block_maker_page`: the same
+opaque ink canvas and shared `gui/skin_dark_mode` row, the same picker
+and hex band, a lit 16x16 cube in the 400x360 preview box (the game's
+400x400 viewport y-squashed 0.9), the same four top-right buttons
+(DARK/LIGHT MODE, UV OVERLAY, the DRAW/FILL/BOX cycle, UNDO), the name
+field over SAVE over LOAD, NOISE on `gui/block_noise` and "ESC to
+exit".
+
+`vk_block_cube` is the preview's own math: the unit cube's faces from
+`ViewmodelMeshes::build_unit_cube_mesh` scaled by 12 with affine UV
+reads, the game's camera (fov 70, yaw -35, pitch 14, dist 37, orbit
+0.35 rad/px clamped to +-85 pitch, zoom 0.25 clamped 12..40), its two
+lights plus 0.35 ambient, and `pick_block_cube` -- the same triangle
+raycast `block_preview.cpp` does, answering face UV so DRAW, FILL and
+BOX land exactly where the game's do. Saves go to `user/blocks/` as
+`<name>.png` plus the `<name>.json` `{"noise":...}` sidecar, clean
+image only, the game's name rules ("myblock" fallback, 32 chars).
+
+LOAD opens the same dialog the skin page has: 0.55 dim, the centred
+660x504 panel in the house art, "LOAD BLOCK"/CLOSE header, a
+five-column grid of 96px cards whose cubes spin at the gallery timer's
+rate on the card rig (yaw -40 + spin, pitch 12, dist 33, environment
+shading), name and X per card, sidecar noise restored on load.
+
+Verification: scripted `--pointer`/`--input` runs -- a drag across the
+cube centre painted 5 texels and recorded 1 stroke, FILL painted all
+256, SAVE wrote `user/blocks/myblock.png` + `.json`, LOAD opened the
+gallery and a card click loaded `v1_maker_demo` back. Cube placement
+and shading were pixel-compared against the Godot probe shots (lum
+194.3 vs 196.6, mask IoU 0.876); button rows land within ~2 px. On the
+way: both galleries' content insets were missing `UIArt::panel`'s
+12-unit content margin -- fixed in the skin and block layouts alike.
+Gates clean; 1354 tests / 412,212 assertions.

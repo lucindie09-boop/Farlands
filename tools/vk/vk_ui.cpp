@@ -192,6 +192,11 @@ void UiRenderer::add_panel(float x, float y, float w, float h, float u0, float v
     push_quad(x, y, w, h, u0, v0, u1, v1, colour, UiMode::kPanel, 0);
 }
 
+void UiRenderer::add_wheel(float x, float y, float size, float v, UiColour colour) {
+    const auto level = static_cast<uint8_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
+    push_quad(x, y, size, size, 0.0f, 0.0f, 1.0f, 1.0f, colour, UiMode::kWheel, level);
+}
+
 void UiRenderer::add_hotbar(float x, float y, float width, float height) {
     add_gui(x, y, width, height, hotbar_.u0, hotbar_.v0, hotbar_.u1, hotbar_.v1, UiColour{});
 }
@@ -462,6 +467,19 @@ void UiRenderer::destroy() {
     if (font_sampler_ != VK_NULL_HANDLE) {
         vkDestroySampler(device, font_sampler_, nullptr);
         font_sampler_ = VK_NULL_HANDLE;
+    }
+    if (wheel_sampler_ != VK_NULL_HANDLE) {
+        vkDestroySampler(device, wheel_sampler_, nullptr);
+        wheel_sampler_ = VK_NULL_HANDLE;
+    }
+    if (wheel_view_ != VK_NULL_HANDLE) {
+        vkDestroyImageView(device, wheel_view_, nullptr);
+        wheel_view_ = VK_NULL_HANDLE;
+    }
+    if (wheel_image_ != VK_NULL_HANDLE) {
+        vmaDestroyImage(context_->allocator(), wheel_image_, wheel_allocation_);
+        wheel_image_ = VK_NULL_HANDLE;
+        wheel_allocation_ = VK_NULL_HANDLE;
     }
     if (panel_view_ != VK_NULL_HANDLE) {
         vkDestroyImageView(device, panel_view_, nullptr);

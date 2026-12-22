@@ -8,6 +8,9 @@
 
 #include "tools/vk/vk_context.hpp"
 
+#include "ui/colour_wheel.hpp"
+
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -249,6 +252,16 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
             return false;
         }
     }
+    // The colour wheel's disc, generated once from the same math the tests pin
+    // (`ui/colour_wheel.hpp`): hue on the rim, saturation as radius, at value 1 --
+    // the quad's own layer byte carries v, as Godot's circle_shader uniform does.
+    constexpr int32_t kWheelSize = 256;
+    std::vector<uint8_t> wheel_pixels(static_cast<size_t>(kWheelSize) * kWheelSize * 4);
+    farlands::ui::colour_wheel::fill_wheel_rgba(wheel_pixels.data(), kWheelSize);
+    if (!upload_image(context, kWheelSize, kWheelSize, VK_FORMAT_R8G8B8A8_UNORM,
+                      wheel_pixels, wheel_image_, wheel_allocation_, wheel_view_)) {
+        return false;
+    }
 
     VkSamplerCreateInfo sampler_info{};
     sampler_info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -269,12 +282,21 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
         std::fprintf(stderr, "ui: vkCreateSampler (font) failed\n");
         return false;
     }
-    std::printf("[v1] sampler: ui mag=nearest min=nearest, font mag=nearest\n");
+    // The wheel is a smooth hue field, not pixel art: LINEAR or the rim bands.
+    VkSamplerCreateInfo wheel_sampler_info = sampler_info;
+    wheel_sampler_info.magFilter = VK_FILTER_LINEAR;
+    wheel_sampler_info.minFilter = VK_FILTER_LINEAR;
+    wheel_sampler_info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+    if (vkCreateSampler(device, &wheel_sampler_info, nullptr, &wheel_sampler_) != VK_SUCCESS) {
+        std::fprintf(stderr, "ui: vkCreateSampler (wheel) failed\n");
+        return false;
+    }
+    std::printf("[v1] sampler: ui mag=nearest min=nearest, font mag=nearest, wheel linear\n");
 
-    // 0 the hotbar strip, 1 the font, 2 the inventory panel: the three images the
-    // screens are made of.
-    VkDescriptorSetLayoutBinding bindings[3]{};
-    for (int i = 0; i < 3; ++i) {
+    // 0 the hotbar strip, 1 the font, 2 the inventory panel, 3 the colour wheel: the
+    // four images the screens are made of.
+    VkDescriptorSetLayoutBinding bindings[4]{};
+    for (int i = 0; i < 4; ++i) {
         bindings[i].binding = static_cast<uint32_t>(i);
         bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         bindings[i].descriptorCount = 1;
@@ -282,7 +304,7 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
     }
     VkDescriptorSetLayoutCreateInfo set_info{};
     set_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    set_info.bindingCount = 3;
+    set_info.bindingCount = 4;
     set_info.pBindings = bindings;
     if (vkCreateDescriptorSetLayout(device, &set_info, nullptr, &set_layout_) != VK_SUCCESS) {
         std::fprintf(stderr, "ui: vkCreateDescriptorSetLayout failed\n");
@@ -290,7 +312,7 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
     }
     VkDescriptorPoolSize pool_size{};
     pool_size.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    pool_size.descriptorCount = 3;
+    pool_size.descriptorCount = 4;
     VkDescriptorPoolCreateInfo descriptor_pool{};
     descriptor_pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     descriptor_pool.maxSets = 1;
@@ -311,7 +333,7 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
     }
     // A font that did not build still needs an image to sample: the GUI atlas is
     // bound in both slots then, and `font_.valid` keeps text out of the batch.
-    VkDescriptorImageInfo images[3]{};
+    VkDescriptorImageInfo images[4]{};
     images[0].sampler = sampler_;
     images[0].imageView = gui_view_;
     images[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -321,8 +343,11 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
     images[2].sampler = sampler_;
     images[2].imageView = panel_view_;
     images[2].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    VkWriteDescriptorSet writes[3]{};
-    for (int i = 0; i < 3; ++i) {
+    images[3].sampler = wheel_sampler_;
+    images[3].imageView = wheel_view_;
+    images[3].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    VkWriteDescriptorSet writes[4]{};
+    for (int i = 0; i < 4; ++i) {
         writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[i].dstSet = set_;
         writes[i].dstBinding = static_cast<uint32_t>(i);
@@ -330,7 +355,7 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
         writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         writes[i].pImageInfo = &images[i];
     }
-    vkUpdateDescriptorSets(device, 3, writes, 0, nullptr);
+    vkUpdateDescriptorSets(device, 4, writes, 0, nullptr);
 
     // The batch's buffer: host visible and rewritten every frame, which is what a
     // frame's worth of quads is. `capacity_` quads is well past any screen the game

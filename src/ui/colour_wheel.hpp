@@ -8,6 +8,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdint>
 
 namespace farlands::ui::colour_wheel {
 
@@ -119,6 +120,38 @@ inline float strip_value(float f) { return 1.0f - detail::clamp01(f); }
 inline Rgb strip_marker_rgb(float h, float v) {
     const Rgb c = hsv_to_rgb({h, 1.0f, detail::clamp01(v)});
     return {1.0f - c.r, 1.0f - c.g, 1.0f - c.b};
+}
+
+// The wheel as an RGBA8 image, `size` texels a side, value 1 -- the renderer multiplies
+// by v per quad, as circle_shader's uniform does. Texels outside the disc are
+// transparent, with a one-texel edge falloff where Godot's 4x supersample would put it.
+// `out` is size*size*4 bytes, row 0 the top.
+inline void fill_wheel_rgba(uint8_t* out, int32_t size) {
+    const float half = static_cast<float>(size) * 0.5f;
+    for (int32_t y = 0; y < size; ++y) {
+        for (int32_t x = 0; x < size; ++x) {
+            const float dx = (static_cast<float>(x) + 0.5f) - half;
+            const float dy = (static_cast<float>(y) + 0.5f) - half;
+            const float dist = std::sqrt(dx * dx + dy * dy);
+            uint8_t* texel = out + (static_cast<size_t>(y) * size + x) * 4;
+            if (dist >= half) {
+                texel[0] = texel[1] = texel[2] = texel[3] = 0;
+                continue;
+            }
+            float turns = std::atan2(dy, dx) / detail::kTau;
+            if (turns < 0.0f) {
+                turns += 1.0f;
+            }
+            const Rgb c = wheel_rgb(turns, dist / half, 1.0f);
+            texel[0] = static_cast<uint8_t>(c.r * 255.0f + 0.5f);
+            texel[1] = static_cast<uint8_t>(c.g * 255.0f + 0.5f);
+            texel[2] = static_cast<uint8_t>(c.b * 255.0f + 0.5f);
+            // The disc edge: full inside, a linear fade over the outermost texel.
+            const float edge = half - dist;
+            texel[3] = static_cast<uint8_t>(edge >= 1.0f ? 255.0f
+                                                         : 255.0f * (edge < 0.0f ? 0.0f : edge));
+        }
+    }
 }
 
 }  // namespace farlands::ui::colour_wheel

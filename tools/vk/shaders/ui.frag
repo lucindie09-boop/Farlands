@@ -18,6 +18,7 @@ layout(set = 0, binding = 0) uniform sampler2DArray u_blocks;
 layout(set = 1, binding = 0) uniform sampler2D u_gui;
 layout(set = 1, binding = 1) uniform sampler2D u_font;
 layout(set = 1, binding = 2) uniform sampler2D u_panel;
+layout(set = 1, binding = 3) uniform sampler2D u_wheel;
 
 layout(location = 0) out vec4 out_color;
 
@@ -61,6 +62,11 @@ void main() {
     } else if (mode == 3u) {
         // Coverage, not colour: the font atlas is one channel.
         colour.a *= texture(u_font, v_uv).r;
+    } else if (mode == 9u) {
+        // The colour wheel's disc: the texture is the v=1 hue/saturation field, the
+        // quad's layer byte is v (as circle_shader's uniform), rgb the tint (1,1,1).
+        const vec4 texel = texture(u_wheel, v_uv);
+        colour = vec4(texel.rgb * (float(v_extra.x) / 255.0), texel.a * colour.a);
     } else if (mode == 6u) {
         // The transparency checker, which the game draws as a shader pattern rather than as a
         // cell per quad: `v_extra.x` is the cell in pixels, and the pattern comes from the pixel

@@ -50,6 +50,8 @@ enum class UiMode : uint8_t {
     kChecker = 6, // the transparency checker, drawn as a pattern: `layer` is its cell in pixels
     kMask = 7,    // a tint clipped to the gui image's own coverage, for a hover's white wash
     kGuiTint = 8, // the gui image times a factor over 1: rgb is factor/56 per byte, a opacity
+    kWheel = 9,   // the colour wheel's disc: rgb is the v=1 hue/sat field; `layer` is the
+                  // value on a /255 byte scale, the colour's alpha the opacity
 };
 
 struct UiVertex {
@@ -110,6 +112,10 @@ public:
     // which holds the panel, its slots and the crafting boxes.
     void add_panel(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
                    UiColour colour);
+    // The VHS colour wheel's disc, `size` pixels square: `v` is the picker's value (0..1,
+    // carried on the layer byte), `colour.a` the opacity. Corners outside the disc are
+    // transparent in the wheel's own texture.
+    void add_wheel(float x, float y, float size, float v, UiColour colour);
     void add_block_icon(float x, float y, float size, uint8_t layer, UiColour colour);
     // One face of a 3D icon: four corners, clockwise on screen from the texture's top left, lit
     // in linear light as `albedo * gain + sheen` (`gain` below 2, `sheen` below 0.125).
@@ -218,6 +224,12 @@ private:
     VkImage font_image_ = VK_NULL_HANDLE;
     VmaAllocation font_allocation_ = VK_NULL_HANDLE;
     VkImageView panel_view_ = VK_NULL_HANDLE;
+    // The colour wheel: generated once at create() from ui/colour_wheel.hpp's own math,
+    // sampled linearly because a hue ramp wants the blend a NEAREST tap would band.
+    VkSampler wheel_sampler_ = VK_NULL_HANDLE;
+    VkImageView wheel_view_ = VK_NULL_HANDLE;
+    VkImage wheel_image_ = VK_NULL_HANDLE;
+    VmaAllocation wheel_allocation_ = VK_NULL_HANDLE;
     // The atlas's own sprites: the hearts (empty, half, full) and the bubble, in atlas units.
     GuiSprite hotbar_;
     std::array<GuiSprite, 3> heart_{};

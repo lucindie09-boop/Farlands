@@ -14,6 +14,7 @@
 // for the SDL3main entry library, which the plain `SDL3.lib` import library is not.
 #define SDL_MAIN_HANDLED 1
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
 
 #include "tools/vk/vk_window.hpp"
 
@@ -121,7 +122,6 @@ void forward_text(Window* self, const char* text) {
 } // namespace
 
 bool Window::create(uint32_t width, uint32_t height, const char* title, bool borderless) {
-    SDL_SetMainReady();
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         std::fprintf(stderr, "vulkan_v1: SDL_Init failed: %s\n", SDL_GetError());
         return false;
@@ -131,7 +131,7 @@ bool Window::create(uint32_t width, uint32_t height, const char* title, bool bor
     SDL_Window* window = SDL_CreateWindow(title, static_cast<int>(width),
                                           static_cast<int>(height),
                                           SDL_WINDOW_VULKAN |
-                                              (borderless ? SDL_WINDOW_FULLSCREEN_DESKTOP
+                                              (borderless ? SDL_WINDOW_FULLSCREEN
                                                           : (SDL_WINDOW_RESIZABLE |
                                                              SDL_WINDOW_HIGH_PIXEL_DENSITY)));
     if (window == nullptr) {

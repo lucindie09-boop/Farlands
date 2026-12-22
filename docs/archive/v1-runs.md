@@ -2527,3 +2527,23 @@ seal.
 
 `docs/v1-open.md`'s substitutes table is empty; only the structural
 rows remain.
+
+### The SDL3 window backend builds and runs (run 278)
+
+`VK_WINDOW=sdl scons v1release` now compiles `tools/vk/vk_window_sdl.cpp`
+against SDL 3.4.22 (`C:/SDL3-devel-3.4.22-VC/SDL3-3.4.22`, overridable with
+`SDL3_DIR`). The file had been written against an older SDL3 surface and
+failed on four names: `SDL_SetMainReady` is gone (`SDL_MAIN_HANDLED`
+covers `main`), `SDL_WINDOW_FULLSCREEN_DESKTOP` is `SDL_WINDOW_FULLSCREEN`,
+`SDL_CreateWindow` takes the flags word, and the Vulkan entry points need
+the SDL3 Vulkan header included directly -- the umbrella header no longer
+pulls it in.
+
+Verified on this machine: windowed (`--launcher --frames 60 --shot`) and
+borderless (`--borderless --frames 90`) both create the Vulkan surface,
+render a populated frame and exit clean, with `SDL3.dll` beside the exe
+(it is a runtime dependency, not committed -- `bin/` is ignored). Key
+and button state come from `SDL_GetKeyboardState`/`SDL_GetMouseState`
+polled inside `key_down`/`mouse_down`, so the scripted `--input` path
+needs no SDL event plumbing; wheel, text, resize, focus and close all
+arrive as `SDL_EVENT_*` in `poll_events`. Android remains unbuilt.

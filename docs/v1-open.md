@@ -24,9 +24,9 @@ exists, no run or picture shows it), **structural** (the engine gave it for free
 
 ## Structural
 
-- **A second window backend**: `tools/vk/vk_window_sdl.cpp` is written but never built
-  (`VK_WINDOW=sdl`, needs SDL3 headers/lib and `SDL3.dll` at run time); Android has not been
-  built by any machine here.
+- **A second window backend**: `VK_WINDOW=sdl scons v1release` builds and runs
+  `tools/vk/vk_window_sdl.cpp` against SDL3 (run 278; `SDL3.dll` beside the exe at run
+  time). Android has not been built by any machine here.
 - **A tree with no Godot in it** (P5): `src/godot_bindings` and `project.godot` are still in the
   tree and still build. No file in `tools/vk` includes a Godot header any more; what remains is
   the extension itself, retired only after the rows above close.
@@ -43,5 +43,4 @@ exists, no run or picture shows it), **structural** (the engine gave it for free
 
 ## Order
 
-1. The visible substitutes, cheapest first: mob `.mtl`, block icons, mob draw path.
-2. P5: retire the extension, last, after the rows above close.
+1. P5: retire the extension, last, after the rows above close.

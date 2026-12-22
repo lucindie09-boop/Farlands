@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 import os, sys
+from SCons.Script import AddPostAction, Copy
 
 # A plain `git clone` leaves godot-cpp/ an empty directory, because it is a
 # submodule: the tree is a gitlink, not its contents. `SConscript` then reports
@@ -761,3 +762,11 @@ else:
                                  [_vk_rel_object(source) for source in vk_rel_sources])
     vk_rel.Depends(vk_rel_prog, vk_shaders)
     Alias("v1release", vk_rel_prog)
+
+    if vk_use_sdl and _vk_windows:
+        # The import library is enough to link; the DLL has to sit beside the exe
+        # at run time, so the build drops the copy the devel package ships.
+        _vk_sdl_dll = os.path.join(vk_sdl_lib_dir, "SDL3.dll")
+        if os.path.exists(_vk_sdl_dll):
+            AddPostAction([vk_prog, vk_rel_prog],
+                          Copy("bin/SDL3.dll", _vk_sdl_dll))

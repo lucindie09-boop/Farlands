@@ -44,7 +44,8 @@ public:
     // opens the row under it or names the footer button under it; nothing is held, so a drag
     // does nothing.
     void pointer(Window& window, float px, float py);
-    // One frame: the plate, the five rows and the two footer buttons.
+    // One frame: the dim and vignette, the section plate, the title, the five rows and the two
+    // footer buttons -- the game's chromeless `build_scrolling_page`, not a panel.
     void draw(UiRenderer& ui, VkExtent2D extent, float scale);
     // The footer button the last press named, once: the HUD owns where Back and Done go, so the
     // page only says which one was asked for.
@@ -66,7 +67,10 @@ private:
     // What a spawn row calls: the chat's `/summon`, in one place, so a press and a command put
     // the same body at the same feet.
     std::function<std::string(const std::string&, int32_t)> summon_;
-    farlands::ui::Rect panel_{};
+    // The content box (the plate's clip), the button column's own rect (the plate's section)
+    // and the footer band, all in pixels, filled by `layout`.
+    farlands::ui::Rect box_{};
+    farlands::ui::Rect section_{};
     farlands::ui::Rect rows_[5] = {};
     farlands::ui::Rect footer_[2] = {};
 };

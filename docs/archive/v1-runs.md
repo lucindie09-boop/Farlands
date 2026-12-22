@@ -2547,3 +2547,32 @@ and button state come from `SDL_GetKeyboardState`/`SDL_GetMouseState`
 polled inside `key_down`/`mouse_down`, so the scripted `--input` path
 needs no SDL event plumbing; wheel, text, resize, focus and close all
 arrive as `SDL_EVENT_*` in `poll_events`. Android remains unbuilt.
+
+### The Tools page takes the game's own frame (run 279)
+
+The page was a floating 400-unit panel; the game's is the transparent
+`build_scrolling_page`: no panel at all, a title band, the button column
+on its section plate, Back and Done on the bottom edge. `vk_tools_screen`
+now computes that builder's own arithmetic in interface units -- the
+248-unit content box, the scroll's insets, the 200x20 rows on a 24-unit
+pitch from y=38, the footer band from y=-28 to -8 -- and draws the
+nine-sliced `button.png` widgets and the `section_shadow` plate through
+the same helpers the settings menu uses (`draw_section_plate` moved into
+`vk_menu_widgets` for both callers). Pixel comparison against the Godot
+probe's `tools.png` (`probes/probe_tools_shots.gd`): title, all five row
+labels and the footer land on the same bands; the button column's bright
+run is the same rect.
+
+Two chrome gaps found on the way: the Tools page and the two makers are
+menu pages in the game, so the world behind them runs the panel blur --
+`blur_screen_open` covered only menu and inventory, now it covers the
+Tools page and the skin/block makers too (the liquid lab is its own
+overlay and stays sharp, as the game's does). And the lab's backdrop is
+black at 0.55, not the menu's 0.35 scrim.
+
+The three makers themselves are still V1 layouts: the game's pages are
+opaque ink canvases (white or near-black by the shared dark-mode row)
+with a colour wheel, a live body preview, a right-hand button column, a
+name field, a noise slider and a gallery dialog -- V1's are a centred
+panel with eight swatches and inline cards. That restyle, starting with
+the colour wheel V1 does not have, is the next pass.

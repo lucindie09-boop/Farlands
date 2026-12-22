@@ -81,8 +81,10 @@ void LiquidLabScreen::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
     }
     const float page = boxes_.panel.w / kPageW;
 
+    // The lab is its own overlay, not a menu page: the game's backdrop is black at 0.55
+    // (`liquid_texture_lab_ui.cpp`), heavier than the menu's 0.35 scrim.
     ui.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
-                static_cast<float>(extent.height), hud_detail::kDimColour);
+                static_cast<float>(extent.height), UiColour{0, 0, 0, 140});
     draw_slice_panel(ui, boxes_.panel, page, kPanelFrame, kPanelFill);
 
     const WidgetColours colours{};

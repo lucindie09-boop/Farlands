@@ -8,7 +8,10 @@
 
 #include "ui/ui_art.hpp"
 
+#include "ui/inventory_effects.hpp"
+
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -18,12 +21,116 @@ namespace detail {
 namespace {
 
 namespace art = farlands::ui::art;
+namespace fx = farlands::ui::inventory_effects;
 
 // The frame a cell is drawn with: the panel's own white, weaker than a row's frame so
 // nine cells read as one edge rather than nine boxes.
 constexpr UiColour kSliceFrame{255, 255, 255, 150};
 
+// The game's section-shadow numbers, in interface units (`kSectionShadowAlpha`,
+// `kUnitSectionShadowBlur`, `kUnitSectionShadowOffset`); the corner radius is the game's own 6.
+constexpr float kPlateAlpha = 0.3375f;
+constexpr float kPlateBlur = 10.0f;
+constexpr float kPlateCorner = 6.0f;
+constexpr float kPlateDrop = 2.0f;
+// The halo is cut into this many cells a side, and each rounded corner into this many: the
+// shader's rounded box is then the grid's own corners, each carrying the alpha there. The plain
+// face is its own cell, and that cell's corners have to sit *inside* the corner radius -- a cell
+// whose corners are the section's own corners carries the corner's reduced alpha (0.285, not
+// 0.3375) across the whole face, which is a plate that reads weaker than the game's.
+constexpr int32_t kHaloSteps = 5;
+constexpr int32_t kCornerSteps = 2;
+
+// The game's `section_shadow.gdshader` at a pixel: the rounded box's distance -- negative inside,
+// positive outside, the corner radius taken out of both half extents and added back outside the
+// length -- and the black the shader writes there. The box is the section dropped by its own 2
+// units, so the halo hangs lower than it stands above.
+float plate_alpha_at(float px, float py, const farlands::ui::Rect& section, float blur,
+                     float corner, float drop) {
+    const float cx = section.x + section.w * 0.5f;
+    const float cy = section.y + section.h * 0.5f + drop;
+    const float hx = std::max(0.0f, section.w * 0.5f - corner);
+    const float hy = std::max(0.0f, section.h * 0.5f - corner);
+    const float qx = std::fabs(px - cx) - hx;
+    const float qy = std::fabs(py - cy) - hy;
+    const float ox = std::max(qx, 0.0f);
+    const float oy = std::max(qy, 0.0f);
+    const float outside = std::sqrt(ox * ox + oy * oy);
+    const float inside = std::min(std::max(qx, qy), 0.0f);
+    const float distance = outside + inside - corner;
+    return kPlateAlpha * (1.0f - fx::smoothstep(0.0f, blur, std::max(distance, 0.0f)));
+}
+
 } // namespace
+
+void draw_section_plate(UiRenderer& ui, const farlands::ui::Rect& section,
+                        const farlands::ui::Rect& clip, float unit) {
+    // The plate behind one section, in screen pixels: the section's own face and the halo the
+    // shader puts round it, on all four sides and round its corners. The node the game hands the
+    // shader is the section grown by the halo, so the plate is a grid over that node --
+    // `kHaloSteps` cells across each halo, one across the face -- and every corner of a cell
+    // carries the shader's own alpha there, which the batch blends across the cell. `clip` is
+    // the pane: the halo reaches past the section, and the game's scroll is what stops it.
+    if (section.w <= 0.0f || section.h <= 0.0f) return;
+    const float blur = kPlateBlur * unit;
+    const float corner = kPlateCorner * unit;
+    const float drop = kPlateDrop * unit;
+    if (!(blur > 0.0f)) return;
+    // The box the shader measures from, and the node's own edges: the halo in `kHaloSteps` cells
+    // a side, a corner band, the face, the far corner band, the far halo.
+    const float box_top = section.y + drop;
+    const float box_bottom = section.y + section.h + drop;
+    // A section shorter or narrower than two radii has no plain face to cut out.
+    const float radius = std::max(corner, std::min(corner, std::min(section.w, section.h) * 0.5f));
+    constexpr int32_t kEdges = kHaloSteps * 2 + kCornerSteps * 2 + 2;
+    float xs[kEdges] = {};
+    float ys[kEdges] = {};
+    // One axis' edges: halo, corner band, face, far corner band, far halo. Cells between a
+    // repeated pair collapse to zero width and are dropped by the loop below.
+    const auto fill_axis = [&](float* e, float lo, float hi) {
+        int32_t n = 0;
+        for (int32_t i = 0; i <= kHaloSteps; ++i) {
+            e[n++] = lo - blur + blur * static_cast<float>(i) / static_cast<float>(kHaloSteps);
+        }
+        for (int32_t i = 1; i <= kCornerSteps; ++i) {
+            e[n++] = lo + radius * static_cast<float>(i) / static_cast<float>(kCornerSteps);
+        }
+        e[n++] = hi - radius;
+        for (int32_t i = kCornerSteps - 1; i >= 1; --i) {
+            e[n++] = hi - radius * static_cast<float>(i) / static_cast<float>(kCornerSteps);
+        }
+        e[n++] = hi;
+        for (int32_t i = 1; i <= kHaloSteps; ++i) {
+            e[n++] = hi + blur * static_cast<float>(i) / static_cast<float>(kHaloSteps);
+        }
+    };
+    fill_axis(xs, section.x, section.x + section.w);
+    fill_axis(ys, box_top, box_bottom);
+    for (int32_t row = 0; row + 1 < kEdges; ++row) {
+        for (int32_t col = 0; col + 1 < kEdges; ++col) {
+            const float x0 = xs[col];
+            const float x1 = xs[col + 1];
+            const float y0 = ys[row];
+            const float y1 = ys[row + 1];
+            const uint8_t a00 = fx::alpha_byte(plate_alpha_at(x0, y0, section, blur, corner, drop));
+            const uint8_t a10 = fx::alpha_byte(plate_alpha_at(x1, y0, section, blur, corner, drop));
+            const uint8_t a11 = fx::alpha_byte(plate_alpha_at(x1, y1, section, blur, corner, drop));
+            const uint8_t a01 = fx::alpha_byte(plate_alpha_at(x0, y1, section, blur, corner, drop));
+            if (a00 == 0 && a10 == 0 && a11 == 0 && a01 == 0) continue;
+            // The pane clips the halo at its own edge, the way the game's scroll does.
+            const float left = std::max(x0, clip.x);
+            const float right = std::min(x1, clip.x + clip.w);
+            const float top = std::max(y0, clip.y);
+            const float bottom = std::min(y1, clip.y + clip.h);
+            if (right - left <= 0.5f || bottom - top <= 0.5f) continue;
+            const float corners[4][2] = {
+                {left, top}, {right, top}, {right, bottom}, {left, bottom}};
+            const UiColour colours[4] = {{0, 0, 0, a00}, {0, 0, 0, a10}, {0, 0, 0, a11},
+                                         {0, 0, 0, a01}};
+            ui.add_solid_quad_colours(corners, colours);
+        }
+    }
+}
 
 void draw_slice_panel(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, UiColour frame,
                       UiColour fill) {

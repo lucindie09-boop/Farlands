@@ -29,6 +29,13 @@ namespace detail {
 void draw_slice_panel(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                       UiColour frame, UiColour fill);
 
+// The soft plate the game puts behind a section of rows (`section_shadow.gdshader`,
+// `build_section_shadows`): `section` and `clip` are pixel rects, `unit` the screen's
+// pixels-per-interface-unit. The settings menu draws one per category; a page with a single
+// button column -- the Tools page -- draws the same plate behind its grid.
+void draw_section_plate(UiRenderer& ui, const farlands::ui::Rect& section,
+                        const farlands::ui::Rect& clip, float unit);
+
 // The section band inside the panel: `title` on the left, a rule under it.
 void draw_section_band(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                        const char* title, UiColour band, UiColour text, float text_scale);

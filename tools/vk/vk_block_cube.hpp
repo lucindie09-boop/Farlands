@@ -38,8 +38,11 @@ struct BlockCubeView {
     float dist = 37.0f;
     float cx = 0.0f;       // the box's centre, in pixels
     float cy = 0.0f;
-    float viewport_h = 400.0f;  // the game's SubViewport is 400x400
-    float y_squash = 1.0f;      // the container's stretch onto its own rect (360/400 = 0.9)
+    float viewport_h = 400.0f;  // the game's SubViewport is 400x400 (square)
+    // The SubViewportContainer's stretch keeps the square viewport's aspect: the 400x400
+    // image fits the page's 400x360 control at 0.9 on BOTH axes, centred -- measured off the
+    // game's own render, a uniform fit, not a vertical squash.
+    float fit = 1.0f;
     bool gallery_rig = false;   // the card's environment, not the preview's bare lights
 };
 
@@ -51,9 +54,9 @@ struct BlockCubeCamera {
     float focal = 1.0f;    // pixels per world unit at depth 1
     float cx = 0.0f;
     float cy = 0.0f;
-    // The SubViewportContainer's vertical stretch (360/400 on the page): y pixels compress
-    // toward the centre, x does not.
-    float y_squash = 1.0f;
+    // The SubViewportContainer's aspect-preserving fit (0.9 on the page's 400x360 control):
+    // both axes scale toward the centre by the same factor.
+    float fit = 1.0f;
     // Which light rig shades the faces: 0 the preview's (sun 1.4 + fill 0.5, no ambient),
     // 1 the gallery card's (ambient 0.45 + sun 1.35, the env's own numbers).
     int shade_rig = 0;

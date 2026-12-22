@@ -38,17 +38,37 @@ namespace art = farlands::ui::art;
 constexpr float kSamplePixels = 5.0f;
 constexpr uint32_t kQuadBudget = 7400;
 
+// One preview's pixels: `from` says which pixel of the strip a uv names. The quad count
+// follows the rectangle AND the strip -- never finer than two samples a texel, and never
+// more than `cap` quads, because the batch holds 8,192 a frame and the previews share it
+// with every row's text. A strip bigger than the cap thins its sampling rather than
+// vanishing, which is what a skipped draw used to do.
 template <typename Sampler>
-void draw_pixels(UiRenderer& ui, const farlands::ui::Rect& rect, Sampler from) {
-    if (rect.w < 1.0f || rect.h < 1.0f) return;
-    const int32_t cols = std::max(1, static_cast<int32_t>(rect.w / kSamplePixels));
-    const int32_t rows = std::max(1, static_cast<int32_t>(rect.h / kSamplePixels));
-    const float cw = rect.w / static_cast<float>(cols);
-    const float ch = rect.h / static_cast<float>(rows);
+void draw_pixels(UiRenderer& ui, const farlands::ui::Rect& rect, uint32_t cap,
+                 float src_w, float src_h, Sampler from) {
+    if (rect.w < 1.0f || rect.h < 1.0f || cap == 0) return;
+    int32_t cols = std::max(1, static_cast<int32_t>(rect.w / kSamplePixels));
+    int32_t rows = std::max(1, static_cast<int32_t>(rect.h / kSamplePixels));
+    cols = std::min(cols, std::max(1, static_cast<int32_t>(src_w * 2.0f)));
+    rows = std::min(rows, std::max(1, static_cast<int32_t>(src_h * 2.0f)));
+    cols = std::min(cols, 96);
+    rows = std::min(rows, 96);
+    while (static_cast<uint32_t>(cols) * static_cast<uint32_t>(rows) > cap &&
+           (cols > 1 || rows > 1)) {
+        if (cols >= rows && cols > 1) {
+            cols = cols * 3 / 4;
+        } else if (rows > 1) {
+            rows = rows * 3 / 4;
+        } else {
+            break;
+        }
+    }
     if (ui.quad_count() + static_cast<uint32_t>(cols) * static_cast<uint32_t>(rows) >
         kQuadBudget) {
         return;
     }
+    const float cw = rect.w / static_cast<float>(cols);
+    const float ch = rect.h / static_cast<float>(rows);
     for (int32_t j = 0; j < rows; ++j) {
         const float v = (static_cast<float>(j) + 0.5f) / static_cast<float>(rows);
         for (int32_t i = 0; i < cols; ++i) {
@@ -359,17 +379,23 @@ void LiquidLabScreen::draw_preview(UiRenderer& ui) {
         const farlands::ui::Rect sheet = dr::fit_inside(
             dr::to_rect(lay_.sheet_box), strip.width,
             static_cast<float>(strip.frame_size) * strip.frames);
-        draw_pixels(ui, live, [&strip, cur](float u, float v) {
+        // The caps keep the previews inside the batch beside the rows' text: at the
+        // strip's own resolution a 16x16 frame asks for ~1,000 quads a box, and a
+        // bigger strip thins instead of overflowing the 8,192-quad frame.
+        draw_pixels(ui, live, 1400, strip.width, strip.frame_size,
+                    [&strip, cur](float u, float v) {
             return frame_texel(strip, cur, u, v);
         });
         // TILED: the same frame three across and down, seams left visible.
-        draw_pixels(ui, tiled, [&strip, cur](float u, float v) {
+        draw_pixels(ui, tiled, 1400, strip.width, strip.frame_size,
+                    [&strip, cur](float u, float v) {
             const float tu = u * 3.0f - std::floor(u * 3.0f);
             const float tv = v * 3.0f - std::floor(v * 3.0f);
             return frame_texel(strip, cur, tu, tv);
         });
         // SHEET: the strip's own pixels, frames stacked downward.
-        draw_pixels(ui, sheet, [&strip](float u, float v) {
+        draw_pixels(ui, sheet, 1400, strip.width, strip.height,
+                    [&strip](float u, float v) {
             const float gx = u * strip.width;
             const float gy = v * strip.height;
             const int32_t px = std::min(strip.width - 1,
@@ -383,7 +409,8 @@ void LiquidLabScreen::draw_preview(UiRenderer& ui) {
         // The eight thumbnails: frames 0..7, wrapping when the strip is shorter.
         for (int32_t i = 0; i < lab::kThumbnails; ++i) {
             const int32_t frame = i % strip.frames;
-            draw_pixels(ui, dr::to_rect(lay_.thumbs[i]),
+            draw_pixels(ui, dr::to_rect(lay_.thumbs[i]), 250, strip.width,
+                        strip.frame_size,
                         [&strip, frame](float u, float v) {
                             return frame_texel(strip, frame, u, v);
                         });

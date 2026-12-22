@@ -328,7 +328,7 @@ void BlockMakerScreen::pointer(Window& window, float px, float py) {
     cube_view.pitch = pitch_;
     cube_view.dist = dist_;
     cube_view.viewport_h = 400.0f;
-    cube_view.y_squash = layout.preview.h / 400.0f;
+    cube_view.fit = std::min(layout.preview.w, layout.preview.h) / 400.0f;
     const BlockCubeCamera camera = block_cube_camera(cube_view);
     const auto pick_texel = [&camera](float sx, float sy, int32_t& tx, int32_t& ty) {
         float u = 0.0f;

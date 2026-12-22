@@ -40,26 +40,32 @@ constexpr farlands::skin::Rect atlas_rect(int x, int y, int w, int h) {
     return farlands::skin::Rect{x, y, w, h};
 }
 
+// The boxes are `assets/models/player.glb`'s own parts, read off the file: legs and torso
+// are the classic 4/8-wide boxes, but the arms are the slim 3x12x4 kind -- node 3 and 4's
+// meshes measure x -1.5..1.5 at pivots -+5.5, not the 4-wide arms a classic skin layout
+// assumes. Their atlas regions pack the same way: the front and back faces are 3 texels
+// wide, the sides 4, and the top/bottom 3x4. x centres are the glb's, so the figure is
+// not mirrored against the game the way the old table was.
 constexpr BodyBox kBodyBoxes[] = {
     // The right leg and the left, then the body, the right arm and the left, then the head.
-    {2.0f, 0.0f, 0.0f, 2.0f, 2.0f, 12.0f,
-     {atlas_rect(4, 20, 4, 12), atlas_rect(12, 20, 4, 12), atlas_rect(0, 20, 4, 12),
-      atlas_rect(8, 20, 4, 12), atlas_rect(4, 16, 4, 4), atlas_rect(8, 16, 4, 4)}},
     {-2.0f, 0.0f, 0.0f, 2.0f, 2.0f, 12.0f,
-     {atlas_rect(20, 52, 4, 12), atlas_rect(28, 52, 4, 12), atlas_rect(16, 52, 4, 12),
-      atlas_rect(24, 52, 4, 12), atlas_rect(20, 48, 4, 4), atlas_rect(24, 48, 4, 4)}},
+     {atlas_rect(4, 20, 4, 12), atlas_rect(12, 20, 4, 12), atlas_rect(8, 20, 4, 12),
+      atlas_rect(0, 20, 4, 12), atlas_rect(4, 16, 4, 4), atlas_rect(8, 16, 4, 4)}},
+    {2.0f, 0.0f, 0.0f, 2.0f, 2.0f, 12.0f,
+     {atlas_rect(20, 52, 4, 12), atlas_rect(28, 52, 4, 12), atlas_rect(24, 52, 4, 12),
+      atlas_rect(16, 52, 4, 12), atlas_rect(20, 48, 4, 4), atlas_rect(24, 48, 4, 4)}},
     {0.0f, 0.0f, 12.0f, 4.0f, 2.0f, 12.0f,
-     {atlas_rect(20, 20, 8, 12), atlas_rect(32, 20, 8, 12), atlas_rect(16, 20, 4, 12),
-      atlas_rect(28, 20, 4, 12), atlas_rect(20, 16, 8, 4), atlas_rect(28, 16, 8, 4)}},
-    {6.0f, 0.0f, 12.0f, 2.0f, 2.0f, 12.0f,
-     {atlas_rect(44, 20, 4, 12), atlas_rect(52, 20, 4, 12), atlas_rect(40, 20, 4, 12),
-      atlas_rect(48, 20, 4, 12), atlas_rect(44, 16, 4, 4), atlas_rect(48, 16, 4, 4)}},
-    {-6.0f, 0.0f, 12.0f, 2.0f, 2.0f, 12.0f,
-     {atlas_rect(36, 52, 4, 12), atlas_rect(44, 52, 4, 12), atlas_rect(32, 52, 4, 12),
-      atlas_rect(40, 52, 4, 12), atlas_rect(36, 48, 4, 4), atlas_rect(40, 48, 4, 4)}},
+     {atlas_rect(20, 20, 8, 12), atlas_rect(32, 20, 8, 12), atlas_rect(28, 20, 4, 12),
+      atlas_rect(16, 20, 4, 12), atlas_rect(20, 16, 8, 4), atlas_rect(28, 16, 8, 4)}},
+    {-5.5f, 0.0f, 12.0f, 1.5f, 2.0f, 12.0f,
+     {atlas_rect(44, 20, 3, 12), atlas_rect(51, 20, 3, 12), atlas_rect(47, 20, 4, 12),
+      atlas_rect(40, 20, 4, 12), atlas_rect(44, 16, 3, 4), atlas_rect(47, 16, 3, 4)}},
+    {5.5f, 0.0f, 12.0f, 1.5f, 2.0f, 12.0f,
+     {atlas_rect(36, 52, 3, 12), atlas_rect(43, 52, 3, 12), atlas_rect(39, 52, 4, 12),
+      atlas_rect(32, 52, 4, 12), atlas_rect(36, 48, 3, 4), atlas_rect(39, 48, 3, 4)}},
     {0.0f, 0.0f, 24.0f, 4.0f, 4.0f, 8.0f,
-     {atlas_rect(8, 8, 8, 8), atlas_rect(24, 8, 8, 8), atlas_rect(0, 8, 8, 8),
-      atlas_rect(16, 8, 8, 8), atlas_rect(8, 0, 8, 8), atlas_rect(16, 0, 8, 8)}},
+     {atlas_rect(8, 8, 8, 8), atlas_rect(24, 8, 8, 8), atlas_rect(16, 8, 8, 8),
+      atlas_rect(0, 8, 8, 8), atlas_rect(8, 0, 8, 8), atlas_rect(16, 0, 8, 8)}},
 };
 
 constexpr float kDegrees = 3.14159265358979f / 180.0f;

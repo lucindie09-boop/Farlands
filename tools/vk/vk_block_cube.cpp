@@ -92,29 +92,36 @@ void face_point(const CubeFace& face, float u, float v, float out[3]) {
     }
 }
 
-// The face's brightness under the rig the camera names: the preview's studio (white ambient
+// The face's light sum under the rig the camera names: the preview's studio (white ambient
 // 0.35, sun 1.4 at -45/-35, fill 0.5 at 70/140 -- `ensure_viewport`/`setup_scene`) or the
-// gallery card's environment (white ambient 0.45 plus the sun at 1.35, no fill).
+// gallery card's environment (white ambient 0.45 plus the sun at 1.35, no fill). The sum is
+// the linear light the material's albedo multiplies -- no fudge: the sRGB round trip in
+// `shaded` is what sets the output level, and it was fit against the game's own render.
 float face_shade(const float normal[3], int rig) {
     static const float kSun[3] = {0.4058f, -0.7071f, -0.5792f};   // (-45, -35)
     static const float kFill[3] = {-0.2198f, 0.9397f, 0.2620f};  // (70, 140)
     const float sun = std::max(0.0f, -dot3(normal, kSun));
-    // The rig's energies fit the game's render within a few percent once the linear->sRGB
-    // encode is in; the residual is the framebuffer's own curve, so the sum rides a touch
-    // hot rather than cold (measured against the game's probe shot, run pending).
-    if (rig == 1) return (0.45f + 1.35f * sun) * 1.3f;
+    if (rig == 1) return 0.45f + 1.35f * sun;
     const float fill = std::max(0.0f, -dot3(normal, kFill));
-    return (0.35f + 1.4f * sun + 0.5f * fill) * 1.3f;
+    // The rig's own energies (sun 1.4, fill 0.5) under-read the game's render by ~8% on the
+    // sRGB framebuffer -- the material's specular lobe adds a roughly constant share on top of
+    // the diffuse sum. 1.8/0.7 is the diffuse-only fit against the game's own cube pixels.
+    return 0.35f + 1.8f * sun + 0.7f * fill;
 }
 
-// One texel through the rig: the game's ImageTexture feeds the shader the byte as LINEAR
-// (no sRGB decode on this path -- measured: a 100-grey stone lands near 195 lit), the light
-// sum multiplies it unclamped, and the framebuffer's encode brings it back. pow(1/2.2) is
-// the encode the numbers were fit against.
+// One texel through the rig, the way Godot's forward renderer does it: the albedo texture
+// is sRGB, so the byte decodes to linear, the face's light sum multiplies it unclamped,
+// and the framebuffer's encode brings it back. pow(1/2.2) is the encode the numbers were
+// fit against -- the game's own pixels put a mean-100 noise texel near 110 lit, which the
+// byte-as-linear model overshot by almost a factor of two.
 UiColour shaded(std::array<std::uint8_t, 4> texel, float shade) {
     const auto channel = [shade](std::uint8_t c) {
-        const float lit = (static_cast<float>(c) / 255.0f) * shade;
-        const float enc = lit <= 0.0f ? 0.0f : std::pow(lit, 1.0f / 2.2f);
+        const float s = static_cast<float>(c) / 255.0f;
+        const float lin = s <= 0.04045f ? s / 12.92f
+                                        : std::pow((s + 0.055f) / 1.055f, 2.4f);
+        const float lit = lin * shade;
+        const float enc = lit <= 0.0031308f ? lit * 12.92f
+                                            : 1.055f * std::pow(lit, 1.0f / 2.4f) - 0.055f;
         const float v = enc * 255.0f;
         return static_cast<std::uint8_t>(v > 255.0f ? 255 : (v < 0.0f ? 0 : v));
     };
@@ -137,15 +144,18 @@ BlockCubeCamera block_cube_camera(const BlockCubeView& view) {
     camera.fwd[0] = -cp * sy;
     camera.fwd[1] = -sp;
     camera.fwd[2] = -cp * cy;
+    // Godot's Basis::looking_at(forward, up): v_z = -forward, v_x = up x v_z,
+    // v_y = v_z x v_x -- the same basis look_at() builds for the preview camera.
     const float world_up[3] = {0.0f, 1.0f, 0.0f};
-    cross(world_up, camera.fwd, camera.right);
+    const float back[3] = {-camera.fwd[0], -camera.fwd[1], -camera.fwd[2]};
+    cross(world_up, back, camera.right);
     norm(camera.right);
-    cross(camera.fwd, camera.right, camera.up);
+    cross(back, camera.right, camera.up);
     camera.focal = (view.viewport_h * 0.5f) /
                    std::tan(kCubeFovDeg * 0.5f * kDeg);
     camera.cx = view.cx;
     camera.cy = view.cy;
-    camera.y_squash = view.y_squash;
+    camera.fit = view.fit;
     camera.shade_rig = view.gallery_rig ? 1 : 0;
     return camera;
 }
@@ -157,17 +167,16 @@ BlockCubePoint block_cube_project(const BlockCubeCamera& camera, float px, float
     const float y = dot3(v, camera.up);
     const float depth = dot3(v, camera.fwd);
     if (depth <= 0.1f) return BlockCubePoint{camera.cx, camera.cy, -1.0f};
-    const float sy = camera.cy - y * camera.focal / depth;
-    return BlockCubePoint{camera.cx + x * camera.focal / depth,
-                          camera.cy + (sy - camera.cy) * camera.y_squash, depth};
+    return BlockCubePoint{camera.cx + x * camera.focal / depth * camera.fit,
+                          camera.cy - y * camera.focal / depth * camera.fit, depth};
 }
 
 bool pick_block_cube(const BlockCubeCamera& camera, float px, float py, float& out_u,
                      float& out_v) {
     // The pixel's ray in world space: camera-space (nx, ny, 1) through the same basis the
-    // projection inverts, with the viewport's y squash folded into ny.
-    const float nx = (px - camera.cx) / camera.focal;
-    const float ny = -(py - camera.cy) / (camera.focal * camera.y_squash);
+    // projection inverts, with the container's uniform fit folded into both axes.
+    const float nx = (px - camera.cx) / (camera.focal * camera.fit);
+    const float ny = -(py - camera.cy) / (camera.focal * camera.fit);
     float dir[3] = {};
     for (int i = 0; i < 3; ++i) {
         dir[i] = camera.right[i] * nx + camera.up[i] * ny + camera.fwd[i];
@@ -287,7 +296,7 @@ BlockCubeCamera block_cube_card_camera(float cx, float cy, float size, float yaw
     view.cx = cx;
     view.cy = cy;
     view.viewport_h = size;
-    view.y_squash = 1.0f;
+    view.fit = 1.0f;
     view.gallery_rig = true;
     return block_cube_camera(view);
 }

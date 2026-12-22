@@ -87,7 +87,7 @@ BlockCubeCamera cube_camera(float cx, float cy, float h, float yaw, float pitch,
     view.cx = cx;
     view.cy = cy;
     view.viewport_h = 400.0f;
-    view.y_squash = h / 400.0f;
+    view.fit = std::min(400.0f, h) / 400.0f;
     return block_cube_camera(view);
 }
 

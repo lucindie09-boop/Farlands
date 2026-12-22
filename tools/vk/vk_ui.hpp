@@ -196,6 +196,11 @@ public:
     [[nodiscard]] const GuiSprite& art_close_button() const { return art_close_button_; }
 
 private:
+    // create()'s two halves, each in its own file (vk_ui_device_images.cpp and
+    // vk_ui_device_pipeline.cpp): the images and their descriptor set, then the pipeline.
+    bool upload_interface_images(Context& context);
+    bool create_pipeline(Context& context, VkDescriptorSetLayout block_layout,
+                         const char* shader_dir);
     void push_quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
                    UiColour colour, UiMode mode, uint8_t layer);
     // One quad, uncut: what `push_quad` falls back to outside the pane's edges.

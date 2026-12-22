@@ -2426,3 +2426,37 @@ turned up that both rows described a client that no longer exists:
 
 Both rows removed from the open list; remaining substitutes are the
 screen wipe, block icon art and hotbar keys.
+
+### Block icon art: verified against the game's own renders, alpha bug fixed (run 275)
+
+The "block icon art" substitute is closed, and closing it found a real
+parity bug.
+
+- **The lit-quad path is the game's icon, re-derived.** `icon_faces`
+  (`tools/vk/vk_block_icon.hpp`) uses the game's own camera (45 deg
+  round, 30 up, ortho size 1.75), the same three camera-facing faces
+  in the same texture order (`texture_indices` is +X,-X,+Y,-Y,+Z,-Z,
+  the mesh's surface order), the same far-to-near painter order, and
+  per-face light constants measured off the game's rig.
+- **Pixel-level check.** `probes/probe_icon_dump.gd` loads Main.tscn,
+  lets `BlockIconRenderer` finish its batch, and saves its 192x192
+  icon captures to `user://icon_<id>.png`. Re-rasterizing V1's formula
+  in Python and diffing against those captures: stone, bedrock, snow
+  and grass icons match with **MAE 4.8-7.9/255, median 1-2** (the
+  residual is MSAA edges and the affine fit). The gain/sheen constants
+  reproduce the game's two-light-plus-ambient rig essentially exactly.
+- **The bug: texture alpha.** The game's icon material is a plain
+  `StandardMaterial3D` with transparency never enabled, so the icon
+  render is opaque -- verified on the dumped glass icon, whose alpha
+  histogram is identical to grass's (every covered texel ~255).
+  V1's `ui.frag` kLit mode discarded `texel.a < 0.1` and multiplied
+  the output alpha by `texel.a`, so glass, torch, chain, short_grass
+  and acid icons were mostly holes, and `vk_icon_art`'s shatter mask
+  inherited the same cutout. Both now treat a lit face as opaque:
+  the shader ignores texture alpha, and the shatter's mask is the
+  face-quad coverage the game's silhouette alpha actually is.
+- Item sprites (`UiMode::kBlock`) keep their alpha cutout -- that path
+  draws the raw layer, which is what the game's item fallback does.
+
+Row removed from `docs/v1-open.md`; remaining substitutes are the
+screen wipe and hotbar keys.

@@ -37,12 +37,12 @@ void main() {
         colour *= vec4(to_srgb(texel.rgb), texel.a);
     } else if (mode == 5u) {
         // One face of a 3D icon, lit in linear light: gain in red (halved), sheen in green.
+        // The game's icon material is opaque -- its StandardMaterial3D never enables
+        // transparency -- so the texture's own alpha neither cuts out nor attenuates:
+        // a glass pane's icon is the lit cube, streaks and all.
         const vec4 texel = texture(u_blocks, vec3(v_uv, float(v_extra.x)));
-        if (texel.a < 0.1) {
-            discard;
-        }
         const vec3 lit = texel.rgb * (v_colour.r * 2.0) + vec3(v_colour.g / 8.0);
-        colour = vec4(to_srgb(clamp(lit, 0.0, 1.0)), texel.a * v_colour.a);
+        colour = vec4(to_srgb(clamp(lit, 0.0, 1.0)), v_colour.a);
     } else if (mode == 2u) {
         colour *= texture(u_gui, v_uv);
     } else if (mode == 7u) {

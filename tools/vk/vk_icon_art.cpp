@@ -89,7 +89,9 @@ void item_pixels(int32_t id, IconArt& out) {
 // A block's icon is the three-face rig rasterized: each art texel centre is solved
 // against every face's quad, far boxes first so the near face's texel wins, exactly the
 // order the batch draws them. `ui.frag`'s kLit mode is the colour: the stored byte decoded
-// to linear, times the face's gain plus its sheen, clamped and re-encoded.
+// to linear, times the face's gain plus its sheen, clamped and re-encoded. The game's icon
+// material is opaque, so a texel's own alpha does not thin the mask the way an item
+// sprite's does -- a cell inside a quad is a cell of the icon.
 void block_pixels(int32_t id, IconArt& out) {
     const VoxelEngine::BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();
     if (id <= 0 || id >= static_cast<int32_t>(registry.get_count())) return;
@@ -120,7 +122,7 @@ void block_pixels(int32_t id, IconArt& out) {
                 const int32_t sy = static_cast<int32_t>(
                     std::floor(std::clamp(v, 0.0f, 0.9999f) * IconArt::kSide));
                 const uint8_t* texel = layer_texel(face.layer, sx, sy);
-                if (texel == nullptr || texel[3] <= 127) continue;
+                if (texel == nullptr) continue;
                 const std::size_t cell =
                     static_cast<std::size_t>(ty) * IconArt::kSide + tx;
                 for (int c = 0; c < 3; ++c) {
@@ -128,7 +130,7 @@ void block_pixels(int32_t id, IconArt& out) {
                                          face.sheen;
                     out.colours[cell * 4 + c] = channel_byte(linear);
                 }
-                out.colours[cell * 4 + 3] = texel[3];
+                out.colours[cell * 4 + 3] = 255;
                 out.mask[cell] = 1;
             }
         }

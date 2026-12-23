@@ -47,7 +47,8 @@ class Hud;
 class ThirdPersonBody;
 class Viewmodel;
 class ItemDrops;
-class Mobs;
+class MobDraw;
+class MobSim;
 class PostChain;
 struct AimResult;
 struct Camera;
@@ -66,7 +67,9 @@ struct FramePasses {
     VulkanRenderDevice* device = nullptr;
     EnvironmentBuffer* environment = nullptr;
     TextureArray* textures = nullptr;
-    Mobs* mobs = nullptr;
+    MobSim* mobs = nullptr;
+    // The bodies' drawing half: the sim's bodies posed and shaded (`vk_mob_draw.hpp`).
+    MobDraw* mob_draw = nullptr;
     Overlay* overlay = nullptr;
     // The textured bodies' pass: the player's skin, the goblins and their held things.
     SkinPass* skins = nullptr;

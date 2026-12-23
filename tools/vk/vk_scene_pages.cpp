@@ -15,7 +15,7 @@
 namespace vk1 {
 namespace detail {
 
-void fill_debug_pages(Hud& hud, const Mobs& mobs, const Camera& camera, double frame_ms,
+void fill_debug_pages(Hud& hud, const MobSim& mobs, const Camera& camera, double frame_ms,
                       double gpu_ms, int32_t draws, StreamedWorld* streamed) {
     // The F3 mob page: the crowd's own numbers, from the crowd.
     farlands::ui::debug_mobs::Readings readings;

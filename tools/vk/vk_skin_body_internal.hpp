@@ -96,7 +96,7 @@ struct View {
 
 // One model point on the screen. The body stands on y = 0 and is 32 units tall, so y is taken
 // from its middle and the figure comes out centred in the box.
-Projected project(const View& view, float px, float py, float pz) {
+inline Projected project(const View& view, float px, float py, float pz) {
     const float centred = py - 16.0f;
     const float xr = px * view.cos_yaw + pz * view.sin_yaw;
     const float zr = -px * view.sin_yaw + pz * view.cos_yaw;
@@ -110,7 +110,7 @@ Projected project(const View& view, float px, float py, float pz) {
 
 // The four corners of one face of a box, top-left first and round the face: the order the texels
 // run in and the order `add_solid_quad` fills.
-void face_corners(const BodyBox& box, int32_t face, float out[4][3]) {
+inline void face_corners(const BodyBox& box, int32_t face, float out[4][3]) {
     const float x0 = box.centre_x - box.half_w;
     const float x1 = box.centre_x + box.half_w;
     const float y0 = box.bottom_y;
@@ -161,7 +161,7 @@ void face_corners(const BodyBox& box, int32_t face, float out[4][3]) {
 // behind the body and is not drawn. `head_pitch`/`head_yaw` (radians, 0 for none) turn the
 // normal the way the inventory preview turns the head's corners, so a face the look swung
 // towards the camera is not culled.
-bool turned_to_camera(const View& view, const BodyBox& box, int32_t face, float head_pitch,
+inline bool turned_to_camera(const View& view, const BodyBox& box, int32_t face, float head_pitch,
                       float head_yaw) {
     float normal[3] = {0.0f, 0.0f, 0.0f};
     static constexpr float kNormals[6][3] = {{0, 0, 1},  {0, 0, -1}, {1, 0, 0},
@@ -194,7 +194,7 @@ bool turned_to_camera(const View& view, const BodyBox& box, int32_t face, float 
 }
 
 // A point on a face from its own (u, v): 0..1 across the texels and 0..1 down them.
-Projected mix(const Projected (&corners)[4], float u, float v) {
+inline Projected mix(const Projected (&corners)[4], float u, float v) {
     const float tu = 1.0f - u;
     const float tv = 1.0f - v;
     return Projected{corners[0].x * tu * tv + corners[1].x * u * tv + corners[2].x * u * v +
@@ -206,7 +206,7 @@ Projected mix(const Projected (&corners)[4], float u, float v) {
 
 // One face, texel by texel: a transparent texel is a hole, which is how a modern skin paints
 // only the faces it uses.
-void draw_face(UiRenderer& ui, const farlands::skin::Image& image, const Projected (&corners)[4],
+inline void draw_face(UiRenderer& ui, const farlands::skin::Image& image, const Projected (&corners)[4],
                farlands::skin::Rect rect, bool uv_grid = false) {
     if (!rect.valid()) return;
     for (int32_t row = 0; row < rect.h; ++row) {
@@ -244,7 +244,7 @@ constexpr std::size_t kHeadBox = 5;
 
 // One corner of the head, turned by the preview's look: Ry(yaw) * Rx(pitch) about the neck,
 // the euler order the game's `Node3D::set_rotation` gives the head node (YXZ).
-void turn_head_corner(float& x, float& y, float& z, float pitch, float yaw) {
+inline void turn_head_corner(float& x, float& y, float& z, float pitch, float yaw) {
     const float vx = x - kNeck[0];
     const float vy = y - kNeck[1];
     const float vz = z - kNeck[2];
@@ -261,7 +261,7 @@ void turn_head_corner(float& x, float& y, float& z, float pitch, float yaw) {
 
 // Every visible face of the figure, far to near, each texel its own quad. `head_pitch` and
 // `head_yaw` are radians; zero leaves the head box standing as authored.
-void draw_figure(UiRenderer& ui, const farlands::skin::Image& image, const View& view,
+inline void draw_figure(UiRenderer& ui, const farlands::skin::Image& image, const View& view,
                  float head_pitch, float head_yaw, bool uv_grid = false) {
     struct Face {
         Projected corners[4];

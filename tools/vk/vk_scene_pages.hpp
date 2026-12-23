@@ -13,14 +13,14 @@ namespace vk1 {
 namespace detail {
 
 class Hud;
-class Mobs;
+class MobSim;
 class StreamedWorld;
 struct Camera;
 
 // One body's row a crowd body (up to the page's own eight), and the P page's counters: the
 // frame's times, what it drew, the streamer's chunks and fill, and the session's shard waits.
 // `Proc` and `Mem` stay a dash because their reader is not in V1's link.
-void fill_debug_pages(Hud& hud, const Mobs& mobs, const Camera& camera, double frame_ms,
+void fill_debug_pages(Hud& hud, const MobSim& mobs, const Camera& camera, double frame_ms,
                       double gpu_ms, int32_t draws, StreamedWorld* streamed);
 
 } // namespace detail

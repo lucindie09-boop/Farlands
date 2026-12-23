@@ -210,7 +210,7 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     float mob_draw_distance = 0.0f;
     if (p.environment != nullptr) {
         const FrameEnvironment& world_env = p.environment->last();
-        p.mobs->set_sky_light(world_env.sun_direction[3], world_env.sky_light_color);
+        p.mob_draw->set_sky_light(world_env.sun_direction[3], world_env.sky_light_color);
         // The fog's own end is the distance past which a body would be drawn over ground the
         // terrain culled anyway: it is the frame's draw distance for the crowd, and 0 (no fog
         // end, an environment still warming up) leaves the distance rule off.
@@ -221,7 +221,7 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     // rather than folded into the frame's. One sample a frame, a line every 200.
     static VoxelEngine::tick_bracket::Bracket pose_bracket;
     const auto pose_start = std::chrono::steady_clock::now();
-    p.mobs->draw_parts(*p.overlay, p.skins,
+    p.mob_draw->draw_parts(*p.mobs, *p.overlay, p.skins,
                        farlands::Vec3{p.camera->x, p.camera->y, p.camera->z}, &mob_planes,
                        mob_draw_distance);
     pose_bracket.add(std::chrono::duration<double, std::milli>(

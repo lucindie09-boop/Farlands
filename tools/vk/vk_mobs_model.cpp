@@ -136,10 +136,39 @@ std::vector<detail::MobVertex> rest_mesh(const VoxelEngine::obj::Model& model,
 
 } // namespace
 
+bool MobDraw::load() {
+    // The body itself, from the file the game imports. Its parts are drawn by `draw_parts`; the
+    // print is the number that says the reader found them.
+    const std::string obj_text = read_text("assets/models/Goblin.obj");
+    if (obj_text.empty()) {
+        std::printf("[v1] mob: assets/models/Goblin.obj not found, no parts to draw\n");
+        std::fflush(stdout);
+        return false;
+    }
+    std::string error;
+    if (!VoxelEngine::obj::parse(obj_text, model_, &error)) {
+        std::printf("[v1] mob: Goblin.obj did not parse: %s\n", error.c_str());
+        std::fflush(stdout);
+        return false;
+    }
+    model_loaded_ = true;
+    // The goblin's file is the one `load` reads; a second name reads its own on the way in.
+    push_model("assets/models/Goblin.obj", "goblin", model_);
+    std::printf("[v1] mob: Goblin.obj -- %d parts, %d triangles, bounds "
+                "x %.2f..%.2f, y %.2f..%.2f, z %.2f..%.2f, %.3f blocks tall\n",
+                static_cast<int>(model_.parts.size()), static_cast<int>(model_.triangle_count()),
+                static_cast<double>(model_.min.x), static_cast<double>(model_.max.x),
+                static_cast<double>(model_.min.y), static_cast<double>(model_.max.y),
+                static_cast<double>(model_.min.z), static_cast<double>(model_.max.z),
+                static_cast<double>(model_.height()));
+    std::fflush(stdout);
+    return true;
+}
+
 // The model for `name`: `Goblin.obj` and `zombie.obj` are the game's own two files, and a third
 // mob is its name as the file case has it. Read once per name and kept, because a spawn of six
 // bodies parses the file once. False (`-1`) with one printed reason when the file is missing.
-int32_t Mobs::model_for(const std::string& name) {
+int32_t MobDraw::model_for(const std::string& name) {
     for (size_t i = 0; i < model_names_.size(); ++i) {
         if (model_names_[i] == name) return static_cast<int32_t>(i);
     }
@@ -171,8 +200,8 @@ int32_t Mobs::model_for(const std::string& name) {
     return -1;
 }
 
-void Mobs::push_model(const std::string& model_path, const std::string& name,
-                      const VoxelEngine::obj::Model& model) {
+void MobDraw::push_model(const std::string& model_path, const std::string& name,
+                         const VoxelEngine::obj::Model& model) {
     if (model.parts.size() > static_cast<size_t>(detail::kMobMaxParts)) {
         std::printf("[v1] mob: %s has %d parts, more than the %d the pose buffer carries; the "
                     "extra parts take the last slot\n",
@@ -190,7 +219,7 @@ void Mobs::push_model(const std::string& model_path, const std::string& name,
     print_mob_skin(skins_.back(), model_path);
 }
 
-void Mobs::print_summary() const {
+void MobSim::print_summary(const MobDraw* draw) const {
     if (bodies_.empty()) return;
     // The crowd's own line: how many the sleep policy parked, and how many carry a torch. A run
     // that summoned eight bodies and parked none would otherwise read as a crowd that never slept.
@@ -198,7 +227,7 @@ void Mobs::print_summary() const {
                 asleep_count(), static_cast<int>(bodies_.size()), torches_now_, route_drained_);
     std::fflush(stdout);
     int32_t body_index = 0;
-    for (const std::unique_ptr<Body>& body : bodies_) {
+    for (const std::unique_ptr<MobBody>& body : bodies_) {
         const farlands::Vec3 at = body->sim.get_position();
         std::printf("[v1] mob: %s is %.2f blocks from %.2f,%.2f,%.2f, standing at "
                     "%.2f,%.2f,%.2f (%s)\n",
@@ -220,12 +249,16 @@ void Mobs::print_summary() const {
         ++body_index;
 
         // What the walk did to the parts: the first leg's lowest corner at two moments a quarter
-        // cycle apart, so the line is a distance between two poses rather than a claim.
+        // cycle apart, so the line is a distance between two poses rather than a claim. The
+        // parts are the draw side's: a run with no `MobDraw` (the probes) skips the rig line.
+        const VoxelEngine::obj::Model* model = draw != nullptr ? draw->goblin_model() : nullptr;
         const VoxelEngine::obj::Part* leg_part = nullptr;
-        for (const VoxelEngine::obj::Part& part : model_.parts) {
-            if (part.name == "leg") {
-                leg_part = &part;
-                break;
+        if (model != nullptr) {
+            for (const VoxelEngine::obj::Part& part : model->parts) {
+                if (part.name == "leg") {
+                    leg_part = &part;
+                    break;
+                }
             }
         }
         const double leg_degrees = degrees_of(VoxelEngine::mob_rig::leg_angle(body->swing));

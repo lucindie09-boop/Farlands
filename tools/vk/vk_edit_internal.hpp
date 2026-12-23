@@ -19,7 +19,7 @@ class Inventory;
 namespace vk1 {
 namespace detail {
 
-class Mobs;
+class MobSim;
 
 // One right press, with the item in hand's `use` already resolved (`use` is null for an item
 // with none, and for a block). Writes through the editor's own path, or says why it wrote
@@ -30,7 +30,7 @@ class Mobs;
 // with no mobs, which the egg reports. `inventory` is what a placement is charged against.
 void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Camera& camera,
                const PlayerBody* body, int held_block, const VoxelEngine::ItemUseAction* use,
-               EditInput& state, Mobs* mobs, VoxelEngine::Inventory& inventory);
+               EditInput& state, MobSim* mobs, VoxelEngine::Inventory& inventory);
 
 // A wand's left click: the ghost the tool drew is written, and the frame's `placed` says whether
 // the world changed.

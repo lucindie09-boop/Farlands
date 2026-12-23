@@ -17,5 +17,9 @@ namespace detail {
 // function rather than a `Hud` method: the demo is a probe, and the HUD keeps no demo state.
 int run_shift_demo();
 
+// `--mob-loot-demo`: one body, one pile at its feet, the take and the throw, printed. A free
+// function rather than a `Mobs` method, friend to it for the private take rule it drives.
+int run_mob_loot_demo();
+
 } // namespace detail
 } // namespace vk1

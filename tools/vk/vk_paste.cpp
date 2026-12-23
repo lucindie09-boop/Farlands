@@ -9,7 +9,6 @@
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_edit.hpp"
 #include "tools/vk/vk_options.hpp"
-#include "tools/vk/vk_platform.hpp"
 #include "tools/vk/vk_scene.hpp"
 #include "world/block_editor.hpp"
 
@@ -258,21 +257,6 @@ void draw_paste_ghost(Overlay& overlay, const PasteScript& script) {
     const float colour[3] = {0.45f, 0.78f, 1.0f};
     draw_cell_ghost(overlay, script.min[0], script.min[1], script.min[2], script.max[0],
                     script.max[1], script.max[2], colour);
-}
-
-int run_schematic_probe(const Options& options) {
-    install(options.user_dir);
-    VoxelEngine::schematic::SchematicData file;
-    VoxelEngine::schematic::PastePlan plan;
-    std::string error;
-    if (!plan_paste_file(options.schematic_path, 0, 0, 0, VoxelEngine::schematic::PasteOptions{}, file, plan,
-                         error)) {
-        std::fprintf(stderr, "vulkan_v1: %s\n", error.c_str());
-        return 3;
-    }
-    std::printf("[v1] %s\n", paste_preview(options.schematic_path, file, plan).c_str());
-    std::printf("[v1] schematic: plan only, no world to write into\n");
-    return 0;
 }
 
 } // namespace detail

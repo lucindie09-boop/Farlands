@@ -49,7 +49,7 @@ struct Body {
     std::vector<Cell> trail;
 };
 
-// A body's state is its spawn order, which is the order `Mobs::body_feet` and the summary both
+// A body's state is its spawn order, which is the order `MobSim::body_feet` and the summary both
 // walk. A body that dies moves the indices down, so the trail of the last body can be picked up
 // by a new one for a frame; that is a debug line's cost, not the world's.
 std::vector<Body>& bodies() {
@@ -64,7 +64,7 @@ std::vector<Body>& bodies() {
 
 } // namespace
 
-void frame(const Mobs& mobs) {
+void frame(const MobSim& mobs) {
     std::vector<Body>& state = bodies();
     const int32_t alive = mobs.alive_count();
     const int32_t counted = alive < kBodyMax ? alive : kBodyMax;
@@ -295,7 +295,7 @@ void track_player(Recorder& r, const VoxelEngine::ChunkMap* map, const farlands:
 
 // `nav_trace_session.cpp::sample`: once a second, the player and the nearest bodies' own state
 // words, the game's `trace_state` read off `body_label`.
-void sample(Recorder& r, const Mobs& mobs, const farlands::Vec3* player_feet) {
+void sample(Recorder& r, const MobSim& mobs, const farlands::Vec3* player_feet) {
     std::string at = "none";
     farlands::Vec3 origin{0.0f, 0.0f, 0.0f};
     if (player_feet != nullptr) {
@@ -334,7 +334,7 @@ void sample(Recorder& r, const Mobs& mobs, const farlands::Vec3* player_feet) {
 
 } // namespace
 
-void tick(const Mobs& mobs, const VoxelEngine::ChunkMap* map,
+void tick(const MobSim& mobs, const VoxelEngine::ChunkMap* map,
                      const farlands::Vec3* player_feet, double delta) {
     Recorder& r = rec();
     if (!r.enabled) {

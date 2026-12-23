@@ -2,8 +2,9 @@
 //
 // Split from `vk_liquid_screen.cpp` at the line cap: that file owns the state and the
 // generation, this one the `.rgba`/`.json` pair under user://liquids, the load list
-// scanned from the sidecars, the game's load/delete rules, the seed/name fields'
-// commit path, and the headless demo.
+// scanned from the sidecars, the game's load/delete rules and the seed/name fields'
+// commit path. The headless demo wrapper moved to
+// `tools/vk/probes/vk_liquid_lab_screen_demo.cpp`.
 
 #include "tools/vk/vk_liquid_screen.hpp"
 
@@ -303,8 +304,6 @@ int LiquidLabScreen::demo() {
     std::fflush(stdout);
     return 0;
 }
-
-int run_liquid_lab_screen_demo() { return liquid_lab_screen().demo(); }
 
 }  // namespace detail
 }  // namespace vk1

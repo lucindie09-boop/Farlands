@@ -32,7 +32,7 @@ namespace detail {
 struct Camera;
 class Hud;
 class ItemDrops;
-class Mobs;
+class MobSim;
 class PlayerBody;
 class Environment;
 class StreamedWorld;
@@ -46,7 +46,7 @@ struct StreamTotals;
 struct ChatWorld {
     Camera* camera = nullptr;
     PlayerBody* body = nullptr;
-    Mobs* mobs = nullptr;
+    MobSim* mobs = nullptr;
     bool* free_fly = nullptr;
     // The paste path's writer, and the aim `/paste` anchors on. Null in a run with no world.
     VoxelEngine::BlockEditor* editor = nullptr;
@@ -125,7 +125,7 @@ void run_chat_script(Hud& hud, VoxelEngine::Inventory& inventory,
                      const std::vector<std::string>& lines);
 
 // `--mob-kill`: the first body dies once, after it stands, so its kit's drop is printed.
-void maybe_kill_first(Mobs& mobs, ItemDrops& drops, bool wanted);
+void maybe_kill_first(MobSim& mobs, ItemDrops& drops, bool wanted);
 
 // The hurt overlay's strength: the hurt window, or the low-health beat under three hearts.
 void feed_hurt(Hud& hud, const PlayerBody* body);
@@ -143,7 +143,7 @@ void feed_debug(Hud& hud, const Camera& camera, int32_t chunks, int32_t surfaces
 // The F3 mob page, the P page and the spike logger's frame sample: the crowd's numbers, the
 // engine's report and the frame time, handed over once a frame. `streamed` is null in a run
 // without a world, and the report's world rows then print a dash.
-void feed_pages(Hud& hud, const Mobs& mobs, const Camera& camera, double frame_ms, double gpu_ms,
+void feed_pages(Hud& hud, const MobSim& mobs, const Camera& camera, double frame_ms, double gpu_ms,
                 int32_t draws, StreamedWorld* streamed, double seconds, Environment& env,
                 int32_t held_block = 0);
 

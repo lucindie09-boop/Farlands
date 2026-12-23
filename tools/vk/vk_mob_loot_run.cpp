@@ -74,7 +74,7 @@ int32_t torch_id(const VoxelEngine::MobAttributes& attributes) {
 
 } // namespace
 
-void Mobs::finish_death(Body& body, ItemDrops& drops) {
+void MobSim::finish_death(MobBody& body, ItemDrops& drops) {
     if (body.dead) return;
     const farlands::Vec3 feet = body.sim.get_position();
     // The death and the loot, through the game's own table: `LootRegistry::roll` on the mob's
@@ -112,7 +112,7 @@ void Mobs::finish_death(Body& body, ItemDrops& drops) {
     body.dead = true;
 }
 
-void Mobs::take_loot(Body& body, ItemDrops& drops, const VoxelEngine::ChunkMap* map) {
+void MobSim::take_loot(MobBody& body, ItemDrops& drops, const VoxelEngine::ChunkMap* map) {
     if (body.dead) return;
     // The look: three seconds standing with the item IN THE MAIN HAND before the keep/throw
     // decision. The game puts it there at the take (`goblin_loot.cpp`: `main_hand_item_ = id`
@@ -237,7 +237,7 @@ void Mobs::take_loot(Body& body, ItemDrops& drops, const VoxelEngine::ChunkMap* 
     std::fflush(stdout);
 }
 
-void Mobs::loot_answered(Body& body) {
+void MobSim::loot_answered(MobBody& body) {
     const bool found = !body.route.empty();
     if (body.loot_announce) {
         // The errand's opening line, deferred from the ask to the answer: the plan's own
@@ -276,7 +276,7 @@ void Mobs::loot_answered(Body& body) {
     }
 }
 
-void Mobs::loot_forget(Body& body, ItemDrops& drops, farlands::Vec3 at, double reach) {
+void MobSim::loot_forget(MobBody& body, ItemDrops& drops, farlands::Vec3 at, double reach) {
     // BY VALUE, and it matters: every caller passes the pile's own position, and cancel_loot
     // clears the fields below -- a const& would follow them there and remember the wrong point
     // (`goblin_loot.cpp`'s own note on the same trap).
@@ -286,7 +286,7 @@ void Mobs::loot_forget(Body& body, ItemDrops& drops, farlands::Vec3 at, double r
     body.loot_ignore_reach = reach;
 }
 
-bool Mobs::loot_ignored(const Body& body, const farlands::Vec3& at) const {
+bool MobSim::loot_ignored(const MobBody& body, const farlands::Vec3& at) const {
     if (body.loot_ignore_reach <= 0.0 || body.fight_tick >= body.loot_ignore_until) {
         return false;
     }
@@ -296,7 +296,7 @@ bool Mobs::loot_ignored(const Body& body, const farlands::Vec3& at) const {
     return std::sqrt(dx * dx + dy * dy + dz * dz) <= body.loot_ignore_reach;
 }
 
-void Mobs::cancel_loot(Body& body, ItemDrops& drops) {
+void MobSim::cancel_loot(MobBody& body, ItemDrops& drops) {
     if (!body.looting && body.inspect_ticks == 0 && body.loot_target_id <= 0) return;
     if (body.inspect_ticks > 0 && body.loot_taken > 0) {
         // An interruption never leaves an undecided item in a hand: it goes back on the ground
@@ -324,7 +324,7 @@ void Mobs::cancel_loot(Body& body, ItemDrops& drops) {
     std::fflush(stdout);
 }
 
-void Mobs::loot_errand(Body& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& feet,
+void MobSim::loot_errand(MobBody& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& feet,
                        const VoxelEngine::mob_loop::Step& step, ItemDrops& drops) {
     // A fight is not an errand (`goblin_think.cpp`: `_update_enemy`, then `_cancel_loot`).
     if (step.chase || step.flee || step.press) {

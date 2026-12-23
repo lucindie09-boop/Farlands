@@ -158,7 +158,7 @@ void pose_flat(std::vector<FlatTriangle>& out, const std::vector<MobVertex>& mes
 
 } // namespace
 
-int32_t Mobs::instance_mesh_for(SkinPass* skins, size_t model_index) const {
+int32_t MobDraw::instance_mesh_for(SkinPass* skins, size_t model_index) const {
     if (model_index >= instance_meshes_.size()) return -1;
     if (instance_meshes_[model_index] == -2) {
         instance_meshes_[model_index] =
@@ -169,7 +169,7 @@ int32_t Mobs::instance_mesh_for(SkinPass* skins, size_t model_index) const {
     return instance_meshes_[model_index];
 }
 
-int32_t Mobs::skin_layer_for(SkinPass* skins, size_t model_index) const {
+int32_t MobDraw::skin_layer_for(SkinPass* skins, size_t model_index) const {
     if (model_index >= skin_layers_.size()) return -1;
     if (skin_layers_[model_index] == -2) {
         if (model_index >= skins_.size() || !skins_[model_index].loaded) {
@@ -186,9 +186,21 @@ int32_t Mobs::skin_layer_for(SkinPass* skins, size_t model_index) const {
     return skin_layers_[model_index];
 }
 
-void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& eye,
-                      const farlands::frustum::Planes* planes, float draw_distance) const {
-    if (bodies_.empty() || models_.empty()) return;
+void MobDraw::set_sky_light(float intensity, const float colour[3]) {
+    // The runner's own sky: the daylight factor the terrain multiplies its sky channel by, and the
+    // tint it adds. Clamped here because a body's colour has nowhere to go past 1.0 anyway.
+    sky_light_intensity_ = std::clamp(intensity, 0.0f, 1.0f);
+    for (int channel = 0; channel < 3; ++channel) {
+        sky_light_colour_[channel] =
+            std::clamp(colour != nullptr ? colour[channel] : 1.0f, 0.0f, 1.0f);
+    }
+}
+
+void MobDraw::draw_parts(const MobSim& sim, Overlay& overlay, SkinPass* skins,
+                         const farlands::Vec3& eye, const farlands::frustum::Planes* planes,
+                         float draw_distance) {
+    if (sim.bodies().empty() || models_.empty()) return;
+    const VoxelEngine::ChunkMap* map = sim.world_map();
     const size_t model_count = models_.size();
     if (skin_layers_.size() != model_count) skin_layers_.assign(model_count, -2);
     if (instance_meshes_.size() != model_count) instance_meshes_.assign(model_count, -2);
@@ -202,7 +214,12 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
     int32_t lit_count = 0;
     // A body whose picture never loaded samples nothing and keeps the flat tint.
     static const MobSkin kNoSkin;
-    for (const std::unique_ptr<Body>& body : bodies_) {
+    for (const std::unique_ptr<MobBody>& body : sim.bodies()) {
+        // A body the sim spawned carries no model index: this is where the name becomes the
+        // file, once, on the first frame it is posed.
+        if (body->model_index == MobBody::kModelUnresolved) {
+            body->model_index = model_for(body->name);
+        }
         if (body->model_index < 0 || body->model_index >= static_cast<int32_t>(models_.size())) {
             continue;
         }
@@ -228,8 +245,8 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
             body->light_cell[0] = cell[0];
             body->light_cell[1] = cell[1];
             body->light_cell[2] = cell[2];
-            body->light_word = map_ == nullptr ? mob_shade::kOpenSkyWord
-                                               : mob_shade::light_word_at(*map_, body_middle);
+            body->light_word = map == nullptr ? mob_shade::kOpenSkyWord
+                                              : mob_shade::light_word_at(*map, body_middle);
         }
         const uint16_t body_word = body->light_word;
         float cell_rgb[3];

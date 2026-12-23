@@ -153,7 +153,7 @@ constexpr double kInspectArmPitch = 80.0 * kPi / 180.0;
 
 } // namespace
 
-void Mobs::build_part_matrices(const Body& body, const mob_pose::ModelPose& pose,
+void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose& pose,
                                const farlands::Vec3& feet, mob_pose::Rigid* out,
                                int32_t& count) const {
     count = static_cast<int32_t>(

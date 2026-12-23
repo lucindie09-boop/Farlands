@@ -21,7 +21,7 @@ class Overlay;
 
 namespace detail {
 
-class Mobs;
+class MobSim;
 struct Camera;
 struct PasteScript;
 
@@ -35,7 +35,7 @@ inline constexpr float kBorderReachY = 16.0f;
 // Adds this frame's marks to the overlay. `borders` and `hitboxes` are the run's two flags; with
 // both false this draws only the paste's ghost, when one is pending. The first frame that draws
 // a mark says what it drew, once.
-void draw_debug_marks(Overlay& overlay, const Camera& camera, const Mobs& mobs, bool borders,
+void draw_debug_marks(Overlay& overlay, const Camera& camera, const MobSim& mobs, bool borders,
                       bool hitboxes, const PasteScript* paste = nullptr);
 
 } // namespace detail

@@ -41,17 +41,17 @@ float ray_body(const farlands::Vec3& origin, const farlands::Vec3& direction,
 
 } // namespace
 
-bool Mobs::aimed(const Camera& camera, double reach) const {
+bool MobSim::aimed(const Camera& camera, double reach) const {
     return aimed_at(camera, reach) >= 0.0f;
 }
 
-float Mobs::aimed_at(const Camera& camera, double reach) const {
+float MobSim::aimed_at(const Camera& camera, double reach) const {
     float forward[3] = {0.0f, 0.0f, -1.0f};
     camera_forward(camera, forward);
     const farlands::Vec3 origin{camera.x, camera.y, camera.z};
     const farlands::Vec3 direction{forward[0], forward[1], forward[2]};
     float nearest = -1.0f;
-    for (const std::unique_ptr<Body>& body : bodies_) {
+    for (const std::unique_ptr<MobBody>& body : bodies_) {
         if (body->dead) continue;
         const float at = ray_body(origin, direction, body->drawn_position(),
                                   body->attributes->height);
@@ -61,15 +61,15 @@ float Mobs::aimed_at(const Camera& camera, double reach) const {
     return nearest;
 }
 
-float Mobs::player_swing(const Camera& camera, double reach, float half_hearts,
+float MobSim::player_swing(const Camera& camera, double reach, float half_hearts,
                          const farlands::Vec3& extra) {
     float forward[3] = {0.0f, 0.0f, -1.0f};
     camera_forward(camera, forward);
     const farlands::Vec3 origin{camera.x, camera.y, camera.z};
     const farlands::Vec3 direction{forward[0], forward[1], forward[2]};
-    Body* nearest = nullptr;
+    MobBody* nearest = nullptr;
     float nearest_at = 0.0f;
-    for (const std::unique_ptr<Body>& body : bodies_) {
+    for (const std::unique_ptr<MobBody>& body : bodies_) {
         if (body->dead) continue;
         const float at = ray_body(origin, direction, body->drawn_position(),
                                   body->attributes->height);
@@ -112,7 +112,7 @@ float Mobs::player_swing(const Camera& camera, double reach, float half_hearts,
     return hit.before - hit.after;
 }
 
-void Mobs::provoke(Body& struck, const farlands::Vec3& attacker, bool died) {
+void MobSim::provoke(MobBody& struck, const farlands::Vec3& attacker, bool died) {
     if (died) return;
     const VoxelEngine::BehaviorProfile* own =
         VoxelEngine::BehaviorRegistry::get_instance().for_mob(struck.name);
@@ -120,9 +120,9 @@ void Mobs::provoke(Body& struck, const farlands::Vec3& attacker, bool died) {
     const farlands::Vec3 here = struck.sim.get_position();
     const float shout = own->shout_radius(struck.attributes->alert_box);
     const bool shouts = VoxelEngine::BehaviorPolicy::idle(*own).shout;
-    for (const std::unique_ptr<Body>& other : bodies_) {
+    for (const std::unique_ptr<MobBody>& other : bodies_) {
         if (other->dead) continue;
-        Body& body = *other;
+        MobBody& body = *other;
         if (&body != &struck) {
             // Another body hears the shout only inside it, on all three axes, as the game does.
             if (!shouts) continue;

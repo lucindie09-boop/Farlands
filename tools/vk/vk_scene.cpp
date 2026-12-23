@@ -206,12 +206,13 @@ int run(Window* window, int argc, char** argv) {
         detail::request_third_person(camera, options.third_person);
         // A pile dropped in front of the eye (`--drop id[,count]`), moved by the game's solver.
         detail::ItemDrops drops;
-        detail::Mobs mobs;
+        detail::MobSim mobs;
+        detail::MobDraw mob_draw;
         mobs.set_timed_spawn(options.mob_spawn);
         mobs.set_forced_offhand_roll(options.mob_roll);
-        // The game's boot warm (`boot_scene.cpp::warm_goblin`): the mob files' one-time
-        // parse -- registries and the goblin's OBJ -- paid before the first frame.
-        if (streamed) mobs.load();
+        // The game's boot warm (`boot_scene.cpp::warm_goblin`): the mob files' one-time parse --
+        // registries on the sim, the goblin's OBJ on the draw -- paid before the first frame.
+        if (streamed) { mobs.load(); mob_draw.load(); }
         if (streamed && options.drop_block > 0) {
             drops.spawn(options.drop_block, options.drop_count,
                         farlands::Vec3{camera.x, camera.y + 1.0f, camera.z},
@@ -276,6 +277,7 @@ int run(Window* window, int argc, char** argv) {
         frame_passes.environment = &environment;
         frame_passes.textures = &textures;
         frame_passes.mobs = &mobs;
+        frame_passes.mob_draw = &mob_draw;
         frame_passes.overlay = &overlay;
         frame_passes.hud = &passes.hud();
         frame_passes.drops = &drops; frame_passes.world = streamed ? &streamed->chunk_map() : nullptr;
@@ -480,7 +482,7 @@ int run(Window* window, int argc, char** argv) {
                         options.shot_control, streamed.get(), options.clock_pinned);
         detail::print_run_tail(streamed.get(), inventory, options, camera, flight.start_x, flight.frames, total.frames, view_projection);
         drops.print_summary();
-        mobs.print_summary();
+        mobs.print_summary(&mob_draw);
         // The session trace's own file under the `--user` directory; a no-op without a body.
         detail::nav_trace::write_session((options.user_dir + "/nav_trace.txt").c_str());
         if (body) body->print_summary();

@@ -57,10 +57,10 @@ bool ground_solid(void* ctx, int slot) {
 
 } // namespace
 
-float Mobs::nearest_distance(const farlands::Vec3& eye) const {
+float MobSim::nearest_distance(const farlands::Vec3& eye) const {
     float nearest = 0.0f;
     bool any = false;
-    for (const std::unique_ptr<Body>& body : bodies_) {
+    for (const std::unique_ptr<MobBody>& body : bodies_) {
         if (body->dead) continue;
         const farlands::Vec3 at = body->sim.get_position();
         const float distance = static_cast<float>(
@@ -71,22 +71,22 @@ float Mobs::nearest_distance(const farlands::Vec3& eye) const {
     return any ? nearest : 0.0f;
 }
 
-int32_t Mobs::asleep_count() const {
+int32_t MobSim::asleep_count() const {
     int32_t asleep = 0;
-    for (const std::unique_ptr<Body>& body : bodies_) {
+    for (const std::unique_ptr<MobBody>& body : bodies_) {
         if (!body->dead && body->asleep) ++asleep;
     }
     return asleep;
 }
 
-void Mobs::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye, double delta) {
+void MobSim::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye, double delta) {
     // The map the draw shades from, kept for the same reason `drive` keeps it: the crowd is the
     // last thing to see this frame's world before the frame is recorded.
     map_ = &map;
 
-    std::vector<Body*> live;
+    std::vector<MobBody*> live;
     live.reserve(bodies_.size());
-    for (const std::unique_ptr<Body>& body : bodies_) {
+    for (const std::unique_ptr<MobBody>& body : bodies_) {
         if (!body->dead) live.push_back(body.get());
     }
     if (live.empty()) {
@@ -181,7 +181,7 @@ void Mobs::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& ey
                                    &world, &wake_left, results.data());
             int32_t asleep = 0;
             for (size_t i = 0; i < live.size(); ++i) {
-                Body& body = *live[i];
+                MobBody& body = *live[i];
                 body.sleep = slots[i];
                 if (results[i].change == VoxelEngine::SleepChange::kPark) {
                     body.asleep = true;
@@ -313,7 +313,7 @@ void Mobs::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& ey
     // shader has no entity-light uniform, so the light is the carrier's own faces and the line --
     // the pool it would throw on the ground is the part this port does not have.
     int32_t torches = 0;
-    for (Body* body : live) {
+    for (MobBody* body : live) {
         body->carried_light = 0.0f;
         if (body->offhand <= 0) continue;
         const farlands::Vec3 at = body->sim.get_position();

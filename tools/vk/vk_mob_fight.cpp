@@ -83,7 +83,7 @@ bool in_liquid(const VoxelEngine::ChunkMap& map, const farlands::Vec3& at) {
 
 } // namespace
 
-void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye,
+void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye,
                      const farlands::Vec3& wish, PlayerBody* player, ItemDrops& drops) {
     if (body.dead) return;
     const VoxelEngine::MobAttributes& attributes = *body.attributes;

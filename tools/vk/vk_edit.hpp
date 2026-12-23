@@ -38,7 +38,7 @@ class Inventory;
 namespace vk1 {
 namespace detail {
 
-class Mobs;
+class MobSim;
 class PlayerBody;
 
 // The selection ray's reach in blocks: the game's own 10.0, which every one of its interactions
@@ -192,7 +192,7 @@ struct EditInput {
 void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
                       VoxelEngine::Inventory& inventory, const Camera& camera, int held_block,
                       const PlayerBody* body, bool demo, double now, EditInput& state,
-                      Mobs* mobs = nullptr);
+                      MobSim* mobs = nullptr);
 
 // `mobs`, when the run has any, is the interaction path's other half: a body in front of the
 // crosshair inside the punch's own reach takes the left button's press and the block behind it
@@ -202,7 +202,7 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
 [[nodiscard]] AimResult edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
                                    VoxelEngine::Inventory& inventory, const Camera& camera,
                                    int held_block, const PlayerBody* body, bool demo, double now,
-                                   EditInput& state, Mobs* mobs = nullptr);
+                                   EditInput& state, MobSim* mobs = nullptr);
 
 // The log line: the ray, then what the write did.
 void print_edit(const char* what, const AimResult& aim, const EditOutcome& outcome);

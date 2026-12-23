@@ -27,7 +27,7 @@ constexpr float kHitboxColour[3] = {1.0f, 0.35f, 0.35f};
 
 } // namespace
 
-void draw_debug_marks(Overlay& overlay, const Camera& camera, const Mobs& mobs, bool borders,
+void draw_debug_marks(Overlay& overlay, const Camera& camera, const MobSim& mobs, bool borders,
                       bool hitboxes, const PasteScript* paste) {
     // The paste's ghost is not a debug mark: it is the preview of a write the player asked for,
     // so it draws whether or not this run asked for the two debug overlays.

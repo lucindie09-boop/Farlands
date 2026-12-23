@@ -379,42 +379,5 @@ void BlockMakerScreen::pointer(Window& window, float px, float py) {
     right_down_ = right;
 }
 
-int run_block_maker_demo() {
-    // A headless round trip: one stroke, one save, and the file read back through the same
-    // image reader a gallery card uses. No window and no GPU, which is the check a machine
-    // without a display can run.
-    const farlands::skin::Image image = block_start_image();
-    if (image.empty()) {
-        std::printf("[v1] block maker demo: no block to paint\n");
-        std::fflush(stdout);
-        return 1;
-    }
-    SkinPainter painter = make_skin_painter(image, {255, 255, 255, 255});
-    painter.face = whole_skin_atlas(image);
-    const int32_t pressed = skin_press(painter, 4, 4);
-    skin_drag(painter, 7, 4);
-    skin_release(painter, 7, 4);
-    std::printf("[v1] block maker demo: painted %d texel(s), %d stroke(s), tool '%s'\n",
-                pressed, painter.history.depth(),
-                page_paint::tool_name(painter.tool));
-    const char* path = "user/blocks/v1_maker_demo.png";
-    std::string error;
-    if (!write_png_rgba(path, painter.image.pixels.data(), painter.image.width,
-                        painter.image.height, &error)) {
-        std::printf("[v1] block maker demo: save failed: %s\n", error.c_str());
-        std::fflush(stdout);
-        return 1;
-    }
-    const farlands::skin::Image back = load_block_image(path);
-    const std::array<std::uint8_t, 4> before = painter.image.at(4, 4);
-    const std::array<std::uint8_t, 4> after = back.at(4, 4);
-    std::printf("[v1] block maker demo: wrote %s, read back %dx%d, texel 4,4 %u,%u,%u,%u "
-                "against %u,%u,%u,%u\n",
-                path, back.width, back.height, before[0], before[1], before[2], before[3],
-                after[0], after[1], after[2], after[3]);
-    std::fflush(stdout);
-    return !back.empty() && before == after ? 0 : 1;
-}
-
 }  // namespace detail
 }  // namespace vk1

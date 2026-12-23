@@ -11,7 +11,7 @@
 //
 // Two halves, both fed from the frame:
 //
-//   * `frame` walks every live body once a frame from `Mobs::body_feet` and keeps, a body, the
+//   * `frame` walks every live body once a frame from `MobSim::body_feet` and keeps, a body, the
 //     cell it is standing in and the cells it has left behind (a breadcrumb trail). A body that
 //     has not changed cell since the last look is stuck, and the seconds it has been there are
 //     read off the steady clock rather than a frame count: a slow frame must not read as a
@@ -20,7 +20,7 @@
 //     cells in the whole frame, oldest dropped first. Amber because the paste ghost is cyan and
 //     a hitbox is red, and amber is a colour no block in the world has.
 //
-// The printed line comes from `Mobs::print_summary`, which is the one place that can see a
+// The printed line comes from `MobSim::print_summary`, which is the one place that can see a
 // body's route as well as its feet (`tools/vk/vk_mobs_model.cpp`). It says the mode the body is
 // in, the cells still to walk, the cell the route's head is in, how long it has been in the
 // cell it stands in, and -- since the route's own state carries them (`RouteGiveup::replans` and
@@ -47,7 +47,7 @@ class Overlay;
 
 namespace detail {
 
-class Mobs;
+class MobSim;
 
 namespace nav_trace {
 
@@ -60,13 +60,13 @@ inline constexpr int32_t kBodyMax = 32;
 
 // Once a frame, from `draw_debug_marks`: records each live body's cell and appends it to its
 // trail. Cheap -- one floor, one compare and at most one push a body.
-void frame(const Mobs& mobs);
+void frame(const MobSim& mobs);
 
 // Draws the breadcrumbs. Called from `draw_debug_marks` only when the run asked for a debug
 // overlay, so an ordinary picture keeps the world it drew.
 void overlay(Overlay& out);
 
-// One line a body a run, from `Mobs::print_summary`. `cells_left` is the route's remaining
+// One line a body a run, from `MobSim::print_summary`. `cells_left` is the route's remaining
 // waypoints and `head` its next one; `mode` is the body's own state word; `replans` and `reason`
 // are the route's own tally (`RouteGiveup`), the reason word printed only when one is set.
 void report(int32_t index, const char* name, const char* mode, int32_t cells_left, bool has_head,
@@ -80,10 +80,10 @@ void report(int32_t index, const char* name, const char* mode, int32_t cells_lef
 // `write_session` puts it all in `<user_dir>/nav_trace.txt` as the game puts it in `user://`.
 // ---------------------------------------------------------------------------
 
-// Once a frame from `Mobs::drive`, after the crowd's pass: feeds the player tracking and the
+// Once a frame from `MobSim::drive`, after the crowd's pass: feeds the player tracking and the
 // sample clock, and turns the recorder on the first frame a body stands. `player_feet` is the
 // player's own position (feet, not eye), or nullptr when there is no live player.
-void tick(const Mobs& mobs, const VoxelEngine::ChunkMap* map,
+void tick(const MobSim& mobs, const VoxelEngine::ChunkMap* map,
           const farlands::Vec3* player_feet, double delta);
 
 // A plan asked for and the route it answered with: the game's ASK/PLAN pair, in its column

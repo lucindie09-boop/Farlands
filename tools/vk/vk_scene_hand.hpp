@@ -29,7 +29,7 @@ class Environment;
 class Hud;
 class ItemDrops;
 class Launcher;
-class Mobs;
+class MobSim;
 class PlayerBody;
 class StreamedWorld;
 class ThirdPersonBody;
@@ -113,7 +113,7 @@ struct StreamedTick {
     double dt = 0.0;
     uint32_t frame = 0;
     EditInput* edit_input = nullptr;
-    Mobs* mobs = nullptr;
+    MobSim* mobs = nullptr;
     Overlay* overlay = nullptr;
     PasteScript* paste = nullptr;
     ItemDrops* drops = nullptr;

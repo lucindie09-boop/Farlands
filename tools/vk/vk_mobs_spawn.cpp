@@ -18,7 +18,7 @@
 namespace vk1 {
 namespace detail {
 
-void Mobs::spawn_if_due(const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye, double delta,
+void MobSim::spawn_if_due(const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye, double delta,
                         bool world_settled, PlayerBody* player) {
     // The rule counts ticks, the loop counts frames: accumulate the frames into ticks, so a slow
     // frame cannot spawn two and a fast one cannot skip the interval.
@@ -90,7 +90,7 @@ bool column_ground(const VoxelEngine::ChunkMap& map, float x, float z, float fee
 
 } // namespace
 
-int32_t Mobs::spawn_many(int32_t count, const std::string& name, const farlands::Vec3& origin,
+int32_t MobSim::spawn_many(int32_t count, const std::string& name, const farlands::Vec3& origin,
                          const VoxelEngine::ChunkMap* map) {
     if (count <= 0 || map == nullptr || !load()) return 0;
     if (VoxelEngine::MobRegistry::get_instance().find(name) == nullptr) return 0;
@@ -108,7 +108,7 @@ int32_t Mobs::spawn_many(int32_t count, const std::string& name, const farlands:
                 const float z = origin.z + static_cast<float>(dz) * kSpacing;
                 if (std::hypot(x - origin.x, z - origin.z) < kPlayerRadius) continue;
                 bool occupied = false;
-                for (const std::unique_ptr<Body>& body : bodies_) {
+                for (const std::unique_ptr<MobBody>& body : bodies_) {
                     if (body->dead) continue;
                     const farlands::Vec3 at = body->drawn_position();
                     if (std::hypot(at.x - x, at.z - z) < kOccupiedRadius) {
@@ -124,7 +124,7 @@ int32_t Mobs::spawn_many(int32_t count, const std::string& name, const farlands:
                 const float dir_x = origin.x - at.x;
                 const float dir_z = origin.z - at.z;
                 if (!spawn_at(name, at)) continue;
-                Body& body = *bodies_.back();
+                MobBody& body = *bodies_.back();
                 body.facing = std::atan2(-static_cast<double>(dir_x), -static_cast<double>(dir_z));
                 body.facing_target = body.facing;
                 ++made;
@@ -134,7 +134,7 @@ int32_t Mobs::spawn_many(int32_t count, const std::string& name, const farlands:
     return made;
 }
 
-bool Mobs::loot_wish(Body& body, const ItemDrops& drops, const VoxelEngine::ChunkMap& map,
+bool MobSim::loot_wish(MobBody& body, const ItemDrops& drops, const VoxelEngine::ChunkMap& map,
                      farlands::Vec3& out, int32_t& id) {
     id = 0;
     out = farlands::Vec3{};

@@ -64,7 +64,7 @@ void egg_feet(const AimResult& aim, const Camera& camera, const PlayerBody* body
 
 void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Camera& camera,
                const PlayerBody* body, int held_block, const VoxelEngine::ItemUseAction* use,
-               EditInput& state, Mobs* mobs, VoxelEngine::Inventory& inventory) {
+               EditInput& state, MobSim* mobs, VoxelEngine::Inventory& inventory) {
     if (use != nullptr && use->is_wand()) {
         // A right click anchors the ghost on the cell a block would be placed in, and a second one
         // moves it there: the game's two answers are one call (`wand_ghost::anchor_from_hit`). A
@@ -135,7 +135,7 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
             std::fflush(stdout);
         } else if (use->is_goblin_egg()) {
             // The goblin egg is answered by the same runner the run's own bodies come from:
-            // `Mobs::spawn_at` builds one from `data/mobs.json` and the model the rest of the
+            // `MobSim::spawn_at` builds one from `data/mobs.json` and the model the rest of the
             // frame already drives, which is the game's tool loader in one call.
             farlands::Vec3 feet{};
             egg_feet(aim, camera, body, feet);

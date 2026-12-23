@@ -29,17 +29,17 @@ namespace detail {
 // The services, bound to one map: a streamed world's map outlives every job (the service
 // borrows it, and each job's `ChunkMapNavSource` is a shared_ptr the task owns), so a new
 // map is the only reason to rebuild them.
-struct Mobs::NavState {
+struct MobSim::NavState {
     const VoxelEngine::ChunkMap* map = nullptr;
     std::unique_ptr<VoxelEngine::nav::PathService> paths;
     std::unique_ptr<VoxelEngine::nav::NavFieldService> fields;
 };
 
 // Out of line so `nav_`'s complete type is the one Mobs is born and dies with.
-Mobs::Mobs() = default;
-Mobs::~Mobs() = default;
+MobSim::MobSim() = default;
+MobSim::~MobSim() = default;
 
-void Mobs::ensure_nav(const VoxelEngine::ChunkMap& map) {
+void MobSim::ensure_nav(const VoxelEngine::ChunkMap& map) {
     if (nav_ != nullptr && nav_->map == &map) return;
     nav_ = std::make_unique<NavState>();
     nav_->map = &map;
@@ -47,13 +47,13 @@ void Mobs::ensure_nav(const VoxelEngine::ChunkMap& map) {
     nav_->fields = std::make_unique<VoxelEngine::nav::NavFieldService>(map);
 }
 
-void Mobs::poll_routes(const VoxelEngine::ChunkMap& map) {
+void MobSim::poll_routes(const VoxelEngine::ChunkMap& map) {
     ensure_nav(map);
     // This frame's answer count, for the F3 page and the crowd's own line.
     route_drained_ = 0;
     if (pool_ == nullptr || nav_->paths == nullptr) return;
     for (const VoxelEngine::nav::PathResult& result : nav_->paths->poll()) {
-        for (const std::unique_ptr<Body>& body : bodies_) {
+        for (const std::unique_ptr<MobBody>& body : bodies_) {
             if (body->route_job != result.id) continue;
             // The walked cells are the plan's own support cells (`nodes`), the smoothed
             // `waypoints` the fallback -- the game's `_take_route` reads them the same way.
@@ -67,7 +67,7 @@ void Mobs::poll_routes(const VoxelEngine::ChunkMap& map) {
     }
 }
 
-bool Mobs::ask_route(Body& body, const VoxelEngine::ChunkMap& map,
+bool MobSim::ask_route(MobBody& body, const VoxelEngine::ChunkMap& map,
                      const farlands::Vec3& feet, const farlands::Vec3& goal,
                      const char* role, int32_t expansions, double max_ms,
                      int32_t node_scale) {
@@ -113,7 +113,7 @@ bool Mobs::ask_route(Body& body, const VoxelEngine::ChunkMap& map,
     return true;
 }
 
-void Mobs::route_answered(Body& body, const char* role, bool found, bool truncated) {
+void MobSim::route_answered(MobBody& body, const char* role, bool found, bool truncated) {
     ++route_drained_;
     nav_trace::plan_answered(role, body.route, truncated, body.route_trace_job);
     if (std::strcmp(role, "chase") == 0) {
@@ -141,7 +141,7 @@ void Mobs::route_answered(Body& body, const char* role, bool found, bool truncat
     }
 }
 
-void Mobs::accept_route(Body& body, const char* role,
+void MobSim::accept_route(MobBody& body, const char* role,
                         const std::vector<VoxelEngine::nav::NavNode>& cells, bool found,
                         bool truncated) {
     cells_to_waypoints(cells, body.route);

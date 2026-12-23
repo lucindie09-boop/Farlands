@@ -1,4 +1,4 @@
-// The mobs' frame: see vk_mobs.hpp. `Mobs::drive`, with the crowd's pass after the 20 Hz decisions
+// The mobs' frame: see vk_mobs.hpp. `MobSim::drive`, with the crowd's pass after the 20 Hz decisions
 // and before the sim, so a parked body skips both the step and the wish loop's queries.
 
 #include "tools/vk/vk_mobs.hpp"
@@ -56,7 +56,7 @@ bool place_on_ground(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionRes
 
 } // namespace
 
-void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,
+void MobSim::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,
                  const farlands::Vec3& eye, const farlands::Vec3& wish, double delta,
                  bool world_settled, const std::string& name, PlayerBody* player,
                  ItemDrops& drops) {
@@ -85,7 +85,7 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
             }
             return;
         }
-        auto body = std::make_unique<Body>();
+        auto body = std::make_unique<MobBody>();
         body->name = name;
         body->attributes = attributes;
         // On the ground beside the player, the way the player's own body is placed: the feet go
@@ -100,8 +100,8 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
         body->facing_target = body->facing;
         body->fight.health = attributes->health;
         body->wish = wish;
-        body->model_index = model_for(name);
-        if (body->model_index < 0) return;
+        // The model is the draw side's to resolve on the first posed frame.
+        body->model_index = MobBody::kModelUnresolved;
         roll_kit(*body);
         // The mob's own numbers, through the same sim knobs the goblin node sets from the same file.
         body->sim.set_body_height(attributes->height);
@@ -123,7 +123,7 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
         return;
     }
 
-    for (const std::unique_ptr<Body>& body : bodies_) {
+    for (const std::unique_ptr<MobBody>& body : bodies_) {
         // The decisions this frame is worth: the same 20 Hz clock the bodies move on, counted
         // here so the frame rate cannot change how often a mob thinks or how often it swings.
         body->tick_accum += delta;
@@ -168,7 +168,7 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
     const auto bracket_start = std::chrono::steady_clock::now();
 
     VoxelEngine::PlayerInput input;
-    for (const std::unique_ptr<Body>& body : bodies_) {
+    for (const std::unique_ptr<MobBody>& body : bodies_) {
         if (body->dead) continue;
         // The route's next cell, as the body stands now: what it is walking at, and what it would
         // have to climb to get there. `step_body` (vk_mob_fight.cpp) builds the wish; this adjusts
@@ -256,7 +256,7 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
                                       ? std::min(target, body->inspect_share + step)
                                       : std::max(target, body->inspect_share - step);
         }
-        // The drawn position is the sim's own blend (`Body::drawn_position`): the sim keeps the
+        // The drawn position is the sim's own blend (`MobBody::drawn_position`): the sim keeps the
         // previous and current tick positions and the fraction between them, so the draw does
         // not overwrite a frame's worth of them itself.
         // The body's turn eases on the drawn frame, not once per tick: `goblin_frame.cpp`'s
@@ -302,9 +302,9 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
     }
 
     bodies_.erase(std::remove_if(bodies_.begin(), bodies_.end(),
-                                 [](const std::unique_ptr<Body>& body) { return body->dead; }),
+                                 [](const std::unique_ptr<MobBody>& body) { return body->dead; }),
                   bodies_.end());
-    for (const std::unique_ptr<Body>& body : bodies_) {
+    for (const std::unique_ptr<MobBody>& body : bodies_) {
         if (!body->reported && body->sim.is_on_floor()) {
             body->reported = true;
             const farlands::Vec3 at = body->sim.get_position();
@@ -316,7 +316,7 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
     }
 }
 
-void Mobs::update_look(Body& body, const farlands::Vec3& eye, bool look_at_player) {
+void MobSim::update_look(MobBody& body, const farlands::Vec3& eye, bool look_at_player) {
     // The idle look's own clocks, in `_advance_ticks`' order: the glance's hold counts down a
     // tick at a time and the sway completes a turn every kWalkSwayTicks.
     constexpr double kTau = 6.283185307179586;

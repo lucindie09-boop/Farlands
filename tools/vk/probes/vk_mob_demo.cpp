@@ -4,6 +4,8 @@
 // player's scripted positions and the pace the mob closes at, which the world would otherwise
 // answer. No window and no GPU, and one seed, so two runs of it are the same run.
 
+#include "tools/vk/probes/probes.hpp"
+
 #include "tools/vk/vk_mobs.hpp"
 
 #include "core/block_types.hpp"
@@ -381,8 +383,8 @@ void run_mob_demo() {
     std::fflush(stdout);
 }
 
-int Mobs::run_loot_demo() {
-    Mobs mobs;
+int run_mob_loot_demo() {
+    MobSim mobs;
     if (!mobs.load()) return 1;
     if (!load_block_table()) return 1;
     const farlands::Vec3 feet{0.5f, 250.0f, 0.5f};
@@ -413,7 +415,7 @@ int Mobs::run_loot_demo() {
         mobs.take_loot(*mobs.bodies_.front(), drops, nullptr);
         if (before == 0 && mobs.bodies_.front()->loot_taken > 0) ++taken;
     }
-    const Body& body = *mobs.bodies_.front();
+    const MobBody& body = *mobs.bodies_.front();
     std::printf("[v1] mob-loot: taken %d, main hand %d, offhand %d -- %s\n", taken,
                 body.main_hand, body.offhand, taken > 0 ? "the pile was reached" : "no take");
     std::fflush(stdout);

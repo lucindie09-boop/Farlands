@@ -17,7 +17,6 @@
 #include "tools/vk/vk_scene_pages.hpp"
 #include "tools/vk/vk_scene_report.hpp"
 #include "tools/vk/vk_texture_sources.hpp"
-#include "tools/vk/vk_worldgen.hpp"
 
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"
@@ -30,13 +29,11 @@
 #include <cmath>
 
 #include "ui/debug_readout.hpp"
-#include "worldgen/biome_search_config.hpp"
 #include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_player.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_paste.hpp"
 #include "tools/vk/vk_scene.hpp"
-#include "tools/vk/vk_worldgen.hpp"
 #include "tools/vk/vk_window.hpp"
 #include "world/block_editor.hpp"
 
@@ -185,7 +182,7 @@ void step_frame_scripts(FrameScripts& scripts) {
     std::fflush(stdout);
 }
 
-void maybe_kill_first(Mobs& mobs, ItemDrops& drops, bool wanted) {
+void maybe_kill_first(MobSim& mobs, ItemDrops& drops, bool wanted) {
     static bool done = false;
     if (!wanted || done || mobs.empty()) return;
     done = true;
@@ -280,7 +277,7 @@ void feed_debug(Hud& hud, const Camera& camera, int32_t chunks, int32_t surfaces
     hud.set_debug_readings(readings);
 }
 
-void feed_pages(Hud& hud, const Mobs& mobs, const Camera& camera, double frame_ms, double gpu_ms,
+void feed_pages(Hud& hud, const MobSim& mobs, const Camera& camera, double frame_ms, double gpu_ms,
                 int32_t draws, StreamedWorld* streamed, double seconds, Environment& env,
                 int32_t held_block) {
     // Both debug pages, from what this frame already counted (`tools/vk/vk_scene_pages.cpp`).
@@ -316,20 +313,6 @@ void feed_pages(Hud& hud, const Mobs& mobs, const Camera& camera, double frame_m
 
     // The spike logger's frame sample: the run's own frame time and the crowd's split.
     spike_note_frame(frame_ms, seconds, mobs.alive_count(), mobs.asleep_count());
-}
-
-int run_biome_probe(const Options& options) {
-    const VoxelEngine::ChunkGenerator generator = make_generator();
-    if (options.biome_fields == 2) {
-        print_biome_at(generator, static_cast<int32_t>(options.biome_at[0]),
-                       static_cast<int32_t>(options.biome_at[1]));
-    }
-    if (!options.nearest_biome.empty()) {
-        print_nearest_biome(generator, options.nearest_biome.c_str(),
-                            static_cast<int32_t>(options.biome_at[0]),
-                            static_cast<int32_t>(options.biome_at[1]));
-    }
-    return 0;
 }
 
 } // namespace detail

@@ -228,7 +228,7 @@ void print_edit(const char* what, const AimResult& aim, const EditOutcome& outco
 
 AimResult edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
                      VoxelEngine::Inventory& inventory, const Camera& camera, int held_block,
-                     const PlayerBody* body, bool demo, double now, EditInput& state, Mobs* mobs) {
+                     const PlayerBody* body, bool demo, double now, EditInput& state, MobSim* mobs) {
     apply_edit_frame(actions, editor, inventory, camera, held_block, body, demo, now, state, mobs);
     AimResult aim = aim_at_blocks(editor, camera, kReach);
     // A dummy in front of the crosshair is what the press would change, so the block behind it
@@ -243,7 +243,7 @@ AimResult edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
 void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
                       VoxelEngine::Inventory& inventory, const Camera& camera, int held_block,
                       const PlayerBody* body, bool demo, double now, EditInput& state,
-                      Mobs* mobs) {
+                      MobSim* mobs) {
     state.placed = false;
     state.table_used = false;
     state.wand_menu_toggle = false;

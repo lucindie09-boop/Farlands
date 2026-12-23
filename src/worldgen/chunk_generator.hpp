@@ -31,8 +31,6 @@ class ChunkGenerator {
     // keeps the cached chunk path bit-identical to the per-call one.
     friend class ChunkGeneratorLattice;
 
-    struct ShapedColumn;  // defined with the public sampling API below
-
 private:
     // TEMP: set false to disable cave carving (see is_cave).
     static constexpr bool kCavesEnabled = false;
@@ -51,6 +49,8 @@ private:
     static PerformanceTimer perf_timer;
 
 public:
+    struct ShapedColumn;  // defined with the public sampling API below
+
     struct ColumnSample {
         BiomeType biome;
         float height;

@@ -75,8 +75,13 @@ void draw_pixels(UiRenderer& ui, const farlands::ui::Rect& rect, uint32_t cap,
             const float u = (static_cast<float>(i) + 0.5f) / static_cast<float>(cols);
             const std::uint8_t* texel = from(u, v);
             if (texel == nullptr) continue;
+            // Exact cells, no overlap: the UI pipeline alpha-blends, so a quad that
+            // hangs 0.5 px into its neighbour blends that sliver twice and paints a
+            // seam line at every boundary -- the "random blue lines" the previews had.
+            // Shared edges need no fudge: with no MSAA and the top-left rule each
+            // boundary pixel belongs to exactly one quad.
             ui.add_rect(rect.x + static_cast<float>(i) * cw,
-                        rect.y + static_cast<float>(j) * ch, cw + 0.5f, ch + 0.5f,
+                        rect.y + static_cast<float>(j) * ch, cw, ch,
                         UiColour{texel[0], texel[1], texel[2], texel[3]});
         }
     }

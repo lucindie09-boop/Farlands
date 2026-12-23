@@ -158,7 +158,6 @@ bool SettingsMenu::import_lighting_code(const String& code) {
         index += 2;
         world->set_far_lod_detail_level(
             static_cast<float>(unpack_float16(data, static_cast<int32_t>(index), 0.125, 1.0, 1000.0)));
-        index += 2;
         // The seed-grid far mode's last three bytes are retired: nothing reads
         // `index` again, so there is no step to take.
     }

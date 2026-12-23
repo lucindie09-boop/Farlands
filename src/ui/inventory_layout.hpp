@@ -97,8 +97,8 @@ struct SlotCell {
     }
     const int32_t i = slot - kHotbarSize;
     return SlotCell{false, i % kHotbarSize,
-                    // NOLINTNEXTLINE(bugprone-integer-division) - i >= 0 here
-                    // (slot was clamped below); the row index is meant to be integral.
+                    // i >= 0 here (slot was clamped below); the row index is meant to be
+                    // NOLINTNEXTLINE(bugprone-integer-division) - integral on purpose.
                     kMainGridTop + static_cast<double>(i / kHotbarSize) * kSlotPitch};
 }
 

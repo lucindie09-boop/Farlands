@@ -190,7 +190,6 @@ int32_t player_yaw_phase(std::string& out, const BeyondParityConfig& config, Reg
     body.reset(start);
 
     uint64_t hash = block_hash_detail::kOffsetBasis;
-    const int32_t ticks = config.player_ticks > 0 ? config.player_ticks : 100;
     const int32_t walk_ticks = config.player_ticks > 0 ? config.player_ticks / 2 : 60;
     const int32_t every = config.report_every > 0 ? config.report_every : 20;
     for (int32_t tick = 0; tick < walk_ticks; ++tick) {

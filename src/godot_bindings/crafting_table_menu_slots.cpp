@@ -333,7 +333,6 @@ int32_t CraftingTableMenu::quick_transfer_to_zone(int32_t block_id, int32_t coun
                 const int32_t add = std::min(remaining, kMaxStack);
                 write_slot(slot_index, block_id, add);
                 moved += add;
-                remaining -= add;
                 break;
             }
         }

@@ -1,14 +1,14 @@
+#include "tools/vk/vk_context_targets.hpp"
+
 #include "tools/vk/vk_context.hpp"
 
 #include <algorithm>
 #include <cstdio>
 
-// The block of the frame the reticle's contrast reads. The longest row it can draw is far
-// shorter than this, and a copy of a 192 x 192 block is a few hundred kilobytes a frame.
-constexpr int32_t kFrameTileSide = 192;
-
 // -----------------------------------------------------------------------------
-// V1's scene target: the image the world draws into, apart from the one presented.
+// ContextTargets, part two: the scene target -- the image the world draws into,
+// apart from the one presented -- and the two host read-backs (the reticle's
+// frame tile here; `--shot`'s capture buffer is in vk_context_targets.cpp).
 //
 // One extra image and one extra pass buy the whole post-effect layer: a pass can read
 // the frame it is about to change, which a presentable image in PRESENT_SRC_KHR cannot
@@ -50,7 +50,9 @@ VkSampleCountFlagBits pick_samples(const VkPhysicalDeviceLimits& limits, uint32_
 
 } // namespace
 
-bool Context::create_scene_resources() {
+bool ContextTargets::create_scene_resources() {
+    const VkDevice device = owner_->device_.device();
+    const VmaAllocator allocator = owner_->device_.allocator();
     destroy_scene_attachments();
 
     const VkSampleCountFlagBits samples = scene_samples_;
@@ -75,19 +77,20 @@ bool Context::create_scene_resources() {
     VmaAllocationCreateInfo allocation{};
     allocation.usage = VMA_MEMORY_USAGE_AUTO;
     allocation.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
-    if (vmaCreateImage(allocator_, &image, &allocation, &scene_image_, &scene_allocation_,
+    if (vmaCreateImage(allocator, &image, &allocation, &scene_image_, &scene_allocation_,
                        nullptr) != VK_SUCCESS) {
-        log_failure("vmaCreateImage (scene colour)");
+        context_detail::log_failure("vmaCreateImage (scene colour)");
         return false;
     }
 
     // The reticle's sample: the block of the frame around the centre, host-visible, because
     // every pixel of the mark reads the pixel behind itself. One a slot: the GPU writes it
     // during the frame and the host reads it two frames later.
-    for (uint32_t slot = 0; slot < kFrameSlots; ++slot) {
+    for (uint32_t slot = 0; slot < context_detail::kFrameSlots; ++slot) {
         VkBufferCreateInfo tile{};
         tile.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-        tile.size = static_cast<VkDeviceSize>(kFrameTileSide) * kFrameTileSide * 4;
+        tile.size = static_cast<VkDeviceSize>(context_detail::kFrameTileSide) *
+                    context_detail::kFrameTileSide * 4;
         tile.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
         tile.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
         VmaAllocationCreateInfo tile_allocation{};
@@ -95,9 +98,9 @@ bool Context::create_scene_resources() {
         tile_allocation.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT |
                                 VMA_ALLOCATION_CREATE_MAPPED_BIT;
         VmaAllocationInfo tile_info{};
-        if (vmaCreateBuffer(allocator_, &tile, &tile_allocation, &tile_buffer_[slot],
+        if (vmaCreateBuffer(allocator, &tile, &tile_allocation, &tile_buffer_[slot],
                             &tile_allocation_[slot], &tile_info) != VK_SUCCESS) {
-            log_failure("vmaCreateBuffer (frame tile)");
+            context_detail::log_failure("vmaCreateBuffer (frame tile)");
             return false;
         }
         tile_mapped_[slot] = tile_info.pMappedData;
@@ -110,8 +113,8 @@ bool Context::create_scene_resources() {
     view.viewType = VK_IMAGE_VIEW_TYPE_2D;
     view.format = color_format_;
     view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    if (vkCreateImageView(device_, &view, nullptr, &scene_view_) != VK_SUCCESS) {
-        log_failure("vkCreateImageView (scene colour)");
+    if (vkCreateImageView(device, &view, nullptr, &scene_view_) != VK_SUCCESS) {
+        context_detail::log_failure("vkCreateImageView (scene colour)");
         return false;
     }
     // The 3D shaders write linear light, as the game's do, so their view is the encoded one:
@@ -122,8 +125,8 @@ bool Context::create_scene_resources() {
                              : color_format_ == VK_FORMAT_R8G8B8A8_UNORM ? VK_FORMAT_R8G8B8A8_SRGB
                              : color_format_;
     view.format = encoded;
-    if (vkCreateImageView(device_, &view, nullptr, &scene_render_view_) != VK_SUCCESS) {
-        log_failure("vkCreateImageView (scene render)");
+    if (vkCreateImageView(device, &view, nullptr, &scene_render_view_) != VK_SUCCESS) {
+        context_detail::log_failure("vkCreateImageView (scene render)");
         return false;
     }
 
@@ -136,15 +139,15 @@ bool Context::create_scene_resources() {
         msaa.samples = samples;
         // Colour only, and sampled by nothing: the resolve is what survives the pass.
         msaa.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-        if (vmaCreateImage(allocator_, &msaa, &allocation, &scene_msaa_image_,
+        if (vmaCreateImage(allocator, &msaa, &allocation, &scene_msaa_image_,
                            &scene_msaa_allocation_, nullptr) != VK_SUCCESS) {
-            log_failure("vmaCreateImage (scene msaa colour)");
+            context_detail::log_failure("vmaCreateImage (scene msaa colour)");
             return false;
         }
         view.image = scene_msaa_image_;
         view.format = encoded;
-        if (vkCreateImageView(device_, &view, nullptr, &scene_msaa_view_) != VK_SUCCESS) {
-            log_failure("vkCreateImageView (scene msaa colour)");
+        if (vkCreateImageView(device, &view, nullptr, &scene_msaa_view_) != VK_SUCCESS) {
+            context_detail::log_failure("vkCreateImageView (scene msaa colour)");
             return false;
         }
     }
@@ -155,7 +158,8 @@ bool Context::create_scene_resources() {
     // the chain binds its own stand-in instead. Above one sample the SAMPLED bit stays too:
     // Hi-Z's compute resolve texelFetches it, and the usage costs the attachment nothing.
     VkFormatProperties depth_properties{};
-    vkGetPhysicalDeviceFormatProperties(physical_device(), depth_format_, &depth_properties);
+    vkGetPhysicalDeviceFormatProperties(owner_->device_.physical_device(), depth_format_,
+                                        &depth_properties);
     const bool can_sample_depth =
         (depth_properties.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) != 0;
     scene_depth_can_sample_ = can_sample_depth;
@@ -176,9 +180,9 @@ bool Context::create_scene_resources() {
     VmaAllocation* depth_allocation = samples == VK_SAMPLE_COUNT_1_BIT
                                           ? &scene_depth_allocation_
                                           : &scene_msaa_depth_allocation_;
-    if (vmaCreateImage(allocator_, &depth, &allocation, depth_image, depth_allocation,
+    if (vmaCreateImage(allocator, &depth, &allocation, depth_image, depth_allocation,
                        nullptr) != VK_SUCCESS) {
-        log_failure("vmaCreateImage (scene depth)");
+        context_detail::log_failure("vmaCreateImage (scene depth)");
         return false;
     }
     view.image = *depth_image;
@@ -186,8 +190,8 @@ bool Context::create_scene_resources() {
     view.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
     VkImageView* depth_view = samples == VK_SAMPLE_COUNT_1_BIT ? &scene_depth_view_
                                                                : &scene_msaa_depth_view_;
-    if (vkCreateImageView(device_, &view, nullptr, depth_view) != VK_SUCCESS) {
-        log_failure("vkCreateImageView (scene depth)");
+    if (vkCreateImageView(device, &view, nullptr, depth_view) != VK_SUCCESS) {
+        context_detail::log_failure("vkCreateImageView (scene depth)");
         return false;
     }
 
@@ -197,7 +201,7 @@ bool Context::create_scene_resources() {
                               scene_pass_samples_ == samples;
     if (!pass_matches) {
         if (scene_pass_ != VK_NULL_HANDLE) {
-            vkDestroyRenderPass(device_, scene_pass_, nullptr);
+            vkDestroyRenderPass(device, scene_pass_, nullptr);
             scene_pass_ = VK_NULL_HANDLE;
         }
 
@@ -290,8 +294,8 @@ bool Context::create_scene_resources() {
         info.pSubpasses = &subpass;
         info.dependencyCount = 2;
         info.pDependencies = dependencies;
-        if (vkCreateRenderPass(device_, &info, nullptr, &scene_pass_) != VK_SUCCESS) {
-            log_failure("vkCreateRenderPass (scene)");
+        if (vkCreateRenderPass(device, &info, nullptr, &scene_pass_) != VK_SUCCESS) {
+            context_detail::log_failure("vkCreateRenderPass (scene)");
             return false;
         }
         scene_pass_color_ = encoded;
@@ -314,19 +318,20 @@ bool Context::create_scene_resources() {
     framebuffer.width = extent_.width;
     framebuffer.height = extent_.height;
     framebuffer.layers = 1;
-    if (vkCreateFramebuffer(device_, &framebuffer, nullptr, &scene_framebuffer_) != VK_SUCCESS) {
-        log_failure("vkCreateFramebuffer (scene)");
+    if (vkCreateFramebuffer(device, &framebuffer, nullptr, &scene_framebuffer_) != VK_SUCCESS) {
+        context_detail::log_failure("vkCreateFramebuffer (scene)");
         return false;
     }
     return true;
 }
 
-bool Context::set_sample_count(uint32_t samples) {
-    if (device_ == VK_NULL_HANDLE || physical_device_ == VK_NULL_HANDLE) {
+bool ContextTargets::set_sample_count(uint32_t samples) {
+    const VkPhysicalDevice physical = owner_->device_.physical_device();
+    if (physical == VK_NULL_HANDLE) {
         return false;
     }
     VkPhysicalDeviceProperties properties{};
-    vkGetPhysicalDeviceProperties(physical_device_, &properties);
+    vkGetPhysicalDeviceProperties(physical, &properties);
     const VkSampleCountFlagBits wanted = pick_samples(properties.limits, samples);
     if (wanted == scene_samples_) {
         return wanted != VK_SAMPLE_COUNT_1_BIT;
@@ -334,7 +339,7 @@ bool Context::set_sample_count(uint32_t samples) {
     // Nothing may be recording against the images this is about to destroy. One frame in
     // flight makes that the previous frame's fence, which the settings rows wait for before
     // applying the choice; the presentation engine never reads the scene target.
-    wait_frame();
+    owner_->wait_frame();
     scene_samples_ = wanted;
     sample_count_ = static_cast<uint32_t>(wanted);
     // Destroying the pass is what makes the rebuild take the new count: it is the pass's
@@ -353,38 +358,40 @@ bool Context::set_sample_count(uint32_t samples) {
     return sample_count_ > 1;
 }
 
-void Context::destroy_scene_attachments() {
-    if (device_ == VK_NULL_HANDLE) {
+void ContextTargets::destroy_scene_attachments() {
+    const VkDevice device = owner_->device_.device();
+    if (device == VK_NULL_HANDLE) {
         return;
     }
     if (scene_framebuffer_ != VK_NULL_HANDLE) {
-        vkDestroyFramebuffer(device_, scene_framebuffer_, nullptr);
+        vkDestroyFramebuffer(device, scene_framebuffer_, nullptr);
         scene_framebuffer_ = VK_NULL_HANDLE;
     }
     if (scene_render_view_ != VK_NULL_HANDLE) {
-        vkDestroyImageView(device_, scene_render_view_, nullptr);
+        vkDestroyImageView(device, scene_render_view_, nullptr);
         scene_render_view_ = VK_NULL_HANDLE;
     }
     if (scene_msaa_view_ != VK_NULL_HANDLE) {
-        vkDestroyImageView(device_, scene_msaa_view_, nullptr);
+        vkDestroyImageView(device, scene_msaa_view_, nullptr);
         scene_msaa_view_ = VK_NULL_HANDLE;
     }
     if (scene_view_ != VK_NULL_HANDLE) {
-        vkDestroyImageView(device_, scene_view_, nullptr);
+        vkDestroyImageView(device, scene_view_, nullptr);
         scene_view_ = VK_NULL_HANDLE;
     }
     if (scene_depth_view_ != VK_NULL_HANDLE) {
-        vkDestroyImageView(device_, scene_depth_view_, nullptr);
+        vkDestroyImageView(device, scene_depth_view_, nullptr);
         scene_depth_view_ = VK_NULL_HANDLE;
     }
     if (scene_msaa_depth_view_ != VK_NULL_HANDLE) {
-        vkDestroyImageView(device_, scene_msaa_depth_view_, nullptr);
+        vkDestroyImageView(device, scene_msaa_depth_view_, nullptr);
         scene_msaa_depth_view_ = VK_NULL_HANDLE;
     }
     scene_depth_sampled_ = false;
-    for (uint32_t slot = 0; slot < kFrameSlots; ++slot) {
+    for (uint32_t slot = 0; slot < context_detail::kFrameSlots; ++slot) {
         if (tile_buffer_[slot] != VK_NULL_HANDLE) {
-            vmaDestroyBuffer(allocator_, tile_buffer_[slot], tile_allocation_[slot]);
+            vmaDestroyBuffer(owner_->device_.allocator(), tile_buffer_[slot],
+                             tile_allocation_[slot]);
             tile_buffer_[slot] = VK_NULL_HANDLE;
             tile_allocation_[slot] = VK_NULL_HANDLE;
             tile_mapped_[slot] = nullptr;
@@ -392,109 +399,43 @@ void Context::destroy_scene_attachments() {
         }
     }
     if (scene_image_ != VK_NULL_HANDLE) {
-        vmaDestroyImage(allocator_, scene_image_, scene_allocation_);
+        vmaDestroyImage(owner_->device_.allocator(), scene_image_, scene_allocation_);
         scene_image_ = VK_NULL_HANDLE;
         scene_allocation_ = VK_NULL_HANDLE;
     }
     if (scene_msaa_image_ != VK_NULL_HANDLE) {
-        vmaDestroyImage(allocator_, scene_msaa_image_, scene_msaa_allocation_);
+        vmaDestroyImage(owner_->device_.allocator(), scene_msaa_image_, scene_msaa_allocation_);
         scene_msaa_image_ = VK_NULL_HANDLE;
         scene_msaa_allocation_ = VK_NULL_HANDLE;
     }
     if (scene_depth_image_ != VK_NULL_HANDLE) {
-        vmaDestroyImage(allocator_, scene_depth_image_, scene_depth_allocation_);
+        vmaDestroyImage(owner_->device_.allocator(), scene_depth_image_,
+                        scene_depth_allocation_);
         scene_depth_image_ = VK_NULL_HANDLE;
         scene_depth_allocation_ = VK_NULL_HANDLE;
     }
     if (scene_msaa_depth_image_ != VK_NULL_HANDLE) {
-        vmaDestroyImage(allocator_, scene_msaa_depth_image_, scene_msaa_depth_allocation_);
+        vmaDestroyImage(owner_->device_.allocator(), scene_msaa_depth_image_,
+                        scene_msaa_depth_allocation_);
         scene_msaa_depth_image_ = VK_NULL_HANDLE;
         scene_msaa_depth_allocation_ = VK_NULL_HANDLE;
     }
 }
 
-void Context::destroy_scene_resources() {
-    if (device_ == VK_NULL_HANDLE) {
+void ContextTargets::destroy_scene_resources() {
+    const VkDevice device = owner_->device_.device();
+    if (device == VK_NULL_HANDLE) {
         return;
     }
     destroy_scene_attachments();
     if (scene_pass_ != VK_NULL_HANDLE) {
-        vkDestroyRenderPass(device_, scene_pass_, nullptr);
+        vkDestroyRenderPass(device, scene_pass_, nullptr);
         scene_pass_ = VK_NULL_HANDLE;
     }
     // The next create builds a pass: the format and the sample count it is compared against
     // must not survive the one that is gone.
     scene_pass_color_ = VK_FORMAT_UNDEFINED;
     scene_pass_samples_ = VK_SAMPLE_COUNT_1_BIT;
-}
-
-void Context::record_frame_tile(VkCommandBuffer cmd) {
-    const uint32_t slot = active_slot_;
-    if (slot >= kFrameSlots || tile_buffer_[slot] == VK_NULL_HANDLE || cmd == VK_NULL_HANDLE ||
-        extent_.width == 0) {
-        return;
-    }
-    // The block around the screen's centre, as large as the frame allows: the reticle is drawn
-    // there, and its longest row is far shorter than this. A window smaller than the block gets
-    // the whole window.
-    const int32_t screen_w = static_cast<int32_t>(extent_.width);
-    const int32_t screen_h = static_cast<int32_t>(extent_.height);
-    tile_width_ = std::min(kFrameTileSide, screen_w);
-    tile_height_ = std::min(kFrameTileSide, screen_h);
-    tile_origin_x_ = std::clamp(screen_w / 2 - tile_width_ / 2, 0, screen_w - tile_width_);
-    tile_origin_y_ = std::clamp(screen_h / 2 - tile_height_ / 2, 0, screen_h - tile_height_);
-
-    // The pass left the image readable for the chain, so the copy takes it from there and
-    // hands it back in the same layout the chain's first pass expects.
-    VkImageMemoryBarrier to_transfer{};
-    to_transfer.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    to_transfer.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
-    to_transfer.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-    to_transfer.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    to_transfer.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-    to_transfer.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    to_transfer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    to_transfer.image = scene_image_;
-    to_transfer.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
-                         &to_transfer);
-
-    VkBufferImageCopy region{};
-    region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    region.imageOffset = {tile_origin_x_, tile_origin_y_, 0};
-    region.imageExtent = {static_cast<uint32_t>(tile_width_),
-                          static_cast<uint32_t>(tile_height_), 1};
-    vkCmdCopyImageToBuffer(cmd, scene_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                           tile_buffer_[slot], 1, &region);
-
-    VkImageMemoryBarrier back = to_transfer;
-    back.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-    back.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-    back.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-    back.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1,
-                         &back);
-    tile_written_[slot] = true;
-}
-
-bool Context::take_frame_tile(FrameTile& tile) {
-    const uint32_t slot = active_slot_;
-    if (slot >= kFrameSlots || tile_buffer_[slot] == VK_NULL_HANDLE ||
-        tile_mapped_[slot] == nullptr || !tile_written_[slot]) {
-        return false;
-    }
-    // This slot's fence has signalled inside `begin_frame`, so the copy's bytes are the ones
-    // its last frame wrote -- two frames old, which a reticle cannot tell.
-    vmaInvalidateAllocation(allocator_, tile_allocation_[slot], 0, VK_WHOLE_SIZE);
-    tile.bytes = static_cast<const uint8_t*>(tile_mapped_[slot]);
-    tile.width = tile_width_;
-    tile.height = tile_height_;
-    tile.origin_x = tile_origin_x_;
-    tile.origin_y = tile_origin_y_;
-    tile.rgba_order = color_format_ == VK_FORMAT_R8G8B8A8_UNORM;
-    return tile.width > 0 && tile.height > 0;
 }
 
 } // namespace vk1

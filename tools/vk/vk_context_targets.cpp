@@ -1,3 +1,5 @@
+#include "tools/vk/vk_context_targets.hpp"
+
 #include "tools/vk/vk_context.hpp"
 
 #include <algorithm>
@@ -5,13 +7,17 @@
 #include <vector>
 
 // -----------------------------------------------------------------------------
-// V1's context, part two: everything that is rebuilt when the window changes
-// size — the swapchain images and views, the depth image, the render pass (which
-// names the colour format, so it is rebuilt with it) and the framebuffers.
+// ContextTargets, part one: everything that is rebuilt when the window changes
+// size — the swapchain images and views, the depth image, the present render
+// pass (which names the colour format, so it is rebuilt with it) and the
+// framebuffers.
 //
-// `create()` calls these once in this order; `recreate_swapchain()` calls them
-// again after tearing the old ones down. The render pass is part of the pair
-// because its colour attachment format is the swapchain's.
+// `create()` calls these once in this order; `recreate()` calls them again
+// after tearing the old ones down. The scene half is vk_context_scene.cpp.
+//
+// The device, allocator, surface and queue families come through `owner_` --
+// the Context this was constructed with -- because they are ContextDevice's,
+// not this class's.
 // -----------------------------------------------------------------------------
 
 namespace vk1 {
@@ -28,17 +34,21 @@ bool has_depth_attachment(VkPhysicalDevice device, VkFormat format) {
 
 } // namespace
 
-bool Context::create_swapchain() {
+bool ContextTargets::create_swapchain() {
+    const VkDevice device = owner_->device_.device();
+    const VkPhysicalDevice physical = owner_->device_.physical_device();
+    const VkSurfaceKHR surface = owner_->device_.surface();
+
     VkSurfaceCapabilitiesKHR caps{};
-    if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_device_, surface_, &caps) != VK_SUCCESS) {
-        log_failure("vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
+    if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical, surface, &caps) != VK_SUCCESS) {
+        context_detail::log_failure("vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
         return false;
     }
 
     uint32_t format_count = 0;
-    vkGetPhysicalDeviceSurfaceFormatsKHR(physical_device_, surface_, &format_count, nullptr);
+    vkGetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &format_count, nullptr);
     std::vector<VkSurfaceFormatKHR> formats(format_count);
-    vkGetPhysicalDeviceSurfaceFormatsKHR(physical_device_, surface_, &format_count, formats.data());
+    vkGetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &format_count, formats.data());
     if (formats.empty()) {
         std::fprintf(stderr, "vulkan_v1: the surface offers no format\n");
         return false;
@@ -65,10 +75,10 @@ bool Context::create_swapchain() {
     present_mode_ = VK_PRESENT_MODE_FIFO_KHR;
     if (preferred_present_mode_ != VK_PRESENT_MODE_FIFO_KHR) {
         uint32_t mode_count = 0;
-        vkGetPhysicalDeviceSurfacePresentModesKHR(physical_device_, surface_, &mode_count, nullptr);
+        vkGetPhysicalDeviceSurfacePresentModesKHR(physical, surface, &mode_count, nullptr);
         std::vector<VkPresentModeKHR> modes(mode_count);
         if (mode_count > 0) {
-            vkGetPhysicalDeviceSurfacePresentModesKHR(physical_device_, surface_, &mode_count,
+            vkGetPhysicalDeviceSurfacePresentModesKHR(physical, surface, &mode_count,
                                                       modes.data());
             for (const VkPresentModeKHR mode : modes) {
                 if (mode == preferred_present_mode_) {
@@ -127,7 +137,7 @@ bool Context::create_swapchain() {
 
     VkSwapchainCreateInfoKHR info{};
     info.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
-    info.surface = surface_;
+    info.surface = surface;
     info.minImageCount = image_count;
     info.imageFormat = chosen.format;
     info.imageColorSpace = chosen.colorSpace;
@@ -140,8 +150,10 @@ bool Context::create_swapchain() {
     info.presentMode = present_mode;
     info.clipped = VK_TRUE;
 
-    const uint32_t indices[] = {graphics_family_, present_family_};
-    if (graphics_family_ != present_family_) {
+    const uint32_t graphics = owner_->device_.graphics_family();
+    const uint32_t present = owner_->device_.present_family();
+    const uint32_t indices[] = {graphics, present};
+    if (graphics != present) {
         info.imageSharingMode = VK_SHARING_MODE_CONCURRENT;
         info.queueFamilyIndexCount = 2;
         info.pQueueFamilyIndices = indices;
@@ -149,13 +161,13 @@ bool Context::create_swapchain() {
         info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     }
 
-    if (vkCreateSwapchainKHR(device_, &info, nullptr, &swapchain_) != VK_SUCCESS) {
-        log_failure("vkCreateSwapchainKHR");
+    if (vkCreateSwapchainKHR(device, &info, nullptr, &swapchain_) != VK_SUCCESS) {
+        context_detail::log_failure("vkCreateSwapchainKHR");
         return false;
     }
-    vkGetSwapchainImagesKHR(device_, swapchain_, &image_count, nullptr);
+    vkGetSwapchainImagesKHR(device, swapchain_, &image_count, nullptr);
     images_.resize(image_count);
-    vkGetSwapchainImagesKHR(device_, swapchain_, &image_count, images_.data());
+    vkGetSwapchainImagesKHR(device, swapchain_, &image_count, images_.data());
 
     image_views_.resize(images_.size(), VK_NULL_HANDLE);
     for (size_t i = 0; i < images_.size(); ++i) {
@@ -167,8 +179,8 @@ bool Context::create_swapchain() {
         view.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         view.subresourceRange.levelCount = 1;
         view.subresourceRange.layerCount = 1;
-        if (vkCreateImageView(device_, &view, nullptr, &image_views_[i]) != VK_SUCCESS) {
-            log_failure("vkCreateImageView (swapchain)");
+        if (vkCreateImageView(device, &view, nullptr, &image_views_[i]) != VK_SUCCESS) {
+            context_detail::log_failure("vkCreateImageView (swapchain)");
             return false;
         }
     }
@@ -182,16 +194,18 @@ bool Context::create_swapchain() {
     render_finished_.clear();
     render_finished_.resize(images_.size(), VK_NULL_HANDLE);
     for (size_t i = 0; i < images_.size(); ++i) {
-        if (vkCreateSemaphore(device_, &semaphore, nullptr, &render_finished_[i]) != VK_SUCCESS) {
-            log_failure("vkCreateSemaphore (present)");
+        if (vkCreateSemaphore(device, &semaphore, nullptr, &render_finished_[i]) != VK_SUCCESS) {
+            context_detail::log_failure("vkCreateSemaphore (present)");
             return false;
         }
     }
     return true;
 }
 
-bool Context::create_depth_resources() {
-    depth_format_ = has_depth_attachment(physical_device_, VK_FORMAT_D32_SFLOAT)
+bool ContextTargets::create_depth_resources() {
+    const VkDevice device = owner_->device_.device();
+    const VkPhysicalDevice physical = owner_->device_.physical_device();
+    depth_format_ = has_depth_attachment(physical, VK_FORMAT_D32_SFLOAT)
                       ? VK_FORMAT_D32_SFLOAT
                       : VK_FORMAT_D32_SFLOAT_S8_UINT;
 
@@ -212,9 +226,9 @@ bool Context::create_depth_resources() {
     // 4096-allocation ceiling the surfaces had.
     VmaAllocationCreateInfo allocation_info{};
     allocation_info.usage = VMA_MEMORY_USAGE_AUTO;
-    if (vmaCreateImage(allocator_, &image, &allocation_info, &depth_image_,
+    if (vmaCreateImage(owner_->device_.allocator(), &image, &allocation_info, &depth_image_,
                        &depth_allocation_, nullptr) != VK_SUCCESS) {
-        log_failure("vmaCreateImage (depth)");
+        context_detail::log_failure("vmaCreateImage (depth)");
         return false;
     }
 
@@ -226,15 +240,16 @@ bool Context::create_depth_resources() {
     view.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
     view.subresourceRange.levelCount = 1;
     view.subresourceRange.layerCount = 1;
-    if (vkCreateImageView(device_, &view, nullptr, &depth_view_) != VK_SUCCESS) {
-        log_failure("vkCreateImageView (depth)");
+    if (vkCreateImageView(device, &view, nullptr, &depth_view_) != VK_SUCCESS) {
+        context_detail::log_failure("vkCreateImageView (depth)");
         return false;
     }
     return true;
 }
 
-bool Context::create_render_pass() {
-    // What this pass was built for, so `recreate_swapchain` can tell a rebuild from a resize.
+bool ContextTargets::create_render_pass() {
+    const VkDevice device = owner_->device_.device();
+    // What this pass was built for, so `recreate` can tell a rebuild from a resize.
     present_pass_color_ = color_format_;
     VkAttachmentDescription attachments[2]{};
     // Colour: cleared to the sky each frame, then handed to the swapchain.
@@ -295,14 +310,15 @@ bool Context::create_render_pass() {
     info.pSubpasses = &subpass;
     info.dependencyCount = 2;
     info.pDependencies = dependencies;
-    if (vkCreateRenderPass(device_, &info, nullptr, &render_pass_) != VK_SUCCESS) {
-        log_failure("vkCreateRenderPass");
+    if (vkCreateRenderPass(device, &info, nullptr, &render_pass_) != VK_SUCCESS) {
+        context_detail::log_failure("vkCreateRenderPass");
         return false;
     }
     return true;
 }
 
-bool Context::create_framebuffers() {
+bool ContextTargets::create_framebuffers() {
+    const VkDevice device = owner_->device_.device();
     framebuffers_.resize(image_views_.size(), VK_NULL_HANDLE);
     for (size_t i = 0; i < image_views_.size(); ++i) {
         const VkImageView views[] = {image_views_[i], depth_view_};
@@ -314,50 +330,51 @@ bool Context::create_framebuffers() {
         info.width = extent_.width;
         info.height = extent_.height;
         info.layers = 1;
-        if (vkCreateFramebuffer(device_, &info, nullptr, &framebuffers_[i]) != VK_SUCCESS) {
-            log_failure("vkCreateFramebuffer");
+        if (vkCreateFramebuffer(device, &info, nullptr, &framebuffers_[i]) != VK_SUCCESS) {
+            context_detail::log_failure("vkCreateFramebuffer");
             return false;
         }
     }
     return true;
 }
 
-void Context::destroy_swapchain_views() {
+void ContextTargets::destroy_swapchain_views() {
+    const VkDevice device = owner_->device_.device();
     for (VkFramebuffer framebuffer : framebuffers_) {
         if (framebuffer != VK_NULL_HANDLE) {
-            vkDestroyFramebuffer(device_, framebuffer, nullptr);
+            vkDestroyFramebuffer(device, framebuffer, nullptr);
         }
     }
     framebuffers_.clear();
     if (depth_view_ != VK_NULL_HANDLE) {
-        vkDestroyImageView(device_, depth_view_, nullptr);
+        vkDestroyImageView(device, depth_view_, nullptr);
         depth_view_ = VK_NULL_HANDLE;
     }
     if (depth_image_ != VK_NULL_HANDLE) {
         // Destroys the image and frees its suballocation in one call; a separate
         // vkDestroyImage here would be a double destroy.
-        vmaDestroyImage(allocator_, depth_image_, depth_allocation_);
+        vmaDestroyImage(owner_->device_.allocator(), depth_image_, depth_allocation_);
         depth_image_ = VK_NULL_HANDLE;
         depth_allocation_ = VK_NULL_HANDLE;
     }
     for (VkImageView view : image_views_) {
         if (view != VK_NULL_HANDLE) {
-            vkDestroyImageView(device_, view, nullptr);
+            vkDestroyImageView(device, view, nullptr);
         }
     }
     image_views_.clear();
     images_.clear();
     // The present semaphores go with the images they belong to. Safe here because both callers
-    // (`recreate_swapchain` and `Context::destroy`) wait for the device first, so no present is
+    // (`recreate` and `Context::destroy`) wait for the device first, so no present is
     // still waiting on one of them.
     for (VkSemaphore semaphore : render_finished_) {
         if (semaphore != VK_NULL_HANDLE) {
-            vkDestroySemaphore(device_, semaphore, nullptr);
+            vkDestroySemaphore(device, semaphore, nullptr);
         }
     }
     render_finished_.clear();
     if (capture_buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(allocator_, capture_buffer_, capture_allocation_);
+        vmaDestroyBuffer(owner_->device_.allocator(), capture_buffer_, capture_allocation_);
         capture_buffer_ = VK_NULL_HANDLE;
         capture_allocation_ = VK_NULL_HANDLE;
     }
@@ -365,26 +382,28 @@ void Context::destroy_swapchain_views() {
     capture_extent_ = {0, 0};
     capture_ready_ = false;
     if (swapchain_ != VK_NULL_HANDLE) {
-        vkDestroySwapchainKHR(device_, swapchain_, nullptr);
+        vkDestroySwapchainKHR(device, swapchain_, nullptr);
         swapchain_ = VK_NULL_HANDLE;
     }
 }
 
-bool Context::recreate_swapchain() {
-    if (device_ == VK_NULL_HANDLE) {
+bool ContextTargets::recreate() {
+    const VkDevice device = owner_->device_.device();
+    if (device == VK_NULL_HANDLE) {
         return false;
     }
     // `begin_frame` already waited the frame fence before asking for a rebuild. Draining the
     // present queue covers the present request and its wait on the image's semaphore without
     // idling the graphics or upload queues, which hold nothing of the swapchain's.
-    wait_frame();
+    owner_->wait_frame();
     // The presenter may still hold queued presents for the swapchain about to die: flush
     // makes every one of them an executed call, then the call mutex keeps a new one from
     // starting until the rebuild is done.
-    presenter_.flush();
-    std::lock_guard<std::mutex> call(presenter_.call_mutex);
-    if (present_queue_ != VK_NULL_HANDLE) {
-        vkQueueWaitIdle(present_queue_);
+    owner_->presenter_.flush();
+    std::lock_guard<std::mutex> call(owner_->presenter_.call_mutex);
+    const VkQueue present_queue = owner_->device_.present_queue();
+    if (present_queue != VK_NULL_HANDLE) {
+        vkQueueWaitIdle(present_queue);
     }
     destroy_swapchain_views();
     if (!create_swapchain()) {
@@ -403,7 +422,7 @@ bool Context::recreate_swapchain() {
     // this, because they name the pass.
     if (render_pass_ == VK_NULL_HANDLE || present_pass_color_ != color_format_) {
         if (render_pass_ != VK_NULL_HANDLE) {
-            vkDestroyRenderPass(device_, render_pass_, nullptr);
+            vkDestroyRenderPass(device, render_pass_, nullptr);
             render_pass_ = VK_NULL_HANDLE;
         }
         if (!create_render_pass()) {
@@ -417,7 +436,7 @@ bool Context::recreate_swapchain() {
     return true;
 }
 
-void Context::resize(uint32_t width, uint32_t height) {
+void ContextTargets::resize(uint32_t width, uint32_t height) {
     if (width == 0 || height == 0) {
         return;  // minimised: keep drawing the old size until it comes back
     }
@@ -427,6 +446,25 @@ void Context::resize(uint32_t width, uint32_t height) {
     pending_width_ = width;
     pending_height_ = height;
     rebuild_wanted_ = true;
+}
+
+void ContextTargets::destroy() {
+    const VkDevice device = owner_->device_.device();
+    destroy_swapchain_views();
+    destroy_scene_resources();
+    if (device != VK_NULL_HANDLE && render_pass_ != VK_NULL_HANDLE) {
+        vkDestroyRenderPass(device, render_pass_, nullptr);
+        render_pass_ = VK_NULL_HANDLE;
+    }
+    color_format_ = VK_FORMAT_UNDEFINED;
+    extent_ = {0, 0};
+    depth_format_ = VK_FORMAT_UNDEFINED;
+    present_pass_color_ = VK_FORMAT_UNDEFINED;
+    pending_width_ = 0;
+    pending_height_ = 0;
+    rebuild_wanted_ = false;
+    preferred_present_mode_ = VK_PRESENT_MODE_FIFO_KHR;
+    present_mode_ = VK_PRESENT_MODE_FIFO_KHR;
 }
 
 } // namespace vk1

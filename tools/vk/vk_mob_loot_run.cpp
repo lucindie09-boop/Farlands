@@ -375,7 +375,11 @@ void MobSim::loot_errand(MobBody& body, const VoxelEngine::ChunkMap& map, const 
             // refused ask answers straight away, the same line with the straight distance.
             body.loot_announce = true;
             if (!ask_route(body, map, feet, found, "loot", kLootExpansions, kLootPlanMs, 1)) {
-                loot_answered(body);
+                // `start_loot`'s own answer to a refused ask: nothing was asked, so there is
+                // no errand -- the pile is forgotten, not stood on. Without this a crowd
+                // that saturates the planner's admission cap leaves every refused goblin
+                // staring at the pile until the ten-second deadline, again and again.
+                loot_forget(body, drops, found, kLootIgnoreReach);
             }
         }
         return;

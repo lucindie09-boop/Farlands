@@ -62,8 +62,9 @@ are the strings batch, before any of it was converted blind.
 ## Constraints
 
 ### Gates and builds
-- **Six gates run in CI on every push**: `scons sizecheck`, `portability`, `enginefree`, `rescheck`
-  and `docscheck` (`scons gates` runs these five together -- do it before a batch's commit), and
+- **Seven gates run in CI on every push**: `scons sizecheck`, `funcsize`, `portability`,
+  `enginefree`, `rescheck` and `docscheck` (`scons gates` runs these six together -- do it
+  before a batch's commit), and
   clang-tidy, which only CI runs: a finding it reports there is the one to fix. They are text
   checks; none of them compiles anything. `python tools/check_docs.py --fix` rewrites the counts a
   file-adding change invalidates -- never hand-edit a count.
@@ -81,7 +82,9 @@ are the strings batch, before any of it was converted blind.
 
 ### C++ rules the gates enforce
 - **No `.cpp` or `.hpp` above 500 lines** in `src/`, `tests/` or `tools/` (`scons sizecheck`, warns
-  at 480). Split along responsibilities, not size: the original filename stays the entry point,
+  at 480), and **no function above 350 lines** (`scons funcsize`, warns at 320; the few that
+  predate it are grandfathered in `tools/check_function_lengths.py`). Split along
+  responsibilities, not size: the original filename stays the entry point,
   pieces are `<name>_<topic>.cpp`, what two files share goes in `<name>_internal.hpp`, fixtures
   in `tests/<name>_test_support.hpp`, and a split moves text verbatim before it changes any. A
   helper that was `static` or in an anonymous namespace becomes `inline` in a named namespace once

@@ -5,7 +5,7 @@ jobs that run on every push.
 
 ## The suite
 
-- **1,360 test cases / 412,308 assertions**, declared across 202 of the 204 `.cpp` files in
+- **1,360 test cases / 412,309 assertions**, declared across 202 of the 204 `.cpp` files in
   `tests/`
   (`test_main.cpp` is the doctest entry point, `mesh_manager_stub.cpp` supplies link stubs, and
   both are picked up by the same `Glob("tests/*.cpp")`)
@@ -109,7 +109,8 @@ jobs that run on every push.
 
 - **Cross-platform CI**: 5-leg matrix (ubuntu plain/TSan/ASan+UBSan, macos plain, windows plain)
   plus fuzz, static-analysis, and coverage jobs. Every job that builds first runs
-  `tools/check_file_sizes.py` (500-line cap, warning at 480), the build job also runs
+  `tools/check_file_sizes.py` (500-line cap, warning at 480) and
+  `tools/check_function_lengths.py` (350-line function cap, warning at 320), the build job also runs
   `tools/check_portability.py` and `tools/check_engine_free.py`, and the static-analysis job is
   clang-tidy (the constraint
   above). The Linux legs are the only place GCC/clang and the sanitizers ever see this code,

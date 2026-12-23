@@ -300,6 +300,21 @@ private:
     void update_rebind(Window* window);
     void try_bind(const Binding& binding);
 
+    // `handle_keys`' blocks (`vk_hud_keys.cpp`), called in the order the checks always ran:
+    // a true from the three that can end the frame is the inline `return` they replaced.
+    bool handle_dead_and_title(Window* window);
+    void handle_curtain_skip(Window* window, bool any_press);
+    void handle_escape_stack(bool escape_press);
+    bool handle_maker_input(Window* window, double wheel_notches);
+    bool handle_chat_keys(Window* window, VoxelEngine::Inventory& inventory);
+    void handle_world_keys(Window* window, VoxelEngine::Inventory& inventory, int& held_block,
+                           double wheel_notches);
+    void handle_menu_keys(Window* window);
+    void handle_menu_buttons(Window* window);
+    void handle_inventory_toggle();
+    void handle_pointer(Window* window, VoxelEngine::Inventory& inventory, int& held_block,
+                        double wheel_notches);
+
     // Escape's own tracking: the edge every frame (see `handle_keys`), and the stack the
     // rule lives in. `kEscapeSlot` is the tracker's slot for it; nothing else uses slot 0.
     static constexpr int32_t kEscapeSlot = 0;

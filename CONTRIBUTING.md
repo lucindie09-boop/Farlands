@@ -15,7 +15,7 @@ see the root README.
 # Standard build (debug)
 scons -j8
 
-# Run tests (1,360 test cases / 412,308 assertions across the 204 `.cpp` files in `tests/`)
+# Run tests (1,360 test cases / 412,309 assertions across the 204 `.cpp` files in `tests/`)
 scons test -j8
 ./bin/run_tests.exe
 
@@ -23,8 +23,9 @@ scons test -j8
 scons bench -j8
 ./bin/benchmark.exe --check benchmark_baseline.txt
 
-# The two structural guards (both also run in CI)
+# The structural guards (all also run in CI)
 scons sizecheck     # no .cpp/.hpp above 500 lines
+scons funcsize      # no function above 350 lines
 scons portability   # no Windows-only shape outside #ifdef _WIN32
 ```
 
@@ -54,8 +55,10 @@ scons portability   # no Windows-only shape outside #ifdef _WIN32
 - A new `.cpp` is picked up by `SConstruct`'s glob with no edit — unless its file is named in
   `shared_sources`, the fuzz source lists or a tool's `Program()`.
 
-- **Four static gates run on every push, and each catches a different class of mistake:**
+- **Seven static gates run on every push, and each catches a different class of mistake:**
   - `scons sizecheck` — the 500-line cap above.
+  - `scons funcsize` — the 350-line function cap (`tools/check_function_lengths.py`); the
+    few functions that predate it are grandfathered there at their measured sizes.
   - `scons portability` — a Windows-only include, `#pragma`, intrinsic or Win32 type outside
     an `#ifdef _WIN32` region, or `[[...]]` written after a decl-specifier. MSVC accepts both
     shapes and GCC/clang reject them, and the Linux jobs run only in CI, so such a mistake
@@ -64,6 +67,9 @@ scons portability   # no Windows-only shape outside #ifdef _WIN32
     that does not exist, a heading with no blank line above it, a stated count that no longer
     matches the tree, or a doc line/section too big to review. It scans `docs/` and the root
     `*.md`, so a new page is checked without registering it anywhere.
+  - `scons enginefree` — a `godot::` name or `godot_cpp` include in a directory the test
+    binary and fuzz harnesses build with no engine, which breaks those legs on Linux only.
+  - `scons rescheck` — a `res://` literal whose case does not match the file on disk.
   - clang-tidy over all of `src/` (`bugprone-*`, `concurrency-*`, `performance-*`), where any
     finding in project sources fails the job. It runs on Linux, so Windows-only code is outside
     its reach by construction; reproduce it locally with `python tools/check_tidy.py`.

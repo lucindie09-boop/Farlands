@@ -414,6 +414,13 @@ sizecheck = env.Command("bin/.sizecheck_stamp", [], '"{}" tools/check_file_sizes
 AlwaysBuild(sizecheck)
 Alias("sizecheck", sizecheck)
 
+# Function-length guard: no single function under src/, tests/ or tools/ may exceed
+# 350 lines (a handful of pre-existing ones are grandfathered in the script). The file
+# cap cannot see a 480-line file that is one function. Same always-runs treatment.
+funcsize = env.Command("bin/.funcsize_stamp", [], '"{}" tools/check_function_lengths.py'.format(sys.executable))
+AlwaysBuild(funcsize)
+Alias("funcsize", funcsize)
+
 # Portability guard: nothing Windows-only may sit outside an `#ifdef _WIN32`
 # region, and no standard attribute may follow a decl-specifier. MSVC accepts
 # both; GCC and clang do not. Same always-runs treatment as sizecheck.
@@ -446,7 +453,7 @@ enginefree = env.Command("bin/.enginefree_stamp", [], '"{0}" tools/check_engine_
 AlwaysBuild(enginefree)
 Alias("enginefree", enginefree)
 
-# The five cheap structural gates in one invocation, for the end of a batch: CI runs
+# The six cheap structural gates in one invocation, for the end of a batch: CI runs
 # these same scripts on every push, so running them once per batch rather than after
 # every file is enough. clang-tidy is deliberately not here - it is minutes long and
 # the static-analysis job owns it - and neither is the build or the test suite, which
@@ -456,6 +463,7 @@ gates = env.Command(
     [],
     " && ".join('"{}" {}'.format(sys.executable, script) for script in (
         "tools/check_file_sizes.py",
+        "tools/check_function_lengths.py",
         "tools/check_portability.py",
         "tools/check_engine_free.py",
         "tools/check_res_paths.py",

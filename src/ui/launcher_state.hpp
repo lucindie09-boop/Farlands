@@ -310,6 +310,10 @@ public:
         return title_footer(version_, world_);
     }
 
+    // A card control's answer, the same footer line the MULTIPLAYER row uses: the game's
+    // card buttons do not open anything either, they note why in the footer.
+    void flash(const std::string& notice) { notice_ = notice; }
+
     // The settings screen was opened or closed by the driver: the state records it and
     // goes back to the title with focus on the primary action, as the doc asks.
     void open_settings() {

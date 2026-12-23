@@ -71,6 +71,9 @@ struct GuiAtlas {
     // (`close_button.png`, the tab row's last widget).
     GuiSprite card_button;
     GuiSprite close_button;
+    // The player's own skin (`assets/textures/skin.png`), for the profile card's portrait:
+    // the game draws its 8x8 head region, so the sprite handed out is that sub-rect.
+    GuiSprite skin_head;
 };
 
 // Loads the game's files and lays them out side by side. False, with the file named, when one
@@ -82,6 +85,11 @@ struct GuiAtlas {
 // renderer's one gui image without a second copy of the packing arithmetic. The atlas is built
 // once on the first call; an atlas that cannot be built returns an empty sprite.
 [[nodiscard]] GuiSprite card_sprite(int32_t index);
+
+// The profile card's portrait: the 8x8 head region of `assets/textures/skin.png`
+// (`title_screen_draw.cpp`, `draw_profile`'s `Rect2(8, 8, 8, 8)`), as atlas units. Same
+// once-built atlas as `card_sprite`; an atlas that cannot be built returns an empty sprite.
+[[nodiscard]] GuiSprite skin_head_sprite();
 
 } // namespace detail
 } // namespace vk1

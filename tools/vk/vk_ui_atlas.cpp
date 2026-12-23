@@ -100,7 +100,7 @@ GuiSprite rect_of(const UiImage& canvas, int32_t x, int32_t y, int32_t width, in
 bool build_gui_atlas(GuiAtlas& out) {
     out = GuiAtlas{};
 
-    Piece pieces[22] = {{"assets/textures/gui/hotbar.png", {}, 0},
+    Piece pieces[23] = {{"assets/textures/gui/hotbar.png", {}, 0},
                         {"assets/textures/gui/heart_empty.png", {}, 0},
                         {"assets/textures/gui/heart_half.png", {}, 0},
                         {"assets/textures/gui/heart_full.png", {}, 0},
@@ -128,7 +128,10 @@ bool build_gui_atlas(GuiAtlas& out) {
                         // The wand menu's own art: the large square the file and function
                         // cards wear, and the close button its tab row ends on.
                         {"assets/textures/gui/button_square_large.png", {}, 0},
-                        {"assets/textures/gui/close_button.png", {}, 0}};
+                        {"assets/textures/gui/close_button.png", {}, 0},
+                        // The profile card's portrait source: the player's skin, from which
+                        // the head's 8x8 region is cropped below.
+                        {"assets/textures/skin.png", {}, 0}};
     int32_t width = 0;
     int32_t height = 0;
     for (Piece& piece : pieces) {
@@ -219,6 +222,19 @@ bool build_gui_atlas(GuiAtlas& out) {
         rect_of(out.image, pieces[20].x, 0, pieces[20].image.width, pieces[20].image.height);
     out.close_button =
         rect_of(out.image, pieces[21].x, 0, pieces[21].image.width, pieces[21].image.height);
+    // The skin's whole sprite first; `skin_head_sprite` crops the head's region out of it.
+    const GuiSprite skin =
+        rect_of(out.image, pieces[22].x, 0, pieces[22].image.width, pieces[22].image.height);
+    const float skin_w = static_cast<float>(pieces[22].image.width);
+    const float skin_h = static_cast<float>(pieces[22].image.height);
+    if (skin_w > 0.0f && skin_h > 0.0f) {
+        // `title_screen_draw.cpp` draws region (8, 8, 8, 8) of the 64x64 skin.
+        const float u0 = skin.u0 + (8.0f / skin_w) * (skin.u1 - skin.u0);
+        const float u1 = skin.u0 + (16.0f / skin_w) * (skin.u1 - skin.u0);
+        const float v0 = skin.v0 + (8.0f / skin_h) * (skin.v1 - skin.v0);
+        const float v1 = skin.v0 + (16.0f / skin_h) * (skin.v1 - skin.v0);
+        out.skin_head = GuiSprite{u0, v0, u1, v1};
+    }
     out.title_button =
         rect_of(out.image, pieces[16].x, 0, pieces[16].image.width, pieces[16].image.height);
     out.table = rect_of(out.image, pieces[17].x, 0, pieces[17].image.width, pieces[17].image.height);
@@ -247,6 +263,17 @@ GuiSprite card_sprite(int32_t index) {
         default: break;
     }
     return GuiSprite{};
+}
+
+GuiSprite skin_head_sprite() {
+    // The same once-built atlas `card_sprite` uses, so the UVs cannot drift from the image
+    // the renderer uploaded.
+    static GuiAtlas atlas;
+    static const bool built = build_gui_atlas(atlas);
+    if (!built) {
+        return GuiSprite{};
+    }
+    return atlas.skin_head;
 }
 
 } // namespace detail

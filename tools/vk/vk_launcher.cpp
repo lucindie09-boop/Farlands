@@ -4,7 +4,6 @@
 
 #include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_launcher_internal.hpp"
-#include "tools/vk/vk_launcher_sheen.hpp"
 #include "tools/vk/vk_look.hpp"
 #include "tools/vk/vk_menu.hpp"
 #include "tools/vk/vk_maker_rows.hpp"
@@ -106,6 +105,14 @@ void Launcher::open(const farlands::ui::launcher::World& world) {
     active_ = true;
     pending_ = Action::kNone;
     mouse_down_prev_ = false;
+    // The cards' own state starts fresh with the title: no tab chosen but the first, an
+    // empty search field, and no armed control.
+    friends_tab_ = 0;
+    friends_query_.clear();
+    friends_search_focused_ = false;
+    card_hover_ = -1;
+    card_held_ = -1;
+    card_armed_ = -1;
     // The patch card's body is the game's own changelog, read once. A missing file leaves the
     // card's art and its heading, which is the same answer the game gives.
     if (farlands::ui::load_changelog("data/changelog.json", changelog_)) {
@@ -187,7 +194,13 @@ farlands::ui::launcher::Action Launcher::drive(Window& window) {
     const bool escape = window.key_down(Key::kEscape);
     const bool back = escape && !escape_prev_;
     escape_prev_ = escape;
-    return update(input, back);
+
+    // A focused search field eats Enter the way the game's LineEdit does: it submits
+    // nothing, and it must not reach the row underneath as a press.
+    if (friends_search_focused_) input.activate = false;
+    const Action action = update(input, back);
+    drive_cards(window, input);
+    return action;
 }
 
 void Launcher::set_cover(float cover) {
@@ -247,19 +260,33 @@ void Launcher::draw(UiRenderer& ui, float seconds) const {
     // The right-hand rail, right-aligned to the window's own margin: the art is drawn 1:1, so
     // the rail's numbers are pixels and not the title column's units.
     // The rail in the game's units: its top on the wordmark's line, one scrim cell between two
-    // cards, then scaled like everything else (at 2x a 240-unit card is 480 px).
+    // cards, then scaled like everything else (at 2x a 240-unit card is 480 px). The controls
+    // the cards carry scale with it, so the hit test `drive` made in units is the same
+    // rectangle the draw paints in pixels.
     farlands::ui::launcher::CardLayout cards = farlands::ui::launcher::compute_cards(
         static_cast<float>(extent_.width) / scale,
         static_cast<float>(extent_.height) / scale, layout.margin,
         (wordmark.x + wordmark.w) / scale, layout.wordmark.y,
         farlands::ui::title_wind::cell_size(static_cast<float>(extent_.height)) / scale);
+    if (changelog_.entries.empty()) cards.log = farlands::ui::Rect{};
+    CardView view;
+    const farlands::ui::launcher::CardControls controls_gui =
+        farlands::ui::launcher::compute_card_controls(cards);
+    for (int32_t i = 0; i < farlands::ui::launcher::kCardControlCount; ++i) {
+        view.controls.rects[i] = scaled(controls_gui.rects[i], scale);
+    }
+    view.controls.visible = controls_gui.visible;
+    view.hover = card_hover_;
+    view.held = card_held_;
+    view.friends_tab = friends_tab_;
+    view.friends_query = &friends_query_;
+    view.search_focused = friends_search_focused_;
+    view.accent = accent();
+    view.seconds = sheen_seconds;
     cards.profile = scaled(cards.profile, scale);
     cards.friends = scaled(cards.friends, scale);
     cards.log = scaled(cards.log, scale);
-    draw_title_cards(ui, cards, changelog_, scale);
-    // The cards' sheen: the band the game sweeps across each card's face (`ui_sheen.gdshader`),
-    // on the run's clock when the caller has one (`vk_launcher_sheen.hpp`).
-    draw_title_sheen(ui, cards, sheen_seconds, scale);
+    draw_title_cards(ui, cards, view, changelog_, scale);
 
     // The world's phase, while there is one to wait for: the title is what is drawn, so the
     // line says what the streamer is doing instead of leaving a still world unexplained.
@@ -298,64 +325,6 @@ void launcher_orbit(Camera& camera, double dt) {
     camera.yaw += farlands::ui::launcher::kOrbitRadPerSecond * static_cast<float>(dt);
     // A turn, not a spin: the horizon stays in the frame so the world reads as a place.
     if (camera.yaw > 6.2831853f) camera.yaw -= 6.2831853f;
-}
-
-void load_settings_for_run(farlands::ui::launcher::V1Settings& values) {
-    const farlands::ui::launcher::SettingsLoad loaded = farlands::ui::launcher::load_v1_settings(
-        farlands::active_platform(), farlands::ui::launcher::kV1SettingsPath, values);
-    values = loaded.values;
-    for (const std::string& message : loaded.messages) {
-        // One line each, and the default stands: a file a future build wrote is worth a
-        // note, not a failed launch.
-        std::printf("[v1] settings: %s\n", message.c_str());
-    }
-    std::printf("[v1] settings: %d of V1's own rows read from %s\n", loaded.known,
-                farlands::ui::launcher::kV1SettingsPath);
-    std::fflush(stdout);
-}
-
-void RunLauncher::begin(const Options& options, Launcher& launcher) {
-    // The run's own flags are the defaults, so `--noise` still means what it
-    // meant; the file is what a previous session chose. `--nocull` is not one of them: it is a
-    // diagnostic override for this run, applied by the frame loop (`vk_scene.cpp`), and
-    // writing it into the file would leave the next session with culling off and no trace of
-    // why it got that way.
-    settings.look_sensitivity = kDefaultLookSensitivity;
-    settings.frustum_culling = true;
-    settings.noisy_blocks = options.noise;
-    load_settings_for_run(settings);
-    table = farlands::ui::table_file::load_file(
-                farlands::active_platform(), farlands::ui::launcher::kV1SettingsPath,
-                farlands::ui::table_file::default_store())
-                .store;
-    title_up = options.launcher;
-    start_requested = options.launcher_start;
-    start_frames = options.launcher_start_frames;
-    if (title_up) launcher.open(read_world());
-}
-
-bool RunLauncher::frame(Launcher& launcher, Window& window, Menu& menu) {
-    if (!title_up) return false;
-    // `--launcher-start`: the same press the primary row takes from Enter, once, so a run
-    // can enter the world with no keyboard at all. It waits for the world behind the title,
-    // which is when a person presses CONTINUE: the title has been drawn by then.
-    ++frames_up;
-    const bool waited = start_frames > 0 ? frames_up >= start_frames : launcher.world_ready();
-    if (start_requested && !start_sent && waited) {
-        start_sent = true;
-        farlands::ui::Input press;
-        press.activate = true;
-        launcher.update(press, false);
-    }
-    title_up = launcher_step(launcher, window, menu);
-    return title_up;
-}
-
-void RunLauncher::save_if_dirty(const Menu& menu) {
-    // A maker's row (its dark mode, its noise) is a change the menu never sees, so the run's own
-    // flag is what this frame's write is decided by as well.
-    if (take_maker_row_change()) settings_dirty = true;
-    save_settings_if_changed(settings, table, settings_dirty, menu);
 }
 
 void run_launcher_demo() {

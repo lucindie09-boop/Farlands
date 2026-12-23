@@ -65,6 +65,13 @@ public:
     // here from the previous frame's state, which is the rule every other screen uses.
     farlands::ui::launcher::Action drive(Window& window);
 
+    // The friends card's search field, for the HUD's text routing: a typed codepoint
+    // goes here while the field has focus (the game's LineEdit), and Backspace deletes.
+    // `text_focused` is what `Hud::on_text` asks before it spends a codepoint.
+    [[nodiscard]] bool text_focused() const { return friends_search_focused_; }
+    void type_char(uint32_t codepoint);
+    void field_backspace();
+
     // One frame of input the caller built itself: the demo's path, and the one the tests
     // in launcher_state take. `input` is in the screen's own units (layout pixels).
     farlands::ui::launcher::Action update(const farlands::ui::Input& input, bool back);
@@ -171,6 +178,21 @@ private:
     bool curtain_reported_ = false;
     // The focus bar's colour: `title_ui::accent_color` until the driver's first warmth feed.
     float accent_[3] = {1.0f, 0.76f, 0.42f};
+    // The cards' own state: the friends card's tab and search field, and the pointer's
+    // position over the card controls (`drive` fills them, `draw` reads them).
+    int32_t friends_tab_ = 0;
+    std::string friends_query_;
+    bool friends_search_focused_ = false;
+    int32_t card_hover_ = -1;
+    int32_t card_held_ = -1;
+    int32_t card_armed_ = -1;
+    bool backspace_prev_ = false;
+
+    // The card half of `drive`, in `vk_launcher_cards_input.cpp`: the controls' hit test,
+    // the press-and-release rule, the friends field's focus and text, and Backspace.
+    void drive_cards(Window& window, const farlands::ui::Input& input);
+    [[nodiscard]] bool over_row(const farlands::ui::Input& input) const;
+    void activate_card(int32_t control);
 };
 
 // The save behind the title, read from `user://chunks/world.meta` through the platform
@@ -244,10 +266,31 @@ struct RunLauncher {
 };
 
 // The title's right-hand rail: the three cards at one art pixel per pixel, the words the
-// artwork cannot know, and the changelog's lines in the patch card. `cards` is
-// `launcher::compute_cards`'s answer for this frame; an invisible rail draws nothing.
+// artwork cannot know, the cards' controls, and the changelog's lines in the patch card.
+// `cards` and `view.controls` are `launcher::compute_cards`/`compute_card_controls`'s
+// answers for this frame; an invisible rail draws nothing.
+struct CardView {
+    farlands::ui::launcher::CardControls controls{};
+    // The card control the pointer is on (-1 none) and the one held down, for the flat
+    // rows' hover and press tints. Both are `CardControl` ordinals.
+    int32_t hover = -1;
+    int32_t held = -1;
+    // The friends card's tab (0 Friends, 1 Requests, 2 Blocked) and the search field's
+    // text and focus, so the draw can show the field's accent frame and the query.
+    int32_t friends_tab = 0;
+    const std::string* friends_query = nullptr;
+    bool search_focused = false;
+    // The accent the controls' press and the search frame take, warmed by the sky like
+    // the focus bar's.
+    UiColour accent{255, 194, 107, 255};
+    // The run's clock for the cards' sheen and the search caret's blink; negative means
+    // the title's own wall clock, which `drive` keeps.
+    float seconds = -1.0f;
+};
+
 void draw_title_cards(UiRenderer& ui, const farlands::ui::launcher::CardLayout& cards,
-                      const farlands::ui::Changelog& changelog, float unit);
+                      const CardView& view, const farlands::ui::Changelog& changelog,
+                      float unit);
 
 // The boot phase under the footer, while the world is still coming up. Drawn by the same
 // file as the cards, because both are the title's status rather than its menu.

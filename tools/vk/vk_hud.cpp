@@ -415,6 +415,12 @@ void Hud::on_text(uint32_t codepoint) {
         liquid_lab_screen().type_char(codepoint);
         return;
     }
+    // The title's friends card has a search field of its own: while it has focus the
+    // characters are its query, not the chat's.
+    if (launcher_.active() && launcher_.text_focused()) {
+        launcher_.type_char(codepoint);
+        return;
+    }
     chat_.on_char(codepoint);
 }
 

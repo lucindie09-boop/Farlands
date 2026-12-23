@@ -12,6 +12,8 @@
 #include "tools/vk/vk_chat.hpp"
 #include "tools/vk/vk_hud_shatter.hpp"
 
+#include "ui/ui_scale.hpp"
+
 #include "core/inventory.hpp"
 #include "ui/inventory_quick_move.hpp"
 #include "ui/shatter_motion.hpp"
@@ -164,6 +166,19 @@ inline void inv_store(VoxelEngine::Inventory& inventory, int32_t slot, int32_t i
     }
     plan.moved = moved;
     return plan;
+}
+
+// The inventory panel's top-left in framebuffer pixels and its atlas scale: 218 x 207 units of
+// the panel's own atlas at the screen's scale, centred the way the game's `UIScale::centered_origin`
+// does, so every slot lands on a whole pixel. Draw, hit test and the spend debris's landing boxes
+// all read it, which is why it is a free function and not a screen's private.
+inline void inventory_panel_geometry(VkExtent2D extent, float gui_scale, float& x, float& y,
+                                     float& scale) {
+    scale = gui_scale;
+    x = farlands::ui::ui_scale::centered_origin(static_cast<float>(extent.width), kPanelUnitsW,
+                                                scale);
+    y = farlands::ui::ui_scale::centered_origin(static_cast<float>(extent.height), kPanelUnitsH,
+                                                scale);
 }
 
 // The chat's own four voices, the node's `chat_detail::color_*` values as bytes, and the

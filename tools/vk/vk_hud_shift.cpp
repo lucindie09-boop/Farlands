@@ -57,14 +57,15 @@ void write_slot(VoxelEngine::Inventory& inventory, int32_t slot, int32_t id, int
 
 } // namespace
 
-void Hud::apply_shift_plan(VoxelEngine::Inventory& inventory,
-                           const quick_move::Plan& plan) {
+void HudScreens::apply_shift_plan(VoxelEngine::Inventory& inventory,
+                                  const quick_move::Plan& plan) {
     for (int32_t i = 0; i < plan.count; ++i) {
         write_slot(inventory, plan.writes[i].slot, plan.writes[i].id, plan.writes[i].count);
     }
 }
 
-int32_t Hud::shift_move(VoxelEngine::Inventory& inventory, int32_t slot, int& held_block) {
+int32_t HudScreens::shift_move(VoxelEngine::Inventory& inventory, int32_t slot,
+                               int& held_block) {
     if (slot < 0 || slot >= layout::kTotalSlots) return 0;
     const quick_move::Stack before = stack_in(inventory, slot);
     if (before.id <= 0 || before.count <= 0) return 0;
@@ -87,7 +88,7 @@ int32_t Hud::shift_move(VoxelEngine::Inventory& inventory, int32_t slot, int& he
     return plan.moved;
 }
 
-int32_t Hud::shift_craft_to_pack(VoxelEngine::Inventory& inventory, int32_t cell) {
+int32_t HudScreens::shift_craft_to_pack(VoxelEngine::Inventory& inventory, int32_t cell) {
     if (cell < 0 || cell >= layout::kCraftCells) return 0;
     farlands::ui::craft_cells::Stack& stack = craft_[static_cast<size_t>(cell)];
     if (!farlands::ui::craft_cells::holding(stack)) return 0;
@@ -106,7 +107,7 @@ int32_t Hud::shift_craft_to_pack(VoxelEngine::Inventory& inventory, int32_t cell
     return plan.moved;
 }
 
-int32_t Hud::shift_craft_all() {
+int32_t HudScreens::shift_craft_all() {
     // The game's `take_craft_output(craft_all)`: the output is taken again and again while
     // the grid still makes a result and the cursor has room for it.
     int32_t made = 0;

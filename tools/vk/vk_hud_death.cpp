@@ -34,85 +34,85 @@ constexpr UiColour kSheetColour{115, 0, 0, 140};
 
 } // namespace
 
-Rect Hud::respawn_button_rect() const {
-    const float width = static_cast<float>(extent_.width);
-    const float height = static_cast<float>(extent_.height);
+Rect HudEffects::respawn_button_rect() const {
+    const float width = static_cast<float>(hud_->extent_.width);
+    const float height = static_cast<float>(hud_->extent_.height);
     if (width <= 0.0f || height <= 0.0f) {
         return Rect{};
     }
-    const float w = kButtonWidth * scale_;
-    const float h = kButtonHeight * scale_;
-    const float above = (kTitleLineUnits + kSeparationUnits) * scale_;
+    const float w = kButtonWidth * hud_->scale_;
+    const float h = kButtonHeight * hud_->scale_;
+    const float above = (kTitleLineUnits + kSeparationUnits) * hud_->scale_;
     return Rect{std::floor((width - w) * 0.5f), std::floor((height - above - h) * 0.5f + above),
                 w, h};
 }
 
-void Hud::handle_death_input(Window* window) {
+void HudEffects::handle_death_input(Window* window) {
     if (window == nullptr) {
         return;
     }
     // Enter is the game's own button press; a left click on the drawn button is the pointer
     // equivalent, on the press edge so a held button is one request.
     const bool enter = window->key_down(Key::kEnter);
-    if (enter && !requests_.death_enter_down) {
-        requests_.respawn = true;
+    if (enter && !hud_->requests_.death_enter_down) {
+        hud_->requests_.respawn = true;
     }
-    requests_.death_enter_down = enter;
+    hud_->requests_.death_enter_down = enter;
 
     uint32_t win_w = 0;
     uint32_t win_h = 0;
     window->window_size(win_w, win_h);
-    if (win_w == 0 || win_h == 0 || extent_.width == 0 || extent_.height == 0) {
+    if (win_w == 0 || win_h == 0 || hud_->extent_.width == 0 || hud_->extent_.height == 0) {
         return;
     }
     double mouse_x = 0.0;
     double mouse_y = 0.0;
     window->cursor_pos(mouse_x, mouse_y);
     // Window pixels to framebuffer pixels: the same conversion every screen's hit test uses.
-    const float px = static_cast<float>(mouse_x) * static_cast<float>(extent_.width)
+    const float px = static_cast<float>(mouse_x) * static_cast<float>(hud_->extent_.width)
                    / static_cast<float>(win_w);
-    const float py = static_cast<float>(mouse_y) * static_cast<float>(extent_.height)
+    const float py = static_cast<float>(mouse_y) * static_cast<float>(hud_->extent_.height)
                    / static_cast<float>(win_h);
-    requests_.death_hover = respawn_button_rect().contains(px, py);
+    hud_->requests_.death_hover = respawn_button_rect().contains(px, py);
 
     const bool down = window->mouse_down(MouseButton::kLeft);
-    if (down && !requests_.death_mouse_down && requests_.death_hover) {
-        requests_.respawn = true;
+    if (down && !hud_->requests_.death_mouse_down && hud_->requests_.death_hover) {
+        hud_->requests_.respawn = true;
     }
-    requests_.death_mouse_down = down;
+    hud_->requests_.death_mouse_down = down;
 }
 
-bool Hud::take_respawn_requested() {
-    const bool requested = requests_.respawn;
-    requests_.respawn = false;
+bool HudEffects::take_respawn_requested() {
+    const bool requested = hud_->requests_.respawn;
+    hud_->requests_.respawn = false;
     return requested;
 }
 
-void Hud::draw_death_screen(VkExtent2D extent) {
+void HudEffects::draw_death_screen(VkExtent2D extent) {
     const float width = static_cast<float>(extent.width);
     const float height = static_cast<float>(extent.height);
     if (width <= 0.0f || height <= 0.0f) {
         return;
     }
-    ui_.add_rect(0.0f, 0.0f, width, height, kSheetColour);
+    hud_->ui_.add_rect(0.0f, 0.0f, width, height, kSheetColour);
 
     const Rect button = respawn_button_rect();
-    const float title_scale = scale_ * hud_detail::font_scale(kTitleUnits);
+    const float title_scale = hud_->scale_ * hud_detail::font_scale(kTitleUnits);
     const std::string title = "You died!";
     const float title_width =
-        static_cast<float>(text_width(ui_.font(), title.c_str())) * title_scale;
+        static_cast<float>(text_width(hud_->ui_.font(), title.c_str())) * title_scale;
     const float title_x = std::floor((width - title_width) * 0.5f);
-    const float title_y = button.y - (kTitleLineUnits + kSeparationUnits) * scale_;
-    ui_.add_text(title_x + scale_, title_y + scale_, title, UiColour{0, 0, 0, 153}, title_scale);
-    ui_.add_text(title_x, title_y, title, UiColour{}, title_scale);
+    const float title_y = button.y - (kTitleLineUnits + kSeparationUnits) * hud_->scale_;
+    hud_->ui_.add_text(title_x + hud_->scale_, title_y + hud_->scale_, title, UiColour{0, 0, 0, 153}, title_scale);
+    hud_->ui_.add_text(title_x, title_y, title, UiColour{}, title_scale);
 
-    draw_button_plate(ui_, button, requests_.death_hover, false);
-    const float text_scale = scale_ * hud_detail::font_scale(hud_detail::kMenuFontUnits);
+    draw_button_plate(hud_->ui_, button, hud_->requests_.death_hover, false);
+    const float text_scale = hud_->scale_ * hud_detail::font_scale(hud_detail::kMenuFontUnits);
     const std::string label = "Respawn";
     const float label_width =
-        static_cast<float>(text_width(ui_.font(), label.c_str())) * text_scale;
-    ui_.add_text(button.x + (button.w - label_width) * 0.5f,
-                 button.y + (button.h - static_cast<float>(ui_.font().line_height) * text_scale) *
+        static_cast<float>(text_width(hud_->ui_.font(), label.c_str())) * text_scale;
+    hud_->ui_.add_text(button.x + (button.w - label_width) * 0.5f,
+                 button.y + (button.h - static_cast<float>(hud_->ui_.font().line_height) * text_scale) *
                                 0.5f,
                  label, UiColour{}, text_scale);
 }

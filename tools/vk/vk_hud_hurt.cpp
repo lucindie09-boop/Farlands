@@ -64,7 +64,7 @@ constexpr float kFloor = 0.002f;
 
 } // namespace
 
-void Hud::set_hurt(float amount) {
+void HudEffects::set_hurt(float amount) {
     hurt_amount_ = std::clamp(amount, 0.0f, 1.0f);
 }
 
@@ -72,7 +72,7 @@ void Hud::set_hurt(float amount) {
 // them. One strength is rolled for the whole event and scaled by the size of the hit, so every
 // freed texel of one blow travels together and a bigger blow throws further; the size also
 // rides on the intensity, so a bigger hit lives longer too -- `Healthbar::shatter`'s two calls.
-void Hud::shatter_hearts(int32_t old_health, int32_t new_health) {
+void HudEffects::shatter_hearts(int32_t old_health, int32_t new_health) {
     namespace vitals = farlands::ui::vitals;
     // The row's own death burst already covers a body that reaches zero (`draw_vitals`), so a hit
     // that ends the row does not also break the last heart twice.
@@ -84,13 +84,13 @@ void Hud::shatter_hearts(int32_t old_health, int32_t new_health) {
     if (!hurt_.masks.loaded) return;
     float strip_x = 0.0f;
     float strip_y = 0.0f;
-    hotbar_origin(strip_x, strip_y);
+    hud_->hotbar_origin(strip_x, strip_y);
     // The row's own geometry, exactly as `draw_vitals` lays the hearts out: a shard has to start
     // where its texel was drawn or the break reads as a jump.
-    const float size = static_cast<float>(vitals::kSpriteTexels) * scale_;
-    const float pitch = static_cast<float>(vitals::kSpritePitchTexels) * scale_;
+    const float size = static_cast<float>(vitals::kSpriteTexels) * hud_->scale_;
+    const float pitch = static_cast<float>(vitals::kSpritePitchTexels) * hud_->scale_;
     const float row_y = strip_y - static_cast<float>(vitals::kGapAboveHotbar +
-                                                     vitals::kSpriteTexels) * scale_;
+                                                     vitals::kSpriteTexels) * hud_->scale_;
     const float texel = size / static_cast<float>(vitals::kSpriteTexels);
     const float intensity = static_cast<float>(std::max(old_health - new_health, 1));
     // The freed texels land on the bar's top edge -- the art's own edge per column, the way
@@ -127,9 +127,33 @@ void Hud::shatter_hearts(int32_t old_health, int32_t new_health) {
     }
 }
 
+// The hotbar art's top edge as a shatter floor (`vk_hud_shatter.hpp`), applied to a burst
+// the way `Healthbar::hotbar_floor` applies its surface: per-column when the art scanned,
+// the flat line when it did not.
+void HudEffects::apply_hotbar_floor(farlands::ui::shatter::Burst& burst, float strip_x,
+                                    float strip_y) {
+    if (!hurt_.floor_asked) {
+        hurt_.floor_asked = true;
+        (void)load_hotbar_floor(hurt_.floor);
+    }
+    if (hurt_.floor.columns > 0) {
+        // The game's `UIShatterSurface::from_top_edge`: the art's own top edge per column,
+        // placed where the bar was drawn. The hotbar's texel is one `scale_` of GUI space.
+        burst.floor_columns = hurt_.floor.columns;
+        for (int32_t c = 0; c < hurt_.floor.columns; ++c) {
+            burst.floor_top[c] = hurt_.floor.top[c];
+        }
+        burst.floor_origin_x = strip_x;
+        burst.floor_origin_y = strip_y;
+        burst.floor_texel = hud_->scale_;
+    } else {
+        burst.floor_y = strip_y;
+    }
+}
+
 // The shards, as the batch's own flat quads: the rule says a texel-sized square covers the same
 // pixels at every angle, which is why the HUD's unrotated quads can draw them.
-void Hud::draw_hurt_shards() {
+void HudEffects::draw_hurt_shards() {
     for (int32_t i = 0; i < hurt_.shatter.count; ++i) {
         const farlands::ui::shatter::Shard& shard = hurt_.shatter.shards[i];
         const auto alpha = static_cast<uint8_t>(
@@ -137,18 +161,18 @@ void Hud::draw_hurt_shards() {
         if (alpha == 0) continue;
         // Floor, so a shard lands on the same pixel grid the art was drawn on instead of
         // smearing its square across two rows of them.
-        ui_.add_rect(std::floor(shard.x), std::floor(shard.y), shard.size, shard.size,
+        hud_->ui_.add_rect(std::floor(shard.x), std::floor(shard.y), shard.size, shard.size,
                      UiColour{shard.r, shard.g, shard.b, alpha});
     }
 }
 
-void Hud::draw_hurt(VkExtent2D extent) {
+void HudEffects::draw_hurt(VkExtent2D extent) {
     if (extent.width == 0 || extent.height == 0) {
         return;
     }
     // The hearts' shatter runs FIRST, before any early return below: the shards outlive the
     // edge's one-frame flag, so they must age and draw on a frame that raises no red edge.
-    const double now = now_;
+    const double now = hud_->now_;
     // Named apart from the rim's `step` below: the two are a shard clock and a band's width.
     double shard_step = 0.0;
     if (hurt_.shards_at >= 0.0 && now > hurt_.shards_at) shard_step = now - hurt_.shards_at;
@@ -213,7 +237,7 @@ void Hud::draw_hurt(VkExtent2D extent) {
     // The wash first, under the rim: the game adds them, and src-alpha over an opaque frame
     // adds them here in the same order.
     if (alpha_byte(wash) > 0) {
-        ui_.add_rect(0.0f, 0.0f, w, h, UiColour{red, green, blue, alpha_byte(wash)});
+        hud_->ui_.add_rect(0.0f, 0.0f, w, h, UiColour{red, green, blue, alpha_byte(wash)});
     }
     if (rim <= kFloor) {
         return;
@@ -234,10 +258,10 @@ void Hud::draw_hurt(VkExtent2D extent) {
         const float inset_x = (1.0f - outer) * 0.5f * w;
         const float band_y = step * 0.5f * h;
         const float band_x = step * 0.5f * w;
-        ui_.add_rect(0.0f, inset_y, w, band_y, colour);                     // top
-        ui_.add_rect(0.0f, h - inset_y - band_y, w, band_y, colour);        // bottom
-        ui_.add_rect(inset_x, 0.0f, band_x, h, colour);                     // left
-        ui_.add_rect(w - inset_x - band_x, 0.0f, band_x, h, colour);        // right
+        hud_->ui_.add_rect(0.0f, inset_y, w, band_y, colour);                     // top
+        hud_->ui_.add_rect(0.0f, h - inset_y - band_y, w, band_y, colour);        // bottom
+        hud_->ui_.add_rect(inset_x, 0.0f, band_x, h, colour);                     // left
+        hud_->ui_.add_rect(w - inset_x - band_x, 0.0f, band_x, h, colour);        // right
     }
 }
 

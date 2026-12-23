@@ -21,6 +21,7 @@
 
 #include "tools/vk/vk_hud.hpp"
 
+#include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_hud_inventory_effects.hpp"
 
@@ -32,6 +33,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <string>
 
 namespace vk1 {
 namespace detail {
@@ -65,7 +69,36 @@ constexpr float kOutHoverArtUnits =
 
 } // namespace
 
-bool Hud::open_table() {
+bool HudScreens::load() {
+    // The recipes are the game's: the same document, parsed by the same code, so a
+    // recipe added for the game shows up here with no second list to keep in step.
+    // The recipes name the game's blocks, so the block table has to be the game's
+    // too before the book is read: against the built-in subset every recipe would be
+    // skipped as naming an unknown block.
+    detail::load_block_table();
+    // The grid starts with four planks, which the game's own recipes turn into a
+    // crafting table: V1 cannot mine yet, so without this the grid would always be
+    // empty and the recipe preview would have nothing to show.
+    const VoxelEngine::BlockID planks =
+        VoxelEngine::BlockRegistry::get_instance().get_block_id_by_name("oak_planks");
+    for (auto& cell : craft_) {
+        cell.id = static_cast<int32_t>(planks);
+        cell.count = planks != VoxelEngine::BlockIDs::AIR ? 1 : 0;
+    }
+    std::ifstream file("data/recipes.json", std::ios::binary);
+    std::ostringstream text;
+    text << file.rdbuf();
+    std::string error;
+    if (!file || !recipes_.load_from_json(text.str(), &error)) {
+        std::fprintf(stderr, "[v1] recipes: none (%s)\n", error.c_str());
+    } else {
+        std::printf("[v1] recipes: %zu loaded, %d-wide grid\n", recipes_.recipes().size(),
+                    recipes_.grid_size);
+    }
+    return true;
+}
+
+bool HudScreens::open_table() {
     // The first recipe the table's grid can make: a shaped pattern wider than the inventory's own
     // 2x2, which is the reason the table exists. The cells are filled from its pattern, so the
     // screen shows a grid that really matches.
@@ -99,13 +132,13 @@ bool Hud::open_table() {
     table_hover_slot_ = -1;
     // The table's screen and the pack's are exclusive: a right press on a table uses it, and the
     // pack it was opened from goes, because a button belongs to one screen at a time.
-    open_ = false;
+    set_inventory_open(false);
 
     // The proof: the same grid read back through the game's matcher.
     return refresh_table_result();
 }
 
-bool Hud::refresh_table_result() {
+bool HudScreens::refresh_table_result() {
     using namespace farlands::ui::crafting_table_layout;
     VoxelEngine::CraftCellState grid[kCellCount] = {};
     for (int32_t i = 0; i < kCellCount; ++i) {
@@ -129,9 +162,9 @@ bool Hud::refresh_table_result() {
     return true;
 }
 
-void Hud::draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
+void HudScreens::draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     using namespace farlands::ui::crafting_table_layout;
-    const float scale = scale_;
+    const float scale = hud_->scale_;
     const float width = static_cast<float>(kPanelWidth) * scale;
     const float height = static_cast<float>(kPanelHeight) * scale;
     // Centred on the game's whole-unit grid, not on a half pixel: an odd viewport would leave the
@@ -143,18 +176,18 @@ void Hud::draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inventory)
 
     // What the pack does behind its panel, for the same reason: a table over an undimmed world
     // reads as a picture of a table rather than as a screen.
-    ui_.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
-                 static_cast<float>(extent.height), kDimColour);
-    add_screen_vignette(ui_, extent);
-    add_inventory_shadow(ui_, panel_x, panel_y, width, height, scale);
+    hud_->ui_.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
+                       static_cast<float>(extent.height), kDimColour);
+    add_screen_vignette(hud_->ui_, extent);
+    add_inventory_shadow(hud_->ui_, panel_x, panel_y, width, height, scale);
 
     // The panel: the game's own picture, one quad. Without it the screen keeps the flat fill and
     // the grey cell boxes it drew before the art was wired, which is still a readable grid.
-    const GuiSprite& panel_art = ui_.art_table();
+    const GuiSprite& panel_art = hud_->ui_.art_table();
     const bool art = sprite_has_area(panel_art);
     if (art) {
-        ui_.add_gui(panel_x, panel_y, width, height, panel_art.u0, panel_art.v0, panel_art.u1,
-                    panel_art.v1, UiColour{});
+        hud_->ui_.add_gui(panel_x, panel_y, width, height, panel_art.u0, panel_art.v0,
+                          panel_art.u1, panel_art.v1, UiColour{});
     } else {
         if (!g_missing_art_reported) {
             g_missing_art_reported = true;
@@ -162,8 +195,9 @@ void Hud::draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inventory)
                         kTableArtFile);
             std::fflush(stdout);
         }
-        ui_.add_rect(panel_x, panel_y, width, height, UiColour{198, 168, 118, 255});
-        ui_.add_rect(panel_x, panel_y, width, 2.0f * scale, UiColour{60, 44, 24, 255});
+        hud_->ui_.add_rect(panel_x, panel_y, width, height, UiColour{198, 168, 118, 255});
+        hud_->ui_.add_rect(panel_x, panel_y, width, 2.0f * scale,
+                           UiColour{60, 44, 24, 255});
     }
 
     // The cursor: the cell the pointer is over, in the panel's own units. The pointer is in
@@ -171,7 +205,7 @@ void Hud::draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inventory)
     // other -- the same conversion `crafting_table_layout::cell_at` documents.
     int32_t hover_cell = -1;
     bool hover_output = false;
-    if (pointer_.known) {
+    if (hud_->pointer_.known) {
         const float local_x = (cursor_x_ - panel_x) / scale;
         const float local_y = (cursor_y_ - panel_y) / scale;
         hover_cell = cell_at(static_cast<double>(local_x), static_cast<double>(local_y));
@@ -201,17 +235,18 @@ void Hud::draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inventory)
             // The hover replaces the cell's own fill only, under the icon, which is the game's
             // order (`draw_craft_cell` draws the hover, then the stack).
             if (hover_cell == cell) {
-                const GuiSprite& lit = ui_.art_craft_hover();
+                const GuiSprite& lit = hud_->ui_.art_craft_hover();
                 if (sprite_has_area(lit)) {
-                    ui_.add_gui(x, y, side, side, lit.u0, lit.v0, lit.u1, lit.v1, UiColour{});
+                    hud_->ui_.add_gui(x, y, side, side, lit.u0, lit.v0, lit.u1, lit.v1,
+                                      UiColour{});
                 }
             }
         } else {
-            ui_.add_rect(x, y, side, side, UiColour{139, 139, 139, 255});
-            ui_.add_rect(x + scale, y + scale, side - 2.0f * scale, side - 2.0f * scale,
-                         UiColour{78, 78, 78, 255});
+            hud_->ui_.add_rect(x, y, side, side, UiColour{139, 139, 139, 255});
+            hud_->ui_.add_rect(x + scale, y + scale, side - 2.0f * scale, side - 2.0f * scale,
+                               UiColour{78, 78, 78, 255});
         }
-        draw_stack(table_cells_[static_cast<size_t>(cell)], x, y, side, scale);
+        hud_->draw_stack(table_cells_[static_cast<size_t>(cell)], x, y, side, scale);
     }
 
     const float out_x = panel_x + static_cast<float>(kOutX) * scale;
@@ -221,20 +256,20 @@ void Hud::draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inventory)
         if (hover_output) {
             // Centred at the crop's own 17 units, not stretched to the cell's 26: see the file's
             // header for why a stretched frame reads as a fat one.
-            const GuiSprite& lit = ui_.art_out_hover();
+            const GuiSprite& lit = hud_->ui_.art_out_hover();
             const float lit_side = static_cast<float>(kOutHoverArtUnits) * scale;
             const float inset = (out_side - lit_side) * 0.5f;
             if (sprite_has_area(lit)) {
-                ui_.add_gui(out_x + inset, out_y + inset, lit_side, lit_side, lit.u0, lit.v0,
-                            lit.u1, lit.v1, UiColour{});
+                hud_->ui_.add_gui(out_x + inset, out_y + inset, lit_side, lit_side, lit.u0,
+                                  lit.v0, lit.u1, lit.v1, UiColour{});
             }
         }
     } else {
-        ui_.add_rect(out_x, out_y, out_side, out_side, UiColour{139, 139, 139, 255});
-        ui_.add_rect(out_x + scale, out_y + scale, out_side - 2.0f * scale,
-                     out_side - 2.0f * scale, UiColour{78, 78, 78, 255});
+        hud_->ui_.add_rect(out_x, out_y, out_side, out_side, UiColour{139, 139, 139, 255});
+        hud_->ui_.add_rect(out_x + scale, out_y + scale, out_side - 2.0f * scale,
+                           out_side - 2.0f * scale, UiColour{78, 78, 78, 255});
     }
-    draw_stack(table_result_, out_x, out_y, out_side, scale);
+    hud_->draw_stack(table_result_, out_x, out_y, out_side, scale);
 
     // The 36 inventory slots the panel's own art carries: the pack's three rows and the
     // hotbar's, numbered the way the inventory screen numbers them. `slot_x`/`slot_y` is the
@@ -251,23 +286,24 @@ void Hud::draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inventory)
                              farlands::ui::crafting_table_layout::kSlotSizePx) *
                            scale;
         if (table_hover_slot_ == slot) {
-            const GuiSprite& lit = ui_.art_slot_hover();
+            const GuiSprite& lit = hud_->ui_.art_slot_hover();
             if (sprite_has_area(lit)) {
-                ui_.add_gui(sx, sy, side, side, lit.u0, lit.v0, lit.u1, lit.v1, UiColour{});
+                hud_->ui_.add_gui(sx, sy, side, side, lit.u0, lit.v0, lit.u1, lit.v1,
+                                  UiColour{});
             }
         }
         farlands::ui::craft_cells::Stack contents{};
         contents.id = hud_detail::inv_slot_id(inventory, slot);
         contents.count = hud_detail::inv_slot_count(inventory, slot);
-        draw_stack(contents, sx, sy, side, scale);
+        hud_->draw_stack(contents, sx, sy, side, scale);
     }
 
     // The stack the cursor carries, over everything the screen drew -- the game's `_draw`
     // ends on it for the same reason: it is the thing being dragged.
     if (farlands::ui::craft_cells::holding(hand_)) {
         const float hand_side = 16.0f * scale;
-        draw_stack(hand_, cursor_x_ - hand_side * 0.5f, cursor_y_ - hand_side * 0.5f,
-                   hand_side, scale);
+        hud_->draw_stack(hand_, cursor_x_ - hand_side * 0.5f, cursor_y_ - hand_side * 0.5f,
+                         hand_side, scale);
     }
 }
 

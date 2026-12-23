@@ -43,7 +43,7 @@ UiColour to_ui(const farlands::ui::shatter::Shard& shard, float alpha) {
 
 } // namespace
 
-void Hud::update_compass(double dt) {
+void HudEffects::update_compass(double dt) {
     if (!farlands::ui::compass::poll_due(compass_since_, dt) && compass_letter_ != nullptr &&
         compass_on_screen_) {
         return;
@@ -89,7 +89,7 @@ std::string stat_number(float value) {
 // The game's tooltip colours (`inventory_input.cpp`'s kTooltip* constants): the name is
 // white, "When in main hand:" grey, and the stat line blue. Each tag colours a whole
 // line, so a TooltipLine's colour is the line's.
-std::vector<TooltipLine> Hud::tooltip_lines_of(const VoxelEngine::Inventory& inventory) const {
+std::vector<TooltipLine> HudScreens::tooltip_lines(const VoxelEngine::Inventory& inventory) const {
     // Evidence: the hover run's proof is a line naming what the box would say, once per
     // change of hovered item rather than once a frame.
     static std::string tip_seen;
@@ -102,15 +102,15 @@ std::vector<TooltipLine> Hud::tooltip_lines_of(const VoxelEngine::Inventory& inv
             std::fflush(stdout);
         }
     };
-    if (!open_ || pointer_.hover_slot < 0) {
+    if (!open_ || hud_->pointer_.hover_slot < 0) {
         note({});
         return {};
     }
     VoxelEngine::InventorySlot item;
-    if (pointer_.hover_slot < kSlots) {
-        item = inventory.get_hotbar_slot(pointer_.hover_slot);
+    if (hud_->pointer_.hover_slot < kSlots) {
+        item = inventory.get_hotbar_slot(hud_->pointer_.hover_slot);
     } else {
-        item = inventory.get_inventory_slot(pointer_.hover_slot - kSlots);
+        item = inventory.get_inventory_slot(hud_->pointer_.hover_slot - kSlots);
     }
     if (item.is_empty()) {
         note({});
@@ -141,54 +141,56 @@ std::vector<TooltipLine> Hud::tooltip_lines_of(const VoxelEngine::Inventory& inv
     return lines;
 }
 
-void Hud::draw_compass(VkExtent2D extent) {
-    if (!ui_.font_ready() || compass_letter_ == nullptr) return;
+void HudEffects::draw_compass(VkExtent2D extent) {
+    if (!hud_->ui_.font_ready() || compass_letter_ == nullptr) return;
     // The four menus that hide it, asked every frame: the same four the crosshair reads.
     const bool blocked = farlands::ui::compass::menus_block(
-        chat_.is_open(), open_, menu_.is_open(), table_open_);
-    if (blocked || dead_ || launcher_.active()) return;
-    const float text_scale = scale_ * hud_detail::font_scale(hud_detail::kCompassFontUnits);
+        hud_->chat_.is_open(), hud_->screens_.inventory_open(), hud_->menu_.is_open(),
+        hud_->screens_.table_open());
+    if (blocked || dead_ || hud_->launcher_.active()) return;
+    const float text_scale = hud_->scale_ * hud_detail::font_scale(hud_detail::kCompassFontUnits);
     const std::string text(compass_letter_);
-    const float width = static_cast<float>(text_width(ui_.font(), text.c_str())) * text_scale;
+    const float width = static_cast<float>(text_width(hud_->ui_.font(), text.c_str())) * text_scale;
     const float x = (static_cast<float>(extent.width) - width) * 0.5f;
     // The game's `pos` is the BASELINE (`draw_string` takes one), 7 units below the frame's top
     // edge; this batch's `add_text` takes the line's top, so the ascent comes off it.
-    const float y = static_cast<float>(farlands::ui::compass::kTopUnits) * scale_ -
-                    static_cast<float>(ui_.font().ascent) * text_scale;
+    const float y = static_cast<float>(farlands::ui::compass::kTopUnits) * hud_->scale_ -
+                    static_cast<float>(hud_->ui_.font().ascent) * text_scale;
     // A dark shadow in place of the game's outline: one batch has no outlined text.
-    ui_.add_text(x + text_scale * 0.25f, y + text_scale * 0.25f, text, kShadowColour,
+    hud_->ui_.add_text(x + text_scale * 0.25f, y + text_scale * 0.25f, text, kShadowColour,
                  text_scale);
-    ui_.add_text(x, y, text, UiColour{255, 255, 255, 217}, text_scale);
+    hud_->ui_.add_text(x, y, text, UiColour{255, 255, 255, 217}, text_scale);
 }
 
-void Hud::draw_tooltip(VkExtent2D extent) {
+void HudEffects::draw_tooltip(VkExtent2D extent) {
     namespace tooltip = farlands::ui::tooltip;
-    if (tooltip_.empty() || !ui_.font_ready() || !pointer_.known) return;
+    if (tooltip_.empty() || !hud_->ui_.font_ready() || !hud_->pointer_.known) return;
     const int32_t lines = static_cast<int32_t>(tooltip_.size());
     // `Tooltips`: 7 units of Munro in `tooltip.png`'s frame with 4 units of padding, the whole
     // box at 90%.
-    const float text_scale = std::round(tooltip::kFontUnits * scale_) / hud_detail::kFontEmPixels;
-    const float line_height = static_cast<float>(ui_.font().line_height) * text_scale;
-    const float pad = 4.0f * scale_;
+    const float text_scale = std::round(tooltip::kFontUnits * hud_->scale_) / hud_detail::kFontEmPixels;
+    const float line_height = static_cast<float>(hud_->ui_.font().line_height) * text_scale;
+    const float pad = 4.0f * hud_->scale_;
 
     float widest = 0.0f;
     for (const TooltipLine& line : tooltip_) {
-        widest = std::max(widest, static_cast<float>(text_width(ui_.font(), line.text.c_str())) *
+        widest = std::max(widest, static_cast<float>(text_width(hud_->ui_.font(), line.text.c_str())) *
                                       text_scale);
     }
     tooltip::Box box;
     box.w = std::ceil(widest + static_cast<float>(tooltip::kTextSlack) + 2.0f * pad);
     box.h = std::ceil(line_height * static_cast<float>(lines) + 2.0f * pad);
     // The offset beside the pointer is in pixels, not units, so the rule is asked at scale 1.
-    box = tooltip::place(box, pointer_.x, pointer_.y, static_cast<double>(extent.width),
+    box = tooltip::place(box, hud_->pointer_.x, hud_->pointer_.y,
+                         static_cast<double>(extent.width),
                          static_cast<double>(extent.height), 1.0);
     const float x = std::floor(static_cast<float>(box.x));
     const float y = std::floor(static_cast<float>(box.y));
     const auto alpha = static_cast<uint8_t>(tooltip::kAlpha * 255.0);
-    draw_nine_slice(ui_,
+    draw_nine_slice(hud_->ui_,
                     farlands::ui::Rect{x, y, static_cast<float>(box.w),
                                        static_cast<float>(box.h)},
-                    ui_.art_tooltip(), 2.0f * scale_, UiColour{255, 255, 255, alpha});
+                    hud_->ui_.art_tooltip(), 2.0f * hud_->scale_, UiColour{255, 255, 255, alpha});
     float row_y = y + pad;
     for (const TooltipLine& line : tooltip_) {
         // One line is centred in the box, several are a left-aligned block.
@@ -196,16 +198,19 @@ void Hud::draw_tooltip(VkExtent2D extent) {
             lines == 1 ? x + (static_cast<float>(box.w) - widest) * 0.5f : x + pad;
         UiColour colour = line.colour;
         colour.a = alpha;
-        ui_.add_text(row_x + 1.0f, row_y + 1.0f, line.text, kShadowColour, text_scale);
-        ui_.add_text(row_x, row_y, line.text, colour, text_scale);
+        hud_->ui_.add_text(row_x + 1.0f, row_y + 1.0f, line.text, kShadowColour, text_scale);
+        hud_->ui_.add_text(row_x, row_y, line.text, colour, text_scale);
         row_y += line_height;
     }
 }
 
-void Hud::draw_reticle_card(VkExtent2D extent) {
-    if (!menu_.is_open() || std::string(menu_.page_title()) != "Gui") return;
+void HudEffects::draw_reticle_card(VkExtent2D extent) {
+    if (!hud_->menu_.is_open() ||
+        std::string(hud_->menu_.page_title()) != "Gui") {
+        return;
+    }
     const auto number = [this](const char* key, double fallback) {
-        const double value = menu_.value_of(key);
+        const double value = hud_->menu_.value_of(key);
         return value == value ? value : fallback;
     };
     VoxelEngine::crosshair_preview::Settings settings;
@@ -221,14 +226,14 @@ void Hud::draw_reticle_card(VkExtent2D extent) {
     settings.dot_reference = number("cross_dot_collision", 1.0) != 0.0;
 
     const int32_t side = static_cast<int32_t>(
-        static_cast<float>(VoxelEngine::crosshair_preview::kCardUnits) * scale_);
+        static_cast<float>(VoxelEngine::crosshair_preview::kCardUnits) * hud_->scale_);
     if (side <= 0 || extent.width < static_cast<uint32_t>(side + 16)) return;
-    const int32_t x = static_cast<int32_t>(extent.width) - side - static_cast<int32_t>(8 * scale_);
-    const int32_t y = static_cast<int32_t>(8 * scale_);
+    const int32_t x = static_cast<int32_t>(extent.width) - side - static_cast<int32_t>(8 * hud_->scale_);
+    const int32_t y = static_cast<int32_t>(8 * hud_->scale_);
 
     const int64_t signature = VoxelEngine::crosshair_preview::signature(settings, side);
-    if (signature != pointer_.reticle_signature) {
-        pointer_.reticle_signature = signature;
+    if (signature != hud_->pointer_.reticle_signature) {
+        hud_->pointer_.reticle_signature = signature;
         const VoxelEngine::CrosshairShape shape =
             VoxelEngine::crosshair_preview::shape_in(x, y, side, settings);
         std::printf("[v1] crosshair preview: signature %lld, %d spans, %d px arms, dot %s\n",
@@ -237,16 +242,16 @@ void Hud::draw_reticle_card(VkExtent2D extent) {
         std::fflush(stdout);
     }
 
-    ui_.add_rect(static_cast<float>(x), static_cast<float>(y), static_cast<float>(side),
+    hud_->ui_.add_rect(static_cast<float>(x), static_cast<float>(y), static_cast<float>(side),
                  static_cast<float>(side), UiColour{10, 12, 16, 210});
-    const float edge = scale_;
-    ui_.add_rect(static_cast<float>(x), static_cast<float>(y), static_cast<float>(side), edge,
+    const float edge = hud_->scale_;
+    hud_->ui_.add_rect(static_cast<float>(x), static_cast<float>(y), static_cast<float>(side), edge,
                  UiColour{70, 74, 86, 230});
-    ui_.add_rect(static_cast<float>(x), static_cast<float>(y + side) - edge,
+    hud_->ui_.add_rect(static_cast<float>(x), static_cast<float>(y + side) - edge,
                  static_cast<float>(side), edge, UiColour{70, 74, 86, 230});
-    ui_.add_rect(static_cast<float>(x), static_cast<float>(y), edge, static_cast<float>(side),
+    hud_->ui_.add_rect(static_cast<float>(x), static_cast<float>(y), edge, static_cast<float>(side),
                  UiColour{70, 74, 86, 230});
-    ui_.add_rect(static_cast<float>(x + side) - edge, static_cast<float>(y), edge,
+    hud_->ui_.add_rect(static_cast<float>(x + side) - edge, static_cast<float>(y), edge,
                  static_cast<float>(side), UiColour{70, 74, 86, 230});
 
     const VoxelEngine::CrosshairShape shape =
@@ -269,10 +274,10 @@ void Hud::draw_reticle_card(VkExtent2D extent) {
             top -= (thickness - h) * 0.5f;
             h = thickness;
         }
-        ui_.add_rect(left, top, w, h, UiColour{235, 235, 235, alpha});
+        hud_->ui_.add_rect(left, top, w, h, UiColour{235, 235, 235, alpha});
     }
     if (shape.has_dot) {
-        ui_.add_rect(static_cast<float>(shape.dot_x) -
+        hud_->ui_.add_rect(static_cast<float>(shape.dot_x) -
                          static_cast<float>(shape.dot_size - shape.thickness) * 0.5f,
                      static_cast<float>(shape.dot_y) -
                          static_cast<float>(shape.dot_size - shape.thickness) * 0.5f,
@@ -281,15 +286,15 @@ void Hud::draw_reticle_card(VkExtent2D extent) {
     }
 }
 
-void Hud::draw_overlays(VkExtent2D extent) {
+void HudEffects::draw_overlays(VkExtent2D extent) {
     // The Tools page and its three makers, while one is open: the game's rows, cards and panels
     // over the world, each a screen of its own.
-    draw_tools_screen(ui_, extent, scale_);
-    draw_block_maker(ui_, extent, scale_);
-    draw_skin_maker(ui_, extent, scale_);
-    draw_liquid_lab(ui_, extent, scale_);
+    draw_tools_screen(hud_->ui_, extent, hud_->scale_);
+    draw_block_maker(hud_->ui_, extent, hud_->scale_);
+    draw_skin_maker(hud_->ui_, extent, hud_->scale_);
+    draw_liquid_lab(hud_->ui_, extent, hud_->scale_);
     // The F12 pose adjuster's line, while it is up: the game's own panel, one line of it.
-    draw_pose_tune(extent);
+    hud_->draw_pose_tune(extent);
     draw_tooltip(extent);
     draw_reticle_card(extent);
     draw_compass(extent);

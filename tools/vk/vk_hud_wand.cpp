@@ -138,8 +138,8 @@ void Hud::toggle_wand_menu() {
     }
     // A modal like the inventory: the pack and the table it may have been read through go,
     // because a button belongs to one screen at a time.
-    open_ = false;
-    table_open_ = false;
+    screens_.set_inventory_open(false);
+    screens_.set_table_open(false);
     wand_.open = true;
     wand_.page = kToolsPage;
     wand_.cards.clear();
@@ -305,10 +305,9 @@ void Hud::draw_wand_menu(VkExtent2D extent) {
     if (wand_.hover >= 0) {
         const HudWandCard& card = wand_.cards[static_cast<size_t>(wand_.hover)];
         if (card.kind == 3) {
-            tooltip_ = {TooltipLine{std::string(kFunctionHint), {255, 255, 255, 255}}};
+            fx_.set_tooltip(std::string(kFunctionHint));
         } else if (card.kind == 4) {
-            tooltip_ = {TooltipLine{files[static_cast<size_t>(card.index)],
-                                    {255, 255, 255, 255}}};
+            fx_.set_tooltip(std::string(files[static_cast<size_t>(card.index)]));
         }
     }
 }

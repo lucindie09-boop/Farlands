@@ -46,8 +46,8 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
 
     // Death owns the input: the world is not driven, the cursor is free, and the one thing
     // read is Respawn. The Escape edge above still runs, so it cannot read as a press later.
-    if (dead_) {
-        handle_death_input(window);
+    if (fx_.is_dead()) {
+        fx_.handle_death_input(window);
         return;
     }
 
@@ -96,11 +96,11 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     // only an empty stack opens the pause menu. One press, one screen.
     {
         namespace ui = farlands::ui;
-        screens_.sync(ui::Screen::kMenu, menu_.is_open());
-        screens_.sync(ui::Screen::kInventory, open_);
-        screens_.sync(ui::Screen::kTable, table_open_);
-        screens_.sync(ui::Screen::kChat, chat_.is_open());
-        screens_.sync(ui::Screen::kWand, wand_.open);
+        screen_stack_.sync(ui::Screen::kMenu, menu_.is_open());
+        screen_stack_.sync(ui::Screen::kInventory, screens_.inventory_open());
+        screen_stack_.sync(ui::Screen::kTable, screens_.table_open());
+        screen_stack_.sync(ui::Screen::kChat, chat_.is_open());
+        screen_stack_.sync(ui::Screen::kWand, wand_.open);
         if (escape_press) {
             // The Tools page and its three makers are screens of their own over the world: Escape
             // closes one, and a maker goes back to the page that opened it rather than to the
@@ -120,18 +120,18 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
                     block_maker().close();
                     tools_screen().open();
                 }
-            } else if (screens_.top() == ui::Screen::kMenu && menu_.shader_open()) {
+            } else if (screen_stack_.top() == ui::Screen::kMenu && menu_.shader_open()) {
                 // The game's `back_page_for` sends every page but the makers back to the pause
                 // column, a shader's own page included; its own Back button is what returns to
                 // the list (`settings_menu_state.cpp:124-134`).
                 menu_.back_to_pause();
-            } else if (!screens_.escape()) {
+            } else if (!screen_stack_.escape()) {
                 // With nothing over the world, Escape opens the pause column: the game's own
                 // rule, and Resume is what takes it back down.
                 menu_.open_pause();
             } else {
                 // Whatever the stack closed, the screen's own flag follows it.
-                if (!screens_.contains(ui::Screen::kMenu)) {
+                if (!screen_stack_.contains(ui::Screen::kMenu)) {
                     // A settings page opened from the pause column goes back there, not to
                     // the world: one Escape closes the page, a second closes the pause.
                     if (menu_.settings_from_pause()) {
@@ -140,10 +140,10 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
                         menu_.close();
                     }
                 }
-                open_ = screens_.contains(ui::Screen::kInventory);
-                table_open_ = screens_.contains(ui::Screen::kTable);
-                wand_.open = screens_.contains(ui::Screen::kWand);
-                if (!screens_.contains(ui::Screen::kChat) && chat_.is_open()) chat_.close();
+                screens_.set_inventory_open(screen_stack_.contains(ui::Screen::kInventory));
+                screens_.set_table_open(screen_stack_.contains(ui::Screen::kTable));
+                wand_.open = screen_stack_.contains(ui::Screen::kWand);
+                if (!screen_stack_.contains(ui::Screen::kChat) && chat_.is_open()) chat_.close();
             }
         }
     }
@@ -248,10 +248,7 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
             const float py = static_cast<float>(pointer_.cursor_y) *
                              static_cast<float>(extent_.height) / static_cast<float>(chat_win_h);
             const bool down = window->mouse_down(MouseButton::kLeft);
-            if (down && !chat_links_.left_down) {
-                chat_pointer(px, py);
-            }
-            chat_links_.left_down = down;
+            chat_panel_.chat_pointer(px, py, down);
         }
         return;
     }
@@ -412,10 +409,11 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     // toggle_inventory: the game's action, so a rebound key opens the pack. The game's
     // `Inventory::_input` returns while the settings page or the table is up, so E is a letter
     // there and not a second screen over the first (`inventory.cpp:62-72`).
-    if (input_.pressed(Action::kToggleInventory) && !menu_.is_open() && !table_open_ &&
+    if (input_.pressed(Action::kToggleInventory) && !menu_.is_open() && !screens_.table_open() &&
         !wand_.open) {
-        open_ = !open_;
-        if (open_) {
+        const bool opening = !screens_.inventory_open();
+        screens_.set_inventory_open(opening);
+        if (opening) {
             menu_.close();
         }
     }
@@ -443,15 +441,16 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     }
     // The pack OR the table: the table's own pointer rules live in `vk_hud_crafting_input.cpp`,
     // reached through the same `inventory_pointer` dispatch. Without the table here its clicks
-    // never ran -- `open_table` closes the pack, so `open_` alone locked the screen out.
-    if (!open_ && !table_open_) {
+    // never ran -- `open_table` closes the pack, so the inventory flag alone locked the screen
+    // out.
+    if (!screens_.inventory_open() && !screens_.table_open()) {
         pointer_.hover_slot = -1;
         return;
     }
 
     // The screens' own pointer rules: the pack's in `vk_hud_inventory_input.cpp`, the table's
     // in `vk_hud_crafting_input.cpp`.
-    inventory_pointer(window, inventory, held_block, wheel_notches);
+    screens_.inventory_pointer(window, inventory, held_block, wheel_notches);
 }
 
 Hud::DropRequest Hud::take_drop_request() {

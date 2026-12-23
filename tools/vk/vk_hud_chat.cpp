@@ -57,19 +57,25 @@ std::vector<std::string> wrap_words(const FontAtlas& font, const std::string& te
 
 } // namespace
 
-void Hud::chat_demo() {
-    chat_.open();
-    chat_.say("Grass and stone are in the bar; the pack has one stack.",
+void HudChatPanel::chat_demo() {
+    hud_->chat_.open();
+    hud_->chat_.say("Grass and stone are in the bar; the pack has one stack.",
               ChatMessage::Kind::kSystem);
-    chat_.say("Gave 8 oak_planks", ChatMessage::Kind::kSuccess);
-    chat_.say("No such block: cobblesotne", ChatMessage::Kind::kError);
+    hud_->chat_.say("Gave 8 oak_planks", ChatMessage::Kind::kSuccess);
+    hud_->chat_.say("No such block: cobblesotne", ChatMessage::Kind::kError);
     const char* typed = "/give stone 16";
     for (const char* c = typed; *c != '\0'; ++c) {
-        chat_.on_char(static_cast<uint32_t>(*c));
+        hud_->chat_.on_char(static_cast<uint32_t>(*c));
     }
 }
 
-void Hud::chat_pointer(float px, float py) {
+void HudChatPanel::chat_pointer(float px, float py, bool left_down) {
+    // The press edge is this class's now: `chat_links_.left_down` remembers the button.
+    const bool press = left_down && !chat_links_.left_down;
+    chat_links_.left_down = left_down;
+    if (!press) {
+        return;
+    }
     const auto inside = [](const hud_detail::HudChatLinkRect& link, float x, float y) {
         return x >= link.x && x < link.x + link.w && y >= link.y && y < link.y + link.h;
     };
@@ -77,31 +83,31 @@ void Hud::chat_pointer(float px, float py) {
     // the order the draw recorded them (newest at the bottom first).
     for (const hud_detail::HudChatLinkRect& link : chat_links_.rects) {
         if (!link.link.copy.empty() && inside(link, px, py)) {
-            chat_.click_copy(link.link.copy);
+            hud_->chat_.click_copy(link.link.copy);
             return;
         }
     }
     for (const hud_detail::HudChatLinkRect& link : chat_links_.rects) {
         if (link.link.has_spot && inside(link, px, py)) {
-            chat_.click_spot(link.link.spot_x, link.link.spot_y, link.link.spot_z);
+            hud_->chat_.click_spot(link.link.spot_x, link.link.spot_y, link.link.spot_z);
             return;
         }
     }
 }
 
-void Hud::draw_chat(VkExtent2D extent) {
+void HudChatPanel::draw_chat(VkExtent2D extent) {
     // A held Tab or Up cycles the completions while the box is open; the tick needs the frame
     // clock, which the input pass stores, and runs before any early return so a held key is
     // still measured on a frame that draws nothing.
-    chat_.tick(now_);
+    hud_->chat_.tick(hud_->now_);
     chat_links_.rects.clear();
     // The menu covers the bottom of the frame with its own footer line, and the log is
     // the one thing that would be read through it.
-    if (menu_.is_open()) {
+    if (hud_->menu_.is_open()) {
         return;
     }
-    const std::vector<ChatMessage>& lines = chat_.messages();
-    const bool open = chat_.is_open();
+    const std::vector<ChatMessage>& lines = hud_->chat_.messages();
+    const bool open = hud_->chat_.is_open();
     if (lines.empty() && !open) {
         return;
     }
@@ -111,8 +117,8 @@ void Hud::draw_chat(VkExtent2D extent) {
     const float node_top = std::floor(static_cast<float>(extent.height) * (2.0f / 3.0f));
     const float bottom_y = static_cast<float>(extent.height) - kInputHeight - kMargin - 10.0f;
     const float log_scale = kLogFontPx / hud_detail::kFontEmPixels;
-    const float line_height = static_cast<float>(ui_.font().line_height) * log_scale;
-    const float ascent = static_cast<float>(ui_.font().ascent) * log_scale;
+    const float line_height = static_cast<float>(hud_->ui_.font().line_height) * log_scale;
+    const float ascent = static_cast<float>(hud_->ui_.font().ascent) * log_scale;
     const float wrap_width = std::max(node_w - 2.0f * kMargin, 1.0f);
 
     if (open) {
@@ -125,31 +131,31 @@ void Hud::draw_chat(VkExtent2D extent) {
         for (int32_t row = 0; row < 4; ++row) {
             const float inset = kInset[row];
             const float at = static_cast<float>(row);
-            ui_.add_rect(box_x + inset, box_y + at, box_w - 2.0f * inset, 1.0f,
+            hud_->ui_.add_rect(box_x + inset, box_y + at, box_w - 2.0f * inset, 1.0f,
                          hud_detail::kChatBoxColour);
-            ui_.add_rect(box_x + inset, box_y + kInputHeight - 1.0f - at, box_w - 2.0f * inset,
+            hud_->ui_.add_rect(box_x + inset, box_y + kInputHeight - 1.0f - at, box_w - 2.0f * inset,
                          1.0f, hud_detail::kChatBoxColour);
         }
-        ui_.add_rect(box_x, box_y + 4.0f, box_w, kInputHeight - 8.0f, hud_detail::kChatBoxColour);
+        hud_->ui_.add_rect(box_x, box_y + 4.0f, box_w, kInputHeight - 8.0f, hud_detail::kChatBoxColour);
 
         const float input_scale = kInputFontPx / hud_detail::kFontEmPixels;
-        const float text_h = static_cast<float>(ui_.font().line_height) * input_scale;
+        const float text_h = static_cast<float>(hud_->ui_.font().line_height) * input_scale;
         const float text_x = box_x + 12.0f;
         const float text_y = std::floor(box_y + (kInputHeight - text_h) * 0.5f);
-        ui_.add_text(text_x, text_y, chat_.input(), UiColour{255, 255, 255, 255}, input_scale);
+        hud_->ui_.add_text(text_x, text_y, hud_->chat_.input(), UiColour{255, 255, 255, 255}, input_scale);
         const float width =
-            static_cast<float>(text_width(ui_.font(), chat_.input().c_str())) * input_scale;
+            static_cast<float>(text_width(hud_->ui_.font(), hud_->chat_.input().c_str())) * input_scale;
         // The ghost sits right after the caret at the input's own size, measured by the same
         // font, in the game's 30%-white that pulses (`chat.cpp`: `_process`'s `pulse_alpha`).
         // It is only a ghost until Tab: the caret stays where the typed word ends.
-        if (!chat_.ghost().empty()) {
-            const float alpha = (0.25f + 0.15f * std::sin(now_ * 3.0f)) * 255.0f;
-            ui_.add_text(text_x + width, text_y, chat_.ghost(),
+        if (!hud_->chat_.ghost().empty()) {
+            const float alpha = (0.25f + 0.15f * std::sin(hud_->now_ * 3.0f)) * 255.0f;
+            hud_->ui_.add_text(text_x + width, text_y, hud_->chat_.ghost(),
                          UiColour{255, 255, 255, static_cast<uint8_t>(alpha)}, input_scale);
         }
         // The caret blinks on the clock rather than on a frame count, half a second each way.
-        if (std::fmod(now_, 1.0) < 0.5) {
-            ui_.add_rect(text_x + width, text_y, 1.0f, text_h, UiColour{255, 255, 255, 255});
+        if (std::fmod(hud_->now_, 1.0) < 0.5) {
+            hud_->ui_.add_rect(text_x + width, text_y, 1.0f, text_h, UiColour{255, 255, 255, 255});
         }
     }
 
@@ -160,14 +166,14 @@ void Hud::draw_chat(VkExtent2D extent) {
     for (std::size_t i = lines.size(); i > 0 && baseline >= node_top; --i) {
         const ChatMessage& message = lines[i - 1];
         const std::vector<std::string> rows =
-            wrap_words(ui_.font(), message.text, wrap_width / log_scale);
+            wrap_words(hud_->ui_.font(), message.text, wrap_width / log_scale);
         // The first row drawn sits lowest on screen; the block's top is the last row's.
         const float message_baseline = baseline;
         for (std::size_t row = rows.size(); row > 0 && baseline >= node_top; --row) {
             const float y = baseline - ascent;
-            ui_.add_text(kMargin + 1.0f, y + 1.0f, rows[row - 1], hud_detail::kDropShadowColour,
+            hud_->ui_.add_text(kMargin + 1.0f, y + 1.0f, rows[row - 1], hud_detail::kDropShadowColour,
                          log_scale);
-            ui_.add_text(kMargin, y, rows[row - 1], chat_colour(message.kind), log_scale);
+            hud_->ui_.add_text(kMargin, y, rows[row - 1], chat_colour(message.kind), log_scale);
             baseline -= line_height;
         }
         const float drawn_h = message_baseline - baseline;

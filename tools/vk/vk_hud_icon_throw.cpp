@@ -21,7 +21,7 @@
 namespace vk1 {
 namespace detail {
 
-void Hud::throw_icon(int32_t block_id, float cx, float cy, float size) {
+void HudEffects::throw_icon(int32_t block_id, float cx, float cy, float size) {
     // The game's rolls are real draws (`UtilityFunctions::randf_range`): the side the piece
     // leaves by and the rule's own three. A fixed seed keeps a run repeatable while the
     // sequence still differs every throw -- the slot-derived roll this replaced threw the
@@ -33,11 +33,12 @@ void Hud::throw_icon(int32_t block_id, float cx, float cy, float size) {
     // own size over 16: the arc is as strong as the art is big.
     const double icon_scale = static_cast<double>(size) / 16.0;
     icon_throw_.launch(static_cast<double>(cx), static_cast<double>(cy),
-                       static_cast<double>(size), side(rng), static_cast<double>(extent_.height),
+                       static_cast<double>(size), side(rng),
+                       static_cast<double>(hud_->extent_.height),
                        icon_scale, unit(rng), unit(rng), unit(rng), block_id);
 }
 
-void Hud::draw_icon_throw() {
+void HudEffects::draw_icon_throw() {
     for (const farlands::ui::icon_throw::Piece& piece : icon_throw_.pieces()) {
         const double alpha = farlands::ui::icon_throw::Thrower::alpha(piece);
         const auto fade = static_cast<uint8_t>(alpha * 255.0);
@@ -58,13 +59,13 @@ void Hud::draw_icon_throw() {
                 corners[i][1] = static_cast<float>(piece.cy + base[i][0] * turn_sin +
                                                    base[i][1] * turn_cos);
             }
-            ui_.add_icon_quad(corners, static_cast<uint8_t>(layer > 0 ? layer : 0),
+            hud_->ui_.add_icon_quad(corners, static_cast<uint8_t>(layer > 0 ? layer : 0),
                               UiColour{255, 255, 255, fade});
         } else {
             const VoxelEngine::BlockType& type =
                 VoxelEngine::BlockRegistry::get_instance().get_block(
                     static_cast<VoxelEngine::BlockID>(piece.tag));
-            add_iso_icon(ui_, static_cast<float>(piece.cx - piece.size * 0.5),
+            add_iso_icon(hud_->ui_, static_cast<float>(piece.cx - piece.size * 0.5),
                          static_cast<float>(piece.cy - piece.size * 0.5),
                          static_cast<float>(piece.size), type, fade,
                          static_cast<float>(piece.angle));

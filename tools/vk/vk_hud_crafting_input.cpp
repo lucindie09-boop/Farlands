@@ -34,23 +34,25 @@ namespace cells = farlands::ui::craft_cells;
 namespace tlayout = farlands::ui::crafting_table_layout;
 namespace quick_move = farlands::ui::quick_move;
 
-void Hud::table_pointer(Window* window, VoxelEngine::Inventory& inventory, int& held_block,
-                        float px, float py, double wheel_notches) {
+void HudScreens::table_pointer(Window* window, VoxelEngine::Inventory& inventory,
+                               int& held_block, float px, float py, double wheel_notches) {
     if (!table_open_ || window == nullptr) {
         return;
     }
     // The drawn cursor reads the same numbers the press does.
     cursor_x_ = px;
     cursor_y_ = py;
-    pointer_.x = px;
-    pointer_.y = py;
-    pointer_.known = true;
+    hud_->pointer_.x = px;
+    hud_->pointer_.y = py;
+    hud_->pointer_.known = true;
 
-    const float scale = scale_;
+    const float scale = hud_->scale_;
     const float panel_x = farlands::ui::ui_scale::centered_origin(
-        static_cast<float>(extent_.width), static_cast<float>(tlayout::kPanelWidth), scale);
+        static_cast<float>(hud_->extent_.width), static_cast<float>(tlayout::kPanelWidth),
+        scale);
     const float panel_y = farlands::ui::ui_scale::centered_origin(
-        static_cast<float>(extent_.height), static_cast<float>(tlayout::kPanelHeight), scale);
+        static_cast<float>(hud_->extent_.height), static_cast<float>(tlayout::kPanelHeight),
+        scale);
     const double local_x = static_cast<double>((px - panel_x) / scale);
     const double local_y = static_cast<double>((py - panel_y) / scale);
     const int32_t slot = tlayout::slot_at(local_x, local_y);
@@ -65,8 +67,8 @@ void Hud::table_pointer(Window* window, VoxelEngine::Inventory& inventory, int& 
 
     const bool select = window->mouse_down(MouseButton::kLeft);
     const bool right = window->mouse_down(MouseButton::kRight);
-    const bool left_edge = select && !pointer_.select_down;
-    const bool right_edge = right && !pointer_.right_down;
+    const bool left_edge = select && !hud_->pointer_.select_down;
+    const bool right_edge = right && !hud_->pointer_.right_down;
     const bool shift = window->key_down(Key::kLeftShift);
 
     // The wheel, before any press: over a cell it moves one unit between the cell and the
@@ -86,12 +88,12 @@ void Hud::table_pointer(Window* window, VoxelEngine::Inventory& inventory, int& 
     // (`collect_all_matching`). The crafting area is excluded, as the game's is.
     bool gathered = false;
     if (left_edge && !shift && slot >= 0 && cells::holding(hand_)) {
-        if (last_press_slot_ == slot && now_ - last_press_time_ <= 0.35) {
+        if (last_press_slot_ == slot && hud_->now_ - last_press_time_ <= 0.35) {
             table_collect_all(inventory, held_block);
             gathered = true;
         }
         last_press_slot_ = slot;
-        last_press_time_ = now_;
+        last_press_time_ = hud_->now_;
     }
 
     if ((left_edge || right_edge) && !gathered) {
@@ -191,11 +193,12 @@ void Hud::table_pointer(Window* window, VoxelEngine::Inventory& inventory, int& 
             drag_.moves = 0;
         }
     }
-    pointer_.select_down = select;
-    pointer_.right_down = right;
+    hud_->pointer_.select_down = select;
+    hud_->pointer_.right_down = right;
 }
 
-void Hud::table_wheel_cell(VoxelEngine::Inventory& inventory, int32_t cell, bool out) {
+void HudScreens::table_wheel_cell(VoxelEngine::Inventory& inventory, int32_t cell,
+                                  bool out) {
     cells::Stack& stack = table_cells_[static_cast<size_t>(cell)];
     if (out) {
         // Down pushes one unit out of the cell into the inventory, hotbar first
@@ -227,7 +230,7 @@ void Hud::table_wheel_cell(VoxelEngine::Inventory& inventory, int32_t cell, bool
     }
 }
 
-void Hud::table_collect_all(VoxelEngine::Inventory& inventory, int& held_block) {
+void HudScreens::table_collect_all(VoxelEngine::Inventory& inventory, int& held_block) {
     // `collect_all_matching`: sweep every slot (hotbar then main) and then the crafting
     // grid for the held block, up to one full stack on the cursor.
     if (!cells::holding(hand_)) {
@@ -261,7 +264,7 @@ void Hud::table_collect_all(VoxelEngine::Inventory& inventory, int& held_block) 
     std::fflush(stdout);
 }
 
-int32_t Hud::table_shift_cell(VoxelEngine::Inventory& inventory, int32_t cell) {
+int32_t HudScreens::table_shift_cell(VoxelEngine::Inventory& inventory, int32_t cell) {
     // `shift_craft_input_to_inventory`: the cell's whole stack goes to the inventory, the
     // hotbar zone first and then the pack, and the cell keeps what did not fit.
     if (cell < 0 || cell >= tlayout::kCellCount) return 0;
@@ -281,7 +284,7 @@ int32_t Hud::table_shift_cell(VoxelEngine::Inventory& inventory, int32_t cell) {
     return plan.moved;
 }
 
-void Hud::table_take_output(bool craft_all) {
+void HudScreens::table_take_output(bool craft_all) {
     // `take_craft_output`: the result is taken once, or repeatedly on a shift press, while
     // the grid still makes one and the cursor has room for it. What it spends is remembered
     // first, so the drained cells and the preview itself can come apart afterwards -- the
@@ -334,11 +337,11 @@ void Hud::table_take_output(bool craft_all) {
         // The cells the crafts drained and the preview the grid can no longer make.
         for (int32_t i = 0; i < tlayout::kCellCount; ++i) {
             if (before_counts[i] > 0 && table_cells_[i].count <= 0 && before_ids[i] > 0) {
-                spend_table_icon(i, before_ids[i]);
+                hud_->fx_.spend_table_icon(i, before_ids[i]);
             }
         }
         if (before_output > 0 && table_result_.count <= 0) {
-            spend_table_icon(tlayout::kCellCount, before_output);
+            hud_->fx_.spend_table_icon(tlayout::kCellCount, before_output);
         }
     }
 }

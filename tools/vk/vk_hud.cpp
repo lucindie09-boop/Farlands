@@ -46,38 +46,18 @@ constexpr float kStripUnitsW = kBorder * 2.0f + kCell * static_cast<float>(kSlot
 
 } // namespace
 
+Hud::Hud() : screens_(this), chat_panel_(this), fx_(this) {}
+
 bool Hud::create(Context& context, VkDescriptorSetLayout block_layout, const char* shader_dir) {
     if (!ui_.create(context, block_layout, shader_dir)) {
         return false;
     }
-    // The recipes are the game's: the same document, parsed by the same code, so a
-    // recipe added for the game shows up here with no second list to keep in step.
-    // The recipes name the game's blocks, so the block table has to be the game's
-    // too before the book is read: against the built-in subset every recipe would be
-    // skipped as naming an unknown block.
-    detail::load_block_table();
+    // The screens' own load: the block table, the game's recipes and the seeded grid
+    // (`HudScreens::load`, vk_hud_crafting.cpp).
+    screens_.load();
     // The spent-stack shatter's icon pixels decode the same layer walk once, here at boot
     // rather than in the middle of the first craft.
     icon_art::ensure_loaded();
-    // The grid starts with four planks, which the game's own recipes turn into a
-    // crafting table: V1 cannot mine yet, so without this the grid would always be
-    // empty and the recipe preview would have nothing to show.
-    const VoxelEngine::BlockID planks =
-        VoxelEngine::BlockRegistry::get_instance().get_block_id_by_name("oak_planks");
-    for (auto& cell : craft_) {
-        cell.id = static_cast<int32_t>(planks);
-        cell.count = planks != VoxelEngine::BlockIDs::AIR ? 1 : 0;
-    }
-    std::ifstream file("data/recipes.json", std::ios::binary);
-    std::ostringstream text;
-    text << file.rdbuf();
-    std::string error;
-    if (!file || !recipes_.load_from_json(text.str(), &error)) {
-        std::fprintf(stderr, "[v1] recipes: none (%s)\n", error.c_str());
-    } else {
-        std::printf("[v1] recipes: %zu loaded, %d-wide grid\n", recipes_.recipes().size(),
-                    recipes_.grid_size);
-    }
     return true;
 }
 
@@ -94,7 +74,7 @@ void Hud::startup_screens(bool inventory, bool chat, bool menu, bool table, int3
     }
     set_inventory_open(inventory);
     if (chat) {
-        chat_demo();
+        chat_panel_.chat_demo();
     }
     if (menu) {
         menu_.open();
@@ -102,7 +82,7 @@ void Hud::startup_screens(bool inventory, bool chat, bool menu, bool table, int3
     if (pause) {
         menu_.open_pause();
     }
-    if (table && open_table()) {
+    if (table && screens_.open_table()) {
         set_inventory_open(false);
     }
     // The Tools page and the three makers, from the command line: a shot has no pointer to open
@@ -127,7 +107,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     // A tooltip belongs to the frame that fills it: the pack's slot or the menu's row. Nothing
     // hovered this frame means no box, so a tooltip cannot stay on screen after its screen, its
     // row or the pointer has gone.
-    tooltip_.clear();
+    fx_.clear_tooltip();
     // One rule for every panel (`ui/ui_scale.hpp`), the game's: a whole number of pixels per
     // unit from the General page's GUI Scale choice, whatever the window's size. Worked out
     // first, because the title and the menu are laid out with it.
@@ -142,11 +122,11 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     // The hurt edge sits under everything the HUD says: a hit tints the frame, it does not
     // hide the bar.
     if (!screen_open()) {
-        draw_hurt(extent);
+        fx_.draw_hurt(extent);
     }
     announce_held(inventory);
     note_hotbar_slots(inventory);
-    track_slot_spends(inventory);
+    fx_.track_slot_spends(inventory);
 
     if (skin_.on) {
         detail::draw_skin_face(ui_, skin_.face, scale_);
@@ -155,8 +135,8 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     // The log is the world's too: a menu, a death sheet or the title over the frame is the
     // thing being read, and a line of chat under it would be neither. The title is the whole
     // screen, and the game's title has no chat line across its rows.
-    if (!dead_ && !title_up()) {
-        draw_chat(extent);
+    if (!fx_.is_dead() && !title_up()) {
+        chat_panel_.draw_chat(extent);
     }
     // The title, when it is up, is the whole screen: no hotbar, no name over it. The cover it
     // leaves behind after PLAY draws on its own, so the frame that closes the title still has
@@ -167,7 +147,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     }
     // A menu or the death sheet replaces the HUD: the bar and the name belong to the frame
     // the player is driving, and one of those screens is what is being read instead.
-    if (dead_) {
+    if (fx_.is_dead()) {
         return;
     }
 
@@ -175,8 +155,8 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     // item's name belong to the frame the player is driving, and a maker's panel reaches down
     // over the bar.
     if (maker_open()) {
-        draw_fps_counter(extent);
-        draw_overlays(extent);
+        fx_.draw_fps_counter(extent);
+        fx_.draw_overlays(extent);
         return;
     }
 
@@ -212,8 +192,8 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     // own spend debris draws here too: it is the Hotbar node's, so a screen's scrim covers it
     // the way it covers the bar (`draw_spend_shards(true)`); a panel cell's debris is the
     // screen's own and waits for the late call below.
-    draw_spend_shards(true);
-    draw_icon_throw();
+    fx_.draw_spend_shards(true);
+    fx_.draw_icon_throw();
 
     // The held item's name, centred above the bar for a moment after it changes.
     const VoxelEngine::BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();
@@ -222,7 +202,8 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     const double fade = std::clamp(remaining / hud_detail::kNameFadeSeconds, 0.0, 1.0);
     // No name while a screen is open: the panel reaches down to the bar, and the two
     // lines would sit on top of each other.
-    if (selected != VoxelEngine::BlockIDs::AIR && !open_ && !menu_.is_open() && fade > 0.0) {
+    if (selected != VoxelEngine::BlockIDs::AIR && !screens_.inventory_open() &&
+        !menu_.is_open() && fade > 0.0) {
         // An item id is not a block index: its name comes from its own registry.
         std::string name;
         if (VoxelEngine::ItemRegistry::get_instance().is_item(selected)) {
@@ -254,21 +235,21 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     }
 
     // The debug screen replaces the small counter: one readout at a time, like the game's own.
-    if (debug_open_) {
-        draw_debug_panel(extent);
+    if (fx_.debug_open()) {
+        fx_.draw_debug_panel(extent);
     } else {
-        draw_fps_counter(extent);
+        fx_.draw_fps_counter(extent);
     }
     // The pack's and the table's screens draw here, after the bar, the name and the counter
     // they dim: the game's inventory and crafting-table nodes come after the HUD's own
     // children, so their scrims, vignettes and shadows lie over them -- the hotbar's own
     // spend debris with them. The inventory's tooltip follows with the overlays.
-    if (table_open_) {
-        draw_table(extent, inventory);
+    if (screens_.table_open()) {
+        screens_.draw_table(extent, inventory);
     }
-    if (open_) {
-        draw_inventory(extent, inventory);
-        tooltip_ = tooltip_lines_of(inventory);
+    if (screens_.inventory_open()) {
+        screens_.draw_inventory(extent, inventory);
+        fx_.set_tooltip_lines(screens_.tooltip_lines(inventory));
     }
     // The wand's build menu draws over the world and under the pause column.
     if (wand_.open) draw_wand_menu(extent);
@@ -280,14 +261,14 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         // The row under the pointer, in the game's own `Label: value` shape.
         const std::string row_tip = menu_.hovered_tooltip();
         if (!row_tip.empty()) {
-            tooltip_ = {TooltipLine{std::move(row_tip), {255, 255, 255, 255}}};
+            fx_.set_tooltip(std::move(row_tip));
         }
     }
     // The brief-40 overlays go over everything the bars say: the compass letter, a hovered
     // slot's or row's tooltip, the shattered hearts, the spend debris and the reticle card
     // on the Gui page.
-    draw_spend_shards(false);
-    draw_overlays(extent);
+    fx_.draw_spend_shards(false);
+    fx_.draw_overlays(extent);
 }
 
 void Hud::draw_vitals(VkExtent2D extent, int32_t half_hearts, int32_t air_ticks,
@@ -295,11 +276,11 @@ void Hud::draw_vitals(VkExtent2D extent, int32_t half_hearts, int32_t air_ticks,
     // Runs before `frame` in the batch, so it cannot wait for `frame` to publish the extent.
     extent_ = extent;
     // The beat's own health: the last bars drawn are what the edge reads.
-    health_for_hurt_ = half_hearts;
+    fx_.note_vitals_health(half_hearts);
     // The death screen replaces the bars rather than sitting over them: a body at zero
     // health has no hearts to show, and the sheet, the line and the button are the screen.
     if (half_hearts <= 0) {
-        draw_death_screen(extent_);
+        fx_.draw_death_screen(extent_);
         return;
     }
     // The title, the death sheet, a maker and the wand are the whole screen: the hearts
@@ -307,7 +288,7 @@ void Hud::draw_vitals(VkExtent2D extent, int32_t half_hearts, int32_t air_ticks,
     // pause page, the inventory or the chat sit over the HUD the way the game's screens
     // do -- their dim lands on top of the hearts, which stay where they are.
     // The death sheet is the exception, and it returned above.
-    if (title_up() || dead_ || maker_open() || wand_.open) {
+    if (title_up() || fx_.is_dead() || maker_open() || wand_.open) {
         return;
     }
     const float strip_width = kStripUnitsW * scale_;
@@ -325,7 +306,7 @@ void Hud::draw_vitals(VkExtent2D extent, int32_t half_hearts, int32_t air_ticks,
             farlands::ui::vitals::heart_state(half_hearts, index));
         ui_.add_heart(strip_x + pitch * static_cast<float>(index), row_y, size, state);
     }
-    draw_hurt_shards();  // the healthbar's own last draw: over the hearts, under the Airbar
+    fx_.draw_hurt_shards();  // the healthbar's own last draw: over the hearts, under the Airbar
     // The breath row is right-aligned to the bar's far edge, and only while the breath is not
     // full: a player on dry land shows no bubbles at all.
     if (farlands::ui::vitals::air_visible(air_ticks, max_air)) {
@@ -348,27 +329,6 @@ void Hud::hotbar_origin(float& x, float& y) const {
                                                 scale_);
     y = farlands::ui::ui_scale::edge_origin(static_cast<float>(extent_.height), kStripHeight,
                                             0.0f, scale_);
-}
-
-void Hud::apply_hotbar_floor(farlands::ui::shatter::Burst& burst, float strip_x,
-                             float strip_y) {
-    if (!hurt_.floor_asked) {
-        hurt_.floor_asked = true;
-        (void)load_hotbar_floor(hurt_.floor);
-    }
-    if (hurt_.floor.columns > 0) {
-        // The game's `UIShatterSurface::from_top_edge`: the art's own top edge per column,
-        // placed where the bar was drawn. The hotbar's texel is one `scale_` of GUI space.
-        burst.floor_columns = hurt_.floor.columns;
-        for (int32_t c = 0; c < hurt_.floor.columns; ++c) {
-            burst.floor_top[c] = hurt_.floor.top[c];
-        }
-        burst.floor_origin_x = strip_x;
-        burst.floor_origin_y = strip_y;
-        burst.floor_texel = scale_;
-    } else {
-        burst.floor_y = strip_y;
-    }
 }
 
 void Hud::draw(VkCommandBuffer cmd, VkDescriptorSet block_set) { ui_.draw(cmd, block_set); }

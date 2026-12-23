@@ -53,7 +53,7 @@ void table_panel_origin(VkExtent2D extent, float scale, float& x, float& y) {
 // One icon's worth of shards: the art's mask and colours from `vk_icon_art`, thrown from
 // the icon box with `texel` pixels a texel, every new shard boxed to the landing rect --
 // flat floor at its bottom, walls at its sides, `UIShatterSurface::box` exactly.
-void Hud::spend_icon_burst(int32_t id, float icon_x, float icon_y, float texel,
+void HudEffects::spend_icon_burst(int32_t id, float icon_x, float icon_y, float texel,
                            float land_x, float land_y, float land_w, float land_h,
                            float intensity, bool under_overlay) {
     const icon_art::IconArt* art = icon_art::pixels(id);
@@ -82,10 +82,10 @@ void Hud::spend_icon_burst(int32_t id, float icon_x, float icon_y, float texel,
 // that falls to zero throws the icon the slot was showing. Hotbar slots burst at the bar
 // when no screen covers it and at the panel's own cell when one does; pack slots only
 // burst while their screen is up, because a closed screen only remembers.
-void Hud::track_slot_spends(const VoxelEngine::Inventory& inventory) {
+void HudEffects::track_slot_spends(const VoxelEngine::Inventory& inventory) {
     // The shards age on the window's clock, clamped like the hearts' so a stall cannot
     // throw them a second's fall at once.
-    const double now = now_;
+    const double now = hud_->now_;
     double step = 0.0;
     if (spend_fx_.at >= 0.0 && now > spend_fx_.at) step = now - spend_fx_.at;
     if (step > 0.25) step = 0.25;
@@ -103,7 +103,7 @@ void Hud::track_slot_spends(const VoxelEngine::Inventory& inventory) {
         spend_fx_.seen_valid = true;
         return;
     }
-    const bool panel = open_ || table_open_;
+    const bool panel = hud_->screens_.inventory_open() || hud_->screens_.table_open();
     for (int32_t i = 0; i < kSlots; ++i) {
         const int32_t id = hud_detail::inv_slot_id(inventory, i);
         const int32_t count = hud_detail::inv_slot_count(inventory, i);
@@ -135,25 +135,25 @@ void Hud::track_slot_spends(const VoxelEngine::Inventory& inventory) {
 // Where slot `slot`'s icon sits and what its debris lands on, resolved against the screen
 // that is actually drawing it: the table's panel, the pack's, or the bare bar. The pack
 // screens throw at the quiet 0.3 (`inv::kSpend`/`kSpendIntensity`); the bar at full strength.
-void Hud::spend_slot_icon(int32_t slot, int32_t id) {
+void HudEffects::spend_slot_icon(int32_t slot, int32_t id) {
     float cell_x = 0.0f;
     float cell_y = 0.0f;
     float cell_side = 0.0f;
-    float ui_scale = scale_;
+    float ui_scale = hud_->scale_;
     bool panel = true;
-    if (table_open_) {
+    if (hud_->screens_.table_open()) {
         namespace tlayout = farlands::ui::crafting_table_layout;
         float px = 0.0f;
         float py = 0.0f;
-        table_panel_origin(extent_, scale_, px, py);
-        cell_x = px + static_cast<float>(tlayout::slot_x(slot)) * scale_;
-        cell_y = py + static_cast<float>(tlayout::slot_y(slot)) * scale_;
-        cell_side = static_cast<float>(tlayout::kSlotSizePx) * scale_;
-    } else if (open_) {
+        table_panel_origin(hud_->extent_, hud_->scale_, px, py);
+        cell_x = px + static_cast<float>(tlayout::slot_x(slot)) * hud_->scale_;
+        cell_y = py + static_cast<float>(tlayout::slot_y(slot)) * hud_->scale_;
+        cell_side = static_cast<float>(tlayout::kSlotSizePx) * hud_->scale_;
+    } else if (hud_->screens_.inventory_open()) {
         namespace layout = farlands::ui::inventory_layout;
         float px = 0.0f;
         float py = 0.0f;
-        panel_geometry(px, py, ui_scale);
+        hud_detail::inventory_panel_geometry(hud_->extent_, hud_->scale_, px, py, ui_scale);
         const layout::Rect rect = layout::slot_rect(slot, px, py, ui_scale);
         cell_x = static_cast<float>(rect.x);
         cell_y = static_cast<float>(rect.y);
@@ -162,10 +162,10 @@ void Hud::spend_slot_icon(int32_t slot, int32_t id) {
         panel = false;
         float strip_x = 0.0f;
         float strip_y = 0.0f;
-        hotbar_origin(strip_x, strip_y);
-        cell_x = strip_x + (1.0f + 20.0f * static_cast<float>(slot)) * scale_;
-        cell_y = strip_y + 1.0f * scale_;
-        cell_side = 20.0f * scale_;
+        hud_->hotbar_origin(strip_x, strip_y);
+        cell_x = strip_x + (1.0f + 20.0f * static_cast<float>(slot)) * hud_->scale_;
+        cell_y = strip_y + 1.0f * hud_->scale_;
+        cell_side = 20.0f * hud_->scale_;
     }
     const VoxelEngine::IconBox icon =
         VoxelEngine::icon_box(cell_x, cell_y, cell_side, cell_side, ui_scale);
@@ -187,30 +187,30 @@ void Hud::spend_slot_icon(int32_t slot, int32_t id) {
 
 // The strip's own burst, the `else` half of `spend_slot_icon` pulled out so a panel's
 // tracker and the bar's can both fire for the one slot that emptied.
-void Hud::spend_hotbar_strip(int32_t slot, int32_t id) {
+void HudEffects::spend_hotbar_strip(int32_t slot, int32_t id) {
     float strip_x = 0.0f;
     float strip_y = 0.0f;
-    hotbar_origin(strip_x, strip_y);
-    const float cell_x = strip_x + (1.0f + 20.0f * static_cast<float>(slot)) * scale_;
-    const float cell_y = strip_y + 1.0f * scale_;
-    const float cell_side = 20.0f * scale_;
+    hud_->hotbar_origin(strip_x, strip_y);
+    const float cell_x = strip_x + (1.0f + 20.0f * static_cast<float>(slot)) * hud_->scale_;
+    const float cell_y = strip_y + 1.0f * hud_->scale_;
+    const float cell_side = 20.0f * hud_->scale_;
     const VoxelEngine::IconBox icon =
-        VoxelEngine::icon_box(cell_x, cell_y, cell_side, cell_side, scale_);
+        VoxelEngine::icon_box(cell_x, cell_y, cell_side, cell_side, hud_->scale_);
     const float ix = static_cast<float>(icon.x);
     const float iy = static_cast<float>(icon.y);
     const float is = static_cast<float>(icon.size);
-    spend_icon_burst(id, ix, iy, scale_, ix, iy, is, is, kSpendFull, true);
+    spend_icon_burst(id, ix, iy, hud_->scale_, ix, iy, is, is, kSpendFull, true);
 }
 
 // A 2x2 craft cell (`cell` 0..3) or the output preview (4) emptied by a craft: the game's
 // `spend_craft_cell`. Inputs' debris stays inside the grid's bounds; the output's lands on
 // its own cell.
-void Hud::spend_craft_icon(int32_t cell, int32_t id) {
+void HudEffects::spend_craft_icon(int32_t cell, int32_t id) {
     namespace layout = farlands::ui::inventory_layout;
     float px = 0.0f;
     float py = 0.0f;
     float ui_scale = 1.0f;
-    panel_geometry(px, py, ui_scale);
+    hud_detail::inventory_panel_geometry(hud_->extent_, hud_->scale_, px, py, ui_scale);
     const layout::Rect rect = layout::craft_rect(cell, px, py, ui_scale);
     const layout::Rect landing =
         cell == layout::kCraftOutput ? rect : layout::craft_grid_bounds(px, py, ui_scale);
@@ -224,22 +224,22 @@ void Hud::spend_craft_icon(int32_t cell, int32_t id) {
 
 // The same for the table's grid: cells 0..8 are the inputs (debris lands on the grid's
 // bounds), `kCellCount` is the output preview on its own cell.
-void Hud::spend_table_icon(int32_t cell, int32_t id) {
+void HudEffects::spend_table_icon(int32_t cell, int32_t id) {
     namespace tlayout = farlands::ui::crafting_table_layout;
     float px = 0.0f;
     float py = 0.0f;
-    table_panel_origin(extent_, scale_, px, py);
+    table_panel_origin(hud_->extent_, hud_->scale_, px, py);
     float cell_x = 0.0f;
     float cell_y = 0.0f;
     float cell_side = 0.0f;
     if (cell == tlayout::kCellCount) {
-        cell_x = px + static_cast<float>(tlayout::kOutX) * scale_;
-        cell_y = py + static_cast<float>(tlayout::kOutY) * scale_;
-        cell_side = static_cast<float>(tlayout::kOutSize) * scale_;
+        cell_x = px + static_cast<float>(tlayout::kOutX) * hud_->scale_;
+        cell_y = py + static_cast<float>(tlayout::kOutY) * hud_->scale_;
+        cell_side = static_cast<float>(tlayout::kOutSize) * hud_->scale_;
     } else {
-        cell_x = px + static_cast<float>(tlayout::cell_x(cell)) * scale_;
-        cell_y = py + static_cast<float>(tlayout::cell_y(cell)) * scale_;
-        cell_side = static_cast<float>(tlayout::kCellSize) * scale_;
+        cell_x = px + static_cast<float>(tlayout::cell_x(cell)) * hud_->scale_;
+        cell_y = py + static_cast<float>(tlayout::cell_y(cell)) * hud_->scale_;
+        cell_side = static_cast<float>(tlayout::kCellSize) * hud_->scale_;
     }
     // The inputs' debris stays inside the 3x3's bounds; the output's lands on its own cell.
     float land_x = cell_x;
@@ -252,9 +252,9 @@ void Hud::spend_table_icon(int32_t cell, int32_t id) {
         land_x = cell_x;
         land_y = cell_y;
         for (int32_t i = 0; i < tlayout::kCellCount; ++i) {
-            const float x = px + static_cast<float>(tlayout::cell_x(i)) * scale_;
-            const float y = py + static_cast<float>(tlayout::cell_y(i)) * scale_;
-            const float side = static_cast<float>(tlayout::kCellSize) * scale_;
+            const float x = px + static_cast<float>(tlayout::cell_x(i)) * hud_->scale_;
+            const float y = py + static_cast<float>(tlayout::cell_y(i)) * hud_->scale_;
+            const float side = static_cast<float>(tlayout::kCellSize) * hud_->scale_;
             land_x = std::min(land_x, x);
             land_y = std::min(land_y, y);
             right = std::max(right, x + side);
@@ -264,8 +264,8 @@ void Hud::spend_table_icon(int32_t cell, int32_t id) {
         land_h = bottom - land_y;
     }
     const VoxelEngine::IconBox icon = VoxelEngine::icon_box(
-        cell_x, cell_y, cell_side, cell_side, scale_);
-    spend_icon_burst(id, static_cast<float>(icon.x), static_cast<float>(icon.y), scale_,
+        cell_x, cell_y, cell_side, cell_side, hud_->scale_);
+    spend_icon_burst(id, static_cast<float>(icon.x), static_cast<float>(icon.y), hud_->scale_,
                      land_x, land_y, land_w, land_h, kSpendFull, false);
 }
 
@@ -273,14 +273,14 @@ void Hud::spend_table_icon(int32_t cell, int32_t id) {
 // hotbar's own debris), the other half the ones a panel draws on top of it. The game's split
 // is node order -- the Hotbar's `draw_shards` runs inside the HUD, every screen's scrim in a
 // CanvasLayer above it.
-void Hud::draw_spend_shards(bool under) {
+void HudEffects::draw_spend_shards(bool under) {
     for (int32_t i = 0; i < spend_fx_.shards.count; ++i) {
         const farlands::ui::shatter::Shard& shard = spend_fx_.shards.shards[i];
         if (shard.under_overlay != under) continue;
         const auto alpha = static_cast<uint8_t>(
             static_cast<float>(shard.a) * farlands::ui::shatter::fade_of(shard));
         if (alpha == 0) continue;
-        ui_.add_rect(std::floor(shard.x), std::floor(shard.y), shard.size, shard.size,
+        hud_->ui_.add_rect(std::floor(shard.x), std::floor(shard.y), shard.size, shard.size,
                      UiColour{shard.r, shard.g, shard.b, alpha});
     }
 }

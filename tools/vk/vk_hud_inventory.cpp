@@ -77,16 +77,6 @@ void Hud::draw_slot_contents(const VoxelEngine::InventorySlot& item, float x, fl
     }
 }
 
-void Hud::panel_geometry(float& x, float& y, float& scale) const {
-    // 218 x 207 units of the panel's own atlas at the screen's scale, centred the way the
-    // game's `UIScale::centered_origin` does, so every slot lands on a whole pixel.
-    scale = scale_;
-    x = farlands::ui::ui_scale::centered_origin(static_cast<float>(extent_.width),
-                                                kPanelUnitsW, scale);
-    y = farlands::ui::ui_scale::centered_origin(static_cast<float>(extent_.height),
-                                                kPanelUnitsH, scale);
-}
-
 void Hud::draw_stack(const farlands::ui::craft_cells::Stack& stack, float x, float y,
                      float side, float icon_scale, const CountAt* count_at) {
     if (!farlands::ui::craft_cells::holding(stack)) {
@@ -98,7 +88,7 @@ void Hud::draw_stack(const farlands::ui::craft_cells::Stack& stack, float x, flo
     draw_slot_contents(item, x, y, side, icon_scale, count_at);
 }
 
-void Hud::craft_cells_state(VoxelEngine::CraftCellState* out) const {
+void HudScreens::craft_cells_state(VoxelEngine::CraftCellState* out) const {
     for (int32_t i = 0; i < 4; ++i) {
         const bool filled = farlands::ui::craft_cells::holding(craft_[i]);
         out[i].id = filled ? static_cast<VoxelEngine::BlockID>(craft_[i].id)
@@ -107,13 +97,13 @@ void Hud::craft_cells_state(VoxelEngine::CraftCellState* out) const {
     }
 }
 
-const VoxelEngine::CraftingRecipe* Hud::craft_preview() const {
+const VoxelEngine::CraftingRecipe* HudScreens::craft_preview() const {
     VoxelEngine::CraftCellState cells[4];
     craft_cells_state(cells);
     return VoxelEngine::match_grid(recipes_, cells, 2);
 }
 
-bool Hud::take_output() {
+bool HudScreens::take_output() {
     const VoxelEngine::CraftingRecipe* recipe = preview_;
     if (recipe == nullptr) {
         return false;
@@ -152,17 +142,17 @@ bool Hud::take_output() {
     // (`take_craft_output`'s spend pass).
     for (int32_t i = 0; i < 4; ++i) {
         if (before_counts[i] > 0 && craft_[i].count <= 0 && before_ids[i] > 0) {
-            spend_craft_icon(i, before_ids[i]);
+            hud_->fx_.spend_craft_icon(i, before_ids[i]);
         }
     }
     if (result_id > 0 && preview_ == nullptr) {
-        spend_craft_icon(farlands::ui::inventory_layout::kCraftOutput, result_id);
+        hud_->fx_.spend_craft_icon(farlands::ui::inventory_layout::kCraftOutput, result_id);
     }
     return true;
 }
 
-void Hud::click_slot(VoxelEngine::Inventory& inventory, int32_t slot, bool right,
-                     int& held_block) {
+void HudScreens::click_slot(VoxelEngine::Inventory& inventory, int32_t slot, bool right,
+                            int& held_block) {
     const bool hotbar = slot < VoxelEngine::Inventory::HOTBAR_SIZE;
     const VoxelEngine::InventorySlot& current =
         hotbar ? inventory.get_hotbar_slot(slot)
@@ -225,18 +215,18 @@ void Hud::request_drop(VoxelEngine::Inventory& inventory, int32_t slot, bool who
         const float cy = strip_y + (1.0f + 10.0f) * scale_;
         throw_icon(id, cx, cy, 16.0f * scale_);
         std::printf("[v1] icon throw: block %d from slot %d, %d piece(s) in the air\n", id, slot,
-                    icon_throw_.count());
+                    fx_.thrown_count());
         if (have - count <= 0) {
             // The slot emptying is NOT the spent-stack shatter: the icon that went was this
             // one, not one destroyed in place (`Hotbar::drop_selected`'s thrown_out_).
-            spend_fx_.thrown[static_cast<size_t>(slot)] = true;
+            fx_.note_thrown_slot(slot);
         }
     }
     std::printf("[v1] drop: slot %d x%d (block %d)\n", slot, count, id);
     std::fflush(stdout);
 }
 
-void Hud::collect_matching(VoxelEngine::Inventory& inventory, int& held_block) {
+void HudScreens::collect_matching(VoxelEngine::Inventory& inventory, int& held_block) {
     if (!farlands::ui::craft_cells::holding(hand_)) {
         return;
     }
@@ -271,7 +261,7 @@ void Hud::collect_matching(VoxelEngine::Inventory& inventory, int& held_block) {
     std::fflush(stdout);
 }
 
-void Hud::wheel_move(VoxelEngine::Inventory& inventory, int32_t slot, bool out) {
+void HudScreens::wheel_move(VoxelEngine::Inventory& inventory, int32_t slot, bool out) {
     const int32_t hotbar = VoxelEngine::Inventory::HOTBAR_SIZE;
     const int32_t id = inv_slot_id(inventory, slot);
     const int32_t count = inv_slot_count(inventory, slot);
@@ -301,7 +291,7 @@ void Hud::wheel_move(VoxelEngine::Inventory& inventory, int32_t slot, bool out) 
     std::fflush(stdout);
 }
 
-void Hud::wheel_craft(VoxelEngine::Inventory& inventory, int32_t cell, bool out) {
+void HudScreens::wheel_craft(VoxelEngine::Inventory& inventory, int32_t cell, bool out) {
     // `handle_craft_scroll_transfer`: the wheel moves one unit between the cell and the
     // inventory zones -- down pushes into the hotbar first then the pack, up pulls the
     // first matching unit out in the same order. The hand is not involved.
@@ -335,35 +325,37 @@ void Hud::wheel_craft(VoxelEngine::Inventory& inventory, int32_t cell, bool out)
     std::fflush(stdout);
 }
 
-void Hud::draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
+void HudScreens::draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     namespace layout = farlands::ui::inventory_layout;
+    UiRenderer& ui = hud_->ui_;
 
     // The three marks behind the panel, in the game's own order: the 0.35 scrim over the whole
     // frame, the edge vignette over that, then the panel's drop shadow, then the panel itself
     // (`Inventory::build_overlays` inserts its three just before the screen).
-    ui_.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
-                 static_cast<float>(extent.height), kDimColour);
-    add_screen_vignette(ui_, extent);
+    ui.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
+                static_cast<float>(extent.height), kDimColour);
+    add_screen_vignette(ui, extent);
 
     float panel_x = 0.0f;
     float panel_y = 0.0f;
     float ui_scale = 1.0f;
-    panel_geometry(panel_x, panel_y, ui_scale);
+    hud_detail::inventory_panel_geometry(hud_->extent_, hud_->scale_, panel_x, panel_y,
+                                         ui_scale);
     const float panel_px_w = kPanelUnitsW * ui_scale;
     const float panel_px_h = kPanelUnitsH * ui_scale;
-    add_inventory_shadow(ui_, panel_x, panel_y, panel_px_w, panel_px_h, ui_scale);
-    ui_.add_panel(panel_x, panel_y, panel_px_w, panel_px_h, 0.0f, 0.0f, 1.0f, 1.0f, UiColour{});
+    add_inventory_shadow(ui, panel_x, panel_y, panel_px_w, panel_px_h, ui_scale);
+    ui.add_panel(panel_x, panel_y, panel_px_w, panel_px_h, 0.0f, 0.0f, 1.0f, 1.0f, UiColour{});
 
     // The black field in the panel's art holds the player view, under the slots and the
     // dragged stack: the same figure, orthographic, turned toward the cursor by
     // `turn_preview`/`apply_head_look`'s own numbers. No pointer keeps it square on.
-    if (preview_skin_ != nullptr && !preview_skin_->empty()) {
+    if (hud_->preview_skin_ != nullptr && !hud_->preview_skin_->empty()) {
         const float fx = panel_x + static_cast<float>(layout::kPreviewTx) * ui_scale;
         const float fy = panel_y + static_cast<float>(layout::kPreviewTy) * ui_scale;
         const float fw = static_cast<float>(layout::kPreviewTw) * ui_scale;
         const float fh = static_cast<float>(layout::kPreviewTh) * ui_scale;
         float turn = 0.0f, look_yaw = 0.0f, look_pitch = 0.0f;
-        if (pointer_.known) {
+        if (hud_->pointer_.known) {
             const float reference = static_cast<float>(layout::kPreviewMouseRef) * ui_scale;
             const float ox = cursor_x_ - (fx + fw * 0.5f);
             const float oy = cursor_y_ - (fy + fh * 0.5f);
@@ -372,24 +364,27 @@ void Hud::draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& invent
             look_pitch =
                 std::atan(oy / reference) * static_cast<float>(layout::kPreviewHeadPitch);
         }
-        draw_inventory_preview(ui_, *preview_skin_, fx, fy, fw, fh, turn, look_yaw, look_pitch);
+        draw_inventory_preview(ui, *hud_->preview_skin_, fx, fy, fw, fh, turn, look_yaw,
+                               look_pitch);
     }
 
     // The hover sits under the icon: the slot's own art with its fill lightened.
-    const auto lit = [this](const layout::Rect& rect, const GuiSprite& sprite) {
-        ui_.add_gui(static_cast<float>(rect.x), static_cast<float>(rect.y),
-                    static_cast<float>(rect.w), static_cast<float>(rect.h), sprite.u0,
-                    sprite.v0, sprite.u1, sprite.v1, UiColour{});
+    const auto lit = [&ui](const layout::Rect& rect, const GuiSprite& sprite) {
+        ui.add_gui(static_cast<float>(rect.x), static_cast<float>(rect.y),
+                   static_cast<float>(rect.w), static_cast<float>(rect.h), sprite.u0,
+                   sprite.v0, sprite.u1, sprite.v1, UiColour{});
     };
-    if (pointer_.hover_slot >= 0) {
-        lit(layout::slot_rect(pointer_.hover_slot, panel_x, panel_y, ui_scale), ui_.art_slot_hover());
+    if (hud_->pointer_.hover_slot >= 0) {
+        lit(layout::slot_rect(hud_->pointer_.hover_slot, panel_x, panel_y, ui_scale),
+            ui.art_slot_hover());
     }
     const int32_t hover_craft =
-        pointer_.known ? layout::craft_slot_at(cursor_x_, cursor_y_, panel_x, panel_y, ui_scale)
-                       : -1;
+        hud_->pointer_.known
+            ? layout::craft_slot_at(cursor_x_, cursor_y_, panel_x, panel_y, ui_scale)
+            : -1;
     if (hover_craft >= 0) {
         lit(layout::craft_rect(hover_craft, panel_x, panel_y, ui_scale),
-            hover_craft < layout::kCraftCells ? ui_.art_craft_hover() : ui_.art_out_hover());
+            hover_craft < layout::kCraftCells ? ui.art_craft_hover() : ui.art_out_hover());
     }
 
     // The 36 slots in the atlas's own order: the hotbar is its first row, the pack
@@ -399,8 +394,8 @@ void Hud::draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& invent
         const VoxelEngine::InventorySlot& item =
             slot < layout::kHotbarSize ? inventory.get_hotbar_slot(slot)
                                        : inventory.get_inventory_slot(slot - layout::kHotbarSize);
-        draw_slot_contents(item, static_cast<float>(rect.x), static_cast<float>(rect.y),
-                           static_cast<float>(rect.w), ui_scale);
+        hud_->draw_slot_contents(item, static_cast<float>(rect.x), static_cast<float>(rect.y),
+                                 static_cast<float>(rect.w), ui_scale);
     }
 
     // The crafting grid: the four inputs, then the result the game's recipe book makes
@@ -408,8 +403,8 @@ void Hud::draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& invent
     preview_ = craft_preview();
     for (int32_t i = 0; i < layout::kCraftCells; ++i) {
         const layout::Rect cell = layout::craft_rect(i, panel_x, panel_y, ui_scale);
-        draw_stack(craft_[i], static_cast<float>(cell.x), static_cast<float>(cell.y),
-                   static_cast<float>(cell.w), ui_scale);
+        hud_->draw_stack(craft_[i], static_cast<float>(cell.x), static_cast<float>(cell.y),
+                         static_cast<float>(cell.w), ui_scale);
     }
     if (preview_ != nullptr) {
         const layout::Rect out =
@@ -417,12 +412,12 @@ void Hud::draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& invent
         farlands::ui::craft_cells::Stack result{};
         result.id = static_cast<int32_t>(preview_->result.block_id);
         result.count = preview_->result.count;
-        draw_stack(result, static_cast<float>(out.x), static_cast<float>(out.y),
-                   static_cast<float>(out.w), ui_scale);
+        hud_->draw_stack(result, static_cast<float>(out.x), static_cast<float>(out.y),
+                         static_cast<float>(out.w), ui_scale);
     }
     if (farlands::ui::craft_cells::holding(hand_)) {
         const float side = 16.0f * ui_scale;
-        draw_stack(hand_, cursor_x_ - side * 0.5f, cursor_y_ - side * 0.5f, side, ui_scale);
+        hud_->draw_stack(hand_, cursor_x_ - side * 0.5f, cursor_y_ - side * 0.5f, side, ui_scale);
     }
 }
 

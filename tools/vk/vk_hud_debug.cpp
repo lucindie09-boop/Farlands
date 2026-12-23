@@ -28,7 +28,7 @@ constexpr UiColour kHeadingColour{255, 220, 90, 255};
 
 } // namespace
 
-void Hud::frame_tick(double dt) {
+void HudEffects::frame_tick(double dt) {
     // The window is the interval the settings row gives (0.25 s by default). A first frame, a
     // pinned clock or a zero step contributes nothing rather than dividing by it.
     if (!(dt > 0.0)) {
@@ -41,7 +41,7 @@ void Hud::frame_tick(double dt) {
     // The brief-40 clocks: the compass's ten-a-second poll and the shards still in the air.
     update_compass(dt);
     // The title's two clocks: the plate's wind and the cover's lattice.
-    launcher_.advance(dt);
+    hud_->launcher_.advance(dt);
     fps_.seconds += dt;
     ++fps_.frames;
     if (fps_.interval <= 0.0 || fps_.seconds < fps_.interval) {
@@ -53,13 +53,13 @@ void Hud::frame_tick(double dt) {
     fps_.seconds = 0.0;
 }
 
-void Hud::handle_debug_key(Window* window) {
+void HudEffects::handle_debug_key(Window* window) {
     if (window == nullptr) {
         return;
     }
     // The window's F3, or the one `--press F3` holds: the panel is opened by a key the window
     // reads directly, so the virtual key has to reach the same test or the flag is a no-op.
-    const bool down = window->key_down(Key::kF3) || input_.virtual_key_down(Key::kF3);
+    const bool down = window->key_down(Key::kF3) || hud_->input_.virtual_key_down(Key::kF3);
     // Gameplay only: the game's debug screen toggles with the mouse captured and leaves the key
     // to whatever is open otherwise (`debug_screen.cpp:74-97`). The edge is tracked either way so
     // a key held while a page is up cannot read as a new press when it closes.
@@ -78,7 +78,7 @@ void Hud::handle_debug_key(Window* window) {
     // The keys' edges are tracked every frame, like F3's own: a press that lands while a
     // screen owns the keyboard must not read as a new one when the screen closes.
     const auto edge_of = [window, this](Key key, bool& prev) {
-        const bool is_down = window->key_down(key) || input_.virtual_key_down(key);
+        const bool is_down = window->key_down(key) || hud_->input_.virtual_key_down(key);
         const bool pressed = is_down && !prev;
         prev = is_down;
         return pressed;
@@ -112,11 +112,11 @@ void Hud::handle_debug_key(Window* window) {
     }
 }
 
-void Hud::draw_fps_counter(VkExtent2D extent) {
-    if (!ui_.font_ready() || extent.width == 0) {
+void HudEffects::draw_fps_counter(VkExtent2D extent) {
+    if (!hud_->ui_.font_ready() || extent.width == 0) {
         return;
     }
-    const float text_scale = scale_ * hud_detail::font_scale(hud_detail::kFpsFontUnits);
+    const float text_scale = hud_->scale_ * hud_detail::font_scale(hud_detail::kFpsFontUnits);
     // The game's own words (`FpsCounter::_process`: "FPS: " then the count) in the game's own
     // place: `Main.tscn` puts the label's box on the frame's top-left corner, left aligned, so
     // the readout's first line starts on the corner at every scale.
@@ -124,27 +124,27 @@ void Hud::draw_fps_counter(VkExtent2D extent) {
     const float x = 0.0f;
     const float y = 0.0f;
     // A shadow first, so the counter reads on a bright sky the same way the item name does.
-    ui_.add_text(x + text_scale, y + text_scale, text, kShadowColour, text_scale);
-    ui_.add_text(x, y, text, kNameColour, text_scale);
+    hud_->ui_.add_text(x + text_scale, y + text_scale, text, kShadowColour, text_scale);
+    hud_->ui_.add_text(x, y, text, kNameColour, text_scale);
 }
 
-void Hud::draw_debug_panel(VkExtent2D extent) {
-    if (!ui_.font_ready() || extent.width == 0 || extent.height == 0) {
+void HudEffects::draw_debug_panel(VkExtent2D extent) {
+    if (!hud_->ui_.font_ready() || extent.width == 0 || extent.height == 0) {
         return;
     }
     namespace ds = farlands::ui::debug_screen;
     // The game's own size for the report (`debug_screen_internal.hpp` kFontUnits); 0.5 was
     // 7.16 units, a tenth smaller than the game's 8.
-    const float text_scale = scale_ * hud_detail::font_scale(hud_detail::kDebugFontUnits);
-    const float line_height = static_cast<float>(ui_.font().line_height) * text_scale;
-    const ds::Placement place = ds::place(static_cast<float>(extent.width), scale_, line_height);
+    const float text_scale = hud_->scale_ * hud_detail::font_scale(hud_detail::kDebugFontUnits);
+    const float line_height = static_cast<float>(hud_->ui_.font().line_height) * text_scale;
+    const ds::Placement place = ds::place(static_cast<float>(extent.width), hud_->scale_, line_height);
 
     const auto draw = [&](float x, float y, const std::string& text, UiColour colour) {
-        ui_.add_text(x + text_scale, y + text_scale, text, kShadowColour, text_scale);
-        ui_.add_text(x, y, text, colour, text_scale);
+        hud_->ui_.add_text(x + text_scale, y + text_scale, text, kShadowColour, text_scale);
+        hud_->ui_.add_text(x, y, text, colour, text_scale);
     };
     const auto draw_right = [&](float right, float y, const std::string& text, UiColour colour) {
-        const float width = static_cast<float>(text_width(ui_.font(), text.c_str())) * text_scale;
+        const float width = static_cast<float>(text_width(hud_->ui_.font(), text.c_str())) * text_scale;
         draw(right - width, y, text, colour);
     };
 
@@ -207,7 +207,7 @@ void Hud::draw_debug_panel(VkExtent2D extent) {
              kNameColour);
         y += place.line_pitch;
     }
-    y += ds::kSectionGapUnits * scale_;
+    y += ds::kSectionGapUnits * hud_->scale_;
     const auto performance = ds::Section::kPerformance;
     draw(place.left_x, y, ds::section_name(performance), kHeadingColour);
     y += place.line_pitch;
@@ -221,7 +221,7 @@ void Hud::draw_debug_panel(VkExtent2D extent) {
 
     // The mob page, under PERFORMANCE: the crowd's own column, when the run has a crowd.
     if (debug_mobs_on_) {
-        float mob_y = y + ds::kSectionGapUnits * scale_;
+        float mob_y = y + ds::kSectionGapUnits * hud_->scale_;
         draw(place.left_x, mob_y, "MOBS", kHeadingColour);
         mob_y += place.line_pitch;
         for (int32_t row = 0; row < farlands::ui::debug_mobs::kRowCount; ++row) {
@@ -272,7 +272,7 @@ void Hud::draw_debug_panel(VkExtent2D extent) {
             report.lock_worst_us = static_cast<double>(worst_ns) / 1000.0;
             report.locks_measured = true;
         }
-        float report_y = right_y + ds::kSectionGapUnits * scale_;
+        float report_y = right_y + ds::kSectionGapUnits * hud_->scale_;
         draw_right(place.right_x, report_y, "REPORT", kHeadingColour);
         report_y += place.line_pitch;
         for (int32_t row = 0; row < farlands::ui::debug_report::kRowCount; ++row) {

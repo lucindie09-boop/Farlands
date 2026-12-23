@@ -68,12 +68,12 @@ farlands::skin::Image load_block_image(const std::string& path) {
     return image;
 }
 
-// BlockManager::_ready's own order: the last session's block, then the stone texture, then
-// a white atlas so the painter always has texels.
+// The stone texture, then a white atlas so the painter always has texels. BlockManager's
+// own order also tries `user/current_block.png` first, but that file is untracked local
+// state: a golden made on a machine that has one cannot match a clean checkout, so the
+// probe starts from the shipped texture instead.
 farlands::skin::Image block_start_image() {
-    farlands::skin::Image image = load_block_image("user/current_block.png");
-    if (!image.empty()) return image;
-    image = load_block_image("assets/textures/blocks/stone.png");
+    farlands::skin::Image image = load_block_image("assets/textures/blocks/stone.png");
     if (!image.empty()) return image;
     image.width = kAtlas;
     image.height = kAtlas;

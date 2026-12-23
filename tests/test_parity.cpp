@@ -81,12 +81,14 @@ TEST_CASE("parity beyond: the integer-safe lines are the pinned ones") {
     CHECK(has(text, "[parity] stream final steps=5 radius=6 columns=113 entering=169 "
                     "hash=cfb34902ee4eeec9"));
 
-    // The mob trace's summary: tick counts, blow counts, the loot table's names and the
-    // health endpoints are integers and strings; the %.1f fields are exact halves. The
-    // closing hash folds floats, so it is left to the Godot diff.
+    // The mob trace's summary: tick counts, blow counts, the health endpoints and the
+    // sample count are integers and exact halves; the %.1f fields are data values. Two
+    // spans are left to the Godot diff: the loot bracket, because `LootRegistry::roll`
+    // draws on `std::uniform_real_distribution`, which is not portable across STLs, and
+    // the closing hash, which folds floats.
     CHECK(has(text, "[parity] mob final ticks=206 notice=1 blows=5 player=10.0 swings=12 "
-                    "from=150 health=12.0->0.0 dead=1 loot=[silver_coin x2, pebble x4] "
-                    "samples=12 hash="));
+                    "from=150 health=12.0->0.0 dead=1 loot=["));
+    CHECK(has(text, "] samples=12 hash="));
     CHECK(has(text, "[parity] mob hurt landed=4.00 window=20 again=0.00 excess=2.00 "
                     "armored=1.60"));
     CHECK(has(text, "[parity] mob death blows=4 of=6.0 from=20.0 died=75 respawn=20.0"));

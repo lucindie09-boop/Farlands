@@ -175,9 +175,6 @@ void scripted_checks(std::string& out, uint64_t& hash) {
         runup_query.runup_ticks = mob_jump::kRunupTicks;
         mob_jump::Query flat_query;
         flat_query.speed = 0.2;
-        const int32_t jumped = (mob_jump::wants_jump(step_query) ? 1 : 0) +
-                               (mob_jump::wants_jump(corner_query) ? 1 : 0) +
-                               (mob_jump::wants_jump(runup_query) ? 1 : 0);
         char line[256];
         std::snprintf(line, sizeof(line),
                       "[parity] mob jump step=%d corner=%d runup=%d flat=%d of=4",

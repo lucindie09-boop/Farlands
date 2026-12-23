@@ -20,12 +20,13 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 
 namespace VoxelEngine {
 namespace mob_rig {
 
 // Three clips, by name: the order a blend tree keeps them in.
-enum class Clip : std::size_t { kIdle = 0, kWalk, kRun, kCount };
+enum class Clip : std::uint8_t { kIdle = 0, kWalk, kRun, kCount };
 
 struct BlendWeights {
     float weight[static_cast<std::size_t>(Clip::kCount)] = {1.0f, 0.0f, 0.0f};

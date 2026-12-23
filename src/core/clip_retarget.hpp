@@ -18,13 +18,14 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <string_view>
 #include <vector>
 
 namespace farlands {
 namespace retarget {
 
-enum class Part : std::size_t {
+enum class Part : std::uint8_t {
     kRoot = 0,
     kLegLeft,
     kLegRight,

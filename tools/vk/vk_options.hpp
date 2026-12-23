@@ -225,6 +225,9 @@ struct Options {
     // `--no-mouse-capture`: the cursor is never hidden or confined, however the run is
     // shaped -- for scripted runs whose window must not steal the pointer.
     bool no_mouse_capture = false;
+    // `--measure-delay N`: settled frames the stats skip before they start counting, so
+    // a benchmark's window is the steady state and not the fill's tail.
+    int32_t measure_delay = 0;
     // Opens the pause column (`--pause`) or settings menu (`--menu`) at startup.
     bool menu = false;
     bool pause = false;

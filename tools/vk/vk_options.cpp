@@ -365,6 +365,7 @@ constexpr Spec kSpecs[] = {
     {"--mob-loot-demo", Kind::True, offsetof(Options, mob_loot_demo)},
     {"--mob-crowd", Kind::Int32, offsetof(Options, mob_crowd)},
     {"--no-mouse-capture", Kind::True, offsetof(Options, no_mouse_capture)},
+    {"--measure-delay", Kind::Int32, offsetof(Options, measure_delay)},
     {"--mob-spawn", Kind::True, offsetof(Options, mob_spawn)},
     {"--debug-screen", Kind::True, offsetof(Options, debug_screen)},
     {"--chunk-borders", Kind::True, offsetof(Options, chunk_borders)},

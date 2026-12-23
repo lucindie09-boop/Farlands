@@ -183,6 +183,8 @@ jobs that run on every push.
   standing frame with 500 goblins on the `--mob-crowd` summon ring). Each gates
   the wall mean and p99 -- the worst-1% boundary the mean hides -- against
   `v1_bench_baseline.txt` at 2x ceilings, with `--runs N` for a median of
-  launches. It runs the release build uncapped in an isolated `--user` dir and
-  passes `--no-mouse-capture`, so the window never takes the pointer; local-only
+  launches. It runs the release build uncapped in an isolated `--user` dir,
+  passes `--no-mouse-capture` so the window never takes the pointer, and skips
+  the first 1200 settled frames (`--measure-delay`) so each window is steady
+  state, not the spawn area's tail; local-only
   like `scons timings`, and the `timing-gate` job runs its `--selftest` too.

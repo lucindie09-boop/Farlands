@@ -404,10 +404,14 @@ void GameSession::draw() {
                        drawn, streamed.get(), now, *env,
                        static_cast<int32_t>(inventory.get_selected_block()));
 
-    // Warm-up and the fill are not the flight's worst case.
-    const bool measuring = streamed ? streamed->totals().settled : warmup_frames <= 0;
-    if (!measuring) {
+    // Warm-up and the fill are not the flight's worst case. `--measure-delay` then skips
+    // a run of settled frames before the stats count, so a benchmark's window is the
+    // steady state and not the spawn area's tail.
+    const bool settled = streamed ? streamed->totals().settled : warmup_frames <= 0;
+    if (!settled) {
         if (!streamed && warmup_frames > 0) --warmup_frames;
+    } else if (settled_frames < options->measure_delay) {
+        ++settled_frames;
     } else if (frame.delta_ms > 0.0) {
         const uint32_t draws = device->drawn_surfaces();
         const uint32_t vertices = device->drawn_vertices();

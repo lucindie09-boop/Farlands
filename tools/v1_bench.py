@@ -51,6 +51,11 @@ RD = 32
 FLY_SECS = 20
 STILL_FRAMES = 1800
 CROWD = 500
+# Settled frames skipped before the stats count (~1 s at the settled frame rate):
+# the spawn area's tail -- the player's drop, the first stats print, the crowd's
+# one-time placement -- is a different distribution from the steady state the
+# scenarios exist to measure, and at 1800 frames it was most of the "still" window.
+MEASURE_DELAY = 1200
 # Ceilings sit this far above the median, like timings_baseline.txt's 1.5x: frame tails
 # on a shared desktop swing wider than boot numbers do, so the factor is 2x and --runs
 # exists for the day a single launch is not enough.
@@ -91,7 +96,7 @@ def run_scenario(binary, name, args, log_dir, tag):
     with tempfile.TemporaryDirectory(prefix="farlands-bench-user-") as user_dir:
         command = [str(binary), "--novsync", "--novalidation",
                    "--window", WINDOW, "--user", user_dir,
-                   "--no-mouse-capture"] + args
+                   "--no-mouse-capture", "--measure-delay", str(MEASURE_DELAY)] + args
         print("  %s%s: %s" % (name, "" if tag is None else " (%s)" % tag,
                               " ".join(args)), flush=True)
         done = subprocess.run(command, capture_output=True, text=True,

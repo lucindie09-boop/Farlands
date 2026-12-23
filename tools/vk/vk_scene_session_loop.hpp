@@ -126,6 +126,8 @@ struct GameSession {
     bool mob_crowd_done = false;
     int32_t fps_cap = 0;
     int32_t warmup_frames = 0;
+    // `--measure-delay`'s countdown: settled frames the stats have not counted yet.
+    int32_t settled_frames = 0;
     float cover_fade = 0.0f;
     farlands::ui::BootPhase boot_phase = farlands::ui::BootPhase::kConfig;
     float look_sensitivity = 0.0f;

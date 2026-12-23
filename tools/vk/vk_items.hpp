@@ -157,6 +157,9 @@ public:
                  const VoxelEngine::ChunkMap* world = nullptr) const;
 
     [[nodiscard]] int32_t count() const { return static_cast<int32_t>(drops_.size()); }
+    // The piles themselves, for the trace's once-a-second census: id, block, count and where
+    // each one is. Read-only; nothing here steps or takes.
+    [[nodiscard]] const std::vector<ItemDrop>& piles() const { return drops_; }
     // The nearest pile within `reach` blocks of `from` flat, and no further than `reach` above or
     // below it: what a body walking to its loot aims at. False when there is none, which is the
     // usual case.

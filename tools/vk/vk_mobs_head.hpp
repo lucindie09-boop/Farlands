@@ -41,6 +41,9 @@ inline constexpr double kTurnPerTick = 0.1745;
 // this share of the way to its target per TICK, blended by the frame's own share of a tick, so a
 // 144 Hz display turns smoothly instead of stepping at the 20 Hz decisions.
 inline constexpr double kTurnEase = 0.3;
+// `goblin_config.hpp`'s kTurnSettled: how close the drawn yaw must be to its target before a
+// parked body stops paying for the ease (`_process`'s render_frames(false) gate).
+inline constexpr double kTurnSettled = 0.001;
 
 // `goblin_config.hpp`'s idle-look numbers, copied the same way: the glance's chance and hold,
 // the watch's chance, range and hold, the walk look's distance and droop, the sway, and the

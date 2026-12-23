@@ -79,6 +79,10 @@ private:
         mutable std::mutex mutex;
         std::shared_ptr<const NavField> field;
         NavNode goal{};
+        // The goal the HELD field was built for; `goal` is the last build's trigger and can be
+        // ahead of it while a build is in flight. A field answers only asks within
+        // kGoalMoveBlocks of this, or it would walk a crowd to where the target used to stand.
+        NavNode built_goal{};
         bool has_goal = false;
         bool building = false;
         // The body the held field (and any build in flight) was made for.

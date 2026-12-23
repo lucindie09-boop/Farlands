@@ -13,6 +13,7 @@
 #include "engine/item_body_solver.hpp"
 #include "mesh/mesh_builder_types.hpp"
 #include "tools/vk/vk_item_art.hpp"
+#include "tools/vk/vk_nav_trace.hpp"
 #include "tools/vk/vk_overlay.hpp"
 #include "tools/vk/vk_skin_pass.hpp"
 #include "tools/vk/vk_ui.hpp"
@@ -152,6 +153,11 @@ void ItemDrops::spawn(int32_t block_id, int32_t count, const farlands::Vec3& at,
     drop.draw_size = std::max({body.size.x, body.size.y, body.size.z});
     drop.half = body.half;
     drops_.push_back(drop);
+    char buf[160];
+    std::snprintf(buf, sizeof(buf), "DROP pile %d block %d x%d at %.2f,%.2f,%.2f", drop.id,
+                  block_id, count, static_cast<double>(at.x), static_cast<double>(at.y),
+                  static_cast<double>(at.z));
+    nav_trace::say(buf);
 }
 
 namespace {

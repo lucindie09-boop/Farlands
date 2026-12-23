@@ -120,12 +120,13 @@ int32_t MobSim::spawn_many(int32_t count, const std::string& name, const farland
                 int32_t ground = 0;
                 if (!column_ground(*map, x, z, origin.y, ground)) continue;
                 const farlands::Vec3 at{x, static_cast<float>(ground) + 1.0f, z};
-                // The game's `_yaw_facing_player` on the new body: atan2(-dir.x, -dir.z).
+                // The game's `_yaw_facing_player` on the new body, in this build's own yaw
+                // convention (`mob_head::yaw_to`): the model's -Z onto the mob-to-player line.
                 const float dir_x = origin.x - at.x;
                 const float dir_z = origin.z - at.z;
                 if (!spawn_at(name, at)) continue;
                 MobBody& body = *bodies_.back();
-                body.facing = std::atan2(-static_cast<double>(dir_x), -static_cast<double>(dir_z));
+                body.facing = std::atan2(static_cast<double>(dir_x), -static_cast<double>(dir_z));
                 body.facing_target = body.facing;
                 ++made;
             }

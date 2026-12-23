@@ -30,6 +30,7 @@ class ThreadPool;
 class ChunkMap;
 namespace nav {
 struct NavNode;
+struct PathResult;
 }
 }
 
@@ -85,7 +86,9 @@ public:
     // one walk, the sleep policy over the whole crowd with its wake budget, the push solve against
     // every other body and the torches it carries. Called after the 20 Hz decisions and before
     // the sim, so a body parked this frame does not move.
-    void crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye, double delta);
+    // `drops` is the frame's own item pile, for a body the damage drain kills.
+    void crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye, double delta,
+                    ItemDrops& drops);
     [[nodiscard]] int32_t asleep_count() const;
     // The crowd's own numbers for the F3 mob page: the torches it carries, the plans this frame
     // drained, and how far the nearest body is from `eye`.
@@ -160,6 +163,11 @@ private:
     // (`tools/vk/vk_mobs_head.*`). The body turns toward what it is walking at; the head turns the
     // rest of the way toward the eye it is looking at, inside the game's own limits.
     void update_look(MobBody& body, const farlands::Vec3& eye, bool look_at_player);
+    // The drawn-frame ease (`goblin_frame.cpp`'s `turn` plus the head's own): the facing and
+    // the head chase their targets by this frame's share of a tick. `drive` runs it for every
+    // body that is not dead -- a parked one included, until its turn settles, which is the
+    // game's `_process` running on until `render_frames(false)`.
+    void ease_turned(MobBody& body, double delta);
     // The spawn rule, once per 20 Hz tick (`tools/vk/vk_mobs_spawn.cpp`): asks the rule in
     // `core/mob_spawn_rule.hpp`, finds the ground, and puts a body there through `spawn_at`.
     void spawn_if_due(const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye, double delta,
@@ -204,12 +212,33 @@ private:
                    double max_ms, int32_t node_scale);
     // A landed route answer, `body.route` already filled: the role's own bookkeeping, split
     // so the loot errand's half lives beside its pile helpers (`vk_mob_loot_run.cpp`).
-    void route_answered(MobBody& body, const char* role, bool found, bool truncated);
-    // Support cells -> `body.route` through `cells_to_waypoints`, then `route_answered`.
+    // `traced` is the game's source check: a shared-field answer is the flow segment and
+    // prints no ASK/PLAN pair; `trace_route` is the RAW answer for the PLAN line (the
+    // walked route has the head cells skipped already); the last three are the worker
+    // result's own numbers for the line's `ms=`/`exp=`/`error=` slots.
+    void route_answered(MobBody& body, const char* role, bool found, bool truncated,
+                        bool traced, const std::vector<farlands::Vec3>* trace_route,
+                        double search_ms, int64_t expansions, const char* error);
+    // Support cells -> `body.route` through the head-skip and `cells_to_waypoints`, then
+    // `route_answered`. `result` carries the worker answer's stats (null for the
+    // field-less synchronous plan); `map` is what a cut-off stroll's re-aim asks against.
     void accept_route(MobBody& body, const char* role,
                       const std::vector<VoxelEngine::nav::NavNode>& cells, bool found,
-                      bool truncated);
+                      bool truncated, bool traced,
+                      const VoxelEngine::nav::PathResult* result,
+                      const VoxelEngine::ChunkMap& map);
     void loot_answered(MobBody& body);
+    // The route's own clocks, for EVERY role (`_advance_ticks`' route branch in
+    // `vk_mob_fight.cpp`): the level slip, the gap that has to close, and the persistent
+    // re-ask a refused route is owed. Split out of `step_body` for the function cap.
+    void route_clocks(MobBody& body, const VoxelEngine::ChunkMap& map,
+                      const farlands::Vec3& feet);
+    // The run-away's wish and its plan (`run_away` + `_update_enemy`'s flee branch, in
+    // `vk_mob_flee.cpp`): the transition drops the chase's route, the sprint is a route
+    // the planner answers or the plain away line when it does not.
+    void flee_wish(MobBody& body, const VoxelEngine::ChunkMap& map,
+                   const farlands::Vec3& feet, const farlands::Vec3& enemy_at, float flat,
+                   bool mob_wet, bool was_fleeing);
 
     std::vector<std::unique_ptr<MobBody>> bodies_;
     // The run's own clock for the spawn rule: ticks, not frames, so a slow frame does not spawn

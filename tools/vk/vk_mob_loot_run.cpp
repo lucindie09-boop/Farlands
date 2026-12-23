@@ -158,6 +158,11 @@ void MobSim::take_loot(MobBody& body, ItemDrops& drops, const VoxelEngine::Chunk
                 body.loot_ignore_until = body.fight_tick + kLootIgnoreTicks;
                 body.loot_ignore_reach = kLootIgnoreReach;
                 std::printf("[v1] mob: %s throws the %s back\n", body.name.c_str(), name_of(id));
+                char buf[192];
+                std::snprintf(buf, sizeof(buf), "LOOT %s threw %s back at %.2f,%.2f,%.2f",
+                              body.name.c_str(), name_of(id), static_cast<double>(at.x),
+                              static_cast<double>(at.y), static_cast<double>(at.z));
+                nav_trace::say(buf);
                 break;
             }
         }
@@ -166,17 +171,35 @@ void MobSim::take_loot(MobBody& body, ItemDrops& drops, const VoxelEngine::Chunk
     }
     if (body.main_hand > 0) return;
     // The take (`goblin_loot.cpp`'s take gate): the pile the errand NAMED, the game's own two
-    // reaches asked from the feet, and only while standing on the ground. Exactly one item
-    // comes out of it -- `take_one`, not the player's whole-pile pickup.
+    // reaches asked from the feet, and only while standing on the ground. The reach is the
+    // GATE, not the take's own filter -- `loot_travel` asks `take_one` only inside it, so a
+    // pile still walked to is not an empty answer that cancels the errand every tick.
+    // Exactly one item comes out of it -- `take_one`, not the player's whole-pile pickup.
     if (body.loot_target_id <= 0 || body.main_hand > 0) return;
     const farlands::Vec3 feet = body.sim.get_position();
     if (!body.sim.is_on_floor()) return;
+    farlands::Vec3 pile{};
+    if (!drops.item_position(body.loot_target_id, pile)) return;
+    const double flat = std::hypot(static_cast<double>(pile.x) - feet.x,
+                                   static_cast<double>(pile.z) - feet.z);
+    const double dy = static_cast<double>(pile.y) - feet.y;
+    if (!VoxelEngine::mob_loot::in_reach(flat, dy)) return;
     const int32_t taken_id = drops.take_one(feet, kLootReach, kLootTakeHeight, body.loot_hand,
                                             body.loot_target_id, map);
     if (taken_id <= 0) {
         // The pile moved out of the take between the gate and the call, or its cell turned
         // liquid. Do not remember the point: the pile may be one step away, and a point memory
         // is what used to hide a live pile for ten seconds.
+        {
+            char buf[192];
+            std::snprintf(buf, sizeof(buf),
+                          "LOOT %s take came back empty at %.2f,%.2f,%.2f pile %.2f,%.2f,%.2f",
+                          body.name.c_str(), static_cast<double>(feet.x),
+                          static_cast<double>(feet.y), static_cast<double>(feet.z),
+                          static_cast<double>(pile.x), static_cast<double>(pile.y),
+                          static_cast<double>(pile.z));
+            nav_trace::say(buf);
+        }
         body.looting = false;
         body.loot_target_id = 0;
         body.loot_deadline = 0;
@@ -234,6 +257,14 @@ void MobSim::take_loot(MobBody& body, ItemDrops& drops, const VoxelEngine::Chunk
     body.loot_repath_ticks = 0;
     body.loot_route_length = 0.0f;
     std::printf("[v1] mob: %s looted %d %s\n", body.name.c_str(), count, name_of(id));
+    {
+        char buf[192];
+        std::snprintf(buf, sizeof(buf), "LOOT %s took %s x%d at %.2f,%.2f,%.2f",
+                      body.name.c_str(), name_of(id), static_cast<int>(count),
+                      static_cast<double>(feet.x), static_cast<double>(feet.y),
+                      static_cast<double>(feet.z));
+        nav_trace::say(buf);
+    }
     std::fflush(stdout);
 }
 
@@ -280,6 +311,13 @@ void MobSim::loot_forget(MobBody& body, ItemDrops& drops, farlands::Vec3 at, dou
     // BY VALUE, and it matters: every caller passes the pile's own position, and cancel_loot
     // clears the fields below -- a const& would follow them there and remember the wrong point
     // (`goblin_loot.cpp`'s own note on the same trap).
+    {
+        char buf[192];
+        std::snprintf(buf, sizeof(buf), "LOOT %s forgot pile at %.2f,%.2f,%.2f reach=%.1f",
+                      body.name.c_str(), static_cast<double>(at.x), static_cast<double>(at.y),
+                      static_cast<double>(at.z), reach);
+        nav_trace::say(buf);
+    }
     cancel_loot(body, drops);
     body.loot_ignore_at = at;
     body.loot_ignore_until = body.fight_tick + kLootIgnoreTicks;
@@ -426,19 +464,12 @@ void MobSim::loot_errand(MobBody& body, const VoxelEngine::ChunkMap& map, const 
         return;
     }
 
-    // The walk: along the route when there is one, standing when the plans answered empty --
-    // the game's own answer for a pile nothing can stand on.
-    body.wish = farlands::Vec3{};
+    // The walk is the steer's own (`vk_mob_steer.cpp`): it ran above while the route had
+    // cells left, so its wish -- the slide, the corner press, the hop -- is already
+    // `body.wish`. With nothing left to walk the errand stands on the pile, the game's
+    // own answer for a pile nothing can stand on.
+    if (route_empty) body.wish = farlands::Vec3{};
     body.state = "looting";
-    if (!route_empty) {
-        const farlands::Vec3& next = body.route[body.route_at];
-        const float dx = next.x - feet.x;
-        const float dz = next.z - feet.z;
-        const float length = std::hypot(dx, dz);
-        if (length > 1e-4f) {
-            body.wish = farlands::Vec3{dx / length, 0.0f, dz / length};
-        }
-    }
 }
 
 } // namespace detail

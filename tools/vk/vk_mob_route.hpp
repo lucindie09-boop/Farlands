@@ -63,6 +63,40 @@ inline constexpr int32_t kChaseRepathMax = 11;
 inline constexpr int32_t kChaseWaitTicks = 60;
 inline constexpr int32_t kHuntScanTicks = 10;
 
+// Walking a route (`goblin_config.hpp`'s "Walking a route" and "Water" blocks, word for
+// word): the probes' reach, the arrival test, the blocked/rise/hop clocks, the swim's
+// lip give-up and shore scan, the plan timeout and the failed-answer retry. The rules
+// themselves are `vk_mob_steer.cpp`'s port of `goblin_move.cpp`/`goblin_ground.cpp`.
+inline constexpr double kStepProbe = 0.45;
+inline constexpr double kFallProbe = 3.0;
+inline constexpr double kClimbRise = 0.5;
+inline constexpr double kRouteLevelSlack = 3.5;
+inline constexpr double kCornerPress = 0.6;
+inline constexpr double kCornerJumpLead = 0.4;
+inline constexpr int32_t kReplanAfterBlockedTicks = 4;
+inline constexpr double kHopLeadTicks = 2.5;
+inline constexpr double kHopMinSpeed = 0.078;
+inline constexpr int32_t kRunupTicks = 8;
+inline constexpr int32_t kHopRunupLimit = 3;
+inline constexpr double kArriveDistance = 0.45;
+inline constexpr double kArriveHeight = 0.35;
+inline constexpr int32_t kPlanTimeoutTicks = 40;
+inline constexpr int32_t kLipGiveUpTicks = 30;
+inline constexpr int32_t kRiseGiveUpTicks = 40;
+inline constexpr int32_t kRiseRefusalTicks = 200;
+inline constexpr int32_t kFailedRetryTicks = 20;
+inline constexpr int32_t kShoreReach = 12;
+inline constexpr int32_t kShoreRescanTicks = 20;
+// The run-away's (`goblin_config.hpp`'s fight block): how far off it aims, the height the
+// aim carries, and how far down `_stand_over` scans for ground it can stand on.
+inline constexpr double kFleeRadius = 8.0;
+inline constexpr double kFleeScanDown = 8.0;
+inline constexpr double kStrollUp = 4.0;
+// The step/climb probes are solved as a player's box, not the goblin's shorter one
+// (`goblin_ground.cpp`'s probe_box).
+inline constexpr double kProbeBodyWidth = 0.6;
+inline constexpr double kProbeBodyHeight = 1.8;
+
 // The loot errand's, same file: the scan's five-tick rest, the pile search's flat radius and
 // height bound, the take's own two reaches, the repath cadence and move threshold, the
 // ten-second deadline, the one-second near-miss, and the spot a failure forgets for 200 ticks.

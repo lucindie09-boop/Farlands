@@ -59,6 +59,39 @@ struct MobBody {
     farlands::Vec3 planned_goal{};
     bool has_planned_goal = false;
     int32_t chase_wait_ticks = 0;
+    // The walk's own clocks and memory (`goblin_move.cpp`/`goblin_ground.cpp`), the game's
+    // fields under V1's names: `blocked_ticks_`, the rise clock's head/gap/since, the hop's
+    // run-up cell and count and back-off direction (`runup_ticks` above is its countdown),
+    // the swim's lip clock and shore cell, the refused rise and its expiry, the plan's
+    // standing-cell anchor (`planned_from_`), the ask's tick (`job_tick_`), the persistent
+    // re-plan ask (`needs_replan_`), and the jump the walk asked for this tick.
+    int32_t blocked_ticks = 0;
+    farlands::Vec3 rise_head{};
+    bool has_rise_head = false;
+    double rise_gap = 0.0;
+    uint64_t rise_ticks = 0;
+    farlands::Vec3 runup_cell{};
+    bool has_runup_cell = false;
+    int32_t runups_used = 0;
+    farlands::Vec3 runup_dir{};
+    int32_t lip_ticks = 0;
+    farlands::Vec3 shore_cell{};
+    int32_t shore_ticks = 0;
+    farlands::Vec3 refused_head{};
+    bool has_refused_head = false;
+    uint64_t refused_until = 0;
+    farlands::Vec3 route_from{};
+    bool has_route_from = false;
+    uint64_t route_job_tick = 0;
+    bool replan_pending = false;
+    // The goal a route was asked for and the role it was asked under (`goal_`/`plan_role_`):
+    // remembered even when the ask was refused, because the persistent re-ask
+    // (`needs_replan_`) walks back to it. `has_route_goal` is `goal_ != 0`.
+    const char* plan_role = "";
+    bool has_route_goal = false;
+    // The cut-off stroll's one re-aim (`stroll_reaimed_`): the first truncated idle answer
+    // asks again at the body's own level, the second gives the goal up.
+    bool stroll_reaimed = false;
     // The chase's escalating search budget (`goblin_plan.cpp`): a plan that answers empty or
     // cut-off doubles what the next one may spend, from kChaseMaxMs up to
     // kChaseBudgetLimitMs, and a whole answer spends it back down. The multiplier lands on
@@ -103,10 +136,11 @@ struct MobBody {
     double idle_time = 0.0;
     double speed = 0.0;  // blocks a second, this frame's own
     bool reported = false;
-    // The jump (core/mob_jump): how many it has taken, and how long it has run at the step it
-    // is trying to climb. Both are the rule's own state, not the sim's.
+    // The jump the walk asked for this tick (`jump_`): spent by the frame's sim pass,
+    // which queues it on the body. `runup_ticks` below is the hop's back-off countdown.
     int32_t jumps = 0;
     int32_t runup_ticks = 0;
+    bool jump_pressed = false;
     // The idle stroll (core/mob_stroll): the wait before the next roll, and whether the route
     // it is walking was picked by that roll rather than by a chase.
     int32_t idle_ticks = 0;
@@ -137,8 +171,17 @@ struct MobBody {
     int32_t gaze_ticks = 0;
     double sway = 0.0;
     // The run-away's scatter (`run_away`'s `randf_range(-0.45, 0.45)`), re-rolled on the
-    // chase's own repath clock so the sprint does not jitter every tick.
+    // chase's own repath clock so the sprint does not jitter every tick -- it aims the
+    // ROUTE, never the direct wish, which is the plain away line.
     float flee_angle = 0.0f;
+    // Whether the last decision was a run-away (`fleeing_`): the transition into it drops
+    // the chase's plan and zeroes the repath clock, and the chase's own clocks stand down
+    // while it is set.
+    bool fleeing = false;
+    // The corner jump's target (`leap_target_`): the route cell a slide-around rise jumped
+    // at, so the landing tick can say whether the arc carried it there.
+    farlands::Vec3 leap_target{};
+    bool has_leap_target = false;
     // Where the body is DRAWN: the sim's own two tick positions blended by its accumulator
     // fraction, which is the same `get_render_position` the player body draws with. The sim
     // keeps the pair, so it is two TICK positions and not the last two frames: at 144 Hz

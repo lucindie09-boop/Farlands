@@ -64,8 +64,14 @@ std::vector<NavNode> NavFieldService::route(ThreadPool& pool, const NavNode& fro
             start = true;
         }
         // A field built for another body is not this body's answer: its clearance is the wrong
-        // one, so the caller is sent to its own search instead of walking a route it cannot take.
-        field = other_body ? nullptr : state_->field;
+        // one. Neither is one built for another goal: `route` follows the field's own gradient,
+        // so an ask the field does not match would be walked to where the target used to stand.
+        const bool goal_matches =
+            state_->field != nullptr &&
+            std::abs(goal.x - state_->built_goal.x) <= kGoalMoveBlocks &&
+            std::abs(goal.y - state_->built_goal.y) <= kGoalMoveBlocks &&
+            std::abs(goal.z - state_->built_goal.z) <= kGoalMoveBlocks;
+        field = (other_body || !goal_matches) ? nullptr : state_->field;
     }
 
     if (start) start_build(pool, goal, body_height);
@@ -102,6 +108,7 @@ void NavFieldService::start_build(ThreadPool& pool, const NavNode& goal, float b
                 state->building = false;
                 state->builds += 1;
                 state->built_ms = now_ms();
+                state->built_goal = goal;
                 // A field for a goal that cannot be anchored is no field: keeping the previous
                 // one would walk this crowd to where the target used to stand.
                 state->field = ok ? std::shared_ptr<const NavField>(field) : nullptr;

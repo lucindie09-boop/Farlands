@@ -47,6 +47,7 @@ class Overlay;
 
 namespace detail {
 
+class ItemDrops;
 class MobSim;
 
 namespace nav_trace {
@@ -86,6 +87,11 @@ void report(int32_t index, const char* name, const char* mode, int32_t cells_lef
 void tick(const MobSim& mobs, const VoxelEngine::ChunkMap* map,
           const farlands::Vec3* player_feet, double delta);
 
+// Once a second, from `MobSim::drive` beside `tick`: one event line a live pile -- id, block,
+// count, where it is and how fast it still moves -- so a dropped item's whole life (the throw,
+// the roll, the merge, the take) is in the file rather than only its birth.
+void piles(const ItemDrops& drops, double delta);
+
 // A plan asked for and the route it answered with: the game's ASK/PLAN pair, in its column
 // format where V1 has the number (`node_cap` is the field's own bound; the answer's `found` is
 // a non-empty route and `end` the last waypoint's feet cell). `plan_asked` answers the job
@@ -97,9 +103,11 @@ int32_t plan_asked(const char* role, const farlands::Vec3& from, const farlands:
 // The answer is the route itself: `found` is a non-empty route, `nodes` its size, `end` the last
 // waypoint's feet cell and `path` the first cells the way the game prints them. `truncated` is
 // the worker answer's own flag -- a budget ran out and the route is a usable partial. `job` is
-// the number `plan_asked` answered, 0 for an answer that never had an ask line.
+// the number `plan_asked` answered, 0 for an answer that never had an ask line. The last three
+// are the worker result's own numbers, printed in the game's `ms=`/`exp=`/`error=` slots.
 void plan_answered(const char* role, const std::vector<farlands::Vec3>& route, bool truncated,
-                   int32_t job);
+                   int32_t job, double search_ms = 0.0, int64_t expansions = 0,
+                   const char* error = "");
 
 // A route dropped with its reason word: counted for the summary's `route drops:` line and said
 // as an event, the game's `trace_route_dropped` pair.

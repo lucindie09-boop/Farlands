@@ -11,6 +11,7 @@
 
 #include "core/block_types.hpp"
 #include "core/mob_rig.hpp"
+#include "engine/player_damage.hpp"
 // The player is a body in the push solve, so this file needs its whole type and not the
 // forward declaration `vk_mobs.hpp` carries.
 #include "tools/vk/vk_player.hpp"
@@ -20,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <random>
 #include <vector>
 
 namespace vk1 {
@@ -27,10 +29,14 @@ namespace detail {
 
 namespace {
 
-// How many bodies the crowd keeps awake at once. The game's own `MobCrowd::kSleepBudget` is
-// twenty-four -- the number of bodies allowed inside the cutoff at once -- and this is the same
-// line: a crowd a player can see move without every one of thirty bodies paying for a route.
-constexpr int32_t kAwakeBudget = 24;
+// The cutoff budget the LIVE path uses. `goblin.cpp` configures the crowd's `MobSleep` with
+// `sleep_knobs()`, whose `cutoff_budget` is 0 -- so `sleep_cutoff` answers INF on every run and
+// `run_sleep`'s line is the radius alone: nothing inside SLEEP_RADIUS + hysteresis can park,
+// whatever the crowd's size. The twenty-four-body ranking (`MobCrowd::kSleepBudget`,
+// `refresh_cutoff`, `sleep_cutoff`) feeds the SCRIPT path's `sleep_awake_distance`, and
+// `native_sleep` is on, so it never runs. Reading the script number here parked a whole crowd
+// at point blank; the budget that binds in the game is this one.
+constexpr int32_t kCutoffBudget = 0;
 // The game's physics frame: `MobSleep::run` is a `_physics_process` call and Godot's default
 // tick is 60 Hz, so the wake budget of eight is per 1/60 s, not per rendered frame.
 constexpr double kSleepStep = 1.0 / 60.0;
@@ -51,8 +57,12 @@ bool ground_solid(void* ctx, int slot) {
     const int32_t y = static_cast<int32_t>(std::floor(at.y)) - 1;
     const int32_t z = static_cast<int32_t>(std::floor(at.z));
     if (y < 0 || y >= VoxelEngine::WORLD_HEIGHT_Y) return false;
-    return static_cast<VoxelEngine::BlockID>(context->map->get_block_world(x, y, z)) !=
-           VoxelEngine::BlockIDs::AIR;
+    const VoxelEngine::BlockID id =
+        static_cast<VoxelEngine::BlockID>(context->map->get_block_world(x, y, z));
+    // `CollisionResolver::is_solid_at`'s own test -- "solid" is what stops a body, so a liquid
+    // or any non-solid block under the feet is NOT support and the probe wakes the body.
+    return id != VoxelEngine::BlockIDs::AIR &&
+           VoxelEngine::BlockRegistry::get_instance().get_block(id).stops_bodies();
 }
 
 } // namespace
@@ -79,10 +89,41 @@ int32_t MobSim::asleep_count() const {
     return asleep;
 }
 
-void MobSim::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye, double delta) {
+void MobSim::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye, double delta,
+                        ItemDrops& drops) {
     // The map the draw shades from, kept for the same reason `drive` keeps it: the crowd is the
     // last thing to see this frame's world before the frame is recorded.
     map_ = &map;
+
+    // The game's damage drain (`MobSleep::run`'s per-body `consume_damage`, run for EVERY
+    // registered body, parked ones included): a parked body is not stepped, so the queue is the
+    // only place a hit the sim took -- a fall, a drown, a touch -- can ever land. V1's player
+    // swings bypass the queue (`player_swing` applies the hurt itself), so what arrives here is
+    // the environment's own. `_take_hurt`'s arithmetic: armor-mitigated through the same
+    // `reduce_damage` the binding's `mitigate` uses, half-hearts off the fight, and a death
+    // through the same finish a blow takes.
+    for (const std::unique_ptr<MobBody>& body : bodies_) {
+        if (body->dead) continue;
+        const VoxelEngine::DamageEvents damage = body->sim.consume_damage_events();
+        if (damage.health_delta <= 0.0f) continue;
+        VoxelEngine::DamageSource source;
+        source.kind = VoxelEngine::DamageKind::Generic;
+        source.amount = damage.health_delta;
+        VoxelEngine::DamageInputs inputs;
+        inputs.armor_points = body->attributes->armor;
+        const float cost =
+            VoxelEngine::reduce_damage(damage.health_delta, source, inputs).total;
+        const VoxelEngine::mob_loop::HitResult hit =
+            VoxelEngine::mob_loop::take_player_hit(body->fight, cost);
+        std::printf("[v1] mob: %s hurt by the world for %.1f (%.1f through armor %.1f): "
+                    "%.1f -> %.1f%s\n",
+                    body->name.c_str(), static_cast<double>(damage.health_delta),
+                    static_cast<double>(cost), static_cast<double>(body->attributes->armor),
+                    static_cast<double>(hit.before), static_cast<double>(hit.after),
+                    hit.died ? ", it dies" : "");
+        std::fflush(stdout);
+        if (hit.died) finish_death(*body, drops);
+    }
 
     std::vector<MobBody*> live;
     live.reserve(bodies_.size());
@@ -114,15 +155,17 @@ void MobSim::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& 
         distances[i] = static_cast<float>(std::sqrt(dx * dx + dy * dy + dz * dz));
     }
 
-    // The game's `refresh_cutoff` runs every kCutoffEvery physics frames -- twelve at 60 Hz,
-    // five times a second -- and ranks against the last answer between refreshes. V1 refreshes
-    // on the same clock: the distances are still walked every frame, the nth-nearest is not.
+    // The game's `MobSleep::run` re-ranks its cutoff every `kCutoffEvery` runs -- twelve at
+    // 60 Hz, five times a second -- and ranks against the last answer between refreshes. V1
+    // refreshes on the same clock: the distances are still walked every frame, the nth-nearest
+    // is not. With `kCutoffBudget` 0 the answer is INF and the ranking never binds; the cadence
+    // stays so a configured budget would behave the same.
     cutoff_accum_ += delta;
     float cutoff = cutoff_;
     if (cutoff_accum_ >= 0.2) {
         cutoff_accum_ -= 0.2;
         cutoff = VoxelEngine::sleep_cutoff(
-            distances.data(), static_cast<int>(distances.size()), kAwakeBudget);
+            distances.data(), static_cast<int>(distances.size()), kCutoffBudget);
         cutoff_ = cutoff;
     }
 
@@ -133,7 +176,10 @@ void MobSim::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& 
     std::vector<bool> busy(live.size(), false);
     std::vector<bool> on_ground(live.size(), false);
     for (size_t i = 0; i < live.size(); ++i) {
-        busy[i] = live[i]->has_target || live[i]->route_at < live[i]->route.size();
+        // `sleep_parked`'s own three refusals: a route being walked, a plan still out
+        // (`job_ != 0`), or an enemy. A body waiting on an answer is not parked.
+        busy[i] = live[i]->has_target || live[i]->route_at < live[i]->route.size() ||
+                  live[i]->route_job != 0;
         on_ground[i] = live[i]->sim.is_on_floor();
         const farlands::Vec3 velocity = live[i]->sim.get_velocity();
         speeds[i] = static_cast<float>(
@@ -157,7 +203,10 @@ void MobSim::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& 
     // whole ticks the frame earned; a frame-rate change cannot become a wake-rate change. The
     // policy's own accumulators ride on `body->sleep`, written back below, so a second tick
     // continues where the first left off rather than restarting the clocks.
-    sleep_accum_ += delta;
+    // The debt is capped at the engine's own physics catch-up (`max_physics_steps_per_frame`,
+    // eight): Godot runs this once per physics tick and never owes more than that a frame,
+    // so a hitch cannot spend thirty wake budgets and half a minute of park timers at once.
+    sleep_accum_ = std::min(sleep_accum_ + delta, 8.0 * kSleepStep);
     int32_t sleep_ticks = 0;
     while (sleep_accum_ >= kSleepStep) {
         sleep_accum_ -= kSleepStep;
@@ -188,6 +237,22 @@ void MobSim::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& 
                     // A parked body holds no speed: the pose reads it, and a body drawn running
                     // on the spot behind a wall is the one thing a park must not look like.
                     body.speed = 0.0;
+                    // `set_asleep(true)`'s own tail (`goblin_sleep.cpp`): a stare does not
+                    // survive sleep -- the look, its hold and the watch on the player reset,
+                    // and the head's limits go to rest so the settle ease walks it home. An
+                    // errand's own state (looting, the pile's id) is NOT cleared: the game
+                    // keeps it, and the errand resumes or expires on the wake.
+                    body.looking = false;
+                    body.look_ticks = 0;
+                    body.gazing = false;
+                    body.gaze_ticks = 0;
+                    body.head.limit_yaw = 0.0;
+                    body.head.limit_pitch = 0.0;
+                    // The ground probe's period starts staggered, not in step (`set_asleep`'s
+                    // `randf() * kSleepSupportEvery`): a parked crowd must not all probe the
+                    // same frame.
+                    body.sleep.support = static_cast<float>(
+                        std::uniform_real_distribution<double>(0.0, knobs.support_every)(rng_));
                 } else if (results[i].change == VoxelEngine::SleepChange::kWake) {
                     body.asleep = false;
                     ++woke;
@@ -208,14 +273,12 @@ void MobSim::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& 
     // crowd separates from itself here, and from the player, who is one of the bodies (see below).
     std::vector<VoxelEngine::PushBody> push_bodies;
     push_bodies.reserve(live.size() + 1);
-    // `-1` is the player. The player IS a body in this solve -- `entity_push.hpp` says so: "the
-    // player is a body in the list rather than a special case" -- and a mob that walks into them
-    // has to be pushed off rather than sharing their cell. Their own share of the delta goes
-    // through `PlayerBody::push`, which is the sim's own `push` (the entity half of a body's
-    // motion), so the player is leaned on by the pack exactly as the pack is by the player.
+    // Every live body is in the solve, parked ones included: the game's `solve` lists every
+    // registered sim and skips a parked one only as a MOVER -- it still stands in the way and
+    // shoves the awake bodies around it. Excluding it here was a ghost mob others walked
+    // through. `-1` is the player, as before.
     std::vector<int32_t> push_index;
     for (size_t i = 0; i < live.size(); ++i) {
-        if (live[i]->asleep) continue;
         VoxelEngine::PushBody body;
         body.feet = feet[i];
         body.size = VoxelEngine::PlayerSim::STANDING_SIZE;
@@ -232,7 +295,10 @@ void MobSim::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& 
     // The game's shove runs once a 20 Hz tick (`MobCrowd::push_tick`, from the build's own
     // `_physics_process`), not once a frame. Applying it every frame made the collision three
     // times too strong at 60 fps and about seven at 144; the clock below is the tick's.
-    push_accum_ += delta;
+    // Capped the way the game's `solve_accum_` is -- one period plus this frame, debt discarded
+    // -- so a hitch cannot owe twenty pushes at once.
+    push_accum_ = std::min(push_accum_ + delta,
+                           VoxelEngine::mob_loop::kTickSeconds + delta);
     int32_t push_ticks = 0;
     while (push_accum_ >= VoxelEngine::mob_loop::kTickSeconds) {
         push_accum_ -= VoxelEngine::mob_loop::kTickSeconds;
@@ -263,6 +329,9 @@ void MobSim::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& 
                     ++pushed;
                     continue;
                 }
+                // A parked body is an obstacle, not a mover (`MobCrowd::solve`'s own skip):
+                // its delta is computed so it shoves the awake ones, and it is not moved.
+                if (live[static_cast<size_t>(push_index[i])]->asleep) continue;
                 live[static_cast<size_t>(push_index[i])]->sim.push(deltas[i]);
                 ++pushed;
             }
@@ -326,9 +395,9 @@ void MobSim::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& 
 
     if (!crowd_reported_) {
         crowd_reported_ = true;
-        std::printf("[v1] crowd: %d bodies, awake budget %d, cutoff %.1f blocks, wake budget %d, "
-                    "%d torches, %d route answers this frame\n",
-                    static_cast<int>(live.size()), kAwakeBudget,
+        std::printf("[v1] crowd: %d bodies, cutoff budget %d, cutoff %.1f blocks, wake budget "
+                    "%d, %d torches, %d route answers this frame\n",
+                    static_cast<int>(live.size()), kCutoffBudget,
                     static_cast<double>(cutoff), knobs.wake_slots_per_frame, torches,
                     route_drained_);
         std::fflush(stdout);

@@ -5,6 +5,7 @@
 
 #include "tools/vk/vk_ghost.hpp"
 #include "tools/vk/vk_mobs.hpp"
+#include "tools/vk/vk_nav_trace_internal.hpp"
 #include "tools/vk/vk_overlay.hpp"
 
 #include <algorithm>
@@ -22,6 +23,13 @@
 namespace vk1 {
 namespace detail {
 namespace nav_trace {
+
+using internal::append_capped;
+using internal::kMaxLines;
+using internal::kSampleSeconds;
+using internal::Recorder;
+using internal::rec;
+using internal::stamp;
 
 namespace {
 
@@ -145,9 +153,8 @@ void report(int32_t index, const char* name, const char* mode, int32_t cells_lef
 // ---------------------------------------------------------------------------
 namespace {
 
-// The game's own numbers (`nav_trace.hpp`): the file's caps and the player tracker's clocks.
-constexpr int32_t kMaxLines = 4000;
-constexpr double kSampleSeconds = 1.0;
+// The recorder's own state and helpers live in `vk_nav_trace_internal.hpp` (the pile census
+// shares them from `vk_nav_trace_piles.cpp`); what is here is this file's own constants.
 constexpr int32_t kSampleMobs = 16;
 constexpr int32_t kConsoleTail = 40;
 constexpr int32_t kConsoleSamples = 6;
@@ -157,47 +164,6 @@ constexpr int32_t kPlayerScanDown = 8;
 constexpr double kPlayerStep = 0.2;
 constexpr double kStillSampleSeconds = 0.25;
 constexpr int32_t kPathCellsShown = 6;
-
-struct Recorder {
-    bool enabled = false;
-    std::chrono::steady_clock::time_point start{};
-    int32_t job = 0;
-    int32_t plans = 0;
-    int32_t found = 0;
-    int32_t truncated = 0;
-    int32_t failed = 0;
-    std::vector<std::string> events;
-    std::vector<std::string> player_lines;
-    std::vector<std::string> samples;
-    std::unordered_map<std::string, int32_t> drops;
-    // The player tracker (`nav_trace_player.cpp`): last feet, last map, the still clock and
-    // the sample clock.
-    bool has_last = false;
-    farlands::Vec3 last_at{};
-    std::string last_map;
-    double still_timer = 0.0;
-    double next_sample = 0.0;
-};
-
-Recorder& rec() {
-    static Recorder state;
-    return state;
-}
-
-double now_seconds(const Recorder& r) {
-    return std::chrono::duration<double>(std::chrono::steady_clock::now() - r.start).count();
-}
-
-std::string stamp(const Recorder& r) {
-    char buf[32];
-    std::snprintf(buf, sizeof(buf), "%7.2fs ", now_seconds(r));
-    return buf;
-}
-
-void append_capped(std::vector<std::string>& lines, const std::string& line, int32_t cap) {
-    lines.push_back(line);
-    while (static_cast<int32_t>(lines.size()) > cap) lines.erase(lines.begin());
-}
 
 std::string cell_text(const farlands::Vec3& at) {
     char buf[48];
@@ -374,7 +340,8 @@ int32_t plan_asked(const char* role, const farlands::Vec3& from,
 }
 
 void plan_answered(const char* role, const std::vector<farlands::Vec3>& route,
-                   bool truncated, int32_t job) {
+                   bool truncated, int32_t job, double search_ms, int64_t expansions,
+                   const char* error) {
     Recorder& r = rec();
     if (!r.enabled) return;
     const bool found = !route.empty();
@@ -404,6 +371,11 @@ void plan_answered(const char* role, const std::vector<farlands::Vec3>& route,
     if (route.size() > shown) {
         line += " (+" + std::to_string(route.size() - shown) + ")";
     }
+    // The game's own tail: ` ms=X.X exp=N error="..."`.
+    char tail[160];
+    std::snprintf(tail, sizeof(tail), " ms=%.1f exp=%lld error=\"%s\"", search_ms,
+                  static_cast<long long>(expansions), error != nullptr ? error : "");
+    line += tail;
     append_capped(r.events, line, kMaxLines);
 }
 

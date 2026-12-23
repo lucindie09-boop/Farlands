@@ -21,6 +21,8 @@
 #include "core/mob_swim.hpp"
 #include "engine/player_damage.hpp"
 #include "tools/vk/vk_mob_route.hpp"
+#include "tools/vk/vk_mob_steer.hpp"
+#include "tools/vk/vk_mob_steer_internal.hpp"
 #include "tools/vk/vk_nav_trace.hpp"
 #include "tools/vk/vk_items.hpp"
 #include "tools/vk/vk_player.hpp"
@@ -83,6 +85,81 @@ bool in_liquid(const VoxelEngine::ChunkMap& map, const farlands::Vec3& at) {
 
 } // namespace
 
+// The route's own clocks, for EVERY role (`_advance_ticks`' route branch in the game): the
+// level slip, the gap that has to close, and the persistent re-ask a refused route is owed.
+// They count for a stroll and a loot errand exactly as they do for a chase.
+void MobSim::route_clocks(MobBody& body, const VoxelEngine::ChunkMap& map,
+                          const farlands::Vec3& feet) {
+    if (body.route_at >= body.route.size()) return;
+    // Only while STANDING: a body in the air is not at its route's level by
+    // definition, and a plan made while falling anchors its start on the ground
+    // the fall is headed for. A plan whose next cell is not at this body's level
+    // cannot be walked, and asking again from the same cell gets the same answer:
+    // a chase re-asks, a stroll drops the goal and stands (`_route_level_ok`).
+    if (body.sim.is_on_floor() && !steer::level_ok(body.route[body.route_at], feet)) {
+        if (body.has_target) {
+            body.replan_pending = true;
+            body.giveup.last_reason = "the ground moved (level slip)";
+        } else {
+            route_drop_traced(body, "the ground moved (level slip)", feet);
+            abandon_route(body);
+            body.has_route_goal = false;
+            body.has_planned_goal = false;
+        }
+    }
+    // The gap to the route's NEXT CELL has to close by more than kStuckProgress a
+    // tick or the stuck count runs -- the player gap is not the measure, because a
+    // body pressing a wall while the player stands still is not getting closer to
+    // anything it walks.
+    if (body.route_at < body.route.size()) {
+        const farlands::Vec3& wp = body.route[body.route_at];
+        const float wgap = std::hypot(wp.x - feet.x, wp.z - feet.z);
+        if (body.giveup.best_gap <= 0.0f || wgap < body.giveup.best_gap - kStuckProgress) {
+            body.giveup.best_gap = wgap;
+            body.giveup.stalled_ticks = 0;
+        } else if (++body.giveup.stalled_ticks > kStuckTicks) {
+            body.giveup.stalled_ticks = 0;
+            body.replan_pending = true;
+            body.giveup.replans += 1;
+            body.giveup.last_reason = "not getting closer (stuck)";
+            std::printf("[v1] route: %s not getting closer, re-planning (gap %.1f)\n",
+                        body.name.c_str(), static_cast<double>(body.giveup.best_gap));
+            std::fflush(stdout);
+        }
+    }
+    // `needs_replan_`'s ask: a route the walk refused -- blocked, a lost plan, a level
+    // slip -- is asked again from the goal it was walking to, on the repath clock. A
+    // fight waits its own ticks first; anything else asks on the next one. The budget
+    // is the role's own: a chase's escalates, the others ask once at theirs.
+    if (body.replan_pending && body.route_job == 0 && body.has_route_goal &&
+        body.route_at < body.route.size() &&
+        !(body.has_target && body.repath_ticks > 0)) {
+        body.replan_pending = false;
+        std::uniform_int_distribution<int32_t> repath(kChaseRepathMin, kChaseRepathMax);
+        body.repath_ticks = repath(rng_);
+        body.giveup.best_gap = 0.0f;
+        body.blocked_ticks = 0;
+        int32_t expansions = kStrollExpansions;
+        double max_ms = kStrollPlanMs;
+        int32_t node_scale = 1;
+        if (std::strcmp(body.plan_role, "chase") == 0) {
+            const int32_t scale = body.chase_search_scale;
+            expansions = kChaseExpansions * scale;
+            max_ms = kChasePlanMs * scale;
+            node_scale = scale;
+        } else if (std::strcmp(body.plan_role, "loot") == 0) {
+            expansions = kLootExpansions;
+            max_ms = kLootPlanMs;
+        } else if (std::strcmp(body.plan_role, "flee") == 0) {
+            // `run_away` asks with the chase's numbers, un-escalated.
+            expansions = kChaseExpansions;
+            max_ms = kChasePlanMs;
+        }
+        ask_route(body, map, feet, body.route_goal, body.plan_role, expansions, max_ms,
+                  node_scale);
+    }
+}
+
 void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye,
                      const farlands::Vec3& wish, PlayerBody* player, ItemDrops& drops) {
     if (body.dead) return;
@@ -90,6 +167,25 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     const VoxelEngine::BehaviorProfile* profile =
         VoxelEngine::BehaviorRegistry::get_instance().for_mob(body.name);
     if (profile == nullptr) return;
+
+    // A plan that never came back is a body that never asks again, because every
+    // re-ask waits on `route_job == 0`. The job is forgotten and a new plan is owed
+    // (`expire_plan`, `goblin_plan.cpp`); the ask itself happens on the normal clocks.
+    if (body.route_job != 0) {
+        const uint64_t now = body.sim.get_tick_count();
+        if (now - body.route_job_tick > kPlanTimeoutTicks) {
+            char buf[160];
+            std::snprintf(buf, sizeof(buf), "PLAN lost after %llu ticks (job=%llu)",
+                          static_cast<unsigned long long>(now - body.route_job_tick),
+                          static_cast<unsigned long long>(body.route_job));
+            nav_trace::say(buf);
+            body.route_job = 0;
+            body.route_role = "";
+            body.route_trace_job = 0;
+            body.replan_pending = true;
+            body.giveup.last_reason = "the plan never came back";
+        }
+    }
 
     const farlands::Vec3 feet = body.sim.get_position();
     // Water first: the stroke is the jump control (`goblin_move.cpp:76-79`), and every walking
@@ -131,28 +227,27 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
         player != nullptr && in_liquid(map, player->position());
 
     // The route, when the fight is not already in reach: the game's own clocks
-    // (`goblin_think.cpp`). The gap has to close by more than kStuckProgress a tick or the
-    // stuck count runs; past kStuckTicks the body asks for a new plan -- which itself waits a
-    // random kChaseRepathMin..kChaseRepathMax ticks and only when the route is empty or the
-    // target moved a block. A body whose plans keep answering empty gets kChaseWaitTicks of
+    // (`goblin_think.cpp`). The gap to the route's NEXT CELL has to close by more
+    // than kStuckProgress a tick or the stuck count runs -- the player gap is not
+    // the measure, because a body pressing a wall while the player stands still
+    // is not getting closer to anything it walks. Past kStuckTicks the body asks
+    // for a new plan -- which itself waits a random kChaseRepathMin..kChaseRepathMax
+    // ticks and only when the route is empty, the target moved a block, or a clock
+    // above asked. A body whose plans keep answering empty gets kChaseWaitTicks of
     // patience before `_give_up` ends the fight, checked once the policy has spoken below.
     ++body.fight_tick;
-    constexpr float kWaypointReach = 0.55f;
-    const bool chasing_now = body.has_target && gap > profile->reach;
-    bool force_replan = false;
+    // A run-away is not a chase: the flee branch owns the repath clock while `fleeing_` is
+    // set, the way `_update_enemy` returns before the chase's clocks ever read it.
+    const bool chasing_now =
+        body.has_target && gap > profile->reach && !body.fleeing;
+    route_clocks(body, map, feet);
+
+    // The chase's own clocks (`goblin_think.cpp`): the re-plan delay, the target-moved
+    // check and the escalating budget. One ask at a time per body (`vk_mob_paths.cpp`):
+    // the shared field answers on the spot, a worker job lands on a later frame, and the
+    // route is replaced THEN -- the old one is walked while the answer is out. A wet
+    // fight never asks: the answer would anchor on dry ground the target is not on.
     if (chasing_now) {
-        if (body.giveup.best_gap <= 0.0f || gap < body.giveup.best_gap - kStuckProgress) {
-            body.giveup.best_gap = gap;
-            body.giveup.stalled_ticks = 0;
-        } else if (++body.giveup.stalled_ticks > kStuckTicks) {
-            body.giveup.stalled_ticks = 0;
-            force_replan = true;
-            body.giveup.replans += 1;
-            body.giveup.last_reason = "not getting closer (stuck)";
-            std::printf("[v1] route: %s not getting closer, re-planning (gap %.1f)\n",
-                        body.name.c_str(), static_cast<double>(body.giveup.best_gap));
-            std::fflush(stdout);
-        }
         if (body.repath_ticks > 0) --body.repath_ticks;
         const bool route_empty = body.route_at >= body.route.size();
         double moved = 1e30;
@@ -162,11 +257,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
             const double dz = static_cast<double>(eye.z) - body.planned_goal.z;
             moved = std::sqrt(dx * dx + dy * dy + dz * dz);
         }
-        // One ask at a time per body (`vk_mob_paths.cpp`): the shared field answers on the
-        // spot, a worker job lands on a later frame, and the route is replaced THEN -- the
-        // old one is walked while the answer is out. A wet fight never asks: the answer
-        // would anchor on dry ground the target is not on.
-        if ((force_replan || route_empty || moved >= 1.0) && body.repath_ticks <= 0 &&
+        if ((route_empty || moved >= 1.0) && body.repath_ticks <= 0 &&
             body.route_job == 0 && !(mob_wet || target_wet)) {
             std::uniform_int_distribution<int32_t> repath(kChaseRepathMin, kChaseRepathMax);
             body.repath_ticks = repath(rng_);
@@ -183,23 +274,11 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
             }
         }
     } else {
-        // Not chasing is a new attempt next time: the clock starts from wherever the body is.
-        body.giveup.best_gap = 0.0f;
-        body.giveup.stalled_ticks = 0;
-        body.has_planned_goal = false;
+        // Not chasing is a new attempt next time: the chase's own clocks start from
+        // wherever the body is. The route's clocks above keep running -- they belong to
+        // the route, not the fight; a run-away keeps its aim for the same reason.
+        if (!body.fleeing) body.has_planned_goal = false;
         body.chase_wait_ticks = 0;
-    }
-    while (body.route_at < body.route.size()) {
-        const farlands::Vec3& next = body.route[body.route_at];
-        // A waypoint is eaten only when the body is at it in height too: one it never climbed to
-        // is a step it still has to take, and eating it on the flat distance alone would drop the
-        // climb from the route.
-        if (std::hypot(next.x - feet.x, next.z - feet.z) < kWaypointReach &&
-            feet.y + 0.6f >= next.y) {
-            ++body.route_at;
-            continue;
-        }
-        break;
     }
 
     // The world's questions, asked here; the body's own health and clock are read from `fight`
@@ -245,6 +324,8 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
 
     const VoxelEngine::mob_loop::Step step =
         VoxelEngine::mob_loop::step(*profile, attributes, state, body.fight);
+    const bool was_fleeing = body.fleeing;
+    body.fleeing = step.flee;
     if (step.hit && player != nullptr) {
         // The game's own receiving entry (`take_mob_hit`): the health chain, and the shove away
         // from the attacker. Sending only `hurt` gave the player no knockback at all.
@@ -254,7 +335,23 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
                     static_cast<double>(player->health()));
         std::fflush(stdout);
     }
-    if (step.give_up || body.fight.dead) body.has_target = false;
+    // `_give_up`: the policy's own end-of-fight -- target, anger, route, plan and goal
+    // all go together. Leaving `route_job` set here would let a stale answer land later
+    // and install a route nobody is walking.
+    if (step.give_up) {
+        body.has_target = false;
+        body.anger_ticks = 0;
+        abandon_route(body);
+        body.has_planned_goal = false;
+        body.has_route_goal = false;
+        body.plan_role = "";
+        body.repath_ticks = 0;
+        body.replan_pending = false;
+        body.blocked_ticks = 0;
+        body.chase_wait_ticks = 0;
+        body.chase_search_scale = 1;
+    }
+    if (body.fight.dead) body.has_target = false;
     // `_give_up`'s patience: plans that keep answering empty get sixty ticks before the fight
     // ends -- the target, the anger and the route all go together. A pressing body and one
     // still in water are walking, not waiting (`goblin_think.cpp`'s chase_wait_ticks_).
@@ -262,11 +359,14 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
         if (++body.chase_wait_ticks > kChaseWaitTicks) {
             body.has_target = false;
             body.anger_ticks = 0;
-            body.route.clear();
-            body.route_at = 0;
-            body.route_job = 0;
+            abandon_route(body);
             body.has_planned_goal = false;
+            body.has_route_goal = false;
+            body.plan_role = "";
             body.repath_ticks = 0;
+            body.replan_pending = false;
+            body.blocked_ticks = 0;
+            body.chase_search_scale = 1;
             body.giveup.gave_up += 1;
             body.giveup.last_reason = "chase patience spent";
             nav_trace::route_dropped("chase patience spent", feet, 0);
@@ -306,6 +406,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
                 const farlands::Vec3 stand{static_cast<float>(goal.x), feet.y,
                                            static_cast<float>(goal.z)};
                 body.strolling = false;
+                body.stroll_reaimed = false;
                 // The answer lands the stroll (`route_answered`'s idle branch): the walk,
                 // the rest clock and the trace's line all wait for it.
                 ask_route(body, map, feet, stand, "idle", kStrollExpansions, kStrollPlanMs, 1);
@@ -319,49 +420,31 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     body.wish = wish;
     body.state = "wandering";
     const float flat = std::hypot(eye.x - feet.x, eye.z - feet.z);
-    // The wet chase (`_update_enemy`'s liquid branch): straight at the target, the route kept
-    // for the swim while the body is in water and dropped on dry land with a wet target.
+    // The wet chase (`_update_enemy`'s liquid branch): a target standing in liquid is a cell a
+    // route cannot answer -- the goal anchors on dry ground -- so on dry land the route is
+    // dropped; in the water itself the swim below walks or swims at it.
     const bool wet_chase = step.chase && (mob_wet || target_wet);
     if (wet_chase && target_wet && !mob_wet) {
-        body.route.clear();
-        body.route_at = 0;
-        body.route_job = 0;
+        abandon_route(body);
+        body.has_planned_goal = false;
     }
+    // In reach the route goes (`stop_walking`): the last pace is walked at the player,
+    // not along a route that is already there.
+    if (step.press) abandon_route(body);
+    const bool route_left = body.route_at < body.route.size();
     const bool routed =
-        !wet_chase && (step.chase || body.strolling || body.looting) &&
-        body.route_at < body.route.size();
-    if (wet_chase) {
-        if (flat > 1e-4f) {
-            body.wish = farlands::Vec3{(eye.x - feet.x) / flat, 0.0f,
-                                       (eye.z - feet.z) / flat};
-        }
-    } else if (routed) {
-        // The planner's own waypoint, which is the one cell it says leads to the player.
-        const farlands::Vec3& next = body.route[body.route_at];
-        const float dx = next.x - feet.x;
-        const float dz = next.z - feet.z;
-        const float length = std::hypot(dx, dz);
-        if (length > 1e-4f) body.wish = farlands::Vec3{dx / length, 0.0f, dz / length};
-    } else if (step.flee && flat > 1e-4f) {
-        // `run_away`: away from the player with a scatter, re-picked on the chase's own repath
-        // clock rather than every tick, so the sprint answers a following player instead of
-        // jittering.
-        if (!chasing_now) {
-            if (body.repath_ticks > 0) --body.repath_ticks;
-            if (body.repath_ticks <= 0) {
-                std::uniform_int_distribution<int32_t> repath(kChaseRepathMin, kChaseRepathMax);
-                body.repath_ticks = repath(rng_);
-                std::uniform_real_distribution<float> scatter(-0.45f, 0.45f);
-                body.flee_angle = scatter(rng_);
-            }
-        }
-        const double ax = static_cast<double>(feet.x - eye.x) / flat;
-        const double az = static_cast<double>(feet.z - eye.z) / flat;
-        const double c = std::cos(static_cast<double>(body.flee_angle));
-        const double s = std::sin(static_cast<double>(body.flee_angle));
-        body.wish = farlands::Vec3{static_cast<float>(ax * c + az * s), 0.0f,
-                                   static_cast<float>(-ax * s + az * c)};
-    } else if (step.chase && flat > 1e-4f) {
+        !wet_chase && (step.chase || body.strolling || body.looting) && route_left;
+    if (!step.flee && (mob_wet || route_left)) {
+        // `_steer`: water swims its route or the shore; dry land walks it -- the hop,
+        // the corner press, the climb and the give-ups all live in vk_mob_steer.
+        SteerContext ctx;
+        ctx.enemy_at = body.has_target ? &eye : nullptr;
+        ctx.wet_target = target_wet;
+        ctx.closing = step.press;
+        steer_route(body, map, feet, &ctx);
+    } else if (step.flee) {
+        flee_wish(body, map, feet, eye, flat, mob_wet, was_fleeing);
+    } else if ((step.chase || step.press) && flat > 1e-4f) {
         // In reach, or no route to walk: straight at the player.
         body.wish = farlands::Vec3{(eye.x - feet.x) / flat, 0.0f, (eye.z - feet.z) / flat};
     }

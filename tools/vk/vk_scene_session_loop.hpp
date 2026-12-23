@@ -122,6 +122,8 @@ struct GameSession {
     // F hands the camera to the fly rig and back; the body keeps walking from where it stood.
     bool free_fly = false;
     bool pond_done = false;
+    // `--mob-crowd` fires once, on the first settled frame (vk_scene_session_loop.cpp).
+    bool mob_crowd_done = false;
     int32_t fps_cap = 0;
     int32_t warmup_frames = 0;
     float cover_fade = 0.0f;

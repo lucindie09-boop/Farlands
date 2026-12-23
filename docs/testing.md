@@ -176,3 +176,13 @@ jobs that run on every push.
 - **`--write`** prints the ceilings a run on your machine would produce and
   **`--selftest`** proves the comparison fires (pass, fail and missing-entry
   paths) without launching a game.
+- **`python tools/v1_bench.py`** is V1's own frame-distribution benchmark, the
+  mean-plus-tail counterpart to `scons timings`: three scenarios on the streamed
+  world at rd 32 and a pinned window -- `still` (a body standing settled), `fly`
+  (the 20 s scripted flight through terrain still streaming) and `crowd` (the
+  standing frame with 500 goblins on the `--mob-crowd` summon ring). Each gates
+  the wall mean and p99 -- the worst-1% boundary the mean hides -- against
+  `v1_bench_baseline.txt` at 2x ceilings, with `--runs N` for a median of
+  launches. It runs the release build uncapped in an isolated `--user` dir and
+  passes `--no-mouse-capture`, so the window never takes the pointer; local-only
+  like `scons timings`, and the `timing-gate` job runs its `--selftest` too.

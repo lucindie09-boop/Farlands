@@ -26,12 +26,33 @@
 
 #include "ui/boot_phase.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <string>
 
 namespace vk1 {
 namespace detail {
+
+namespace {
+
+// `--mob-crowd`'s origin height when the run has no spawned player: the top solid cell
+// of the camera's own column, so `spawn_many`'s ground band has ground to find. The
+// stream camera starts at y 300 looking down -- its "feet" estimate is a kilometre of
+// air otherwise, and the first bench run placed 0 of 500 for exactly that reason.
+float crowd_origin_y(const VoxelEngine::ChunkMap& map, float x, float z) {
+    const int32_t cx = static_cast<int32_t>(std::floor(x));
+    const int32_t cz = static_cast<int32_t>(std::floor(z));
+    for (int32_t y = VoxelEngine::WORLD_HEIGHT_Y - 1; y > 0; --y) {
+        if (map.get_block_world(cx, y, cz) !=
+            static_cast<int>(VoxelEngine::BlockIDs::AIR)) {
+            return static_cast<float>(y) + 1.0f;
+        }
+    }
+    return 0.0f;
+}
+
+} // namespace
 
 GameSession::GameSession(Window* window, Context* context, SceneResources* resources,
                          const Options* options)
@@ -248,7 +269,7 @@ void GameSession::update() {
     cover_fade = detail::advance_title_cover(resources->passes.hud().launcher(), title_before,
                                              run_launcher.title_up, cover_fade, dt);
     detail::step_capture(*window, resources->passes.hud(), body.get(), free_fly,
-                         run_launcher.title_up);
+                         run_launcher.title_up, options->no_mouse_capture);
     if (streamed) {
         // Whatever the menu changed this frame, applied to the knobs that own it.
         const detail::MenuKnobs knobs{device.get(), env.get(), streamed.get(), &look_sensitivity, window,
@@ -292,6 +313,25 @@ void GameSession::update() {
                               &boot_phase, &pond_done, &resources->viewmodel,
                               &resources->third_person};
     detail::streamed_world_tick(tick, aim);
+    // `--mob-crowd N`: the summon ring once, on the first settled frame -- the same
+    // `spawn_many` the chat's `/spawn` calls, at boot instead of at a key press. The
+    // name is `--mob`'s when given, the goblin the tools place otherwise.
+    if (!mob_crowd_done && streamed != nullptr && options->mob_crowd > 0 &&
+        streamed->totals().settled) {
+        mob_crowd_done = true;
+        const std::string name = options->mob.empty() ? "goblin" : options->mob;
+        const farlands::Vec3 feet =
+            body != nullptr && body->spawned()
+                ? body->position()
+                : farlands::Vec3{camera.x,
+                                 crowd_origin_y(streamed->chunk_map(), camera.x, camera.z),
+                                 camera.z};
+        const int32_t placed =
+            mobs.spawn_many(options->mob_crowd, name, feet, &streamed->chunk_map());
+        std::printf("[v1] mob-crowd: %d of %d %s placed\n", placed, options->mob_crowd,
+                    name.c_str());
+        std::fflush(stdout);
+    }
     // The camera the picture is drawn with: the eye has already done the aiming
     // above, and third person only moves the view back along the same look ray.
     if (resources->passes.hud().take_third_person_toggle()) detail::toggle_camera_view(camera);

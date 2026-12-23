@@ -1,0 +1,23 @@
+# Farlands V1 frame-time baseline — update after intentional changes, like
+# timings_baseline.txt. Measured by tools/v1_bench.py on the release build
+# (bin/vulkan_v1_release.exe), window 1152x648, rd 32, --novsync --novalidation
+# --no-mouse-capture, isolated --user dir per launch.
+#
+# Format: metric_name max_value
+# If a metric exceeds max_value, `python tools/v1_bench.py` fails.
+#
+# The gated metrics are the wall-clock mean and p99 per scenario: p99 is the
+# worst-1% boundary the mean hides. `still` is a body standing in the settled
+# world, `fly` the 20 s scripted flight through streaming terrain, `crowd` the
+# same standing frame with 500 goblins on the summon ring. Ceilings are 2.0x
+# the 2026-12-23 run on the RTX 5060 Ti desktop (still 0.78/5.56 ms, fly
+# 0.62/2.33 ms, crowd 0.82/5.31 ms avg/p99) — frame tails swing wider than the
+# boot numbers timings_baseline.txt gates, and a single launch is one sample:
+# `python tools/v1_bench.py --runs 3` medians three launches when a number
+# matters.
+still_avg_ms 1.56
+still_p99_ms 11.12
+fly_avg_ms 1.24
+fly_p99_ms 4.66
+crowd_avg_ms 1.64
+crowd_p99_ms 10.62

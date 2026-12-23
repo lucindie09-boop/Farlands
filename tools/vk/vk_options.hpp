@@ -219,6 +219,12 @@ struct Options {
     bool mob_kill = false;
     // `--mob-loot-demo`: one body, one pile at its feet, the take and the throw, printed.
     bool mob_loot_demo = false;
+    // `--mob-crowd N`: the summon ring once, the first settled frame -- `spawn_many`'s
+    // own pattern, the same call the chat's `/spawn` makes. The benchmark's crowd case.
+    int32_t mob_crowd = 0;
+    // `--no-mouse-capture`: the cursor is never hidden or confined, however the run is
+    // shaped -- for scripted runs whose window must not steal the pointer.
+    bool no_mouse_capture = false;
     // Opens the pause column (`--pause`) or settings menu (`--menu`) at startup.
     bool menu = false;
     bool pause = false;

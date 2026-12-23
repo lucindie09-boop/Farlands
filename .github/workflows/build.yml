@@ -410,6 +410,12 @@ jobs:
         # comparison, with no Godot binary and no game launch.
         run: python tools/check_timings.py --selftest
 
+      - name: Check the V1 bench's comparison
+        # Same shape as the timing gate: v1_bench.py needs a window and a GPU, so
+        # CI runs its self-test -- the summary parse and the pass/fail/missing
+        # paths -- with no game launch.
+        run: python tools/v1_bench.py --selftest
+
   static-analysis:
     runs-on: ubuntu-latest
     steps:

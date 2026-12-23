@@ -107,9 +107,10 @@ void start_body_skin(SceneResources& resources, const Options& options);
 void maybe_respawn(PlayerBody& body, Hud& hud);
 void toggle_camera_view(Camera& camera);
 
-// The frame's capture request, from the body, the free camera and the title.
+// The frame's capture request, from the body, the free camera, the title and
+// `--no-mouse-capture`, which vetoes it outright.
 void step_capture(Window& window, const Hud& hud, const PlayerBody* body, bool free_fly,
-                  bool title_up);
+                  bool title_up, bool no_capture);
 
 // Fills the chat's hooks from the world above. `/tp` moves the body when there is one
 // and the camera otherwise; `/summon` puts a body at the eye's feet; `/fly` flips the

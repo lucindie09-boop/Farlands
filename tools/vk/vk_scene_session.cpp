@@ -83,8 +83,10 @@ void toggle_camera_view(Camera& camera) {
 }
 
 void step_capture(Window& window, const Hud& hud, const PlayerBody* body, bool free_fly,
-                  bool title_up) {
-    update_capture(window, body != nullptr && !free_fly && !title_up, hud.screen_open());
+                  bool title_up, bool no_capture) {
+    update_capture(window,
+                   !no_capture && body != nullptr && !free_fly && !title_up,
+                   hud.screen_open());
 }
 
 FrameScripts make_frame_scripts(const Options& options, PasteScript& paste, bool* texture_reload,

@@ -77,7 +77,12 @@ uint64_t directory_size(const std::string& path) {
     std::vector<std::string> files;
     if (!farlands::active_platform().list_directory(path, files)) return 0;
     uint64_t total = 0;
-    for (const std::string& file : files) total += file_size_bytes(path + "/" + file);
+    for (const std::string& file : files) {
+        std::string file_path = path;
+        file_path += "/";
+        file_path += file;
+        total += file_size_bytes(file_path);
+    }
     return total;
 }
 
@@ -85,7 +90,10 @@ bool remove_world_cache(const std::string& path, const std::string& name) {
     std::vector<std::string> files;
     if (farlands::active_platform().list_directory(path, files)) {
         for (const std::string& file : files) {
-            farlands::active_platform().remove_file(path + "/" + file);
+            std::string file_path = path;
+            file_path += "/";
+            file_path += file;
+            (void)farlands::active_platform().remove_file(file_path);
         }
     }
     return farlands::active_platform().remove_directory("user://chunks/cache/" + name);
@@ -184,7 +192,7 @@ bool TerrainCache::ensure_open(const TerrainParams& params) {
     key_ = terrain_cache_key(params, terrain_config, biomes, vegetation,
                              block_definitions);
     root_ = "user://chunks/cache/" + key_directory(key_);
-    farlands::active_platform().create_directories(root_);
+    (void)farlands::active_platform().create_directories(root_);
 
     std::vector<std::string> names;
     if (!farlands::active_platform().list_directory(root_, names)) {
@@ -203,7 +211,10 @@ bool TerrainCache::ensure_open(const TerrainParams& params) {
     uint64_t total_bytes = 0;
     for (const std::string& filename : names) {
         if (filename.size() >= 4 && filename.compare(filename.size() - 4, 4, ".tmp") == 0) {
-            farlands::active_platform().remove_file(root_ + "/" + filename);
+            std::string stale_path = root_;
+            stale_path += "/";
+            stale_path += filename;
+            (void)farlands::active_platform().remove_file(stale_path);
             continue;
         }
         int32_t region_x = 0;

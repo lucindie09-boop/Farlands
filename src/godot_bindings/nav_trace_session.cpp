@@ -75,7 +75,7 @@ Array NavTrace::build_provenance() const {
     }
     const PackedStringArray files = dir->get_files();
     for (int64_t i = 0; i < files.size(); ++i) {
-        const String file = files[i];
+        const String& file = files[i];
         if (file.begins_with("~")) continue;
         if (!(file.ends_with(".dll") || file.ends_with(".so") || file.ends_with(".dylib"))) {
             continue;

@@ -96,7 +96,9 @@ using schematic::JsonValue;
         return fallback;
     }
     int64_t out = 0;
-    as_int(value, out);
+    // A present-but-non-numeric field reads as 0, so the false return is the
+    // "present but wrong type" case and is deliberately not reported.
+    (void)as_int(value, out);
     return out;
 }
 
@@ -105,7 +107,8 @@ using schematic::JsonValue;
         return fallback;
     }
     double out = 0.0;
-    as_number(value, out);
+    // Same tolerance as variant_int: wrong type reads as 0, not the fallback.
+    (void)as_number(value, out);
     return out;
 }
 

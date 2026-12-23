@@ -134,7 +134,7 @@ void GoblinModel::init_batch() {
     }
     const Array order = batch_->call("part_order");
     for (int64_t i = 0; i < order.size(); ++i) {
-        const Variant name = order[i];
+        const Variant& name = order[i];
         const Variant found_node = by_name.get(String(name), Variant());
         if (found_node.get_type() == Variant::NIL) {
             continue;

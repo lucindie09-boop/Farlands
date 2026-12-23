@@ -127,7 +127,7 @@ private:
     [[nodiscard]] static bool is_more(const godot::Dictionary& a, const godot::Dictionary& b);
     void join(godot::Dictionary survivor, godot::Dictionary joining);
     void set_count(godot::Dictionary item, int32_t count);
-    static void combine_motion(godot::Dictionary survivor, godot::Dictionary joining);
+    static void combine_motion(godot::Dictionary survivor, const godot::Dictionary& joining);
     [[nodiscard]] double pop_growth(int32_t count) const;
     // --- collecting -----------------------------------------------------------------
     [[nodiscard]] bool try_pickup(const godot::Dictionary& item) const;

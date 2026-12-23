@@ -86,7 +86,8 @@ Vector2 BlockPreview::local_uv_from_mouse() {
             indices.size() >= 3 ? static_cast<int32_t>(indices.size() / 3)
                                 : static_cast<int32_t>(verts.size() / 3);
         for (int32_t t = 0; t < triangles; ++t) {
-            const int32_t i0 = indices.size() >= 3 ? indices[t * 3] : t * 3;
+            const int32_t i0 =
+                indices.size() >= 3 ? indices[static_cast<int64_t>(t) * 3] : t * 3;
             const int32_t i1 = indices.size() >= 3 ? indices[t * 3 + 1] : t * 3 + 1;
             const int32_t i2 = indices.size() >= 3 ? indices[t * 3 + 2] : t * 3 + 2;
             const RayHit hit =

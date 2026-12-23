@@ -78,7 +78,7 @@ public:
     // debug screen that owns a viewport hands it over and gets real numbers; with
     // none set, frame_timing reports the struct it was given rather than a zero
     // that looks like a measurement.
-    void set_viewport(godot::RID viewport);
+    void set_viewport(const godot::RID& viewport);
 
     // -- materials ---------------------------------------------------------
     // A MaterialId is an index into this registry, not an RID: godot-cpp's `get_id()`
@@ -106,7 +106,7 @@ public:
     // Points the device at a world. Every drawable it already holds is re-pointed
     // too, so no caller has to hold an RID just to move an instance to a new
     // scenario (a scene reload carries chunks over).
-    void set_scenario(godot::RID scenario);
+    void set_scenario(const godot::RID& scenario);
 
     // -- leak check --------------------------------------------------------
     // The engine side's answer to the stub's counter: a live handle that was

@@ -24,6 +24,7 @@
 // host has no movement of its own. What changed is the route: the overlay now drains `NavRouteCache` natively,
 // so the once-per-frame poll is not a GDScript static call through a preloaded script.
 class PoseCloneDebug : public godot::Node {
+    // NOLINTNEXTLINE(bugprone-unhandled-self-assignment) - GDCLASS's copy assignment is an intentional no-op; a self-assign is a no-op either way
     GDCLASS(PoseCloneDebug, godot::Node)
 
 public:

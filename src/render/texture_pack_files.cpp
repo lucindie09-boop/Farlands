@@ -62,7 +62,8 @@ std::vector<Pack> list(farlands::Platform& platform, const std::string& root) {
     std::vector<std::string> names;
     if (!platform.list_directory(root, names)) return packs;
     for (const std::string& name : names) {
-        const std::string dir = root + "/" + name;
+        std::string dir = root + "/";
+        dir += name;
         const farlands::FileStat stat = platform.stat(dir);
         if (!stat.exists || !stat.is_dir) continue;
         const std::optional<Pack> pack = read_one(platform, dir);
@@ -73,7 +74,10 @@ std::vector<Pack> list(farlands::Platform& platform, const std::string& root) {
 
 std::optional<std::string> pack_texture_path(farlands::Platform& platform, const Pack& pack,
                                              const std::string& texture_name) {
-    const std::string path = pack.root_dir + "assets/textures/" + texture_name + ".png";
+    std::string path = pack.root_dir;
+    path += "assets/textures/";
+    path += texture_name;
+    path += ".png";
     if (platform.stat(path).exists) return path;
     return std::nullopt;
 }
@@ -84,7 +88,11 @@ std::string resolve_face(farlands::Platform& platform, const Pack* pack,
         const std::optional<std::string> path = pack_texture_path(platform, *pack, texture_name);
         if (path.has_value()) return *path;
     }
-    return builtin_root + "/" + texture_name + ".png";
+    std::string path = builtin_root;
+    path += "/";
+    path += texture_name;
+    path += ".png";
+    return path;
 }
 
 } // namespace texture_packs

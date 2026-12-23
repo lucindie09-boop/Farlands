@@ -56,6 +56,7 @@ double TitleScreen::wordmark_size(double s) {
     }
     for (int32_t pass = 0; pass < 2; ++pass) {
         const double width =
+            // NOLINTNEXTLINE(bugprone-swapped-arguments) - the order is Font::get_string_size's own: text, alignment, width, font_size
             face->get_string_size(wordmark_->get_text(), HORIZONTAL_ALIGNMENT_LEFT, -1,
                                   static_cast<int32_t>(std::round(px)))
                 .x;

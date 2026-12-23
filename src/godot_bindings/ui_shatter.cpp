@@ -40,10 +40,11 @@ PackedByteArray UIShatter::mask_from_texture(const Ref<Texture2D>& tex, const Ve
     if (image.is_null()) {
         return mask;
     }
-    mask.resize(art.x * art.y);
+    mask.resize(static_cast<int64_t>(art.x) * art.y);
     for (int32_t y = 0; y < art.y; ++y) {
         for (int32_t x = 0; x < art.x; ++x) {
-            mask[y * art.x + x] = static_cast<bool>(keep.call(image->get_pixel(x, y))) ? 1 : 0;
+            mask[static_cast<int64_t>(y) * art.x + x] =
+                static_cast<bool>(keep.call(image->get_pixel(x, y))) ? 1 : 0;
         }
     }
     return mask;
@@ -70,12 +71,12 @@ PackedColorArray UIShatter::colours_from_texture(const Ref<Texture2D>& tex,
     if (image.is_null()) {
         return colours;
     }
-    colours.resize(art.x * art.y);
+    colours.resize(static_cast<int64_t>(art.x) * art.y);
     for (int32_t y = 0; y < art.y; ++y) {
         for (int32_t x = 0; x < art.x; ++x) {
             // The texel's own cell, in whole pixels: a float divide and an int cast, so the
             // discard is explicit rather than a warning.
-            colours[y * art.x + x] =
+            colours[static_cast<int64_t>(y) * art.x + x] =
                 image->get_pixel(static_cast<int32_t>(x * image->get_width() /
                                                       static_cast<double>(art.x)),
                                  static_cast<int32_t>(y * image->get_height() /

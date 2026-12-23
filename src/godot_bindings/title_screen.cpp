@@ -346,7 +346,7 @@ void TitleScreen::refresh_footer() {
 
 String TitleScreen::world_detail(const Dictionary& world) {
     const Variant seed_value = world.get("seed", Variant());
-    const String seed_text = seed_value.get_type() == Variant::NIL
+    String seed_text = seed_value.get_type() == Variant::NIL
                                  ? String("new world")
                                  : String("seed ") + String::num_int64(
                                                          static_cast<int64_t>(seed_value));

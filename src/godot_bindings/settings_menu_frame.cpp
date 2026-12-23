@@ -101,6 +101,7 @@ Control* SettingsMenu::build_scrolling_page(const String& title_text, const Arra
     double jump_w = 0.0;
     for (int64_t i = 0; i < jump_names.size(); ++i) {
         const double name_w =
+            // NOLINTNEXTLINE(bugprone-swapped-arguments) - arg order matches get_string_size(text, alignment, width, font_size): width is -1 (no wrap), font_size is the scaled unit font
             art::munro_font()
                 ->get_string_size(String(jump_names[i]), HORIZONTAL_ALIGNMENT_LEFT, -1,
                                   static_cast<int32_t>(kUnitFont * u))

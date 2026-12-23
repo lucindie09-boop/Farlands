@@ -131,7 +131,7 @@ void apply_shape(Pile& pile, ShapeRows& rows) {
 void step_piles(ItemBodySolver& solver, const ShapeRows& rows, std::vector<Pile>& piles,
                 float seconds) {
     const float slice = item_body::kMaxSubstep;
-    const int32_t slices = static_cast<int32_t>(seconds / slice + 0.5f);
+    const int32_t slices = static_cast<int32_t>(std::lroundf(seconds / slice));
     std::vector<farlands::Vec3> positions(piles.size());
     std::vector<farlands::Vec4> rotations(piles.size());
     std::vector<farlands::Vec3> velocities(piles.size());

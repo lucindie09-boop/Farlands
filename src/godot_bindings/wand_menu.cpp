@@ -269,7 +269,7 @@ void Wand::build_schematic_page() {
             // No per-file size on the card on purpose: reading one is a decode, and the
             // big ones are hundreds of milliseconds. The size appears in the state line
             // once a file is chosen, where it is read once.
-            const String entry_name = names[i];
+            const String& entry_name = names[i];
             const String label = SchematicFiles::display_name(entry_name);
             Button* const card = make_tile(label, tile, entry_name);
             if (entry_name == file_name_) {

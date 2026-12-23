@@ -107,7 +107,7 @@ void LiquidTextureLab::measure_flatness() {
     const PackedFloat32Array ramp = settings_.has("ramp")
                                         ? static_cast<PackedFloat32Array>(settings_.get("ramp", PackedFloat32Array()))
                                         : PackedFloat32Array();
-    if (ramp.size() < stops * 4) {
+    if (ramp.size() < static_cast<int64_t>(stops) * 4) {
         return;
     }
     const Array low = ramp_byte(ramp, 0);

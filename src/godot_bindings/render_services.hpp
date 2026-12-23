@@ -20,7 +20,7 @@ namespace VoxelEngine {
 
 class RenderServices {
 public:
-    RenderServices(godot::RID scenario, godot::RID viewport);
+    RenderServices(const godot::RID& scenario, const godot::RID& viewport);
 
     RenderServices(const RenderServices&) = delete;
     RenderServices& operator=(const RenderServices&) = delete;
@@ -30,7 +30,7 @@ public:
     // viewport, and a device that kept the first pair would put every drawable it
     // made afterwards into a scenario the engine no longer draws. Never destroyed
     // (see the .cpp): its destructor would run after the gdextension table is gone.
-    static RenderServices& ensure(godot::RID scenario, godot::RID viewport);
+    static RenderServices& ensure(const godot::RID& scenario, const godot::RID& viewport);
 
     [[nodiscard]] render::RenderDevice* device() { return &device_; }
     [[nodiscard]] render::RenderStats* stats() { return &device_; }

@@ -148,7 +148,7 @@ void Chat::command_give(const PackedStringArray& parts) {
                     String());
         return;
     }
-    const String block_name = parts[1];
+    const String& block_name = parts[1];
     const int32_t block_id = BlockTextures::get_block_id_by_name(block_name);
     if (block_id <= 0 || BlockTextures::is_hidden(block_id)) {
         add_message(String("Unknown block: ") + block_name, detail::color_error(),

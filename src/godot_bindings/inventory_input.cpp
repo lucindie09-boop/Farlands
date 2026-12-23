@@ -282,7 +282,6 @@ int32_t Inventory::quick_transfer_to_zone(int32_t block_id, int32_t count, bool 
                 const int32_t add = std::min(remaining, inv::kMaxStack);
                 set_slot(slot_index, block_id, add);
                 moved += add;
-                remaining -= add;
                 break; // Only one empty slot
             }
         }

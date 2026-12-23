@@ -43,8 +43,14 @@ void BlockRegistry::resolve_block_references(const JsonValue& blocks) noexcept {
             const std::string target_name = block_json::text(d, field);
             const BlockID target = get_block_id_by_name(target_name.c_str());
             if (target == 0) {
-                return "BlockRegistry: unknown " + std::string(field) + " \"" + target_name +
-                       "\" for block \"" + block_name + "\"";
+                std::string message = "BlockRegistry: unknown ";
+                message += field;
+                message += " \"";
+                message += target_name;
+                message += "\" for block \"";
+                message += block_name;
+                message += "\"";
+                return message;
             }
             out = target;
             return std::string();

@@ -60,6 +60,9 @@ enum class Kind : uint8_t {
     kUnknown,
 };
 
+// Parse-result value struct: fields stay grouped by command for readability and
+// the layout is never serialized, hashed or memcpy'd, so the padding costs nothing.
+// NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding)
 struct Command {
     Kind kind = Kind::kNone;
 

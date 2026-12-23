@@ -12,6 +12,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 using godot::Array;
 using godot::BitField;
@@ -33,7 +34,7 @@ godot::AABB box_from(const render::Bounds& bounds) {
 } // namespace
 
 GodotRenderDevice::GodotRenderDevice(RID scenario)
-    : scenario_(scenario), frame_thread_(std::this_thread::get_id()) {
+    : scenario_(std::move(scenario)), frame_thread_(std::this_thread::get_id()) {
     // Slot 0 is never handed out, so an all-zero handle is invalid and an
     // all-zero ChunkRenderData means "nothing on the GPU" without a second flag.
     meshes_.push_back(Slot{});
@@ -132,7 +133,7 @@ render::DrawableHandle GodotRenderDevice::create_drawable() {
     return render::DrawableHandle{index, drawables_[index].generation};
 }
 
-void GodotRenderDevice::set_scenario(RID scenario) {
+void GodotRenderDevice::set_scenario(const RID& scenario) {
     if (scenario == scenario_) return;
     scenario_ = scenario;
     // A drawable takes the scenario when it is created, so the ones already out
@@ -361,7 +362,7 @@ render::MaterialId GodotRenderDevice::material_id(const RID& material) {
     return id;
 }
 
-void GodotRenderDevice::set_viewport(RID viewport) {
+void GodotRenderDevice::set_viewport(const RID& viewport) {
     viewport_ = viewport;
     // Either order has to end with the engine measuring: a viewport handed over
     // after the flag was set must still switch the measurement on.

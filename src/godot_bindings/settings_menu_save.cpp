@@ -26,14 +26,14 @@ void SettingsMenu::save_settings() {
     Node* const crosshair = crosshair_node();
     const Array crosshair_keys = crosshair_defaults_.keys();
     for (int32_t i = 0; i < crosshair_keys.size(); ++i) {
-        const Variant key = crosshair_keys[i];
+        const Variant& key = crosshair_keys[i];
         cfg->set_value("gui", key,
                        crosshair != nullptr ? crosshair->get(key) : crosshair_defaults_[key]);
     }
     Node* const outline = block_outline_node();
     const Array outline_keys = block_outline_defaults_.keys();
     for (int32_t i = 0; i < outline_keys.size(); ++i) {
-        const Variant key = outline_keys[i];
+        const Variant& key = outline_keys[i];
         cfg->set_value("gui", key, outline != nullptr ? outline->get(key)
                                                       : block_outline_defaults_[key]);
     }
@@ -130,7 +130,7 @@ void SettingsMenu::load_settings() {
     if (crosshair != nullptr) {
         const Array keys = crosshair_defaults_.keys();
         for (int32_t i = 0; i < keys.size(); ++i) {
-            const Variant key = keys[i];
+            const Variant& key = keys[i];
             crosshair->set(key, cfg->get_value("gui", key, crosshair_defaults_[key]));
         }
     }
@@ -138,7 +138,7 @@ void SettingsMenu::load_settings() {
     if (outline != nullptr) {
         const Array keys = block_outline_defaults_.keys();
         for (int32_t i = 0; i < keys.size(); ++i) {
-            const Variant key = keys[i];
+            const Variant& key = keys[i];
             outline->set(key, cfg->get_value("gui", key, block_outline_defaults_[key]));
         }
     }

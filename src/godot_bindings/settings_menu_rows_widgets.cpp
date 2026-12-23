@@ -221,11 +221,11 @@ void SettingsMenu::row_value(Control* control, const String& value) {
     }
 }
 
-void SettingsMenu::on_export_section(Dictionary codec) {
+void SettingsMenu::on_export_section(const Dictionary& codec) {
     export_section_code(codec);
 }
 
-void SettingsMenu::on_import_section(Dictionary codec) {
+void SettingsMenu::on_import_section(const Dictionary& codec) {
     import_section_code(codec);
 }
 

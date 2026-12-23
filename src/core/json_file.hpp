@@ -36,9 +36,13 @@ inline bool read_text_file(const std::string& path, std::string& out) {
     }
     out.clear();
     char buffer[4096];
-    size_t got = 0;
-    while ((got = std::fread(buffer, 1, sizeof(buffer), file)) > 0) {
+    for (;;) {
+        const size_t got = std::fread(buffer, 1, sizeof(buffer), file);
+        if (got == 0) break;
         out.append(buffer, got);
+        // A short read means EOF or an error, and either sets a stream state a
+        // further fread would be called in -- so stop here rather than looping.
+        if (got < sizeof(buffer)) break;
     }
     const bool ok = std::ferror(file) == 0;
     std::fclose(file);

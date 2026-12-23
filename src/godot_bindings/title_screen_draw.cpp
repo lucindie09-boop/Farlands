@@ -116,9 +116,11 @@ void TitleScreen::draw_profile() {
     const Vector2 head_at(at.x + 12.0 * s, at.y + 10.0 * s);
     const Rect2 head(head_at, Vector2(26.0, 26.0) * s);
     draw_texture_rect_region(title_ui::skin_texture(), head, Rect2(8.0, 8.0, 8.0, 8.0));
+    // NOLINTNEXTLINE(bugprone-swapped-arguments) - the order is CanvasItem::draw_string's own: font, pos, text, alignment, width, font_size
     draw_string(font_, at + Vector2(44.0, 20.0) * s, "VoxelSteve", HORIZONTAL_ALIGNMENT_LEFT, -1,
                 static_cast<int32_t>(title_ui::kProfileNameUnits * s),
                 title_ui::profile_text());
+    // NOLINTNEXTLINE(bugprone-swapped-arguments) - the order is CanvasItem::draw_string's own: font, pos, text, alignment, width, font_size
     draw_string(font_, at + Vector2(55.0, 34.0) * s, "Online", HORIZONTAL_ALIGNMENT_LEFT, -1,
                 static_cast<int32_t>(title_ui::kProfileSmallUnits * s),
                 title_ui::profile_dim());
@@ -136,6 +138,7 @@ void TitleScreen::draw_friends() {
     const double px = std::max(1.0, std::round(s));
     draw_texture_rect(title_ui::friends_card_texture(), friends_rect_, false);
     const Vector2 at = friends_rect_.get_position();
+    // NOLINTNEXTLINE(bugprone-swapped-arguments) - the order is CanvasItem::draw_string's own: font, pos, text, alignment, width, font_size
     draw_string(font_, at + Vector2(28.0, 20.0) * s, "FRIENDS", HORIZONTAL_ALIGNMENT_LEFT, -1,
                 static_cast<int32_t>(title_ui::kFriendsLabelUnits * s),
                 title_ui::profile_text());
@@ -178,7 +181,7 @@ void TitleScreen::draw_friends() {
             lines.append(String(title_ui::kFriendsEmpty));
             lines.append(String(title_ui::kFriendsReason));
         }
-    } else {
+    } else if (friends_tab_ >= 1 && friends_tab_ <= 2) {
         lines.append(String(title_ui::kFriendsEmptyTab[friends_tab_ - 1]));
     }
     const double top = at.y + title_ui::kFriendsListTop * s;

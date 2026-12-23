@@ -208,7 +208,7 @@ void DebugScreen::set_report_open(bool on) {
     report_build_max_ms_ = 0.0;
     // Seed the engine's window and throw the answer away: the first report covers the time since
     // the previous call, which on a session that never called it is the whole session.
-    call_report();
+    (void)call_report();
     // Throw that answer away, but lay the page out on the report that replaces it: the
     // font/column pairing is cached from this layout.
     refresh_report();

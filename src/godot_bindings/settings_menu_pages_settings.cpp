@@ -73,8 +73,7 @@ Control* SettingsMenu::build_shaders_page(const Array& syncs) {
     for (int64_t i = 0; i < kinds.size(); ++i) {
         const Dictionary kind = kinds[i];
         const String kind_id = kind.get("kind", String());
-        Array writer = syncs;
-        const Array rows = build_shader_rows(writer, kind_id);
+        const Array rows = build_shader_rows(syncs, kind_id);
         if (rows.is_empty()) {
             continue;
         }
@@ -149,8 +148,7 @@ String SettingsMenu::shader_kind_name(const Dictionary& kind) {
 // In particular no switch of its own - that would be the same switch twice, one
 // page apart.
 Control* SettingsMenu::build_shader_page(const Dictionary& definition, const Array& syncs) {
-    Array writer = syncs;
-    const Array rows = build_shader_param_rows(definition, writer);
+    const Array rows = build_shader_param_rows(definition, syncs);
     const String id = definition.get("id", String(""));
     Array inner;
     inner.append(String(""));
@@ -256,7 +254,6 @@ void SettingsMenu::on_shader_page_pressed(const String& id) {
 Array SettingsMenu::build_shader_rows(const Array& syncs, const String& kind) {
     const double u = ui_scale();
     Array rows;
-    Array writer = syncs;
     const Array definitions = shader_definitions();
     for (int64_t i = 0; i < definitions.size(); ++i) {
         const Dictionary definition = definitions[i];
@@ -268,7 +265,7 @@ Array SettingsMenu::build_shader_rows(const Array& syncs, const String& kind) {
         const String label = definition.get("name", id);
         // The switch and the settings icon share the option column, so the switch
         // gives the icon its square and the gap beside it up.
-        const Array option = shader_switch(definition, writer, kUnitOptionW - kUnitRowGap - kUnitUndoW);
+        const Array option = shader_switch(definition, syncs, kUnitOptionW - kUnitRowGap - kUnitUndoW);
         Button* settings_btn = make_icon_button(settings_menu_detail::settings_texture());
         settings_btn->set_tooltip_text(label + String(" settings"));
         settings_btn->connect("pressed",

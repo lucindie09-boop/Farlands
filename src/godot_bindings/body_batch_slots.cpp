@@ -199,7 +199,7 @@ void BodyBatch::ensure_capacity(int32_t count) {
     const int32_t grown = static_cast<int32_t>(steps) * kSlotChunk;
     slot_model_.resize(grown);
     slot_owner_.resize(grown);
-    slot_hands_.resize(grown * 4);
+    slot_hands_.resize(static_cast<int64_t>(grown) * 4);
     slot_nodes_.resize(grown * draw_.size());
     for (int64_t index = 0; index < draw_.size(); ++index) {
         MultiMeshInstance3D* const drawn = drawn_at(draw_, index);

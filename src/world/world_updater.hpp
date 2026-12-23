@@ -27,6 +27,7 @@ namespace VoxelEngine { class ChunkGenerator; }
 #include <unordered_map>
 #include <memory>
 #include <cstdint>
+#include <utility>
 
 namespace VoxelEngine {
 
@@ -79,7 +80,7 @@ public:
     // Asked for each frame, not stored: turning a ShaderMaterial into a device id is
     // the engine's job. At the line cap -- a further member needs a split.
     void set_surface_materials_source(std::function<MeshSurfaceMaterials()> src) {
-        surface_materials_source = src;
+        surface_materials_source = std::move(src);
     }
     void set_seed(int32_t s);
     void set_sea_level(float level);

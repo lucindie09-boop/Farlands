@@ -111,7 +111,10 @@ bool VoxelEngineController::load_world_metadata() {
 
 void bootstrap_block_registry() {
     static std::once_flag registry_init_flag;
-    std::call_once(registry_init_flag, []() {
+    // ERR_PRINT expands to _err_print_error(__FUNCTION__, ...), and inside the
+    // lambda __FUNCTION__ would name the call operator, not this function.
+    const char* const function_name = __FUNCTION__;
+    std::call_once(registry_init_flag, [function_name]() {
         // The loaders walk bytes now (core/json_file.hpp), so the engine reads the
         // file: an exported build keeps data/*.json inside the .pck, where a plain
         // fopen cannot reach them.
@@ -125,11 +128,15 @@ void bootstrap_block_registry() {
         // which is what an absent "shape" key gives them anyway.
         if (!registry.load_shapes_from_json(read_text("res://data/block_shapes.json"), &error)
             && !error.empty()) {
-            ERR_PRINT("BlockRegistry: " + String(error.c_str()));
+            _err_print_error(function_name, __FILE__, __LINE__,
+                             "BlockRegistry: " + String(error.c_str()));
         }
         error.clear();
         if (!registry.load_from_json(read_text("res://data/block_definitions.json"), &error)) {
-            if (!error.empty()) ERR_PRINT("BlockRegistry: " + String(error.c_str()));
+            if (!error.empty()) {
+                _err_print_error(function_name, __FILE__, __LINE__,
+                                 "BlockRegistry: " + String(error.c_str()));
+            }
             registry.initialize_default_blocks();
         }
     });

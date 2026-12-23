@@ -75,7 +75,7 @@ Array LiquidTextureLab::get_thumbs_p() const {
 
 // Updates an existing ImageTexture in place when the shape still matches (no new GPU
 // allocation) and replaces it when it does not.
-Ref<ImageTexture> LiquidTextureLab::swap_texture(Ref<ImageTexture> texture,
+Ref<ImageTexture> LiquidTextureLab::swap_texture(const Ref<ImageTexture>& texture,
                                                  const Ref<Image>& image) {
     if (image.is_null()) {
         return texture;
@@ -249,7 +249,7 @@ void LiquidTextureLab::refresh_load_list(const String& prefer_name) {
     }
     const PackedStringArray files = directory->get_files();
     for (int64_t index = 0; index < files.size(); ++index) {
-        const String file_name = files[index];
+        const String& file_name = files[index];
         if (file_name.ends_with(".json")) {
             load_pick_->add_item(file_name.get_basename());
         }

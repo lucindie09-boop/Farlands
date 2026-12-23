@@ -252,7 +252,8 @@ bool RecipeBook::load_from_json(const std::string& text, std::string* error) {
         const JsonValue& entry = entries[i];
 
         std::string type_str = "shapeless";
-        json_config::as_text(json_config::member(entry, "type"), type_str);
+        // A non-string "type" keeps the shapeless default; failure is fine here.
+        (void)json_config::as_text(json_config::member(entry, "type"), type_str);
 
         // Result (required)
         const JsonValue* result = json_config::member(entry, "result");
@@ -262,7 +263,8 @@ bool RecipeBook::load_from_json(const std::string& text, std::string* error) {
         }
         CraftingRecipe recipe;
         std::string result_block;
-        json_config::as_text(json_config::member(*result, "block"), result_block);
+        // A missing/non-string "block" resolves to AIR below and the entry is skipped.
+        (void)json_config::as_text(json_config::member(*result, "block"), result_block);
         recipe.result.block_id = resolve_name(result_block);
         recipe.result.count =
             static_cast<int>(json_config::variant_int(json_config::member(*result, "count"), 1));
@@ -278,7 +280,7 @@ bool RecipeBook::load_from_json(const std::string& text, std::string* error) {
             if (ingredients != nullptr && ingredients->is_array()) {
                 for (const JsonValue& ingredient : ingredients->items()) {
                     std::string name;
-                    json_config::as_text(&ingredient, name);
+                    (void)json_config::as_text(&ingredient, name);
                     const BlockID id = resolve_name(name);
                     if (id == BlockIDs::AIR) {
                         warn_entry(index, "unknown ingredient, skipped");
@@ -308,7 +310,8 @@ bool RecipeBook::load_from_json(const std::string& text, std::string* error) {
             continue;
         }
         std::string first_row;
-        json_config::as_text(&pattern->items()[0], first_row);
+        // A non-string row reads as empty and is caught by the size check below.
+        (void)json_config::as_text(&pattern->items()[0], first_row);
         const int64_t raw_w = static_cast<int64_t>(first_row.size());
         // The grid is at most 3x3 (the crafting table), so a wider or taller
         // pattern could never be filled — report it instead of loading a
@@ -362,7 +365,7 @@ bool RecipeBook::load_from_json(const std::string& text, std::string* error) {
                     const std::vector<JsonValue>& names = value->items();
                     for (size_t k = 0; k < names.size() && ok; ++k) {
                         std::string name;
-                        json_config::as_text(&names[k], name);
+                        (void)json_config::as_text(&names[k], name);
                         const BlockID id = resolve_name(name);
                         if (id == BlockIDs::AIR) {
                             std::fprintf(stderr,
@@ -383,7 +386,7 @@ bool RecipeBook::load_from_json(const std::string& text, std::string* error) {
                     }
                 } else {
                     std::string name;
-                    json_config::as_text(value, name);
+                    (void)json_config::as_text(value, name);
                     const BlockID id = resolve_name(name);
                     if (id == BlockIDs::AIR) {
                         std::fprintf(stderr,

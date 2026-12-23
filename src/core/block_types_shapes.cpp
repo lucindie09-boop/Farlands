@@ -85,9 +85,14 @@ void parse_parts_array(const JsonValue& arr, std::vector<ShapePart>& out,
             const std::string rule_name = block_json::text(pd, "rule");
             part.rule = shape_rule_from_name(rule_name);
             if (part.rule == ShapeRule::None) {
-                block_json::log_error("BlockRegistry: unknown shape rule \"" + rule_name +
-                                      "\" in " + owner + " part " + std::to_string(i) +
-                                      " — the part stays unconditional");
+                std::string message = "BlockRegistry: unknown shape rule \"";
+                message += rule_name;
+                message += "\" in ";
+                message += owner;
+                message += " part ";
+                message += std::to_string(i);
+                message += " — the part stays unconditional";
+                block_json::log_error(message);
             }
         }
         // The claim follows the geometry: which cell faces the boxes reach is read
@@ -104,9 +109,14 @@ void parse_parts_array(const JsonValue& arr, std::vector<ShapePart>& out,
                     name.is_string() ? name.as_string() : std::string();
                 const uint8_t bit = shape_face_from_name(face_name);
                 if (bit == 0xFF) {
-                    block_json::log_error(
-                        "BlockRegistry: unknown face name \"" + face_name + "\" in " + owner +
-                        " part " + std::to_string(i) + " — expected n, s, e, w, up or down");
+                    std::string message = "BlockRegistry: unknown face name \"";
+                    message += face_name;
+                    message += "\" in ";
+                    message += owner;
+                    message += " part ";
+                    message += std::to_string(i);
+                    message += " — expected n, s, e, w, up or down";
+                    block_json::log_error(message);
                     continue;
                 }
                 mask |= static_cast<uint8_t>(1u << bit);
@@ -301,7 +311,9 @@ bool BlockRegistry::load_shapes_from_json(const std::string& text, std::string* 
             // Variant group (e.g. "stair" -> "n", "s", ...)
             for (const auto& [sub_key, sub_val] : val.members()) {
                 if (!sub_val.is_object()) continue;
-                const std::string full_name = prefix + "/" + sub_key;
+                std::string full_name = prefix;
+                full_name += '/';
+                full_name += sub_key;
                 BlockShape shape;
                 parse_shape_dict(sub_val, shape, full_name);
                 shapes[full_name] = std::move(shape);

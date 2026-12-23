@@ -236,6 +236,9 @@ public:
         std::free(value);
         return true;
 #else
+        // The process environment cannot change under a running program, so the
+        // mt-unsafe read is safe here exactly as the startup getenvs elsewhere are.
+        // NOLINTNEXTLINE(concurrency-mt-unsafe) - env is fixed at process start
         const char* value = std::getenv(key.c_str());
         if (value == nullptr) return false;
         out.assign(value);

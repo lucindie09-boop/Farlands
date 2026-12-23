@@ -175,7 +175,7 @@ void Chat::command_squish(const PackedStringArray& parts) {
         manager->call("set_squish_slice", slice);
         add_message(String("Squish slice ") + String::num_int64(slice) +
                         String(": terrain compressed into y ") +
-                        String::num_int64(slice * chunk_w) + String("-") +
+                        String::num_int64(static_cast<int64_t>(slice) * chunk_w) + String("-") +
                         String::num_int64(slice * chunk_w + chunk_w - 1) +
                         String(". Regenerating."),
                     detail::color_success(), detail::no_spot(), String());
@@ -195,7 +195,8 @@ void Chat::command_squish(const PackedStringArray& parts) {
         const int32_t effective = std::min(span, slices - from_slice);
         add_message(String("Squish span ") + String::num_int64(effective) +
                         String(" slices: terrain compressed into y ") +
-                        String::num_int64(from_slice * chunk_w) + String("-") +
+                        String::num_int64(static_cast<int64_t>(from_slice) * chunk_w) +
+                        String("-") +
                         String::num_int64(from_slice * chunk_w + effective * chunk_w - 1) +
                         String(". Regenerating."),
                     detail::color_success(), detail::no_spot(), String());

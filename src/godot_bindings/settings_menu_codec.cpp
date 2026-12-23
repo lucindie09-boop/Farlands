@@ -290,7 +290,7 @@ PackedByteArray SettingsMenu::decode_section_code(const String& code, const Stri
     if (parts.size() < 2 || String(parts[0]).to_upper() != prefix) {
         return PackedByteArray();
     }
-    const PackedByteArray data = base32_decode(join_tail(parts));
+    PackedByteArray data = base32_decode(join_tail(parts));
     if (data.size() < payload_size + 1 || data.get(0) < 1 || data.get(0) > max_version) {
         return PackedByteArray();
     }

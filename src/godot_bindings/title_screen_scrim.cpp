@@ -91,7 +91,7 @@ void TitleScreen::build_grid() {
     cell_ = cell_size();
     grid_w_ = std::max(1, static_cast<int32_t>(std::ceil(get_size().x / cell_)));
     grid_h_ = std::max(1, static_cast<int32_t>(std::ceil(get_size().y / cell_)));
-    jitter_.resize(grid_w_ * grid_h_);
+    jitter_.resize(static_cast<int64_t>(grid_w_) * grid_h_);
     for (int32_t row = 0; row < grid_h_; ++row) {
         for (int32_t col = 0; col < grid_w_; ++col) {
             const double base = scrim_shade((static_cast<double>(col) + 0.5) * cell_);
@@ -99,7 +99,7 @@ void TitleScreen::build_grid() {
             // the dark end is not patchy: the same relative variation everywhere.
             const double amount =
                 title_ui::kNoiseAlpha * std::clamp(base / title_ui::kPlateAlpha, 0.0, 1.0);
-            jitter_.set(row * grid_w_ + col,
+            jitter_.set(static_cast<int64_t>(row) * grid_w_ + col,
                         static_cast<float>((hash01(col, row) * 2.0 - 1.0) * amount));
         }
     }
@@ -115,7 +115,7 @@ void TitleScreen::build_grid() {
 void TitleScreen::advance(double delta) {
     const Array healing_keys = healing_.keys();
     for (int32_t i = 0; i < healing_keys.size(); ++i) {
-        const Variant key = healing_keys[i];
+        const Variant& key = healing_keys[i];
         const double age = static_cast<double>(healing_.get(key, 0.0)) + delta;
         if (age >= title_ui::kHealTime) {
             healing_.erase(key);
@@ -125,7 +125,7 @@ void TitleScreen::advance(double delta) {
     }
     const Array lifted_keys = lifted_.keys();
     for (int32_t i = 0; i < lifted_keys.size(); ++i) {
-        const Variant key = lifted_keys[i];
+        const Variant& key = lifted_keys[i];
         const Dictionary lift = lifted_.get(key, Dictionary());
         double age = static_cast<double>(lift.get("age", 0.0)) + delta;
         if (age >= title_ui::kLiftLife) {

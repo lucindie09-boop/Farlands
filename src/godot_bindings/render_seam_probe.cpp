@@ -58,9 +58,9 @@ bool fill_chunk_mesh(PackedVector3Array& positions, PackedByteArray& light,
                      PackedByteArray& material, PackedByteArray& uv, PackedInt32Array& indices) {
     positions.resize(kVertexCount);
     indices.resize(kIndexCount);
-    light.resize(kVertexCount * 4);
-    material.resize(kVertexCount * 4);
-    uv.resize(kVertexCount * 4);
+    light.resize(static_cast<int64_t>(kVertexCount) * 4);
+    material.resize(static_cast<int64_t>(kVertexCount) * 4);
+    uv.resize(static_cast<int64_t>(kVertexCount) * 4);
     for (int i = 0; i < kVertexCount; ++i) {
         positions.set(i, godot::Vector3(float(i), 0.0f, 0.0f));
         for (int b = 0; b < 4; ++b) {
@@ -71,8 +71,10 @@ bool fill_chunk_mesh(PackedVector3Array& positions, PackedByteArray& light,
         indices.set(i, i);
     }
     return positions.size() == kVertexCount && indices.size() == kIndexCount &&
-           light.size() == kVertexCount * 4 && material.size() == kVertexCount * 4 &&
-           uv.size() == kVertexCount * 4 && positions.ptr() != nullptr && light.ptr() != nullptr &&
+           light.size() == static_cast<int64_t>(kVertexCount) * 4 &&
+           material.size() == static_cast<int64_t>(kVertexCount) * 4 &&
+           uv.size() == static_cast<int64_t>(kVertexCount) * 4 && positions.ptr() != nullptr &&
+           light.ptr() != nullptr &&
            material.ptr() != nullptr && uv.ptr() != nullptr && indices.ptr() != nullptr;
 }
 
@@ -94,8 +96,8 @@ bool arrays_match(const Array& a, const Array& b, String& detail) {
         return false;
     }
     for (int i = 0; i < a.size(); ++i) {
-        const Variant left = a[i];
-        const Variant right = b[i];
+        const Variant& left = a[i];
+        const Variant& right = b[i];
         if (left.get_type() != right.get_type()) {
             detail = String("field ") + String::num_int64(i) + " type " +
                      String::num_int64(int(left.get_type())) + " vs " +
@@ -198,7 +200,7 @@ Dictionary RenderSeamProbe::compare_chunk_surface() {
     // sides and would have made the comparison vacuous.
     auto vertex_count = [](const Array& arrays) -> int {
         if (arrays.size() <= Mesh::ARRAY_VERTEX) return 0;
-        const Variant slot = arrays[Mesh::ARRAY_VERTEX];
+        const Variant& slot = arrays[Mesh::ARRAY_VERTEX];
         if (slot.get_type() != Variant::PACKED_VECTOR3_ARRAY) return 0;
         return int(PackedVector3Array(slot).size());
     };

@@ -198,7 +198,7 @@ private:
     godot::Node* animator() const;
 
     // --- images -------------------------------------------------------------
-    godot::Ref<godot::ImageTexture> swap_texture(godot::Ref<godot::ImageTexture> texture,
+    godot::Ref<godot::ImageTexture> swap_texture(const godot::Ref<godot::ImageTexture>& texture,
                                                  const godot::Ref<godot::Image>& image);
     [[nodiscard]] godot::Ref<godot::Image> tile_image(const godot::Ref<godot::Image>& image,
                                                      int32_t times) const;

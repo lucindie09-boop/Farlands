@@ -2,7 +2,7 @@
 
 namespace VoxelEngine {
 
-RenderServices::RenderServices(godot::RID scenario, godot::RID viewport)
+RenderServices::RenderServices(const godot::RID& scenario, const godot::RID& viewport)
     : scenario_(scenario), viewport_(viewport), device_(scenario) {
     // The device measures only when a viewport is handed over, and the timing
     // flag is off until the debug screen asks: both are its own defaults, so
@@ -11,7 +11,7 @@ RenderServices::RenderServices(godot::RID scenario, godot::RID viewport)
     device_.set_viewport(viewport_);
 }
 
-RenderServices& RenderServices::ensure(godot::RID scenario, godot::RID viewport) {
+RenderServices& RenderServices::ensure(const godot::RID& scenario, const godot::RID& viewport) {
     static RenderServices* instance = nullptr;
     if (instance == nullptr) {
         instance = new RenderServices(scenario, viewport);

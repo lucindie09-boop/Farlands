@@ -124,13 +124,15 @@ bool ItemRegistry::load_from_json(const std::string& text, std::string* error) {
         // The texture defaults to the item's name, but only when items.json does
         // not state one: an explicitly empty "texture" stays empty, as it did.
         def.texture = name;
-        json_config::as_text(json_config::member(entry, "texture"), def.texture);
+        // An absent "texture" keeps the name default; a non-string one clears it,
+        // which is what the ignored return already did.
+        (void)json_config::as_text(json_config::member(entry, "texture"), def.texture);
 
         // Optional "tool" stats: {"class": "pickaxe", "tier": 1, "speed": 2.0}.
         // Missing/empty class leaves the item a plain non-tool object.
         if (const schematic::JsonValue* tool = json_config::member(entry, "tool")) {
             std::string tool_class;
-            json_config::as_text(json_config::member(*tool, "class"), tool_class);
+            (void)json_config::as_text(json_config::member(*tool, "class"), tool_class);
             if (!tool_class.empty()) {
                 def.tool.tool_class = tool_class;
                 def.tool.tier = static_cast<int32_t>(
@@ -152,7 +154,7 @@ bool ItemRegistry::load_from_json(const std::string& text, std::string* error) {
         // leaves the item inert in the world (it can still be held and given).
         if (const schematic::JsonValue* use = json_config::member(entry, "use")) {
             std::string kind;
-            json_config::as_text(json_config::member(*use, "kind"), kind);
+            (void)json_config::as_text(json_config::member(*use, "kind"), kind);
             const bool names_block = json_config::member(*use, "block") != nullptr;
             if (kind.empty()) {
                 std::fprintf(stderr, "WARNING: items.json entry %s: \"use\" has no kind, ignored\n",
@@ -160,7 +162,7 @@ bool ItemRegistry::load_from_json(const std::string& text, std::string* error) {
             } else if (kind == "pour") {
                 def.use.kind = "pour";
                 std::string target;
-                json_config::as_text(json_config::member(*use, "block"), target);
+                (void)json_config::as_text(json_config::member(*use, "block"), target);
                 def.use.block_name = target;
                 def.use.block =
                     BlockRegistry::get_instance().get_block_id_by_name(def.use.block_name.c_str());
@@ -217,7 +219,7 @@ bool ItemRegistry::load_from_json(const std::string& text, std::string* error) {
                 // down the file than this one.
                 def.use.kind = "swap";
                 std::string partner;
-                json_config::as_text(json_config::member(*use, "item"), partner);
+                (void)json_config::as_text(json_config::member(*use, "item"), partner);
                 if (partner.empty()) {
                     std::fprintf(stderr,
                                  "ERROR: items.json entry %s: \"use\" kind swap needs an \"item\" "
@@ -258,9 +260,14 @@ bool ItemRegistry::load_from_json(const std::string& text, std::string* error) {
                 }
                 out = blocks.get_block_id_by_name(target.c_str());
                 if (out == BlockIDs::AIR) {
-                    report_unresolved_name("items.json entry " + name + ": place \"" + key
-                                           + "\" names unknown block \"" + target
-                                           + "\", ignored");
+                    std::string message = "items.json entry ";
+                    message += name;
+                    message += ": place \"";
+                    message += key;
+                    message += "\" names unknown block \"";
+                    message += target;
+                    message += "\", ignored";
+                    report_unresolved_name(message);
                 }
             };
             resolve_one(*place, "block", def.place.block);

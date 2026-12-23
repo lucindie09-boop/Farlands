@@ -42,7 +42,7 @@ std::optional<TexturePack> parse_pack(const godot::String& root_dir,
     TexturePack pack;
     pack.root_dir = std::string(root_dir.utf8().get_data()) + "/";
 
-    json_config::as_text(json_config::member(json, "name"), pack.name);
+    (void)json_config::as_text(json_config::member(json, "name"), pack.name);
     if (pack.name.empty()) {
         pack.name = std::string(root_dir.get_file().utf8().get_data());
     }
@@ -66,7 +66,7 @@ std::optional<TexturePack> parse_pack(const godot::String& root_dir,
             pack.base_resolution = 16;
         }
     }
-    json_config::as_text(json_config::member(json, "author"), pack.author);
+    (void)json_config::as_text(json_config::member(json, "author"), pack.author);
     if (pack.min_supported > pack.max_supported) {
         std::swap(pack.min_supported, pack.max_supported);
     }

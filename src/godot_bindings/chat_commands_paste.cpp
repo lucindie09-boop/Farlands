@@ -97,7 +97,7 @@ void Chat::command_paste(const PackedStringArray& parts) {
         }
     }
 
-    const String file_name = parts[1];
+    const String& file_name = parts[1];
     const String path = resolve_paste_path(file_name);
     if (path.is_empty()) {
         add_message(String("No such file: ") + file_name +

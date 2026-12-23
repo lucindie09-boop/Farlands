@@ -241,7 +241,7 @@ String DebugScreen::mirror_report_line(const String& line) {
     if (cut <= 0) {
         return line;
     }
-    const String title = line.substr(0, cut + 1).strip_edges();
+    String title = line.substr(0, cut + 1).strip_edges();
     const String value = line.substr(cut + 1).strip_edges();
     if (value.is_empty()) {
         return title;

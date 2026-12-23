@@ -131,7 +131,7 @@ void DroppedItems::set_count(Dictionary item, int32_t count) {
 // momenta add -- each weighted by its own count -- so two stacks meeting carry on
 // somewhere between the two. When only one was moving it carries: a pile lying on
 // the ground has no business pulling a moving stack to a stop.
-void DroppedItems::combine_motion(Dictionary survivor, Dictionary joining) {
+void DroppedItems::combine_motion(Dictionary survivor, const Dictionary& joining) {
     // The rule is `core/item_drop_life.hpp`'s (`merge_motion`), the arithmetic V1 runs too.
     // It answers with the survivor's own motion when neither was moving, so writing both
     // fields back always is the same answer the three branches here gave before.

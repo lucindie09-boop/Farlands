@@ -174,8 +174,8 @@ void SettingsMenu::add_color_caption(ColorPickerButton* picker) {
     picker->set_meta("caption_label", as_variant(caption));
 }
 
-void SettingsMenu::on_slider_value(double value, Control* box, double step, String suffix,
-                                   Callable setter) {
+void SettingsMenu::on_slider_value(double value, Control* box, double step,
+                                   const String& suffix, const Callable& setter) {
     if (box == nullptr) {
         return;
     }
@@ -183,7 +183,7 @@ void SettingsMenu::on_slider_value(double value, Control* box, double step, Stri
     setter.call(value);
 }
 
-void SettingsMenu::on_spin_value(double value, String field, bool outline) {
+void SettingsMenu::on_spin_value(double value, const String& field, bool outline) {
     if (outline) {
         block_outline_set(field, value);
     } else {
@@ -191,7 +191,7 @@ void SettingsMenu::on_spin_value(double value, String field, bool outline) {
     }
 }
 
-void SettingsMenu::on_color_value(Color color, String field, bool outline) {
+void SettingsMenu::on_color_value(Color color, const String& field, bool outline) {
     if (outline) {
         block_outline_set(field, color);
     } else {

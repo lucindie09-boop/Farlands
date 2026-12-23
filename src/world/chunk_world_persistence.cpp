@@ -279,8 +279,8 @@ void ChunkWorld::save_world_metadata(const TerrainParams& params) {
     put_u32(data, 3); // current chunk format version
 
     std::lock_guard<std::mutex> lock(file_access_mutex);
-    farlands::active_platform().create_directories(kChunksDir);
-    farlands::active_platform().write_bytes(kWorldMetaPath, data.data(), data.size());
+    (void)farlands::active_platform().create_directories(kChunksDir);
+    (void)farlands::active_platform().write_bytes(kWorldMetaPath, data.data(), data.size());
 }
 
 bool ChunkWorld::load_world_metadata(TerrainParams& out_params, int32_t& out_version) {
@@ -337,8 +337,8 @@ void ChunkWorld::save_inventory(const Inventory& inventory) {
 
     std::lock_guard<std::mutex> lock(file_access_mutex);
 
-    farlands::active_platform().create_directories(kChunksDir);
-    farlands::active_platform().write_bytes(kInventoryPath, data.data(), data.size());
+    (void)farlands::active_platform().create_directories(kChunksDir);
+    (void)farlands::active_platform().write_bytes(kInventoryPath, data.data(), data.size());
 }
 
 bool ChunkWorld::load_inventory(Inventory& inventory) {
@@ -416,8 +416,8 @@ bool ChunkWorld::load_edit_map_from_disk(int32_t chunk_x, int32_t chunk_y, int32
 
     std::vector<uint8_t> primary;
     std::vector<uint8_t> backup;
-    farlands::active_platform().read_bytes(filename, primary);
-    farlands::active_platform().read_bytes(backup_filename, backup);
+    (void)farlands::active_platform().read_bytes(filename, primary);
+    (void)farlands::active_platform().read_bytes(backup_filename, backup);
 
     if (primary.empty() && backup.empty()) {
         return false;
@@ -446,7 +446,7 @@ void ChunkWorld::write_edit_map_file_locked(int32_t chunk_x, int32_t chunk_y, in
     const std::string temp_filename = filename + ".tmp";
     const std::string backup_filename = filename + ".bak";
 
-    farlands::active_platform().create_directories(kChunksDir);
+    (void)farlands::active_platform().create_directories(kChunksDir);
 
     // Serialize edit map to byte buffer
     std::vector<uint8_t> data;
@@ -455,10 +455,10 @@ void ChunkWorld::write_edit_map_file_locked(int32_t chunk_x, int32_t chunk_y, in
     // If edit map is empty, delete the file instead of writing an empty one
     if (edit_map.empty()) {
         if (farlands::active_platform().stat(filename).exists) {
-            farlands::active_platform().remove_file(filename);
+            (void)farlands::active_platform().remove_file(filename);
         }
         if (farlands::active_platform().stat(backup_filename).exists) {
-            farlands::active_platform().remove_file(backup_filename);
+            (void)farlands::active_platform().remove_file(backup_filename);
         }
         return;
     }
@@ -470,14 +470,14 @@ void ChunkWorld::write_edit_map_file_locked(int32_t chunk_x, int32_t chunk_y, in
     if (farlands::active_platform().stat(filename).exists) {
         // Remove old backup if it exists
         if (farlands::active_platform().stat(backup_filename).exists) {
-            farlands::active_platform().remove_file(backup_filename);
+            (void)farlands::active_platform().remove_file(backup_filename);
         }
         // Move current file to backup
-        farlands::active_platform().rename_file(filename, backup_filename);
+        (void)farlands::active_platform().rename_file(filename, backup_filename);
     }
 
     // Atomic rename: temp -> target
-    farlands::active_platform().rename_file(temp_filename, filename);
+    (void)farlands::active_platform().rename_file(temp_filename, filename);
 }
 
 } // namespace VoxelEngine

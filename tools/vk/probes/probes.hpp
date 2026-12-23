@@ -21,5 +21,9 @@ int run_shift_demo();
 // function rather than a `Mobs` method, friend to it for the private take rule it drives.
 int run_mob_loot_demo();
 
+// `--parity`: the simulation parity report, the same `run_sim_parity` `bin/parity_sim` and
+// the extension's `sim_parity` run. `argc`/`argv` are the flags after `--parity` itself.
+int run_parity_probe(int argc, char** argv);
+
 } // namespace detail
 } // namespace vk1

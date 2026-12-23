@@ -342,6 +342,14 @@ jobs:
           test "$status" -eq 0
           grep -q 'ui-demo: .* checks, 0 failed' /tmp/v1-ci-uidemo.log
 
+      - name: Run the headless probe suite
+        # Every flag that checks something and exits without a window -- the demos, the
+        # table probes, --parity -- is pinned to its golden stdout by
+        # tools/run_probe_suite.py. The probes need no display, so no xvfb here; a
+        # nonzero exit or a one-character output drift fails the job.
+        timeout-minutes: 10
+        run: python3 tools/run_probe_suite.py
+
       - name: Run a wider strict-validated smoke on lavapipe
         # The 2-frame smoke above proves the device and the present path. This run adds a
         # mob, the player body, a water pour the sim then ticks, the HUD and the post chain,

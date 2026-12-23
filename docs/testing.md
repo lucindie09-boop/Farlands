@@ -5,7 +5,7 @@ jobs that run on every push.
 
 ## The suite
 
-- **1,356 test cases / 412,270 assertions**, declared across 201 of the 203 `.cpp` files in
+- **1,360 test cases / 412,308 assertions**, declared across 202 of the 204 `.cpp` files in
   `tests/`
   (`test_main.cpp` is the doctest entry point, `mesh_manager_stub.cpp` supplies link stubs, and
   both are picked up by the same `Glob("tests/*.cpp")`)
@@ -120,7 +120,10 @@ jobs that run on every push.
   the gallery. `v1-build` (windows) installs the Vulkan SDK and GLFW 3.5.1 and builds
   `scons v1`, so a V1 compile or shader error fails on push. `v1-linux` (ubuntu) installs
   the Vulkan and X11 development packages, GLFW 3.5.1 sources and Mesa's lavapipe software
-  driver, builds `scons v1`, then runs four checks through `xvfb-run` with
+  driver, builds `scons v1`, then runs the headless probe suite
+  (`tools/run_probe_suite.py`: every windowless `v1_probes` flag's stdout pinned to a
+  golden in `tools/probe_golden/`, regenerated with `--update` only for an intended
+  output change) and four checks through `xvfb-run` with
   `--validate-strict` and `--shot`: a short streamed frame, the windowless `--ui-demo`
   script through the menu's own entry points, a wider streamed frame with a mob, the
   player body and a `--fill-demo` water pour, and a `--menu` frame. A layer error exits

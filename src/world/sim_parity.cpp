@@ -231,8 +231,8 @@ SimParityReport run_sim_parity(const SimParityConfig& config) {
     (void)started;
 
     // The phases beyond the simulation, on their own scratch region: the streaming ring,
-    // the player and the item drops. Their lines are printed before this report's, so the
-    // final line of the text is still the world's hash.
+    // the walks, the item drops, the mob loop and the walk cycle. Their lines are printed
+    // before this report's, so the final line of the text is still the world's hash.
     BeyondParityConfig beyond;
     beyond.stream_radius = config.stream_radius;
     beyond.stream_steps = config.stream_steps;

@@ -245,6 +245,8 @@ BeyondParityReport run_beyond_parity(const BeyondParityConfig& config) {
     player_phase(report.text, config, region, report);
     player_yaw_phase(report.text, config, region, report);
     parity_detail::item_phase(report.text, region, report);
+    parity_detail::mob_phase(report.text, report);
+    parity_detail::anim_phase(report.text, report);
     return report;
 }
 

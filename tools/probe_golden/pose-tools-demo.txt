@@ -1,0 +1,18 @@
+[v1] pivots: 5 markers, 0.11 blocks a side, colour 1.00,0.15,0.15
+[v1] pivot: Hips at -0.11,0.68,0.08 (world 9.89,64.68,-2.92)
+[v1] pivot: Spine at 0.00,1.01,0.00 (world 10.00,65.01,-3.00)
+[v1] pivot: Neck at 0.00,1.35,0.08 (world 10.00,65.35,-2.92)
+[v1] pivot: LeftArm at -0.31,1.35,0.08 (world 9.69,65.35,-2.92)
+[v1] pivot: RightArm at 0.31,1.35,0.08 (world 10.31,65.35,-2.92)
+[v1] pivot: a quarter turn puts LeftArm at 9.92,65.35,-3.31
+[v1] clone: frozen, 5 markers, the box rig
+[v1] pose: 5 markers drawn as wire boxes, 0.11 blocks wide; Hips from 9.83,64.62,-2.97 to 9.94,64.73,-2.86
+[v1] pose clone: frozen at 10.00,64.00,-3.00, 5 joints, 6 boxes
+[v1] clone: frozen at 10.00,64.00,-3.00, 6 boxes and 5 pivot cubes
+[v1] clone: phase 0.63 and swing 0.60 kept while the player walked on (matches)
+[v1] dummy: a punch from 0,64,0 on 2,64,0 -> motion 0.40,0.40,0.00, window 20
+[v1] dummy: the next punch 11 ticks in is resisted
+[v1] dummy: one tick on the ground -> 0.22,0.31,0.00; in the air -> 0.36,0.31,0.00
+[v1] dummy: a sprinting hit launches 0.50 up and 0.50 along the facing
+[v1] path: P plans 40 nodes; L switches to 9 waypoints; P again clears (off)
+[v1] page: 4 rows (Spawn Clone) (Plan Path) (Raw Grid / Waypoints) (Clear Path)

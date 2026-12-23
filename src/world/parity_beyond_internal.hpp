@@ -149,6 +149,12 @@ struct Region {
 // rows, which the ring and the walk do not.
 int32_t item_phase(std::string& out, Region& region, BeyondParityReport& report);
 
+// The mob-loop and walk-cycle phases, in `parity_beyond_mobs.cpp` and
+// `parity_beyond_anim.cpp`: neither needs the scratch region -- the fight runs on a
+// scripted player and the cycle on a scripted speed.
+int32_t mob_phase(std::string& out, BeyondParityReport& report);
+int32_t anim_phase(std::string& out, BeyondParityReport& report);
+
 } // namespace parity_detail
 } // namespace VoxelEngine
 

@@ -1,0 +1,32 @@
+[v1] shaders page: 6 kinds, 11 shaders, 11 rows in 6 sections
+[v1] shaders page: section 'Screen Shaders' from row 0, 4 rows
+[v1] shaders page: section 'Vertex Shaders' from row 4, 2 rows
+[v1] shaders page: section 'Texture Shaders' from row 6, 1 rows
+[v1] shaders page: section 'World Shaders' from row 7, 1 rows
+[v1] shaders page: section 'Colour Filters' from row 8, 2 rows
+[v1] shaders page: section 'Camera Effects' from row 10, 1 rows
+[v1] shaders page: row 'CRT Screen' key 'shader_crt_on' toggle
+[v1] shaders page: row 'Phosphor Trail' key 'shader_phosphor_on' toggle
+[v1] shaders page: row 'Film Grain' key 'shader_grain_on' toggle
+[v1] shaders page: row 'Screen Blur' key 'shader_blur_on' toggle
+[v1] search: '  FOG ' shows 1 of 6 rows on 'Render'
+[v1] search: hit 'Fog Mode'
+[v1] search: 'zzz' shows 0 rows, no-matches plate on
+[v1] rail: 2 sections, rail hidden
+[v1] rail: section 0 'Atmosphere' from row 0, 1 rows
+[v1] rail: section 1 'Quality' from row 1, 5 rows
+[v1] rail: lit at the top 0, lit at row 9 1, jump to section 1 20.00 px
+[v1] merged page: 7 categories, 77 rows, 47 lines
+[v1] merged page: category 0 'General' heading line 0, 4 rows
+[v1] merged page: category 1 'Block Outline' heading line 3, 15 rows
+[v1] merged page: category 2 'Crosshair' heading line 12, 16 rows
+[v1] merged page: category 3 'Sky' heading line 22, 10 rows
+[v1] merged page: category 4 'Render' heading line 28, 6 rows
+[v1] merged page: category 5 'Advanced Rendering' heading line 32, 12 rows
+[v1] merged page: category 6 'Vulkan' heading line 39, 14 rows
+[v1] tools page: 5 rows, 5 available
+[v1] tools page: 'Skin Maker' key 'tool_skin_maker' opens -- Opening the skin maker
+[v1] tools page: 'Block Maker' key 'tool_block_maker' opens -- Opening the block tools
+[v1] tools page: 'Liquid Texture Lab' key 'tool_liquid_lab' opens -- Opening the liquid lab
+[v1] tools page: 'Spawn Goblin' key 'tool_spawn_goblin' opens -- Summoned 1 goblin
+[v1] tools page: 'Spawn Zombie' key 'tool_spawn_zombie' opens -- Summoned 1 zombie

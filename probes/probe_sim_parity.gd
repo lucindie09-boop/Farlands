@@ -15,11 +15,12 @@ extends SceneTree
 ## compared is the simulation and the three phases around it, not the streaming
 ## machinery that carries them out.
 ##
-## The report holds four parts, in this order: the streaming ring (`[parity] stream`),
-## the walk (`[parity] player`), the item drops (`[parity] items`), and the simulation's
-## own samples and final hash. Its last `[parity]` line is the simulation's final one;
-## `[parity-registry]` follows it and is deliberately not compared (the two legs number
-## their blocks differently).
+## The report holds two parts, in this order: the phases beyond the simulation -- the
+## streaming ring (`[parity] stream`), the walks (`[parity] player`, `player-yaw`), the
+## item drops (`[parity] items`), the mob loop (`[parity] mob`) and the walk cycle
+## (`[parity] anim`) -- then the simulation's own samples and final hash. Its last
+## `[parity]` line is the simulation's final one; `[parity-registry]` follows it and is
+## deliberately not compared (the two legs number their blocks differently).
 
 const TICKS := 100
 
@@ -52,7 +53,7 @@ func _init() -> void:
 
 	var lines := text.split("\n", false)
 	var samples := 0
-	var phases := {"stream": 0, "player": 0, "items": 0}
+	var phases := {"stream": 0, "player": 0, "items": 0, "mob": 0, "anim": 0}
 	var last_parity := ""
 	var has_final := false
 	for line in lines:
@@ -81,6 +82,7 @@ func _init() -> void:
 		if phases[phase] < 1:
 			_fail("the report holds no [parity] %s line" % phase)
 
-	print("PROBE OK: %d sample line(s), %d stream, %d player, %d items, %d tick(s)"
-		% [samples, phases["stream"], phases["player"], phases["items"], TICKS])
+	print("PROBE OK: %d sample line(s), %d stream, %d player, %d items, %d mob, %d anim, %d tick(s)"
+		% [samples, phases["stream"], phases["player"], phases["items"], phases["mob"],
+			phases["anim"], TICKS])
 	quit(0 if ok else 1)

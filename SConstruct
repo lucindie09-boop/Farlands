@@ -341,7 +341,9 @@ parity_env.Append(LIBS=[])
 parity_prog = parity_env.Program("bin/parity_sim",
                                  ["tools/parity_sim.cpp", "src/world/sim_parity.cpp",
                                   "src/world/parity_beyond.cpp",
-                                  "src/world/parity_beyond_items.cpp"] +
+                                  "src/world/parity_beyond_items.cpp",
+                                  "src/world/parity_beyond_mobs.cpp",
+                                  "src/world/parity_beyond_anim.cpp"] +
                                  shared_objects + [chunk_data_object])
 Alias("parity", parity_prog)
 
@@ -385,6 +387,13 @@ test_light_propagator_sky_object = test_env.Object("src/lighting/light_propagato
 # test executable like the codecs above.
 test_crosshair_shape_object = test_env.Object(
     "src/render/crosshair_shape_test", source="src/render/crosshair_shape.cpp")
+# The parity phases, so the beyond-simulation run is pinned in CI: the same sources
+# `bin/parity_sim` links, minus its `main`.
+test_parity_objects = [
+    test_env.Object("src/world/" + os.path.splitext(os.path.basename(s))[0] + "_test", s)
+    for s in ["src/world/sim_parity.cpp", "src/world/parity_beyond.cpp",
+              "src/world/parity_beyond_items.cpp", "src/world/parity_beyond_mobs.cpp",
+              "src/world/parity_beyond_anim.cpp"]]
 # The item-name rules are pure as well; they read items.json through the schematic
 # JSON reader, which this executable already links.
 test_item_names_object = test_env.Object(
@@ -395,7 +404,8 @@ test_prog = test_env.Program("bin/run_tests", Glob("tests/*.cpp") + shared_objec
                               test_terrain_cache_reader_object,
                               test_terrain_cache_writer_object,
                               test_light_propagator_object, test_light_propagator_sky_object,
-                              test_crosshair_shape_object, test_item_names_object])
+                              test_crosshair_shape_object, test_item_names_object] +
+                             test_parity_objects)
 Alias("test", test_prog)
 
 # File-size guard: no C++ file under src/, tests/ or tools/ may exceed 500 lines.

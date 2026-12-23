@@ -1,8 +1,8 @@
 #ifndef FARLANDS_PARITY_BEYOND_HPP
 #define FARLANDS_PARITY_BEYOND_HPP
 
-// The three parity surfaces beyond the simulation: the streaming ring, the player and the
-// item drops.
+// The parity surfaces beyond the simulation: the streaming ring, the player, the item
+// drops, the mob loop and the walk cycle.
 //
 // `world/sim_parity.hpp` steps terrain, blocks and fluid, and says in its own comment that
 // mobs, items, the player and the streaming around the world are "the next parity surface,
@@ -16,7 +16,13 @@
 //   * the items   -- `engine/item_body_solver.hpp` for the motion, `core/item_body_shape`
 //                    for the body, `core/item_drop_life` for the merge, the collect
 //                    flight and the fade, and the inventory's own `can_add_block` for the
-//                    pickup.
+//                    pickup;
+//   * the mobs    -- `core/mob_loop` for the fight, `core/mob_hurt`, `core/mob_spawn_rule`,
+//                    `core/mob_jump`, `core/mob_pace` and `core/loot_table`, on the game's
+//                    own `data/` tables, the same scenario `--mob-demo` runs;
+//   * the anim    -- `core/mob_rig`'s eased swing, `core/clip_blend`'s weights,
+//                    `core/clip_retarget`'s track match and `core/pose_table`'s baked
+//                    cycle, on a scripted speed profile.
 // The two legs call the same functions -- `tools/parity_sim.cpp` from a process with no
 // engine in the link, `ChunkManager::sim_parity` from inside the extension -- so the same
 // text says nothing here needs Godot.
@@ -60,9 +66,13 @@ struct BeyondParityReport {
     int32_t item_count = 0;
     int32_t item_merged = 0;
     int32_t item_taken = 0;
+    // The sampled lines the mob and anim phases printed; zero when their config was
+    // missing and the phase printed only its `config=missing` line.
+    int32_t mob_ticks = 0;
+    int32_t anim_ticks = 0;
 };
 
-// Runs all three phases on their own scratch region. Deterministic: the same config
+// Runs all five phases on their own scratch region. Deterministic: the same config
 // gives the same text in any process, on any machine, every run.
 [[nodiscard]] BeyondParityReport run_beyond_parity(const BeyondParityConfig& config);
 

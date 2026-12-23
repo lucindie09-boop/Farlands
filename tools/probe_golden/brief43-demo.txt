@@ -1,0 +1,13 @@
+[v1] shapes: read data/block_shapes.json
+[v1] blocks: 177 from data/block_definitions.json, 136 with their own shape
+[v1] wand: a hit on 3,65,7 from below anchors the ghost at 3,64,7
+[v1] wand: outline 3,64,7 to 10,71,12 for 245 cells
+[v1] wand: middle opens the menu, right anchors, right again moves, left places, Escape drops the ghost
+[v1] gallery: 11 columns of 24-unit tiles; cell 5 is at 28,28; a 100,40 drag turns the cube to 40.00,16.00
+[v1] uv: block grid 17 lines a side at 1.50 px, black at 0.90, over the preview card
+[v1] gallery cards: 12 cards on 3 columns of 96-unit cards, each a lit cube; card 1 at 100,0; a click at 98,2 picks -1 (the gap), at 102,2 card 1 (block 2)
+[v1] icons: 192 px each, 12 icons on a 4 x 3 sheet of 768 x 576
+[v1] icons: block 1 'stone' at cell 0,0, turn 90.00 deg at 1.00 s, layer 0
+[v1] icons: wrote user://icons/sheet.bmp (768 x 576); icon 0's top face at 96,64 is 217,98,217
+[v1] uv: 17 lines a side at 0.06 apart; u=0.20 is 0.20 texels from a line (alpha 0.00 at 1.50 px), u=0.50 is on one (alpha 1.00)
+[v1] maker: 7 rows (maker_tool, maker_colour, maker_noise, maker_uv, maker_undo, maker_save, maker_load); tool 1 is fill; 11 gallery columns

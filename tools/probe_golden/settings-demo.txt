@@ -1,0 +1,11 @@
+[v1] platform: user:// -> user_settings_demo, res:// -> .
+[v1] settings-demo: wrote user_settings_demo/settings.cfg, ok
+[v1] settings-demo: settings.cfg read back 3 rows, 0 message(s), not imported
+[v1] settings-demo: v1_settings.cfg written ok, imported 3 rows, 0 message(s)
+[v1] settings-demo: second open read settings.cfg (the import happens once)
+[v1] settings-demo: render/distance=16 kept, applied in V1
+[v1] settings-demo: gui/scale=3 kept, applied in V1
+[v1] settings-demo: lighting/cloud_layers=1 kept, applied in V1
+[v1] settings-demo: prediction 3 rows, 3 applied, 0 not applied
+[v1] settings-demo: measured   3 rows, 3 applied, 0 not applied -- matches
+[v1] settings: 66 of 66 stored rows have a hook in V1

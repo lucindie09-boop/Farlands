@@ -1,0 +1,6 @@
+[v1] codes: crosshair FC-AETYI-A6IAB-SAAAA-AAAAC-YALEA-AAAB7-77777-77777-74 (26 bytes)
+[v1] codes: outline FO-AEAQU-ADEAA-KAAHQ-AMQAB-4AAUA-AFAAM-QAGIA-AAAAA-74AAA-AH7 (30 bytes)
+[v1] code: crosshair imported, 16 rows
+[v1] code: outline imported, 16 rows
+[v1] codes: imported crosshair and outline, cross length back at 9 yes, outline thickness back at 0.10 yes
+[v1] codes: round trip -- matches

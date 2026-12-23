@@ -1,0 +1,2 @@
+[v1] worldgen: seed 12345, sea level 200, climate 0.43/0.57 0.43/0.57, from data
+[v1] biome: plains at 100,200

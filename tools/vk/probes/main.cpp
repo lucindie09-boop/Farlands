@@ -38,6 +38,7 @@
 #include "tools/vk/vk_widgets.hpp"
 
 #include <cstdio>
+#include <cstring>
 
 namespace {
 
@@ -50,6 +51,7 @@ void usage(const char* argv0) {
                  "--dummy-demo --skin-maker-demo --liquid-lab-screen-demo "
                  "--block-painter-demo --ui-demo --launcher-demo --settings-demo "
                  "--export-codes --shift-demo --mob-demo --mob-loot-demo "
+                 "--parity [--ticks N] [--every N] [--columns N] [--radius N] "
                  "--mine-demo block,tool[,ticks] --kit-demo item --liquid-demo style "
                  "--schematic file --biome x,z --nearest-biome name[,x,z] "
                  "--far-hole-demo\n"
@@ -81,6 +83,16 @@ int main(int argc, char** argv) {
     if (argc < 2) {
         usage(argv[0]);
         return 1;
+    }
+
+    // `--parity`: the simulation parity report -- `run_sim_parity`, the same function
+    // `bin/parity_sim` and the extension's `sim_parity` run, printed for a three-way
+    // diff. Its own flags (`--ticks` and the rest) are `parity_sim`'s, so the scan for
+    // it runs before the option parser, which would otherwise eat them.
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--parity") == 0) {
+            return vk1::detail::run_parity_probe(argc - i - 1, argv + i + 1);
+        }
     }
 
     const vk1::detail::Options options = vk1::detail::parse_options(argc, argv);

@@ -1,0 +1,18 @@
+[v1] dummy: placed at 3.00,64.00,0.00, 20 of 20 half-hearts
+[v1] dummy: standing at 3.00,64.00,0.00, 20 of 20 half-hearts
+[v1] dummy demo: aimed through the body -> 1
+[v1] dummy demo: aimed at the sky over it -> 0
+[v1] dummy demo: aimed the other way -> 0
+[v1] dummy demo: the same ray at reach 2 -> 0
+[v1] dummy: hit for 7.00 half-hearts, 13 of 20 left
+[v1] dummy demo: a 7-half-heart swing took 7, 13 left
+[v1] dummy: hit for 7.00 half-hearts, 6 of 20 left
+[v1] dummy demo: a 7-half-heart swing took 7, 6 left
+[v1] dummy demo: a swing the other way took 0, 6 left
+[v1] dummy: hit for 1.00 half-hearts, 5 of 20 left
+[v1] dummy: hit for 1.00 half-hearts, 4 of 20 left
+[v1] dummy: hit for 1.00 half-hearts, 3 of 20 left
+[v1] dummy: hit for 1.00 half-hearts, 2 of 20 left
+[v1] dummy: hit for 1.00 half-hearts, 1 of 20 left
+[v1] dummy: hit for 1.00 half-hearts, gone after 8 hit(s)
+[v1] dummy demo: gone, alive 0

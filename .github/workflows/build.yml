@@ -307,7 +307,9 @@ jobs:
         run: scons v1 -j$(nproc)
 
       - name: Check V1 was built, not skipped
-        run: test -x bin/vulkan_v1
+        run: |
+          test -x bin/vulkan_v1
+          test -x bin/v1_probes
 
       - name: Run a strict-validated frame on lavapipe
         # The runner has no GPU. Mesa's lavapipe is a software Vulkan device and Xvfb
@@ -327,15 +329,16 @@ jobs:
 
       - name: Run the scripted menu check
         # --ui-demo drives Menu's own entry points -- pages, pause column, shaders page,
-        # bindings, footer, frame cap -- and fails on any got/expect mismatch. It needs no
-        # scene, so it is the deterministic half of the UI coverage.
+        # bindings, footer, frame cap -- and fails on any got/expect mismatch. It lives in
+        # bin/v1_probes now: a headless check with no window and no GPU is a probe, not a
+        # game run, so it is the deterministic half of the UI coverage.
         timeout-minutes: 5
         run: |
           status=0
           xvfb-run -a -s "-screen 0 1280x720x24" \
-            ./bin/vulkan_v1 --ui-demo > /tmp/v1-ci-uidemo.log 2>&1 || status=$?
+            ./bin/v1_probes --ui-demo > /tmp/v1-ci-uidemo.log 2>&1 || status=$?
           cat /tmp/v1-ci-uidemo.log
-          echo "vulkan_v1 exit code: $status"
+          echo "v1_probes exit code: $status"
           test "$status" -eq 0
           grep -q 'ui-demo: .* checks, 0 failed' /tmp/v1-ci-uidemo.log
 

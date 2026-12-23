@@ -172,11 +172,6 @@ public:
     using DropRequest = hud_detail::HudDropRequest;
     [[nodiscard]] DropRequest take_drop_request();
     [[nodiscard]] bool take_third_person_toggle();
-    // The shift gestures without a mouse, so a run can prove them from a flag: one shift-click
-    // on the first filled slot, then a drag across the three slots after it. Both go through
-    // the same `shift_move` the input path calls.
-    void shift_demo(VoxelEngine::Inventory& inventory, int& held_block);
-
     // The hurt overlay (`vk_hud_hurt.cpp`): the red edge a hit raises and the low-health
     // beat. The driver hands in the hurt window's amount, 0..1, once a frame; the health the
     // beat reads is the last `draw_vitals` call's, so the two never disagree.
@@ -319,6 +314,10 @@ private:
     // A plan's writes, applied to the 36 slots in the screen's order.
     void apply_shift_plan(VoxelEngine::Inventory& inventory,
                           const farlands::ui::quick_move::Plan& plan);
+
+    // `v1_probes`' `--shift-demo` drives `shift_move` through the public surface a pointer
+    // uses; the free function is a friend so the probe needs no wider API than the game.
+    friend int run_shift_demo();
 
     // The F3 panel and the FPS label: `vk_hud_debug.cpp`.
     void draw_debug_panel(VkExtent2D extent);

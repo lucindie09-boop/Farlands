@@ -14,7 +14,6 @@
 #include "tools/vk/vk_menu_apply.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_edit.hpp"
-#include "tools/vk/vk_far_hole_camera.hpp"
 #include "tools/vk/vk_launcher.hpp"
 #include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_audio.hpp"
@@ -89,9 +88,6 @@ int run(Window* window, int argc, char** argv) {
     if (!options.texture_pack.empty()) {
         set_texture_pack(options.texture_pack, options.user_dir + "/packs");
     }
-    // The two biome answers: no window, no world, one generator and two prints.
-    if (options.biome_fields == 2 || !options.nearest_biome.empty()) return detail::run_biome_probe(options);
-    if (options.far_hole_demo) return detail::run_far_hole_demo();
     uint32_t width = 0;
     uint32_t height = 0;
     window->framebuffer_size(width, height);

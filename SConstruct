@@ -730,12 +730,28 @@ else:
         _vk_tool_sources() + vk_glfw_sources + shared_objects + vk_light_objects
         + vk_world_objects + vk_cloud_objects + [chunk_data_object])
     vk_env.Depends(vk_prog, vk_shaders)
-    Alias("v1", vk_prog)
-    # V1 is in the plain `scons` build. It is safe there because this whole block is
-    # skipped -- with a printed notice, and no target at all -- when the Vulkan SDK or
-    # GLFW's headers are missing, so a machine without them still builds exactly what it
-    # built before. A machine with both builds the extension and V1 in one run.
     Default(vk_prog)
+
+    # `bin/v1_probes`: the headless demos and probes, out of the game binary. It links the
+    # same game code -- the demos call the HUD's, the mobs' and the menu's own entry points
+    # -- minus `tools/vk/main.cpp`, whose dispatch lives in `tools/vk/probes/main.cpp`
+    # instead. The `tools/vk/*.cpp` glob does not recurse, so the probe sources under
+    # `tools/vk/probes/` are this target's alone and never reach `bin/vulkan_v1`.
+    vk_probe_tool_sources = [s for s in _vk_tool_sources()
+                             if os.path.basename(str(s)) != "main.cpp"]
+    vk_probes_prog = vk_env.Program(
+        "bin/v1_probes",
+        vk_probe_tool_sources + Glob("tools/vk/probes/*.cpp")
+        + vk_glfw_sources + shared_objects + vk_light_objects
+        + vk_world_objects + vk_cloud_objects + [chunk_data_object])
+    vk_env.Depends(vk_probes_prog, vk_shaders)
+    # `v1` is both binaries: the game and its headless probes move together. V1 is in the
+    # plain `scons` build. It is safe there because this whole block is skipped -- with a
+    # printed notice, and no target at all -- when the Vulkan SDK or GLFW's headers are
+    # missing, so a machine without them still builds exactly what it built before.
+    Alias("v1", [vk_prog, vk_probes_prog])
+    Alias("probes", vk_probes_prog)
+    Default(vk_probes_prog)
 
     # A release build, because a frame time from an unoptimised binary is not a
     # number to write down. Everything V1 links is recompiled at /O2 into its own
@@ -749,7 +765,11 @@ else:
         vk_rel.Append(CCFLAGS=["-O2", "-DNDEBUG"])
 
     def _vk_rel_object(source):
-        base = os.path.splitext(os.path.basename(str(source)))[0]
+        # The flattened relative path, not the basename: `tools/vk/main.cpp` and
+        # `tools/vk/probes/main.cpp` are two files and must not share one object.
+        rel = os.path.splitext(os.path.relpath(os.path.abspath(str(source)),
+                                               Dir(".").abspath))[0]
+        base = rel.replace("/", "_").replace("\\", "_")
         return vk_rel.Object("build/v1rel/" + base + ".obj", source)
 
     vk_rel_sources = (list(_vk_tool_sources()) + list(shared_sources)
@@ -758,10 +778,19 @@ else:
                       + [File("src/core/chunk_data.cpp")]
                       + [File(s) for s in vk_cloud_sources if os.path.exists(s)]
                       + [File(name) for name in vk_glfw_sources])
-    vk_rel_prog = vk_rel.Program("bin/vulkan_v1_release",
-                                 [_vk_rel_object(source) for source in vk_rel_sources])
+    vk_rel_objects = [_vk_rel_object(source) for source in vk_rel_sources]
+    vk_rel_prog = vk_rel.Program("bin/vulkan_v1_release", vk_rel_objects)
     vk_rel.Depends(vk_rel_prog, vk_shaders)
-    Alias("v1release", vk_rel_prog)
+
+    # `bin/v1_probes_release`: the probes' release twin, on the same object list minus the
+    # game's own `main.cpp` plus the probe sources.
+    vk_rel_probe_objects = [obj for source, obj in zip(vk_rel_sources, vk_rel_objects)
+                            if os.path.basename(str(source)) != "main.cpp"]
+    vk_rel_probe_objects += [_vk_rel_object(s) for s in Glob("tools/vk/probes/*.cpp")]
+    vk_rel_probes_prog = vk_rel.Program("bin/v1_probes_release", vk_rel_probe_objects)
+    vk_rel.Depends(vk_rel_probes_prog, vk_shaders)
+    Alias("v1release", [vk_rel_prog, vk_rel_probes_prog])
+    Alias("probesrelease", vk_rel_probes_prog)
 
     if vk_use_sdl and _vk_windows:
         # The import library is enough to link; the DLL has to sit beside the exe

@@ -1,6 +1,6 @@
 // `--seam-probe`: see vk_seam_probe.hpp. One chunk, three builds, three hashes.
 
-#include "tools/vk/vk_seam_probe.hpp"
+#include "tools/vk/probes/vk_seam_probe.hpp"
 
 #include "core/block_types.hpp"
 #include "core/chunk_data.hpp"

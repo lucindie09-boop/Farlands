@@ -120,27 +120,5 @@ int32_t Hud::shift_craft_all() {
     return made;
 }
 
-void Hud::shift_demo(VoxelEngine::Inventory& inventory, int& held_block) {
-    // The two gestures, without a mouse: one shift-click on the first filled slot, then a
-    // drag across the three slots after it, in the order the pointer would cross them.
-    int32_t from = -1;
-    for (int32_t slot = 0; slot < layout::kTotalSlots && from < 0; ++slot) {
-        if (stack_in(inventory, slot).count > 0) from = slot;
-    }
-    if (from < 0) {
-        std::printf("[v1] shift-demo: every slot is empty, so there is nothing to move\n");
-        std::fflush(stdout);
-        return;
-    }
-    shift_move(inventory, from, held_block);
-    int32_t crossed = 0;
-    for (int32_t i = 1; i <= 3; ++i) {
-        const int32_t slot = (from + i) % layout::kTotalSlots;
-        if (shift_move(inventory, slot, held_block) > 0) ++crossed;
-    }
-    std::printf("[v1] shift-drag: %d slot(s)\n", crossed);
-    std::fflush(stdout);
-}
-
 } // namespace detail
 } // namespace vk1

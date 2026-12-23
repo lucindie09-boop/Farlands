@@ -423,6 +423,12 @@ void Hud::handle_pointer(Window* window, VoxelEngine::Inventory& inventory, int&
                              static_cast<float>(extent_.width) / static_cast<float>(wand_win_w);
             const float py = static_cast<float>(pointer_.cursor_y) *
                              static_cast<float>(extent_.height) / static_cast<float>(wand_win_h);
+            // The draw's hover reads `pointer_` -- the same hand-off every other pointer
+            // screen makes -- so without these three lines `known` stays false and no card
+            // is ever under the pointer.
+            pointer_.x = px;
+            pointer_.y = py;
+            pointer_.known = true;
             wand_pointer(window, px, py, wheel_notches);
         }
         return;

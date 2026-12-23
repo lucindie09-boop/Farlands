@@ -5,9 +5,9 @@
 // The prediction is the point. A run without a window has to check the screen, not only watch
 // it: every step prints `got` and `expect`, and a mismatch makes the process exit 1. The
 // expected numbers are worked out from the table, not recorded from the code --
-// 4 + 15 + 16 + 10 + 6 + 15 = 66 game rows, 9 V1 hotbar rows and 5 V1 setting rows, 8 headings,
-// and 49 lines of two columns: 3 + 9 + 10 + 6 + 4 + 9 + 4 + 4. The pages are three: Settings,
-// Controls and the file's Shaders page.
+// 4 + 15 + 16 + 10 + 6 + 12 = 63 game rows, 9 V1 hotbar rows and 5 V1 setting rows, 7
+// headings, and 47 lines of two columns: 3 + 9 + 10 + 6 + 4 + 7 + 8. The pages are three:
+// Settings, Controls and the file's Shaders page.
 //
 // The script, in the brief's order: open, click a rail button, type a search, reset a row,
 // Back, Done -- then the pause column and the pages it reaches: Resume, Shaders, Controls,
@@ -82,13 +82,13 @@ int run_ui_demo(Menu& menu, VkExtent2D extent) {
     menu.open();
     menu.begin(extent, farlands::ui::ui_scale::screen_scale(-1));
     std::printf("[v1] ui-demo: %ux%u, the merged Settings page\n", extent.width, extent.height);
-    std::printf("[v1] ui-demo: prediction page=1/3 categories=7 rows=80 lines=49 active=0\n");
+    std::printf("[v1] ui-demo: prediction page=1/3 categories=7 rows=77 lines=47 active=0\n");
     state("open", menu);
     check_int("open", "page", menu.page_index() + 1, 1);
     check_int("open", "pages", menu.page_count(), 3);
     check_int("open", "categories", menu.section_count(), 7);
-    check_int("open", "rows", menu.row_count(), 80);
-    check_int("open", "lines", menu.line_count(), 49);
+    check_int("open", "rows", menu.row_count(), 77);
+    check_int("open", "lines", menu.line_count(), 47);
     check_int("open", "active", menu.active_section(), 0);
 
     // Keyboard: the first row is GUI Scale, a choice of four opened at 2x (index 1). Right
@@ -175,7 +175,7 @@ int run_ui_demo(Menu& menu, VkExtent2D extent) {
     menu.search_backspace();
     menu.search_backspace();
     check_text("clear", "text", menu.search_text(), "");
-    check_int("clear", "visible", menu.visible_rows(), 80);
+    check_int("clear", "visible", menu.visible_rows(), 77);
 
     // A reset arrow: Block Outline's Outline Opacity is set to half and put back to its default
     // of 1.0. Its row is 4 + 3 = 7, and it is on screen once the rail has jumped to Block

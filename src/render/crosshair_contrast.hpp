@@ -29,9 +29,14 @@ struct Rgb {
 };
 
 // The shader's `dot(colour, vec3(...))` weights: Rec. 709, the same numbers the
-// post effects use.
+// post effects use. The sum runs in double and rounds once: the weights total
+// 1.0, so a grey input must come back as its own value -- float intermediates
+// let FMA contraction put the 0.45 midpoint a hair under the halo threshold on
+// GCC, which flipped the answer the test pins.
 [[nodiscard]] inline float luminance(const Rgb& c) {
-    return 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
+    return static_cast<float>(0.2126 * static_cast<double>(c.r) +
+                              0.7152 * static_cast<double>(c.g) +
+                              0.0722 * static_cast<double>(c.b));
 }
 
 // `abs(bg - chosen)`: the mark the shader draws when contrast is on.

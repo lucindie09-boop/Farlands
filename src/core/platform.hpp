@@ -221,8 +221,13 @@ public:
     }
 
     [[nodiscard]] double monotonic_seconds() override {
-        return std::chrono::duration<double>(std::chrono::steady_clock::now() -
-                                             epoch())
+        // epoch() must be read BEFORE now(): on its first call it initializes
+        // `start` to a fresh now(), so evaluating now() first would subtract a
+        // start that is a few hundred nanoseconds in the future -- a small
+        // negative on clocks fine-grained enough to see the gap (Linux, not
+        // Windows' ~0.5 ms tick).
+        const auto& start = epoch();
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - start)
             .count();
     }
 

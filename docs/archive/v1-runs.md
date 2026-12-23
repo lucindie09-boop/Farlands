@@ -2640,7 +2640,7 @@ shading), name and X per card, sidecar noise restored on load.
 
 Verification: scripted `--pointer`/`--input` runs -- a drag across the
 cube centre painted 5 texels and recorded 1 stroke, FILL painted all
-256, SAVE wrote `myblock.png` + `.json` under the blocks dir, LOAD opened the
+256, SAVE wrote `user://blocks/myblock.png` + `.json` under the blocks dir, LOAD opened the
 gallery and a card click loaded `v1_maker_demo` back. Cube placement
 and shading were pixel-compared against the Godot probe shots (lum
 194.3 vs 196.6, mask IoU 0.876); button rows land within ~2 px. On the

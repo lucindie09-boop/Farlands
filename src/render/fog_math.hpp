@@ -41,6 +41,17 @@ inline constexpr float kMinRenderDistanceBlocks = 16.0f;
     return std::max(end, chunk_size);
 }
 
+// The density the shader's curve actually multiplies by: the setting scales
+// `fog_end`, but the exponential term's own factor is this constant
+// (FogController::get_shader_fog_density). At the setting's 0.3 the raw product
+// would peak near 0.45 and the fog would never close; 0.7 lets it reach 1.0 at
+// `fog_end`, which is what makes the far edge dissolve before the ring does.
+inline constexpr float kShaderFogDensity = 0.7f;
+
+[[nodiscard]] inline float shader_fog_density(float fog_density) {
+    return fog_density > 0.0f ? kShaderFogDensity : 0.0f;
+}
+
 // How much the sun's scatter tints the fog: it peaks with the sun on the horizon
 // (the band the glow lives in) and fades out as the sun climbs, scaled by the
 // day/night blend, the scatter intensity and the density. Disabled fog or zero

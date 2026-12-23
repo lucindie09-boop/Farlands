@@ -194,7 +194,10 @@ private:
     float fog_density_ = 0.3f;
     float fog_scatter_intensity_ = 0.5f;
     float height_fog_density_ = 0.012f;
-    float sea_level_ = 64.0f;
+    // The height fog's ceiling, which the game pushes as a literal 200.0f
+    // (environment_controller.cpp's update_fog_parameters call), not the sea
+    // level: below it the fog thickens into the valleys.
+    float sea_level_ = 200.0f;
     float block_noise_ = 25.0f;
     int32_t fog_mode_ = 3;
     bool textures_enabled_ = true;

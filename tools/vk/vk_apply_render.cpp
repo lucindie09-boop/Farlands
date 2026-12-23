@@ -37,8 +37,11 @@ namespace {
 
 bool apply_fog_mode(const farlands::ui::Value& value, const MenuKnobs& knobs) {
     if (knobs.environment == nullptr) return false;
-    knobs.environment->set_fog_mode(static_cast<int32_t>(value.number));
-    std::printf("[v1] settings: fog mode %d\n", static_cast<int>(value.number));
+    // A choice row's value is `.choice`, not `.number`: the saved-file path parses
+    // the stored index into `.choice` alone, so reading `.number` applied 0 -- Off --
+    // on every launch no matter what the file said.
+    knobs.environment->set_fog_mode(value.choice);
+    std::printf("[v1] settings: fog mode %d\n", value.choice);
     std::fflush(stdout);
     return true;
 }

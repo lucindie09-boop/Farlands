@@ -163,7 +163,11 @@ void Environment::update(double delta, const farlands::Vec3& eye) {
     frame_.zenith_color[0] = zenith.r;
     frame_.zenith_color[1] = zenith.g;
     frame_.zenith_color[2] = zenith.b;
-    frame_.zenith_color[3] = fog_density_;
+    // The shader's density is the game's own constant, not the setting: the setting
+    // already scaled `fog_end` above, and FogController pushes this same 0.7
+    // (render/fog_math.hpp's shader_fog_density). Feeding it the 0.3 setting instead
+    // left exponential fog peaking near 0.45 -- visible terrain at the ring's edge.
+    frame_.zenith_color[3] = VoxelEngine::render::shader_fog_density(fog_density_);
 
     // The sky's split grade reads the cycle's own day and night horizons,
     // unblended, exactly as `sky_controller`'s two uniforms are; the blended

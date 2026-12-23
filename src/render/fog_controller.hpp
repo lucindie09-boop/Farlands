@@ -47,8 +47,7 @@ public:
     }
 
     [[nodiscard]] float get_shader_fog_density() const {
-        if (fog_density <= 0.0f) return 0.0f;
-        return 0.7f;
+        return render::shader_fog_density(fog_density);
     }
 
     // The fog base is the same raw horizon the sky is drawn with. Sun scatter is

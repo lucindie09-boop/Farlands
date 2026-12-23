@@ -264,6 +264,23 @@ bool Context::end_frame() {
                              VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
                              &to_transfer);
 
+        // The read-back buffer is shared by every frame's copy, so this write must
+        // wait on the previous submit's TRANSFER_WRITE to it -- the queue orders the
+        // executions but declares no memory dependency, which validation flags as
+        // WRITE_AFTER_WRITE on the second frame.
+        VkBufferMemoryBarrier capture_barrier{};
+        capture_barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+        capture_barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        capture_barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        capture_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        capture_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        capture_barrier.buffer = capture_buffer_;
+        capture_barrier.offset = 0;
+        capture_barrier.size = VK_WHOLE_SIZE;
+        vkCmdPipelineBarrier(command_buffer_, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 1,
+                             &capture_barrier, 0, nullptr);
+
         VkBufferImageCopy region{};
         region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         region.imageExtent = {extent_.width, extent_.height, 1};

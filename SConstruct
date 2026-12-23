@@ -767,9 +767,14 @@ else:
     def _vk_rel_object(source):
         # The flattened relative path, not the basename: `tools/vk/main.cpp` and
         # `tools/vk/probes/main.cpp` are two files and must not share one object.
-        rel = os.path.splitext(os.path.relpath(os.path.abspath(str(source)),
-                                               Dir(".").abspath))[0]
-        base = rel.replace("/", "_").replace("\\", "_")
+        # `relpath` raises when a source sits on another drive -- an absolute
+        # GLFW_DIR on a CI runner, say -- and the absolute path is just as unique.
+        src = os.path.abspath(str(source))
+        try:
+            rel = os.path.relpath(src, Dir(".").abspath)
+        except ValueError:
+            rel = src
+        base = os.path.splitext(rel)[0].replace("/", "_").replace("\\", "_").replace(":", "_")
         return vk_rel.Object("build/v1rel/" + base + ".obj", source)
 
     vk_rel_sources = (list(_vk_tool_sources()) + list(shared_sources)

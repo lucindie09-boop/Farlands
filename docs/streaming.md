@@ -2094,7 +2094,7 @@ seed-grid far mode that once sat beside it was removed ([lod-modes.md](lod-modes
   The case where the rate stops being the question is the cache: at the default 2.46/64
   the faithful memo's second fill is **11.82 s** against **19.32 s** with no hits, and at
   1.44/192 it is **10.06 s load / 10.32 s end** against **18.10 s**; the 2x2 is in
-  `docs/terrain-cache-plan.md`. The memo now records and replays the cross-chunk spill,
+  `docs/archive/terrain-cache-plan.md`. The memo now records and replays the cross-chunk spill,
   so this is the faithful hit. A memo-off second pass is slower at 3 and 5 workers
   (20.63 s against 18.41 s; 11.12 against 10.19 s), so the gain is the memo, not warm
   state. At 15 workers the warm hit is **3.05 s** against the warm second pass's **4.69 s**;

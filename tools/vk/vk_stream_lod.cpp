@@ -9,7 +9,7 @@
 // V1 ran with all four at zero, and `lod_distance = 0` makes the manager answer a
 // detail level of 1.0 for every chunk (`mesh_manager_lifecycle.cpp`), so no chunk
 // was ever reduced and no region was ever built: 1,291 full-detail draws and 2.86 M
-// triangles at rd 32 against the game's 229 draws and 1.40 M (docs/godot-baseline.md).
+// triangles at rd 32 against the game's 229 draws and 1.40 M (docs/archive/godot-baseline.md).
 //
 // They are set on the updater rather than the mesh manager because the updater owns
 // them: it pushes all four to the manager whenever the player's chunk changes

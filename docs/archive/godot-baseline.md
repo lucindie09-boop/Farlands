@@ -8,7 +8,7 @@ has the comparison itself, including where V1 is behind.
 
 The far field these numbers were taken with -- `src/lod`, the `--far` flag,
 `FARLANDS_PROBE_FAR` and the settings rows -- has since been removed whole
-([lod-modes.md](lod-modes.md)); every "far field" below is the record of the
+([lod-modes.md](../lod-modes.md)); every "far field" below is the record of the
 comparison as it ran, not a feature the tree still has.
 
 ## What the run was

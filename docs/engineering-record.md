@@ -374,7 +374,7 @@ Full notes: [docs/gui-notes.md](gui-notes.md).
   enablement: 23.4% load gain at 4 cores against a 25% bar, 13.7% at 6 against
   15%, and 5.2% at 16 with no regression. The read fix (10.2 s -> 0.33 s at 3
   workers) is real, but decode (~4.3 s) and the install/tail are now the wall.
-  The hit/miss parity gate remains open in [the cache plan](terrain-cache-plan.md).
+  The hit/miss parity gate remains open in [the cache plan](archive/terrain-cache-plan.md).
 
 Full notes: [docs/terrain-notes.md](terrain-notes.md). The fields of each file:
 [docs/data-schemas.md](data-schemas.md).

@@ -18,7 +18,7 @@ documents are the map; the substance of a system is here.
 | What has already been tried and rejected? | [decisions/](decisions/README.md) |
 | What is left to do on the mobs? | [mob-plan.md](mob-plan.md) |
 | What does a mob do, and how do I add one? | [mob-behavior.md](mob-behavior.md) |
-| What did the saved terrain cache buy, and why is it off? | [terrain-cache-plan.md](terrain-cache-plan.md) |
+| What did the saved terrain cache buy, and why is it off? | [terrain-cache-plan.md](archive/terrain-cache-plan.md) |
 | How do I contribute without breaking the gates? | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | Why is the tree split the way it is? | [file_size_plan.md](file_size_plan.md) |
 | How should the main menu look, and what is the evidence for it? | [main-menu.md](main-menu.md) |
@@ -26,9 +26,14 @@ documents are the map; the substance of a system is here.
 | Which features still have to move from the Godot game to V1, and in what order? | [migration-checklist.md](migration-checklist.md) |
 | What still differs from the Godot game? | [v1-open.md](v1-open.md) -- the one open-gaps list; closed items leave it |
 
-Closed reviews and the run log are history and live in [archive/](archive/):
-[v1-gaps.md](archive/v1-gaps.md), [v1-missing.md](archive/v1-missing.md) and
-[v1-runs.md](archive/v1-runs.md) (new runs still append there).
+Closed reviews, finished plans, one-off verification records and the run log are
+history and live in [archive/](archive/): [v1-gaps.md](archive/v1-gaps.md),
+[v1-missing.md](archive/v1-missing.md), [v1-runs.md](archive/v1-runs.md) (new runs still
+append there), [terrain-cache-plan.md](archive/terrain-cache-plan.md) (the cache was
+measured and rejected), [work-packages.md](archive/work-packages.md) (the Godot-type
+conversion, all waves done), [cutover-verification.md](archive/cutover-verification.md)
+(brief 47's sign-off) and [godot-baseline.md](archive/godot-baseline.md) (the Godot
+build's timing baseline).
 
 ## By system
 

@@ -40,7 +40,7 @@ int main(int argc, char** argv) {
 
     // A bare double-click is the game, not a probe: every probe and every measurement run
     // passes its own flags, so argc == 1 means nobody asked for one. It gets the documented
-    // play run's flags (`docs/cutover-verification.md`: --launcher --player --edit) rather
+    // play run's flags (`docs/archive/cutover-verification.md`: --launcher --player --edit) rather
     // than the fixed-region default, which streams no world at all.
     // Function-local statics of plain char arrays: `parse_options` and `run` take `char**`,
     // and string literals are const, so the defaults get writable storage of their own.

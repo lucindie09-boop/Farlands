@@ -285,7 +285,7 @@ several independent files:
 ## What this page is based on
 
 The rows and their notes in `docs/migration-checklist.md`, the "what is next" list in
-`docs/v1-plan.md`, the open items in `docs/cutover-verification.md`, and a read of the V1 files
+`docs/v1-plan.md`, the open items in `docs/archive/cutover-verification.md`, and a read of the V1 files
 named above on 12 December. Four claims were checked in code while writing it: the post chain has
 no depth, the UI batch has no rotated quad, the far-hole struct has a demo and no pass, and
 `Audio::play` is called from the edit path and the audio demo and nowhere else -- so no footfall.

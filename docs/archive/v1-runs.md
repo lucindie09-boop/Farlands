@@ -515,7 +515,7 @@ Run 114's one differing line is the settings file. V1 has written it on quit sin
 `settings.cfg`, which is the name the dump counts. The Godot game writes that file on quit too
 (`SettingsMenu::_exit_tree`), so the behaviour matches. The owner settled it: check b's
 contract is the edits, the inventory and the metadata, so run 116 passes 3 of 3.
-`docs/cutover-verification.md` has the detail.
+`docs/archive/cutover-verification.md` has the detail.
 
 ## Brief 14's leftovers: the title shot and the gallery page
 
@@ -534,7 +534,7 @@ held block and the arm are drawn over the rail's lower half. The game's title ha
 
 | # | Command | Exit | Proves |
 |---|---|---|---|
-| 120 | `scons timings` (the owner's window), release extension `bin/libgdextension.windows.template_release.x86_64.dll`, built 2026-12-09 15:58 | 0 | `boot_engine_ms: 1013.50`, `boot_title_ms: 1109.50`, `boot_world_ms: 1764.50`; `fill: 20230 chunks by 1.833 s (11038 chunks/s)`; `fps_settle_s: 4.00`; `flew 640.1 blocks in 20.00 s (32.0 blocks/s): 68 of 5080 frames over 16.7 ms = 1.34%, 0 over 33.3 ms, mean 3.93 ms, worst 31.58 ms, 23068 chunks loaded`. `All timings within baseline`, so the build is in band; the numbers are in `docs/godot-baseline.md`'s 11 December take |
+| 120 | `scons timings` (the owner's window), release extension `bin/libgdextension.windows.template_release.x86_64.dll`, built 2026-12-09 15:58 | 0 | `boot_engine_ms: 1013.50`, `boot_title_ms: 1109.50`, `boot_world_ms: 1764.50`; `fill: 20230 chunks by 1.833 s (11038 chunks/s)`; `fps_settle_s: 4.00`; `flew 640.1 blocks in 20.00 s (32.0 blocks/s): 68 of 5080 frames over 16.7 ms = 1.34%, 0 over 33.3 ms, mean 3.93 ms, worst 31.58 ms, 23068 chunks loaded`. `All timings within baseline`, so the build is in band; the numbers are in `docs/archive/godot-baseline.md`'s 11 December take |
 | 121 | `bin/vulkan_v1_release.exe --launcher --player --edit` (the owner's window) | 0 | The title comes up over the live world and Play opens it; the body stands on the ground (G4 step 2, `fine`). Steps 3 to 8 were not reported. A first run without `--player` and `--edit` had no body and no editing: F toggled nothing and a click did nothing |
 
 ## Brief 48: nearest filtering for the block array

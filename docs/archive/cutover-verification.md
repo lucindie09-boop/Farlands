@@ -32,12 +32,12 @@ is not part of the world, and the check now says so.
 
 ## 2. The comparison with the Godot baseline
 
-`docs/godot-baseline.md` holds the game's numbers at the same pixel count. V1's side is the same page's
+`docs/archive/godot-baseline.md` holds the game's numbers at the same pixel count. V1's side is the same page's
 "The two engines, side by side" section, which holds both columns.
 
 **State: the Godot side is re-taken, V1's side is not.** `scons timings` on 11 December gives
 boot 1013.50 / 1109.50 / 1764.50 ms, a fill of 20,230 chunks in 1.833 s (11,038 chunks/s), a
-settle at 4.00 s and a flight mean of 3.93 ms. They are in `docs/godot-baseline.md`'s 11
+settle at 4.00 s and a flight mean of 3.93 ms. They are in `docs/archive/godot-baseline.md`'s 11
 December take, and they describe the release extension built on 9 December. The paired run,
 `py -3 tools/check_timings.py --compare`, is what puts V1 beside them in one session, and it is
 still owed.

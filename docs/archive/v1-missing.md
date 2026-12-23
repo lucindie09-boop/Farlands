@@ -44,7 +44,7 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
    kept full detail and was its own drawable: 1,291 draws and 2.86 M triangles against the game's
    229 draws and 1.40 M. **Closed on 12 December** (`tools/vk/vk_stream_lod.cpp`): 171 draws,
    0.93 M triangles, a 0.63 ms still frame against the game's 0.83. The fill paid 10%. Numbers in
-   `docs/godot-baseline.md`.
+   `docs/archive/godot-baseline.md`.
 4. **Chunks reach the disk only at exit.** `save_state` (which flushes dirty chunks) is called from
    one place, the end of the run (`vk_scene_report.cpp`). The game flushes during play.
 5. **The Skin and Block makers cannot paint.** Both pages draw and answer; the paint passes (brush,
@@ -252,7 +252,7 @@ twelve readers on 15 December in two waves, one area each, also read-only -- and
 "missing" claims (the gameplay crosshair, the shader stack's N-key blur) were checked against the
 code and are not gaps. Nothing was
 built or run for this page, so every row is a reading of code, not a measurement -- the exceptions
-are the LOD row, whose frame and draw counts come from `docs/godot-baseline.md`'s runs on
+are the LOD row, whose frame and draw counts come from `docs/archive/godot-baseline.md`'s runs on
 12 December, and the sway row, which was fixed and built on 15 December.
 
 What it cannot see: a gap where both sides have code that does the same thing differently, and a

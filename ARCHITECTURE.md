@@ -823,7 +823,7 @@ The following code remains in the codebase but is disabled or unused:
   staging by idle time and size. No Godot types in these files;
   `src/world/terrain_cache.{hpp,cpp,write.cpp}`
   is the adapter. Off by default: the phase-4 A/B measured 23.4%/13.7%/5.2% load gains at
-  4/6/16 threads and rejected default enablement ([plan](docs/terrain-cache-plan.md)).
+  4/6/16 threads and rejected default enablement ([plan](docs/archive/terrain-cache-plan.md)).
 - `src/core/chunk_map.hpp` + `shard_lock.hpp` / `chunk_map_inline.hpp` — Sharded locking,
   `lock_keys_exclusive`, auto-locking methods. `shard_lock.hpp` holds `kShardCount` (with a
   `static_assert` tying it to the lock-order checker's 64-bit bitset) and the RAII guards

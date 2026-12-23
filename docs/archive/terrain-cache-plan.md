@@ -30,7 +30,7 @@ decider below (two admission env
 switches and an in-RAM memo) is recorded in
 [What paces the 3-worker fill](#what-paces-the-3-worker-fill-measured). If the
 experiment loses, record the result in
-[decisions/README.md](decisions/README.md) rather than growing this file.
+[decisions/README.md](../decisions/README.md) rather than growing this file.
 
 The initial fill generates the spawn disc every boot. The terrain is a pure
 function of the seed, the worldgen data and the block properties, and the save
@@ -56,7 +56,7 @@ during the fill; the hold gates mesh completion/upload until the chunk load
 settles, then drains the held meshes. The win is scheduling and reveal order,
 not a precomputed chunk map. The cache below is a different optimisation: it
 attacks the generation that fills the map. See
-[streaming.md](streaming.md) for the fill's measured anatomy and the hold's
+[streaming.md](../streaming.md) for the fill's measured anatomy and the hold's
 trade.
 
 ## What would be cached
@@ -709,7 +709,7 @@ a benchmark metric; otherwise the probe's cache fields are the evidence.
    The no-edit-world arm was not run; it would remove the edit-map share from
    both arms and cannot rescue a 13.7% gain at 6 cores. **Verdict: reject
    default enablement; leave the code feature-flagged off.** The decision row is
-   in [decisions/README.md](decisions/README.md).
+   in [decisions/README.md](../decisions/README.md).
 5. **Only if it wins.** Optional polish: a per-world cap control, a prefetch of
    the next pack, or an optional light cache. Each is its own measured change;
    none is part of the default.

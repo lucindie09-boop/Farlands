@@ -32,7 +32,7 @@ dummy. The headline creature is the goblin: it wanders on planned routes, fights
 calls nearby goblins, chases, flees when badly hurt, picks up whatever you leave lying about,
 and drops loot. Around the game are creation tools: a skin painter, a block painter, a liquid
 texture lab, texture packs and screen-effect shaders. It is in active development:
-single-player only, no sound yet, and one save.
+single-player only, three event sounds, and one save.
 
 ## What it is
 
@@ -76,6 +76,7 @@ single-player only, no sound yet, and one save.
   and a held-item name popup.
 - 2x2 crafting in the inventory and a 3x3 crafting table, with shaped and shapeless recipes.
 - Dropped items are real world objects: throw one with Q, watch it fall, and pick it back up.
+- Break, place and footstep clips are the game's only sounds so far.
 - `/give`, `/tp`, `/up`, `/time`, `/paste`, `/summon` and `/clearmobs` are among the chat
   commands that make it easy to test or build without grinding.
 
@@ -193,7 +194,8 @@ constants.
 Farlands is a development build, not a finished game. The honest list:
 
 - **Single-player only.** The MULTIPLAYER row says it is not in this build.
-- **No audio.** Nothing plays a sound yet.
+- **Thin audio.** Three clips — a break pop, a place bip and a soft footstep clop —
+  play through the sound device with distance falloff. There is no music or ambience.
 - **One save.** There is a world list and a Continue flow, but no New World button yet.
 - **Mobs are summoned, not a population.** They spawn from the G key, the Tools page, an egg
   or `/summon`, and they are not saved with the world yet.
@@ -230,7 +232,9 @@ Both builds share the same bindings; Settings → Controls rebinds any of them.
 
 ## For the technical friend
 
-Godot 4 handles the window, input and UI; a C++ GDExtension does the voxel work. Chunks are
+The current build is a standalone Vulkan client; a C++ core does the voxel work with no
+engine in the process, and the Godot 4 + C++ GDExtension original stays in the tree as the
+reference it was ported from. Chunks are
 32x32x32 and palette-compressed, streamed with frustum priority, meshed greedily and reduced
 by distance LOD. Lighting has a sky channel and a coloured block channel. Saves are
 snapshotted under their shard lock and written asynchronously with an atomic replace. Terrain,

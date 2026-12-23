@@ -364,7 +364,7 @@ today, so a reader can see which step is being worked on.
     on, both outside the run-to-run spread (0.11 and 0.09 ms). The tail is still V1's and still
     not quotable -- 63.27 and 76.75 ms against 28.68 and 29.47, inside V1's own 103-128 ms spread
     -- while its frames over 33.3 ms are: **5 and 8 against none**. The table and its caveats are
-    in [godot-baseline](godot-baseline.md).
+    in [godot-baseline](archive/godot-baseline.md).
 
     Localized on the way, because it blocked the gate: the one-time frame is the world's **first
     second**, about 0.10 s in, and it is flat in the load -- **107.77 ms** at render distance 2

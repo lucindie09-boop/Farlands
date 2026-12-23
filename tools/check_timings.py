@@ -335,7 +335,7 @@ V1_DEFAULT = ROOT / "bin" / (
     "vulkan_v1_release.exe" if os.name == "nt" else "vulkan_v1_release"
 )
 # What the settle probe's worst frame should be when this desktop is quiet: the
-# baseline recorded 4 to 5 ms (docs/godot-baseline.md, timings_baseline.txt), and
+# baseline recorded 4 to 5 ms (docs/archive/godot-baseline.md, timings_baseline.txt), and
 # the probe's own ceiling is 8 ms (probes/probe_fps_settle.gd, worst_ceiling).
 SETTLE_WORST_EXPECTED_MS = (4.0, 5.0)
 SETTLE_WORST_CEILING_MS = 8.0
@@ -439,7 +439,7 @@ def noise_report(godot, rd, window, ceilings):
     # different frames and the difference is not noise: every run carries a one-time ~105 ms
     # frame in the first second, at every render distance (185 chunks at rd=2 measured
     # 107.77 ms, 20,230 at rd=32 measured 102-115 ms) of which the extension's `_process`
-    # is 3.2 ms -- see `docs/godot-baseline.md`. A check that read the run's worst would
+    # is 3.2 ms -- see `docs/archive/godot-baseline.md`. A check that read the run's worst would
     # refuse on any machine, forever. Both numbers are still printed, and the note below
     # says which one it judged.
     settle_worst = None

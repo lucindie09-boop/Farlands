@@ -20,7 +20,7 @@ Wave 0 is done (see the end). Wave 1 starts after Wave 0's merge, which has happ
 - **Parallel edits, one build.** Agents edit disjoint files; the build is the only serial step and
   it runs once, by the orchestrator, after the wave. Agents get: no `scons`, no `bin/run_tests`, no
   Godot run, no git command. A `probes/` script may run only while no `scons` is running (the
-  engine holds the extension DLL). See [AGENTS.md](../AGENTS.md#working-with-subagents).
+  engine holds the extension DLL). See [AGENTS.md](../../AGENTS.md#working-with-subagents).
 - **One owner per file.** The package lists do not overlap. Off limits to agents: `base_types.hpp`
   (frozen after F1), `SConstruct`, `tools/check_engine_free.py`, the count lines in `AGENTS.md` /
   `ARCHITECTURE.md` / `README.md` / `CONTRIBUTING.md`, and `voxel_engine_controller.*` (498/500
@@ -394,7 +394,7 @@ Coupled files, counted today rather than forecast: `grep -l godot src/*/*.cpp sr
 which includes every comment that mentions the engine and the whole of `src/godot_bindings/`; the gate that
 matters is `scons enginefree`, which holds seven directories clean with no allowed exceptions --
 `src/lod`, the far field and Wave 4's newest member, was removed whole after this was written
-([lod-modes.md](lod-modes.md)); `src/engine` took its place in the set. Within
+([lod-modes.md](../lod-modes.md)); `src/engine` took its place in the set. Within
 `src/world` the count by godot header included is 5, down from 7 when `ChunkWorld` and `WorldUpdater` kept a
 `godot::Node*` nothing read; by any mention of the engine it is 9, down from 11. The three that remain above
 the stored-node removal -- `block_editor.hpp`, `day_night_cycle.hpp`, `player_light.hpp` -- hold `Vector3` and

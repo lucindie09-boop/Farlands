@@ -164,7 +164,11 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance,
         } else {
             std::printf("[v1] save: opened world.meta version %d\n", version);
         }
-    } else {
+    }
+    // load_world_metadata ends in set_biome_size(params.biome_size): the save's value wins
+    // over the scene's 0.25 and the scales derive from it. Re-derive under the current one.
+    set_biome_size(s.worldgen.terrain, s.worldgen.terrain.biome_size);
+    if (!s.had_save) {
         s.world.save_world_metadata(s.worldgen.terrain);
     }
     s.updater.set_terrain_params(s.worldgen.terrain);

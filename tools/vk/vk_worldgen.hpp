@@ -36,6 +36,12 @@ struct WorldGenConfig {
 // they had), and says so on stderr so a run cannot quietly generate the wrong world.
 [[nodiscard]] bool load_worldgen(WorldGenConfig& out);
 
+// `WorldUpdater::set_biome_size`, ported: biome_size plus the climate scales derived
+// from it (base / size). The game's Main.tscn ChunkManager sets 0.25; a world.meta
+// load then re-applies the saved value through the same path, so the scales stored
+// in the file are never read back -- they are always derived.
+void set_biome_size(VoxelEngine::TerrainParams& terrain, float size);
+
 // A generator configured the way the game configures its own. Returned by value so a caller
 // needs one line rather than a load and three setters.
 [[nodiscard]] VoxelEngine::ChunkGenerator make_generator();

@@ -43,7 +43,8 @@ which file each knob lives in. The description of the generator is in
 
 - **Data-driven worldgen**: Macro-surface layers load from `data/terrain_config.json`; per-biome
   surfaces/tree variants load from `data/biomes.json`. Temperature/humidity samplers are live
-  (~8000-block climate features at default `biome_size` 1, scales from `climate_*_base_scale`),
+  (~8000-block climate features at `biome_size` 1 -- the engine default; the game scene runs
+  0.25, so its features are ~2000 blocks -- scales from `climate_*_base_scale`),
   read through a recursive anisotropic domain warp (`climate_warp_amp_x1/z1/x2/z2`, same scheme
   as the macro height warp) so biome boundaries flow and meander, and sampled on a 4-block
   world-aligned lattice with bilinear interpolation (no chunk seams); the macro land height gets

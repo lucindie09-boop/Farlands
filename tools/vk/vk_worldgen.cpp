@@ -28,6 +28,12 @@ std::string read_file(const char* path) {
 
 } // namespace
 
+void set_biome_size(VoxelEngine::TerrainParams& terrain, float size) {
+    terrain.biome_size = size;
+    terrain.climate_temp_scale = terrain.climate_temp_base_scale / size;
+    terrain.climate_humidity_scale = terrain.climate_humidity_base_scale / size;
+}
+
 bool load_worldgen(WorldGenConfig& out) {
     bool complete = true;
 
@@ -54,6 +60,10 @@ bool load_worldgen(WorldGenConfig& out) {
         std::fprintf(stderr, "[v1] worldgen: data/vegetation.json did not parse\n");
         complete = false;
     }
+
+    // Main.tscn's ChunkManager runs `biome_size = 0.25`; this is the value a world with
+    // no save generates from. A save's own biome_size re-applies after the meta load.
+    set_biome_size(out.terrain, 0.25f);
 
     std::printf("[v1] worldgen: seed %d, sea level %.0f, climate %.2f/%.2f %.2f/%.2f, %s\n",
                 out.terrain.seed, static_cast<double>(out.terrain.sea_level),

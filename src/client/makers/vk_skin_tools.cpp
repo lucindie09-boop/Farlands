@@ -9,6 +9,7 @@
 #include "render/skin_uv_overlay.hpp"
 #include "src/client/ui/vk_ui.hpp"
 
+#include <cmath>
 #include <cstdint>
 
 namespace vk1 {
@@ -19,7 +20,7 @@ namespace uv = VoxelEngine::skin_uv;
 void draw_skin_grid(UiRenderer& ui, float x, float y, float side, int32_t cells, bool on) {
     if (!on || cells <= 0 || side <= 0.0f) return;
     // The shader's own colour, with its alpha as the byte the HUD takes.
-    const UiColour colour{0, 0, 0, static_cast<uint8_t>(uv::kGridAlpha * 255.0 + 0.5)};
+    const UiColour colour{0, 0, 0, static_cast<uint8_t>(std::lround(uv::kGridAlpha * 255.0))};
     const int32_t lines = uv::line_count(cells);
     const float step = side / static_cast<float>(cells);
     for (int32_t i = 0; i < lines; ++i) {

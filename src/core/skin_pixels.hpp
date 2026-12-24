@@ -103,9 +103,11 @@ inline constexpr int kLayoutSize = 64;
 // One face's texels, as an 8x8 grid of RGBA. A preview draws this grid; a skin that has
 // no painted texel there answers an empty grid.
 inline constexpr int kFaceSize = 8;
-[[nodiscard]] inline std::array<std::array<std::uint8_t, 4>, kFaceSize * kFaceSize> face_texels(
+inline constexpr std::size_t kFaceArea =
+    static_cast<std::size_t>(kFaceSize) * static_cast<std::size_t>(kFaceSize);
+[[nodiscard]] inline std::array<std::array<std::uint8_t, 4>, kFaceArea> face_texels(
     const Image& image, Rect rect = kHeadFront) {
-    std::array<std::array<std::uint8_t, 4>, kFaceSize * kFaceSize> out{};
+    std::array<std::array<std::uint8_t, 4>, kFaceArea> out{};
     if (!rect.valid()) return out;
     const int sx = (rect.w * 8) / 8;  // an 8x8 face, whatever the skin's resolution
     (void)sx;

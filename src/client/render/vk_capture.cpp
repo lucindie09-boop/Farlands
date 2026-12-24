@@ -1,5 +1,6 @@
 #include "src/client/render/vk_capture.hpp"
 
+#include "core/platform.hpp"
 #include "src/client/render/vk_context.hpp"
 #include "src/client/render/vk_frame_passes.hpp"
 #include "src/client/render/vk_render_device.hpp"
@@ -9,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 
 // -----------------------------------------------------------------------------
@@ -215,11 +217,14 @@ bool capture_last_frame(Context& context, const char* path) {
 namespace {
 // The env var, read once: nullptr when the burst is off.
 const char* shot_burst_prefix() {
-    static const char* prefix = []() -> const char* {
-        const char* p = std::getenv("FARLANDS_SHOT_BURST");
-        return (p != nullptr && *p != '\0') ? p : nullptr;
+    static const std::string prefix = []() {
+        std::string value;
+        if (!farlands::active_platform().environment("FARLANDS_SHOT_BURST", value)) {
+            return std::string();
+        }
+        return value;
     }();
-    return prefix;
+    return prefix.empty() ? nullptr : prefix.c_str();
 }
 } // namespace
 

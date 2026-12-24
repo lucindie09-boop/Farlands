@@ -13,6 +13,7 @@
 #include "src/client/ui/vk_overlay.hpp"
 #include "src/client/player/vk_paste.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -64,7 +65,8 @@ void fill_diamond(Image& image, int32_t centre_x, int32_t centre_y, const uint8_
             const int32_t dx = x > centre_x ? x - centre_x : centre_x - x;
             const int32_t dy = y > centre_y ? y - centre_y : centre_y - y;
             if (dx * kIconHalfHeight + dy * kIconHalfWidth > limit) continue;
-            const size_t at = static_cast<size_t>((y * image.width + x) * 3);
+            const size_t at = (static_cast<size_t>(y) * static_cast<size_t>(image.width)
+                               + static_cast<size_t>(x)) * 3u;
             image.rgb[at] = colour[0];
             image.rgb[at + 1] = colour[1];
             image.rgb[at + 2] = colour[2];
@@ -76,7 +78,7 @@ uint8_t shade_channel(float channel, icon::Face face) {
     const float shaded = channel * icon::face_shade(face);
     if (shaded <= 0.0f) return 0;
     if (shaded >= 1.0f) return 255;
-    return static_cast<uint8_t>(shaded * 255.0f + 0.5f);
+    return static_cast<uint8_t>(std::lround(static_cast<double>(shaded) * 255.0));
 }
 
 // One icon: the cube's three faces, each the block's colour at the world's own shade for that
@@ -136,7 +138,8 @@ std::vector<uint8_t> bmp_bytes(const Image& image) {
     put_u32(out, 0);
     for (int32_t y = image.height - 1; y >= 0; --y) {
         for (int32_t x = 0; x < image.width; ++x) {
-            const size_t at = static_cast<size_t>((y * image.width + x) * 3);
+            const size_t at = (static_cast<size_t>(y) * static_cast<size_t>(image.width)
+                               + static_cast<size_t>(x)) * 3u;
             out.push_back(image.rgb[at + 2]);
             out.push_back(image.rgb[at + 1]);
             out.push_back(image.rgb[at]);

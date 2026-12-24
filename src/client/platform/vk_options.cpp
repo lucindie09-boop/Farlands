@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -18,7 +19,7 @@ namespace {
 // write a single field; `parse` is the custom reader for the flags that consume
 // or set more than one thing. The conversion each row applies is the one the
 // flag always had (atof vs strtof vs sscanf differ), so behaviour is unchanged.
-enum class Kind {
+enum class Kind : std::uint8_t {
     True,
     False,
     Int,
@@ -253,14 +254,14 @@ void assign_value(Options& options, const Spec& spec, const char* value) {
     case Kind::DoubleStrtod:
         *field<double>(options, spec.offset) = std::strtod(value, nullptr);
         break;
-    case Kind::CStr:
-        *field<const char*>(options, spec.offset) = value;
-        break;
     case Kind::Str:
         *field<std::string>(options, spec.offset) = value;
         break;
     case Kind::StrVec:
         field<std::vector<std::string>>(options, spec.offset)->emplace_back(value);
+        break;
+    case Kind::CStr:
+        *field<const char*>(options, spec.offset) = value;
         break;
     default:
         break;

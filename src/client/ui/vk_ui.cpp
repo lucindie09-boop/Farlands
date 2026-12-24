@@ -9,6 +9,7 @@
 #include "ui/inventory_effects.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -37,8 +38,9 @@ constexpr float kFadeSlice = 2.0f;
 // One colour between two, `t` of the way from `a` to `b`.
 UiColour mix_colour(UiColour a, UiColour b, float t) {
     const auto lerp = [t](uint8_t p, uint8_t q) {
-        return static_cast<uint8_t>(static_cast<float>(p) +
-                                    (static_cast<float>(q) - static_cast<float>(p)) * t + 0.5f);
+        return static_cast<uint8_t>(std::lround(
+            static_cast<double>(p) + (static_cast<double>(q) - static_cast<double>(p))
+                                        * static_cast<double>(t)));
     };
     return UiColour{lerp(a.r, b.r), lerp(a.g, b.g), lerp(a.b, b.b), lerp(a.a, b.a)};
 }

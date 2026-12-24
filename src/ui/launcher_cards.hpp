@@ -184,7 +184,7 @@ struct CardLayout {
 // in the same card units the art is drawn in, and `compute_card_controls` turns a
 // `CardLayout` into the absolute rectangles a hit test and a draw can both use.
 
-enum class CardControl : int32_t {
+enum class CardControl : std::uint8_t {
     kProfileSkin = 0,   // "Change Skin"
     kProfileCape,       // "Cape"
     kProfileAccount,    // "Account Settings"

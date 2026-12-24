@@ -23,7 +23,7 @@
 namespace farlands::ui::skin_maker {
 
 // The kinds of row the page has. The gallery is not a row: it is the grid above them.
-enum class Kind {
+enum class Kind : std::uint8_t {
     kColour,
     kGrid,
     kDark,
@@ -74,7 +74,7 @@ inline constexpr int32_t kRowCount = 7;
 }
 
 // What a click on a row answers. A gallery tile is `kPickSkin`; the rows answer their own kind.
-enum class Answer {
+enum class Answer : std::uint8_t {
     kNone,
     kPickSkin,
     kSetColour,
@@ -151,7 +151,7 @@ inline constexpr int32_t kSwatchCount = 8;
 
 // What a gallery tile answers: a saved skin loads, and a name the folder does not hold is
 // refused rather than loaded as the shipped skin.
-enum class Pick {
+enum class Pick : std::uint8_t {
     kLoad,
     kMissing,
 };

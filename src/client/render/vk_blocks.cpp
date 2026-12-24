@@ -64,8 +64,10 @@ bool load_block_table() {
     // that the shapes table above was applied: with no shape file it is zero, because
     // an unshaped block has an empty box list.
     int32_t shaped = 0;
-    for (VoxelEngine::BlockID id = 0; id < registry.get_count(); ++id) {
-        if (!registry.get_block(id).selection_boxes.empty()) ++shaped;
+    for (size_t id = 0; id < registry.get_count(); ++id) {
+        if (!registry.get_block(static_cast<VoxelEngine::BlockID>(id)).selection_boxes.empty()) {
+            ++shaped;
+        }
     }
     std::printf("[v1] blocks: %zu from data/block_definitions.json, %d with their own shape\n",
                 registry.get_count(), shaped);

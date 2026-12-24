@@ -11,6 +11,7 @@
 #include "render/block_uv_overlay.hpp"
 #include "src/client/ui/vk_ui.hpp"
 
+#include <cmath>
 #include <cstdint>
 
 namespace vk1 {
@@ -28,7 +29,7 @@ constexpr double kGridAlpha = 0.9;
 
 void draw_block_grid(UiRenderer& ui, float x, float y, float side, int32_t cells) {
     if (cells <= 0 || side <= 0.0f) return;
-    const UiColour colour{0, 0, 0, static_cast<uint8_t>(kGridAlpha * 255.0 + 0.5)};
+    const UiColour colour{0, 0, 0, static_cast<uint8_t>(std::lround(kGridAlpha * 255.0))};
     // The rule's own thickness, in pixels: `kLineThickness` is what the shader derives from
     // `fwidth`, and a batch keeps it rather than measuring one.
     const float thick = static_cast<float>(uv::kLineThickness);

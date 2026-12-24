@@ -92,7 +92,7 @@ void state_wash(UiRenderer& ui, const HudWandCard& card, const GuiSprite& art,
 // multiply -- texel * factor, clamped at white.
 UiColour tint_factor(float r, float g, float b) {
     const auto byte = [](float f) {
-        const int32_t v = static_cast<int32_t>(f * 56.0f + 0.5f);
+        const int32_t v = static_cast<int32_t>(std::lround(static_cast<double>(f) * 56.0));
         return static_cast<uint8_t>(v < 0 ? 0 : (v > 255 ? 255 : v));
     };
     return UiColour{byte(r), byte(g), byte(b), 255};
@@ -126,8 +126,8 @@ int32_t rounded_rect_points(float x, float y, float w, float h, float radius, fl
     radius = std::clamp(radius, 0.0f, std::min(w, h) * 0.5f);
     int32_t n = 0;
     const auto pt = [&](float px, float py) {
-        xy[2 * n] = px;
-        xy[2 * n + 1] = py;
+        xy[2 * static_cast<size_t>(n)] = px;
+        xy[2 * static_cast<size_t>(n) + 1] = py;
         ++n;
     };
     const auto arc = [&](float cx, float cy, float a0) {
@@ -163,10 +163,12 @@ void rounded_rect_ring(UiRenderer& ui, float x, float y, float w, float h, float
     const int32_t count = std::min(n, m);
     for (int32_t i = 0; i < count; ++i) {
         const int32_t j = (i + 1) % count;
-        const float quad[4][2] = {{outer[2 * i], outer[2 * i + 1]},
-                                  {outer[2 * j], outer[2 * j + 1]},
-                                  {inner[2 * j], inner[2 * j + 1]},
-                                  {inner[2 * i], inner[2 * i + 1]}};
+        const size_t i2 = 2 * static_cast<size_t>(i);
+        const size_t j2 = 2 * static_cast<size_t>(j);
+        const float quad[4][2] = {{outer[i2], outer[i2 + 1]},
+                                  {outer[j2], outer[j2 + 1]},
+                                  {inner[j2], inner[j2 + 1]},
+                                  {inner[i2], inner[i2 + 1]}};
         ui.add_solid_quad(quad, colour);
     }
 }

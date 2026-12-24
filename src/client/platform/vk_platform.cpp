@@ -150,7 +150,7 @@ std::string cpu_description() {
     char brand[49]{};
     for (int leaf = 0; leaf < 3; ++leaf) {
         __cpuid(regs, 0x80000002 + leaf);
-        std::memcpy(brand + leaf * 16, regs, 16);
+        std::memcpy(brand + static_cast<size_t>(leaf) * 16u, regs, 16);
     }
     brand[48] = '\0';
     std::string out(brand);
@@ -159,8 +159,9 @@ std::string cpu_description() {
     return first == std::string::npos ? "unknown" : out.substr(first, last - first + 1);
 #else
     std::ifstream cpuinfo("/proc/cpuinfo");
-    std::string line;
-    while (std::getline(cpuinfo, line)) {
+    while (true) {
+        std::string line;
+        if (!std::getline(cpuinfo, line)) break;
         const std::string prefix = "model name";
         if (line.compare(0, prefix.size(), prefix) == 0) {
             const size_t colon = line.find(':');

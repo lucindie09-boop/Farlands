@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -24,7 +25,7 @@ namespace {
 // streams, indexed) and the far field's (44 bytes, four streams, deindexed triangle
 // soup). Both are declared in render/render_device.hpp, so nothing here is a second
 // source of truth for either.
-enum class SurfaceLayout { kChunk, kLod, kNone };
+enum class SurfaceLayout : std::uint8_t { kChunk, kLod, kNone };
 
 // One layout's own table, checked against every stream of a view. Both layouts are
 // FOUR streams, so the stream count cannot tell them apart -- the strides, formats
@@ -141,7 +142,7 @@ void facing_histogram(const render::SurfaceView& view, uint32_t* tris,
     for (uint32_t t = 0; t < tri_count; ++t) {
         uint32_t indices[3];
         for (uint32_t k = 0; k < 3; ++k) {
-            const size_t at = static_cast<size_t>(t * 3 + k);
+            const size_t at = static_cast<size_t>(t) * 3u + static_cast<size_t>(k);
             indices[k] = wide ? static_cast<const uint32_t*>(view.index_bytes)[at]
                               : static_cast<const uint16_t*>(view.index_bytes)[at];
         }

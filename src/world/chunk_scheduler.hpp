@@ -255,11 +255,9 @@ public:
 
     void push_completed_mesh(CompletedMesh&& mesh, bool high_priority) {
         std::lock_guard<std::mutex> lock(completed_mesh_mutex);
-        if (high_priority) {
-            completed_meshes_high_priority.push_back(std::move(mesh));
-        } else {
-            completed_meshes.push_back(std::move(mesh));
-        }
+        std::deque<CompletedMesh>& target =
+            high_priority ? completed_meshes_high_priority : completed_meshes;
+        target.push_back(std::move(mesh));
         mesh_count_a.fetch_add(1, std::memory_order_relaxed);
     }
 

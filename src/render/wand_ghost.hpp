@@ -55,7 +55,7 @@ struct Cell {
 
 // The wand item's four signals, as the buttons that raise them: middle opens the menu, right
 // anchors (and moves an anchor that is already there), left places, Escape drops the ghost.
-enum class Button {
+enum class Button : std::uint8_t {
     kMiddle,
     kLeft,
     kRight,
@@ -65,7 +65,7 @@ enum class Button {
 // What a click does. `kAnchor` and `kMove` are one call in the game -- the anchor is planned
 // again where the crosshair points -- and they are separate here because the hint line says a
 // different thing the first time.
-enum class Answer {
+enum class Answer : std::uint8_t {
     kNothing,
     kOpenMenu,
     kAnchor,

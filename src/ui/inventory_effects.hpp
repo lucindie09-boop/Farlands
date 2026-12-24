@@ -95,7 +95,7 @@ inline constexpr float kShadowAlpha = 0.3375f;
 // shader would.
 [[nodiscard]] inline uint8_t alpha_byte(float alpha) {
     const float a = alpha < 0.0f ? 0.0f : (alpha > 1.0f ? 1.0f : alpha);
-    return static_cast<uint8_t>(a * 255.0f + 0.5f);
+    return static_cast<uint8_t>(std::lround(static_cast<double>(a) * 255.0));
 }
 
 }  // namespace inventory_effects

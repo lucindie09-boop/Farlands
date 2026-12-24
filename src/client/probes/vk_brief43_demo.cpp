@@ -17,6 +17,7 @@
 #include "render/wand_ghost.hpp"
 #include "ui/block_maker_page.hpp"
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 
@@ -41,7 +42,7 @@ uint8_t shade_channel(float channel, icon::Face face) {
     const float shaded = channel * icon::face_shade(face);
     if (shaded <= 0.0f) return 0;
     if (shaded >= 1.0f) return 255;
-    return static_cast<uint8_t>(shaded * 255.0f + 0.5f);
+    return static_cast<uint8_t>(std::lround(static_cast<double>(shaded) * 255.0));
 }
 
 // `vk_block_tools.cpp`'s `name_hash`, verbatim: FNV-1a over a block's name, which is what

@@ -23,7 +23,7 @@
 namespace farlands::ui::quick_move {
 
 // Which range a slot is in, in the screen's drawn order.
-enum class Range { kHotbar, kPack };
+enum class Range : std::uint8_t { kHotbar, kPack };
 
 // One slot's contents after the move.
 struct Stack {

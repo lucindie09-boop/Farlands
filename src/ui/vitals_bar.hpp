@@ -36,7 +36,7 @@ inline constexpr int32_t kSpriteTexels = 9;
 inline constexpr int32_t kSpritePitchTexels = 8;
 inline constexpr double kGapAboveHotbar = 2.0;
 
-enum class Heart : int32_t { kEmpty = 0, kHalf = 1, kFull = 2 };
+enum class Heart : std::uint8_t { kEmpty = 0, kHalf = 1, kFull = 2 };
 
 // One heart of the row for a health of `half_hearts`: two halves fill it, one leaves it half.
 // Index 0 is the leftmost heart, so a row that loses a heart loses its rightmost one.

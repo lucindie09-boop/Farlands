@@ -247,14 +247,14 @@ struct FrameStats {
         }
         if (geometry.occ_facing != nullptr) {
             for (uint32_t f = 0; f < 8; ++f) {
-                occ_facing[f][0] += geometry.occ_facing[f * 2];
-                occ_facing[f][1] += geometry.occ_facing[f * 2 + 1];
+                occ_facing[f][0] += geometry.occ_facing[static_cast<size_t>(f) * 2];
+                occ_facing[f][1] += geometry.occ_facing[static_cast<size_t>(f) * 2 + 1];
             }
         }
         if (geometry.occ_dist != nullptr) {
             for (uint32_t d = 0; d < 6; ++d) {
-                occ_dist[d][0] += geometry.occ_dist[d * 2];
-                occ_dist[d][1] += geometry.occ_dist[d * 2 + 1];
+                occ_dist[d][0] += geometry.occ_dist[static_cast<size_t>(d) * 2];
+                occ_dist[d][1] += geometry.occ_dist[static_cast<size_t>(d) * 2 + 1];
             }
         }
         if (geometry.facing_frame != nullptr) {

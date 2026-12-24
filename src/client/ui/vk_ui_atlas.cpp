@@ -77,7 +77,7 @@ UiImage recoloured(const UiImage& art, int32_t at_x, int32_t at_y, int32_t side,
                                    to != nullptr ? to->g : channel[1] + (1.0f - channel[1]) * 0.2f,
                                    to != nullptr ? to->b : channel[2] + (1.0f - channel[2]) * 0.2f};
             for (int32_t c = 0; c < 3; ++c) {
-                target[c] = static_cast<uint8_t>(next[c] * 255.0f + 0.5f);
+                target[c] = static_cast<uint8_t>(std::lround(static_cast<double>(next[c]) * 255.0));
             }
         }
     }

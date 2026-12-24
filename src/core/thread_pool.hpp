@@ -216,18 +216,14 @@ private:
     // sit idle. Work stealing rebalances: an idle worker grabs a task from a
     // busy worker's queue instead of blocking.
     std::unique_ptr<Task> pop_one(PerWorker& q) {
-        std::unique_ptr<Task> task;
-        if (!q.high_pri.empty()) {
-            task = std::move(q.high_pri.front());
-            q.high_pri.pop();
+        auto& heap = !q.high_pri.empty() ? q.high_pri : q.normal;
+        if (heap.empty()) return nullptr;
+        std::unique_ptr<Task> task = std::move(heap.front());
+        heap.pop();
+        if (&heap == &q.high_pri) {
             high_priority_queue_size_.fetch_sub(1, std::memory_order_relaxed);
-        } else if (!q.normal.empty()) {
-            task = std::move(q.normal.front());
-            q.normal.pop();
         }
-        if (task) {
-            total_queue_size_.fetch_sub(1, std::memory_order_relaxed);
-        }
+        total_queue_size_.fetch_sub(1, std::memory_order_relaxed);
         return task;
     }
 
@@ -285,13 +281,13 @@ private:
             const uint64_t idle_ns = static_cast<uint64_t>(
                 std::chrono::duration_cast<std::chrono::nanoseconds>(
                     std::chrono::steady_clock::now() - idle_start).count());
-            if (idle_queue > 0) {
-                idle_ns_with_work_.fetch_add(idle_ns, std::memory_order_relaxed);
-                idle_episodes_with_work_.fetch_add(1, std::memory_order_relaxed);
-            } else {
-                idle_ns_no_work_.fetch_add(idle_ns, std::memory_order_relaxed);
-                idle_episodes_no_work_.fetch_add(1, std::memory_order_relaxed);
-            }
+            std::atomic<uint64_t>& ns_counter = idle_queue > 0 ? idle_ns_with_work_
+                                                               : idle_ns_no_work_;
+            std::atomic<uint64_t>& episode_counter = idle_queue > 0
+                                                         ? idle_episodes_with_work_
+                                                         : idle_episodes_no_work_;
+            ns_counter.fetch_add(idle_ns, std::memory_order_relaxed);
+            episode_counter.fetch_add(1, std::memory_order_relaxed);
             const auto task_start = std::chrono::steady_clock::now();
             const size_t task_class = static_cast<size_t>(task->task_class);
             task->execute();

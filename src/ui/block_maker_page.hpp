@@ -18,6 +18,7 @@
 // adapter says there is no painter behind them yet.
 // -----------------------------------------------------------------------------
 
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 
@@ -25,7 +26,7 @@ namespace farlands::ui::block_maker {
 
 // The kinds of row the page has. The gallery is not a row: it is the grid above them, and it is
 // named here so a caller walks one list.
-enum class Kind {
+enum class Kind : std::uint8_t {
     kTool,
     kColour,
     kNoise,
@@ -76,7 +77,7 @@ inline constexpr int32_t kRowCount = 7;
 }
 
 // What a click on a row answers. A gallery tile is `kPickBlock`; the rows answer their own kind.
-enum class Answer {
+enum class Answer : std::uint8_t {
     kNone,
     kPickBlock,
     kSetTool,
@@ -114,7 +115,7 @@ enum class Answer {
 // own range, which is what a slider does before the page reads it.
 [[nodiscard]] inline const char* tool_name(double value) {
     const double clamped = value < 0.0 ? 0.0 : (value > 2.0 ? 2.0 : value);
-    const int32_t index = static_cast<int32_t>(clamped + 0.5);
+    const int32_t index = static_cast<int32_t>(std::lround(clamped));
     if (index == 1) return "fill";
     if (index == 2) return "box";
     return "draw";

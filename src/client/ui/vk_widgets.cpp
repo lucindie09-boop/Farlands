@@ -54,7 +54,7 @@ constexpr float kOutlineOffset = 1.0f;
 // One colour channel as the byte the renderer takes.
 uint8_t channel_byte(float channel) {
     const float clamped = channel < 0.0f ? 0.0f : (channel > 1.0f ? 1.0f : channel);
-    return static_cast<uint8_t>(clamped * 255.0f + 0.5f);
+    return static_cast<uint8_t>(std::lround(static_cast<double>(clamped) * 255.0));
 }
 
 // A label cut to the space its control gives it. The game sets the whole string on a Button and
@@ -176,7 +176,7 @@ void draw_button_plate(UiRenderer& ui, const farlands::ui::Rect& rect, bool hove
         // ignored the art's brightness and flattened every button to white.
         const auto lit = [](uint8_t channel) {
             const float factor = static_cast<float>(channel) / 255.0f * 1.2f;
-            const int32_t byte = static_cast<int32_t>(factor * 56.0f + 0.5f);
+            const int32_t byte = static_cast<int32_t>(std::lround(static_cast<double>(factor) * 56.0));
             return static_cast<uint8_t>(byte < 0 ? 0 : (byte > 255 ? 255 : byte));
         };
         const UiColour hover_tint{lit(tint.r), lit(tint.g), lit(tint.b), tint.a};

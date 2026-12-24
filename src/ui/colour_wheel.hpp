@@ -143,9 +143,9 @@ inline void fill_wheel_rgba(uint8_t* out, int32_t size) {
                 turns += 1.0f;
             }
             const Rgb c = wheel_rgb(turns, dist / half, 1.0f);
-            texel[0] = static_cast<uint8_t>(c.r * 255.0f + 0.5f);
-            texel[1] = static_cast<uint8_t>(c.g * 255.0f + 0.5f);
-            texel[2] = static_cast<uint8_t>(c.b * 255.0f + 0.5f);
+            texel[0] = static_cast<uint8_t>(std::lround(static_cast<double>(c.r) * 255.0));
+            texel[1] = static_cast<uint8_t>(std::lround(static_cast<double>(c.g) * 255.0));
+            texel[2] = static_cast<uint8_t>(std::lround(static_cast<double>(c.b) * 255.0));
             // The disc edge: full inside, a linear fade over the outermost texel.
             const float edge = half - dist;
             texel[3] = static_cast<uint8_t>(edge >= 1.0f ? 255.0f

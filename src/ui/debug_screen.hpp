@@ -28,7 +28,7 @@ namespace debug_screen {
 
 // The three sections, in the order the game shows them. The left column is the first two,
 // the right column is SPECS.
-enum class Section : int32_t {
+enum class Section : std::uint8_t {
     kGeneral = 0,
     kPerformance = 1,
     kSpecs = 2,

@@ -75,7 +75,7 @@ struct Sheet {
 // The three faces a turning cube shows, and how bright each one is. The numbers are the world's
 // own face shades (`face_shade` in V1's chunk shader): top 1.0, the two sides 0.8 and 0.6, so an
 // icon reads as a cube and not as a hexagon.
-enum class Face {
+enum class Face : std::uint8_t {
     kTop = 0,
     kLeft = 1,
     kRight = 2,

@@ -285,11 +285,8 @@ private:
     void push_entry(const DirtyChunkEntry& entry) {
         // Without a frustum there is no view to prioritise, so everything goes
         // into the distance-ordered heap and the whole budget drains it.
-        if (!frustum_ || entry.in_frustum) {
-            dirty_mesh_queue.push(entry);
-        } else {
-            backlog_queue.push(entry);
-        }
+        EntryHeap& heap = (!frustum_ || entry.in_frustum) ? dirty_mesh_queue : backlog_queue;
+        heap.push(entry);
     }
 
     // Drain one heap. `pops` and `pop_cap` bound the total heap operations for

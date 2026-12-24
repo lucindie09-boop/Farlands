@@ -4,7 +4,7 @@
 
 #include "tools/vk/probes/probes.hpp"
 
-#include "tools/vk/vk_crowd.hpp"
+#include "src/client/mobs/vk_crowd.hpp"
 
 #include "core/clip_blend.hpp"
 #include "core/clip_retarget.hpp"

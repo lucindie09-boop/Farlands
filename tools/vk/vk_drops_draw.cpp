@@ -22,7 +22,7 @@
 #include "core/light_packing.hpp"
 
 #include "src/client/ui/vk_item_art.hpp"
-#include "tools/vk/vk_mobs_shade.hpp"
+#include "src/client/mobs/vk_mobs_shade.hpp"
 #include "src/client/ui/vk_overlay.hpp"
 #include "src/client/makers/vk_skin_pass.hpp"
 #include "src/client/ui/vk_ui.hpp"

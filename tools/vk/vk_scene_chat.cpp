@@ -9,7 +9,7 @@
 #include "src/client/ui/vk_chat_world.hpp"
 #include "tools/vk/vk_environment.hpp"
 #include "src/client/ui/vk_hud.hpp"
-#include "tools/vk/vk_mobs.hpp"
+#include "src/client/mobs/vk_mobs.hpp"
 #include "tools/vk/vk_paste.hpp"
 #include "tools/vk/vk_player.hpp"
 #include "tools/vk/vk_scene.hpp"

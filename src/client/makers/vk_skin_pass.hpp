@@ -20,7 +20,7 @@
 #include "core/skin_manager.hpp"
 #include "tools/vk/vk_allocator.hpp"
 #include "tools/vk/vk_context.hpp"
-#include "tools/vk/vk_mob_mesh.hpp"
+#include "src/client/mobs/vk_mob_mesh.hpp"
 #include "tools/vk/vk_scene_pass.hpp"
 
 #include <vulkan/vulkan.h>

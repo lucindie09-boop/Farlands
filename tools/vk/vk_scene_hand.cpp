@@ -7,7 +7,7 @@
 #include "core/item_registry.hpp"
 #include "core/player_events.hpp"
 
-#include "tools/vk/vk_dummy.hpp"
+#include "src/client/mobs/vk_dummy.hpp"
 #include "tools/vk/vk_pose_clone.hpp"
 #include "core/sound_events.hpp"
 #include "render/player_model.hpp"
@@ -24,7 +24,7 @@
 #include "src/client/ui/vk_hud.hpp"
 #include "tools/vk/vk_items.hpp"
 #include "src/client/ui/vk_launcher.hpp"
-#include "tools/vk/vk_mobs.hpp"
+#include "src/client/mobs/vk_mobs.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "src/client/ui/vk_overlay.hpp"
 #include "tools/vk/vk_player.hpp"

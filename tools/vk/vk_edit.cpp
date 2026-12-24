@@ -10,7 +10,7 @@
 #include "core/bucket_fill.hpp"
 
 #include "core/mob_loop.hpp"
-#include "tools/vk/vk_mobs.hpp"
+#include "src/client/mobs/vk_mobs.hpp"
 
 #include "tools/vk/vk_audio.hpp"
 
@@ -23,7 +23,7 @@
 #include "core/mining_progress.hpp"
 #include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_blocks.hpp"
-#include "tools/vk/vk_dummy.hpp"
+#include "src/client/mobs/vk_dummy.hpp"
 #include "tools/vk/vk_edit_internal.hpp"
 #include "engine/player_controller.hpp"
 #include "tools/vk/vk_player.hpp"

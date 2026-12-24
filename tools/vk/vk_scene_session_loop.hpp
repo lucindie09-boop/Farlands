@@ -21,7 +21,7 @@
 #include "tools/vk/vk_input_script.hpp"
 #include "tools/vk/vk_items.hpp"
 #include "src/client/ui/vk_launcher.hpp"
-#include "tools/vk/vk_mobs.hpp"
+#include "src/client/mobs/vk_mobs.hpp"
 #include "tools/vk/vk_paste.hpp"
 #include "tools/vk/vk_player.hpp"
 #include "tools/vk/vk_scene.hpp"

@@ -5,7 +5,7 @@
 // behind it once the body stands there, that a swing takes the held item's half-hearts, and
 // that the body goes away at zero. The rules are `vk_dummy.cpp`'s; this file only feeds them.
 
-#include "tools/vk/vk_dummy.hpp"
+#include "src/client/mobs/vk_dummy.hpp"
 
 #include <cmath>
 #include <cstdio>

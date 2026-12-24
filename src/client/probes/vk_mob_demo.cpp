@@ -6,7 +6,7 @@
 
 #include "tools/vk/probes/probes.hpp"
 
-#include "tools/vk/vk_mobs.hpp"
+#include "src/client/mobs/vk_mobs.hpp"
 
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"
@@ -19,7 +19,7 @@
 #include "pathfinding/nav_types.hpp"
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_items.hpp"
-#include "tools/vk/vk_mob_route.hpp"
+#include "src/client/mobs/vk_mob_route.hpp"
 
 #include <algorithm>
 #include <cmath>

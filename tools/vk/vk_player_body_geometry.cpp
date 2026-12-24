@@ -2,7 +2,7 @@
 
 #include "tools/vk/vk_player_body_geometry.hpp"
 
-#include "tools/vk/vk_mobs_shade.hpp"
+#include "src/client/mobs/vk_mobs_shade.hpp"
 
 #include <algorithm>
 #include <cmath>

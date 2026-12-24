@@ -31,7 +31,7 @@
 #include <thread>
 
 #include "ui/debug_readout.hpp"
-#include "tools/vk/vk_mobs.hpp"
+#include "src/client/mobs/vk_mobs.hpp"
 #include "tools/vk/vk_player.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_paste.hpp"

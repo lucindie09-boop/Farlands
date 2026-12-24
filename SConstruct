@@ -9,19 +9,23 @@ EnsurePythonVersion(3, 8)
 # (`tools/vk/`) and the tests and tools are plain executables. The environment is
 # SCons's own default toolchain for the host (MSVC on Windows, GCC or Clang
 # elsewhere).
+# The old engine extension's SConstruct compiled its template_debug target with
+# optimisation on and NDEBUG defined; the benchmark baselines and the suite's run
+# time assume that, so keep it.
 env = Environment(tools=["default"])
 if sys.platform == "win32":
     env.Append(CXXFLAGS=["/std:c++17", "/EHsc"])
+    env.Append(CCFLAGS=["/O2"])
     # windows.h defines min/max as macros, which collide with the Vec3 methods of
     # the same name; the include order used to hide it.
     env.Append(CPPDEFINES=["NOMINMAX"])
 else:
     env.Append(CXXFLAGS=["-std=c++17"])
-    env.Append(CCFLAGS=["-pthread"])
+    env.Append(CCFLAGS=["-O2", "-pthread"])
     env.Append(LINKFLAGS=["-pthread"])
 env.Append(CPPPATH=["src/"])
 # The debug-only checks the chunk map and the lock-order checker carry.
-env.Append(CPPDEFINES=["DEBUG_ENABLED"])
+env.Append(CPPDEFINES=["DEBUG_ENABLED", "NDEBUG"])
 
 # Chunk dimensions are a build, not a setting (src/core/chunk_coords.hpp): the chunk's
 # storage, its palette sections and every mesh loop are sized from that constant, so another

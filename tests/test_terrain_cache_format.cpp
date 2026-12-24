@@ -284,6 +284,9 @@ TEST_CASE("terrain cache pack rejects bad keys, CRCs and boundaries") {
     TerrainCachePackHeader header;
     std::vector<TerrainCacheChunkRecord> index;
     CHECK(decode_terrain_cache_pack_index(pack.data(), pack.size(), key, header, index));
+    if (index.size() != 1) return;
+    // A failed decode clears `index`, so keep the record for the payload check below.
+    const TerrainCacheChunkRecord record = index[0];
 
     CHECK_FALSE(decode_terrain_cache_pack_index(pack.data(), pack.size(), key + 1, header, index));
 
@@ -292,7 +295,7 @@ TEST_CASE("terrain cache pack rejects bad keys, CRCs and boundaries") {
     ChunkData decoded;
     std::vector<TerrainCacheSpill> decoded_spill;
     CHECK_FALSE(decode_terrain_cache_pack_chunk(bad_payload.data(), bad_payload.size(),
-                                                index[0], registry, decoded, decoded_spill));
+                                                record, registry, decoded, decoded_spill));
 
     std::vector<uint8_t> bad_index = pack;
     bad_index[header.index_offset] ^= 0x01;

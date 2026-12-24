@@ -1,5 +1,9 @@
 # Probes: proving claims a unit test cannot make
 
+The V1 client probes and headless demos live in `src/client/probes/` and link
+into `bin/v1_probes` (`scons probes`). Their output is compared against
+`tools/probe_golden/` by `tools/run_probe_suite.py`.
+
 Most of this engine is testable headlessly — 877 doctest cases cover the mesher,
 the resolver, the fluid rules, the planner and the save formats. A probe is for
 what is left: the real loaded registry, the real texture array, the real world,

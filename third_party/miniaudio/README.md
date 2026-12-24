@@ -9,7 +9,7 @@ system of its own: one file, public domain (Unlicense or CC0, the header says wh
 WASAPI on Windows, PulseAudio/ALSA on Linux and AAudio/OpenSL on Android, which is the set the
 platform layer has to reach.
 
-It is compiled exactly once, in `tools/vk/vk_audio.cpp`, which defines `MINIAUDIO_IMPLEMENTATION`
+It is compiled exactly once, in `src/client/platform/vk_audio.cpp`, which defines `MINIAUDIO_IMPLEMENTATION`
 before including it. Do not include it anywhere else.
 
 Nothing under `third_party/` is project code: `scons sizecheck` and `scons clang-tidy` look at

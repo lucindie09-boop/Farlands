@@ -5,8 +5,8 @@ which):
 
 | file | version | what it does here |
 | --- | --- | --- |
-| `stb_truetype.h` | 1.28 | rasterizes `assets/fonts/munro.ttf` into the HUD's glyph atlas (`tools/vk/vk_ui_font.cpp`) |
-| `stb_image.h` | 2.34 | decodes PNG, TGA and JPEG (`tools/vk/vk_texture_image.cpp`) |
+| `stb_truetype.h` | 1.28 | rasterizes `assets/fonts/munro.ttf` into the HUD's glyph atlas (`src/client/ui/vk_ui_font.cpp`) |
+| `stb_image.h` | 2.34 | decodes PNG, TGA and JPEG (`src/client/render/vk_texture_image.cpp`) |
 
 **Why they are here**: both jobs were done by Windows until the platform step -- `AddFontResourceEx`
 plus `GetGlyphOutline` for the font, and Windows Imaging Component for the images -- so a build on

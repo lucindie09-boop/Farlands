@@ -54,11 +54,20 @@ public:
         sample_cpu(proc_percent);
     }
 
+    // Open the platform's GPU counters once, at startup, behind the loading screen: the first
+    // collection is where the OS builds their instance list (hundreds of ms on Windows), and
+    // paying it on the first F3 open costs a third of a second of frame time
+    // (`debug_screen_sections.cpp::warm_stats`). The monitor stays unseeded, so the panel's
+    // first open takes a fresh baseline the normal way.
+    void warm_gpu() {
+        double value = -1.0;
+        (void)farlands::platform_gpu_percent(value);
+    }
+
     // This process's own GPU share, 0..100, sampled at the same 500 ms interval. Only called
-    // while the F3 panel is up: the first Windows PDH collection opens the query (hundreds of
-    // ms), and a run with the panel closed should not pay it. Leaves `gpu_percent` at -1 when
-    // the platform has no per-process counter (Linux) or the first collection only seeded the
-    // counters.
+    // while the F3 panel is up: a run with the panel closed should not pay the collection.
+    // Leaves `gpu_percent` at -1 when the platform has no per-process counter (Linux) or the
+    // first collection only seeded the counters.
     void read_gpu(double& gpu_percent) {
         const std::uint64_t now = monitor_now_usec();
         if (gpu_seeded_ && now - gpu_last_usec_ < kMonitorIntervalUsec) {

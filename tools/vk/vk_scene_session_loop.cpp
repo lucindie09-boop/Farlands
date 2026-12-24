@@ -14,6 +14,7 @@
 #include "tools/vk/vk_hud.hpp"
 #include "tools/vk/vk_look.hpp"
 #include "tools/vk/vk_menu_apply.hpp"
+#include "tools/vk/vk_monitor.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_panel_blur.hpp"
 #include "tools/vk/vk_render_device.hpp"
@@ -70,6 +71,9 @@ int GameSession::setup() {
     setup_device();
     setup_world();
     setup_player();
+    // Before the first frame: the GPU counters' one-time setup belongs behind the loading
+    // screen, not on the first F3 open (`vk_monitor.hpp::warm_gpu`).
+    detail::shared_process_monitor().warm_gpu();
     setup_frame();
     return exit_code;
 }

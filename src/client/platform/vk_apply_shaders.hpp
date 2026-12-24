@@ -28,8 +28,6 @@
 
 namespace vk1 {
 
-class Menu;
-
 namespace detail {
 
 // One row of the Shaders page, applied now. `shader_page` says the row is that page's own, so a

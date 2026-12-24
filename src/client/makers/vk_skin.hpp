@@ -26,15 +26,14 @@
 #include "core/skin_manager.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
 namespace vk1 {
-class UiRenderer;
-}
-
-namespace vk1 {
 namespace detail {
+
+class UiRenderer;
 
 struct BodySkin {
     farlands::skin::Image image;
@@ -51,7 +50,9 @@ BodySkin load_body_skin(const std::string& preferred, std::string* error = nullp
 void print_skin_line(const BodySkin& skin);
 
 // The head's front face, for the HUD preview.
-std::array<std::array<std::uint8_t, 4>, farlands::skin::kFaceSize * farlands::skin::kFaceSize>
+std::array<std::array<std::uint8_t, 4>,
+           static_cast<std::size_t>(farlands::skin::kFaceSize) *
+               static_cast<std::size_t>(farlands::skin::kFaceSize)>
 skin_face(const BodySkin& skin);
 
 // `--skin-demo [name]`: print the choice and its palette. Returns the process code.

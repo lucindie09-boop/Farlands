@@ -183,8 +183,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
             bool on = true;
             for (size_t i = 0; i < shaders_rows_.shader_of_row.size(); ++i) {
                 if (shaders_rows_.shader_of_row[i] != shader_open_) continue;
-                const auto at = static_cast<size_t>(page_first_value_of(kShadersPage) +
-                                                    static_cast<int32_t>(i));
+                const size_t at = static_cast<size_t>(page_first_value_of(kShadersPage)) + i;
                 if (i < shaders_rows_.rows.size() && at < values_.size()) {
                     on = values_[at].flag;
                 }

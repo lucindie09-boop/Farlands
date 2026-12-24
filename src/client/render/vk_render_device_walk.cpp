@@ -268,7 +268,7 @@ void VulkanRenderDevice::walk_drawable_range(uint32_t begin, uint32_t end,
                     if ((mesh->bucket_mask & (1u << b)) == 0) {
                         continue;
                     }
-                    float* bb = batch_bounds + batch_count * 6;
+                    float* bb = batch_bounds + static_cast<std::size_t>(batch_count) * 6;
                     for (int axis = 0; axis < 3; ++axis) {
                         bb[axis] =
                             mesh->bucket_bounds[b][axis] + drawable.origin[axis];
@@ -283,7 +283,7 @@ void VulkanRenderDevice::walk_drawable_range(uint32_t begin, uint32_t end,
                     if (drawable.has_bounds || mesh->has_bounds) {
                         const render::Bounds& box =
                             drawable.has_bounds ? drawable.bounds : mesh->bounds;
-                        float* bb = batch_bounds + batch_count * 6;
+                        float* bb = batch_bounds + static_cast<std::size_t>(batch_count) * 6;
                         for (int axis = 0; axis < 3; axis++) {
                             const float center =
                                 box.center[axis] + drawable.origin[axis];

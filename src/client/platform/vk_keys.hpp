@@ -21,7 +21,7 @@
 
 namespace vk1 {
 
-enum class Key : int32_t {
+enum class Key : uint8_t {
     kUnknown = 0,
     kSpace,
     kEscape,
@@ -103,7 +103,7 @@ enum class Key : int32_t {
     return static_cast<Key>(index);
 }
 
-enum class MouseButton : int32_t { kLeft = 0, kRight = 1, kMiddle = 2 };
+enum class MouseButton : uint8_t { kLeft = 0, kRight = 1, kMiddle = 2 };
 
 namespace detail {
 

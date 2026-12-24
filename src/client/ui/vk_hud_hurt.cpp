@@ -179,15 +179,11 @@ void HudEffects::draw_hurt(VkExtent2D extent) {
     // A stall (a load, a debugger) must not run the pixels a second's worth of falling at once.
     if (shard_step > 0.25) shard_step = 0.25;
     hurt_.shards_at = now;
-    if (hurt_.health_seen < 0) {
-        hurt_.health_seen = health_for_hurt_;  // the first frame of a run is not a hit
-    } else if (health_for_hurt_ < hurt_.health_seen) {
+    // The first frame of a run is not a hit, and a heart regained never shatters.
+    if (hurt_.health_seen >= 0 && health_for_hurt_ < hurt_.health_seen) {
         shatter_hearts(hurt_.health_seen, health_for_hurt_);
-        hurt_.health_seen = health_for_hurt_;
-    } else {
-        // A heart regained never shatters, and a heal is not a hit.
-        hurt_.health_seen = health_for_hurt_;
     }
+    hurt_.health_seen = health_for_hurt_;
     if (shard_step > 0.0) farlands::ui::shatter::advance(hurt_.shatter, shard_step);
     // The shards themselves are drawn by `draw_vitals`, after the hearts they broke:
     // `Healthbar::_draw` calls `shards_->draw` last, so the pixels sit over the row.

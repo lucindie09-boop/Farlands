@@ -235,7 +235,7 @@ void ItemDrops::draw_pile(SkinPass& skins, int32_t block_id, int32_t shape,
                        box_hi_[static_cast<size_t>(first)].z};
         float low[3] = {lo[0], lo[1], lo[2]};
         for (int32_t box = 1; box < count; ++box) {
-            const size_t at = static_cast<size_t>(first + box);
+            const size_t at = static_cast<size_t>(first) + static_cast<size_t>(box);
             low[0] = std::min(low[0], box_lo_[at].x);
             low[1] = std::min(low[1], box_lo_[at].y);
             low[2] = std::min(low[2], box_lo_[at].z);
@@ -248,7 +248,7 @@ void ItemDrops::draw_pile(SkinPass& skins, int32_t block_id, int32_t shape,
         }
     }
     for (int32_t box = 0; box < count; ++box) {
-        const size_t at = static_cast<size_t>(first + box);
+        const size_t at = static_cast<size_t>(first) + static_cast<size_t>(box);
         const farlands::Vec3& blo = box_lo_[at];
         const farlands::Vec3& bhi = box_hi_[at];
         // The box's own reach in the cell's 0..1 space, for the texture slice: the game's

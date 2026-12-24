@@ -18,74 +18,47 @@
 
 #include "src/client/platform/vk_window.hpp"
 
+#include <array>
+#include <cstddef>
 #include <cstdio>
 #include <cstdint>
 
 namespace vk1 {
 namespace {
 
-// The seam's key to the library's scancode. No default branch: a new name in the enum has
-// to be answered here before the file compiles, the same rule the GLFW backend keeps.
+// The seam's key to the library's scancode. The table is indexed by the enum's own
+// order, the same rule the GLFW backend keeps.
 SDL_Scancode scancode_for(Key key) {
-    switch (key) {
-        case Key::kUnknown: return SDL_SCANCODE_UNKNOWN;
-        case Key::kSpace: return SDL_SCANCODE_SPACE;
-        case Key::kEscape: return SDL_SCANCODE_ESCAPE;
-        case Key::kEnter: return SDL_SCANCODE_RETURN;
-        case Key::kKeypadEnter: return SDL_SCANCODE_KP_ENTER;
-        case Key::kTab: return SDL_SCANCODE_TAB;
-        case Key::kBackspace: return SDL_SCANCODE_BACKSPACE;
-        case Key::kSlash: return SDL_SCANCODE_SLASH;
-        case Key::kLeftBracket: return SDL_SCANCODE_LEFTBRACKET;
-        case Key::kRightBracket: return SDL_SCANCODE_RIGHTBRACKET;
-        case Key::kUp: return SDL_SCANCODE_UP;
-        case Key::kDown: return SDL_SCANCODE_DOWN;
-        case Key::kLeft: return SDL_SCANCODE_LEFT;
-        case Key::kRight: return SDL_SCANCODE_RIGHT;
-        case Key::kLeftShift: return SDL_SCANCODE_LSHIFT;
-        case Key::kLeftControl: return SDL_SCANCODE_LCTRL;
-        case Key::kA: return SDL_SCANCODE_A;
-        case Key::kD: return SDL_SCANCODE_D;
-        case Key::kE: return SDL_SCANCODE_E;
-        case Key::kF: return SDL_SCANCODE_F;
-        case Key::kG: return SDL_SCANCODE_G;
-        case Key::kH: return SDL_SCANCODE_H;
-        case Key::kK: return SDL_SCANCODE_K;
-        case Key::kL: return SDL_SCANCODE_L;
-        case Key::kP: return SDL_SCANCODE_P;
-        case Key::kB: return SDL_SCANCODE_B;
-        case Key::kS: return SDL_SCANCODE_S;
-        case Key::kT: return SDL_SCANCODE_T;
-        case Key::kW: return SDL_SCANCODE_W;
-        case Key::kN: return SDL_SCANCODE_N;
-        case Key::kZ: return SDL_SCANCODE_Z;
-        case Key::kQ: return SDL_SCANCODE_Q;
-        case Key::kF1: return SDL_SCANCODE_F1;
-        case Key::kF2: return SDL_SCANCODE_F2;
-        case Key::kF3: return SDL_SCANCODE_F3;
-        case Key::kF4: return SDL_SCANCODE_F4;
-        case Key::kF5: return SDL_SCANCODE_F5;
-        case Key::k1: return SDL_SCANCODE_1;
-        case Key::k2: return SDL_SCANCODE_2;
-        case Key::k3: return SDL_SCANCODE_3;
-        case Key::k4: return SDL_SCANCODE_4;
-        case Key::k5: return SDL_SCANCODE_5;
-        case Key::k6: return SDL_SCANCODE_6;
-        case Key::k7: return SDL_SCANCODE_7;
-        case Key::k8: return SDL_SCANCODE_8;
-        case Key::k9: return SDL_SCANCODE_9;
-        case Key::kF12: return SDL_SCANCODE_F12;
-    }
-    return SDL_SCANCODE_UNKNOWN;
+    static constexpr std::array<SDL_Scancode, static_cast<std::size_t>(Key::kKeyCount)> kCodes = {
+        SDL_SCANCODE_UNKNOWN,     SDL_SCANCODE_SPACE,       SDL_SCANCODE_ESCAPE,
+        SDL_SCANCODE_RETURN,      SDL_SCANCODE_KP_ENTER,    SDL_SCANCODE_TAB,
+        SDL_SCANCODE_BACKSPACE,   SDL_SCANCODE_SLASH,       SDL_SCANCODE_LEFTBRACKET,
+        SDL_SCANCODE_RIGHTBRACKET, SDL_SCANCODE_UP,         SDL_SCANCODE_DOWN,
+        SDL_SCANCODE_LEFT,        SDL_SCANCODE_RIGHT,       SDL_SCANCODE_LSHIFT,
+        SDL_SCANCODE_LCTRL,       SDL_SCANCODE_A,           SDL_SCANCODE_B,
+        SDL_SCANCODE_D,           SDL_SCANCODE_E,           SDL_SCANCODE_F,
+        SDL_SCANCODE_G,           SDL_SCANCODE_H,           SDL_SCANCODE_K,
+        SDL_SCANCODE_L,           SDL_SCANCODE_P,           SDL_SCANCODE_Q,
+        SDL_SCANCODE_S,           SDL_SCANCODE_T,           SDL_SCANCODE_W,
+        SDL_SCANCODE_N,           SDL_SCANCODE_Z,           SDL_SCANCODE_F1,
+        SDL_SCANCODE_F2,          SDL_SCANCODE_F3,          SDL_SCANCODE_F4,
+        SDL_SCANCODE_F5,          SDL_SCANCODE_F12,         SDL_SCANCODE_1,
+        SDL_SCANCODE_2,           SDL_SCANCODE_3,           SDL_SCANCODE_4,
+        SDL_SCANCODE_5,           SDL_SCANCODE_6,           SDL_SCANCODE_7,
+        SDL_SCANCODE_8,           SDL_SCANCODE_9,
+    };
+    const std::size_t index = static_cast<std::size_t>(key);
+    return index < kCodes.size() ? kCodes[index] : SDL_SCANCODE_UNKNOWN;
 }
 
 SDL_MouseButtonFlags mask_for(MouseButton button) {
-    switch (button) {
-        case MouseButton::kLeft: return SDL_BUTTON_MASK(SDL_BUTTON_LEFT);
-        case MouseButton::kRight: return SDL_BUTTON_MASK(SDL_BUTTON_RIGHT);
-        case MouseButton::kMiddle: return SDL_BUTTON_MASK(SDL_BUTTON_MIDDLE);
-    }
-    return SDL_BUTTON_MASK(SDL_BUTTON_LEFT);
+    static constexpr std::array<SDL_MouseButtonFlags, 3> kMasks = {
+        SDL_BUTTON_MASK(SDL_BUTTON_LEFT),
+        SDL_BUTTON_MASK(SDL_BUTTON_RIGHT),
+        SDL_BUTTON_MASK(SDL_BUTTON_MIDDLE),
+    };
+    const std::size_t index = static_cast<std::size_t>(button);
+    return index < kMasks.size() ? kMasks[index] : kMasks[0];
 }
 
 // The text events carry UTF-8 strings; the seam's callback takes one codepoint at a time.

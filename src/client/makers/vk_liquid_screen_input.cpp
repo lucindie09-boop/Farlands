@@ -13,6 +13,7 @@
 #include "src/client/platform/vk_window.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -210,9 +211,9 @@ void LiquidLabScreen::press_settings_row(int32_t column, int32_t row, float px, 
                     py < picker_y + 22.0f) {
                     picker_stop_ = i;
                     picker_.set_colour(
-                        static_cast<uint8_t>(settings_.ramp[i][0] * 255.0f + 0.5f),
-                        static_cast<uint8_t>(settings_.ramp[i][1] * 255.0f + 0.5f),
-                        static_cast<uint8_t>(settings_.ramp[i][2] * 255.0f + 0.5f));
+                        static_cast<uint8_t>(std::lround(settings_.ramp[i][0] * 255.0f)),
+                        static_cast<uint8_t>(std::lround(settings_.ramp[i][1] * 255.0f)),
+                        static_cast<uint8_t>(std::lround(settings_.ramp[i][2] * 255.0f)));
                     picker_saved_ = picker_.colour();
                     return;
                 }
@@ -339,15 +340,14 @@ void LiquidLabScreen::pointer(Window& window, float px, float py) {
             mark_changed();
         }
         if (edge && down) {
-            if (picker_ok_rect_.contains(px, py)) {
-                picker_stop_ = -1;
-            } else if (picker_cancel_rect_.contains(px, py)) {
+            if (picker_cancel_rect_.contains(px, py)) {
                 settings_.ramp[picker_stop_][0] = picker_saved_.r;
                 settings_.ramp[picker_stop_][1] = picker_saved_.g;
                 settings_.ramp[picker_stop_][2] = picker_saved_.b;
                 mark_changed();
                 picker_stop_ = -1;
-            } else if (!picker_rect_.contains(px, py)) {
+            } else if (picker_ok_rect_.contains(px, py) ||
+                       !picker_rect_.contains(px, py)) {
                 picker_stop_ = -1;
             }
         }

@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -148,7 +149,8 @@ bool VulkanRenderDevice::indirect_append(uint32_t pass, const DrawableSlot& draw
     // `struct PullDraw` in vertex_fetch.glslinc: the origin, the four streams'
     // word offsets inside the slab, and a uvec4 naming the slab, the index
     // range's word offset and the index size.
-    uint8_t* entry = indirect_->params(pass) + slot * IndirectParams::kParamBytes;
+    uint8_t* entry = indirect_->params(pass)
+                     + static_cast<std::size_t>(slot) * IndirectParams::kParamBytes;
     auto* origin = reinterpret_cast<float*>(entry);
     auto* stream = reinterpret_cast<uint32_t*>(entry + 16);
     auto* index = reinterpret_cast<uint32_t*>(entry + 32);

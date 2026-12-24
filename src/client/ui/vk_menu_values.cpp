@@ -33,7 +33,7 @@ void Menu::seed_from_store(const farlands::ui::table_file::Store& store) {
                 for (int32_t i = 0; i < rows; ++i) {
                     const farlands::ui::Row* here = page_row_at(page, i);
                     if (here == nullptr || here->key != row.key) continue;
-                    const auto at = static_cast<size_t>(page_first_value_of(page) + i);
+                    const auto at = static_cast<size_t>(page_first_value_of(page)) + static_cast<size_t>(i);
                     if (at >= values_.size()) return;
                     values_[at] = farlands::ui::clamp_to_row(row, value);
                     ++seeded;
@@ -60,7 +60,7 @@ void Menu::set_number(const char* key, double value, bool record) {
             farlands::ui::Value set;
             set.number = value;
             set.flag = value != 0.0;
-            const auto index = static_cast<size_t>(page_first_value_of(page) + i);
+            const auto index = static_cast<size_t>(page_first_value_of(page)) + static_cast<size_t>(i);
             values_[index] = farlands::ui::clamp_to_row(*row, set);
             // A display-only set stops here: the value is the screen's, and nothing applies it
             // back over the run's own state.
@@ -107,7 +107,7 @@ void Menu::set_colour(const char* key, const farlands::Color& colour) {
                 std::printf("[v1] settings: '%s' is not a colour row\n", key);
                 return;
             }
-            const auto index = static_cast<size_t>(page_first_value_of(page) + i);
+            const auto index = static_cast<size_t>(page_first_value_of(page)) + static_cast<size_t>(i);
             farlands::ui::Value set;
             set.colour = colour;
             values_[index] = farlands::ui::clamp_to_row(*row, set);
@@ -136,7 +136,7 @@ void Menu::set_value_from_text(const char* key, const std::string& text) {
                 std::printf("[v1] settings: cannot read '%s' for '%s'\n", text.c_str(), key);
                 return;
             }
-            const auto index = static_cast<size_t>(page_first_value_of(page) + i);
+            const auto index = static_cast<size_t>(page_first_value_of(page)) + static_cast<size_t>(i);
             values_[index] = farlands::ui::clamp_to_row(*row, set);
             Change change{std::string(row->key), number_of(*row, values_[index])};
             if (row->kind == farlands::ui::RowKind::kColour) {

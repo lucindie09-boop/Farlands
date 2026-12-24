@@ -186,7 +186,7 @@ public:
     [[nodiscard]] const char* compass_letter() const { return fx_.compass_letter(); }
     // The tooltip's text for this frame: the hovered row's, or empty. The box and its place
     // beside the pointer are `ui/tooltip_box.hpp`'s. A plain string is one white row.
-    void set_tooltip(std::string text) { fx_.set_tooltip(std::move(text)); }
+    void set_tooltip(const std::string& text) { fx_.set_tooltip(text); }
 
     // The F3 screen's numbers, as the driver reads them (`HudEffects`).
     using DebugReadings = hud_detail::HudDebugReadings;

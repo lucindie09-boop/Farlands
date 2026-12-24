@@ -77,7 +77,7 @@ bool load_worldgen(WorldGenConfig& out) {
 
 VoxelEngine::ChunkGenerator make_generator() {
     WorldGenConfig config;
-    load_worldgen(config);
+    (void)load_worldgen(config);
     VoxelEngine::ChunkGenerator generator(config.terrain);
     generator.set_biome_config(config.biomes);
     generator.set_vegetation_config(config.vegetation);

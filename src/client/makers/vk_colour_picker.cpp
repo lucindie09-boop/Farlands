@@ -32,9 +32,9 @@ constexpr float kToggleGap = 26.0f;
 constexpr int32_t kSliderRows = 4;  // R, G, B and intensity (edit_intensity's default)
 
 UiColour rgb_colour(Rgb c) {
-    return UiColour{static_cast<uint8_t>(c.r * 255.0f + 0.5f),
-                    static_cast<uint8_t>(c.g * 255.0f + 0.5f),
-                    static_cast<uint8_t>(c.b * 255.0f + 0.5f), 255};
+    return UiColour{static_cast<uint8_t>(std::lround(c.r * 255.0f)),
+                    static_cast<uint8_t>(std::lround(c.g * 255.0f)),
+                    static_cast<uint8_t>(std::lround(c.b * 255.0f)), 255};
 }
 
 UiColour grey(int v, int a = 255) {
@@ -112,9 +112,9 @@ void ColourPicker::set_colour(uint8_t r, uint8_t g, uint8_t b) {
     set_colour(r / 255.0f, g / 255.0f, b / 255.0f);
 }
 
-uint8_t ColourPicker::red() const { return static_cast<uint8_t>(colour_.r * 255.0f + 0.5f); }
-uint8_t ColourPicker::green() const { return static_cast<uint8_t>(colour_.g * 255.0f + 0.5f); }
-uint8_t ColourPicker::blue() const { return static_cast<uint8_t>(colour_.b * 255.0f + 0.5f); }
+uint8_t ColourPicker::red() const { return static_cast<uint8_t>(std::lround(colour_.r * 255.0f)); }
+uint8_t ColourPicker::green() const { return static_cast<uint8_t>(std::lround(colour_.g * 255.0f)); }
+uint8_t ColourPicker::blue() const { return static_cast<uint8_t>(std::lround(colour_.b * 255.0f)); }
 
 std::string ColourPicker::hex() const {
     char out[8];
@@ -245,7 +245,7 @@ void ColourPicker::draw(UiRenderer& ui, float x, float y, bool dark) const {
         if (i < 3) {
             const float channel[3] = {colour_.r, colour_.g, colour_.b};
             std::snprintf(value, sizeof(value), "%d",
-                          static_cast<int>(channel[i] * 255.0f + 0.5f));
+                          static_cast<int>(std::lround(channel[i] * 255.0f)));
         } else {
             std::snprintf(value, sizeof(value), "+0");
         }

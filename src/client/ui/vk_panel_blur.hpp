@@ -17,11 +17,11 @@
 
 namespace vk1 {
 
-class Hud;
 class Window;
 
 namespace detail {
 
+class Hud;
 class PostChain;
 
 // True while a screen that blurs the world in the game is up: the pack, the pause menu and the

@@ -134,7 +134,8 @@ void LiquidLabScreen::apply_loaded_settings(const schematic::JsonValue& root) {
                             static_cast<int>(stop * 4) < static_cast<int>(items.size());
              ++stop) {
             for (int channel = 0; channel < 4; ++channel) {
-                const std::size_t at = static_cast<std::size_t>(stop * 4 + channel);
+                const std::size_t at = static_cast<std::size_t>(stop) * 4u +
+                                       static_cast<std::size_t>(channel);
                 if (at < items.size() && items[at].is_number()) {
                     settings_.ramp[stop][channel] =
                         static_cast<float>(items[at].as_number());

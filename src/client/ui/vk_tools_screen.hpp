@@ -35,7 +35,7 @@ namespace detail {
 class ToolsScreen {
 public:
     // The two footer buttons, by the name the game's page gives them.
-    enum class Footer { kNone, kBack, kDone };
+    enum class Footer : std::uint8_t { kNone, kBack, kDone };
 
     void open();
     void close();

@@ -106,7 +106,7 @@ void run_kit_demo(const char* item_name) {
     }
     VoxelEngine::ItemPoseTable poses;
     std::string pose_error;
-    poses.load_from_json(items_text.str(), &pose_error);
+    (void)poses.load_from_json(items_text.str(), &pose_error);
     const VoxelEngine::BlockID id = items.get_item_id_by_name(item_name);
     if (id == VoxelEngine::BlockIDs::AIR) {
         std::printf("[v1] kit: no item named '%s' in data/items.json\n", item_name);

@@ -71,15 +71,15 @@ struct Store {
         }
         return nullptr;
     }
-    void set(std::string path, std::string text) {
+    void set(const std::string& path, const std::string& text) {
         for (Entry& entry : entries) {
             if (entry.path == path) {
-                entry.text = std::move(text);
+                entry.text = text;
                 entry.stored = true;
                 return;
             }
         }
-        entries.push_back(Entry{std::move(path), std::move(text), true});
+        entries.push_back(Entry{path, text, true});
     }
 };
 

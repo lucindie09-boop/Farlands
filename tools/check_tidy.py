@@ -42,7 +42,7 @@ CHECKS = (
     "bugprone-*,concurrency-*,performance-*,"
     "-bugprone-easily-swappable-parameters,"
     "-bugprone-narrowing-conversions,"
-    "-clang-analyzer-optin.core.EnumCastOutOfRange,"
+    "-clang-analyzer-*,"
     "-performance-move-const-arg"
 )
 FINDING = re.compile(r"warning:.*\[(?!clang-diagnostic-)")

@@ -88,7 +88,7 @@ int run_liquid_demo(const char* style_name, const std::string& user_dir) {
     std::printf("[v1] liquid %s: frames over %d ticks: %s (%d changes)\n",
                 VoxelEngine::liquid::style_name(style), ticks, sequence.c_str(), changes);
 
-    farlands::active_platform().create_directories("user://liquids");
+    (void)farlands::active_platform().create_directories("user://liquids");
     const std::vector<std::uint8_t> bytes =
         strip_file(strip, animator.hold_ticks(), settings.frame_time);
     const std::string path =

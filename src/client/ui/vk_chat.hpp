@@ -120,9 +120,9 @@ public:
 
     void open();
     void close();
-    void say(std::string text, ChatMessage::Kind kind);
+    void say(const std::string& text, ChatMessage::Kind kind);
     // `say` with the line's link attached, for the two commands whose answers carry one.
-    void say(std::string text, ChatMessage::Kind kind, ChatLink link);
+    void say(const std::string& text, ChatMessage::Kind kind, const ChatLink& link);
     void clear_log();
 
     // `chat_draw.cpp::_gui_input` / `copy_line`: the HUD hit-tests its recorded rects and

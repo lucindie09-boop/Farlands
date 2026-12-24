@@ -66,7 +66,7 @@ struct SkinPainter {
 };
 
 // A painter over `image`, its canvas on the head's front face, in `colour`.
-[[nodiscard]] SkinPainter make_skin_painter(farlands::skin::Image image,
+[[nodiscard]] SkinPainter make_skin_painter(const farlands::skin::Image& image,
                                             std::array<std::uint8_t, 4> colour);
 
 // The page's tool button: one press either way, in the game's order draw, fill, box.

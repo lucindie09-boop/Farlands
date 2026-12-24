@@ -109,8 +109,11 @@ bool build_font_atlas(const char* path, int32_t pixel_height, FontAtlas& out) {
         if (slot.width > 0 && slot.height > 0) {
             // Antialiased 8-bit coverage, straight into the cell: the same kind of bitmap GDI's
             // GGO_GRAY8_BITMAP answered, without the row padding to undo.
-            stbtt_MakeGlyphBitmap(&info, out.pixels.data() + cell_y * out.width + cell_x,
-                                  slot.width, slot.height, out.width, scale, scale, glyph_index);
+            const std::size_t offset = static_cast<std::size_t>(cell_y) *
+                                       static_cast<std::size_t>(out.width) +
+                                       static_cast<std::size_t>(cell_x);
+            stbtt_MakeGlyphBitmap(&info, out.pixels.data() + offset, slot.width, slot.height,
+                                  out.width, scale, scale, glyph_index);
         }
         slot.u0 = static_cast<float>(cell_x) / static_cast<float>(out.width);
         slot.v0 = static_cast<float>(cell_y) / static_cast<float>(out.height);

@@ -10,6 +10,7 @@
 
 #include "src/client/render/vk_context.hpp"
 
+#include <cstddef>
 #include <cstdio>
 
 namespace vk1 {
@@ -34,7 +35,7 @@ VkDeviceSize IndirectParams::indexed_command_offset(uint32_t pass) const {
 
 uint8_t* IndirectParams::params(uint32_t pass) const {
     return static_cast<uint8_t*>(mapped_[slot()])
-           + static_cast<VkDeviceSize>(pass) * kParamCapacity * kParamBytes;
+           + static_cast<std::size_t>(pass) * kParamCapacity * kParamBytes;
 }
 
 VkDrawIndirectCommand* IndirectParams::commands(uint32_t pass) const {

@@ -36,9 +36,10 @@ bool clamp_to_face(const farlands::skin::Rect& face, int32_t& x, int32_t& y) {
 
 }  // namespace
 
-SkinPainter make_skin_painter(farlands::skin::Image image, std::array<std::uint8_t, 4> colour) {
+SkinPainter make_skin_painter(const farlands::skin::Image& image,
+                              std::array<std::uint8_t, 4> colour) {
     SkinPainter painter;
-    painter.image = std::move(image);
+    painter.image = image;
     painter.face = face_of(painter.image);
     painter.colour = colour;
     return painter;

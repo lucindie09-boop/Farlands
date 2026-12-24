@@ -32,7 +32,7 @@
 namespace VoxelEngine::skin_paint {
 
 // The game's `SkinPreview::kTool*`, in the order the page's button cycles them.
-enum class Tool : int32_t {
+enum class Tool : std::uint8_t {
     kDraw = 0,
     kFill = 1,
     kBox = 2,

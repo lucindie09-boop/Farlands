@@ -9,6 +9,7 @@
 #include "ui/ui_scale.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <limits>
 #include <string>
@@ -225,8 +226,9 @@ double Menu::value_of(const char* key) const {
         for (int32_t i = 0; i < rows; ++i) {
             const Row* row = page_row_at(page, i);
             if (row != nullptr && row->key == key) {
-                return number_of(*row,
-                                 values_[static_cast<size_t>(page_first_value_of(page) + i)]);
+                return number_of(
+                    *row, values_[static_cast<size_t>(page_first_value_of(page)) +
+                                 static_cast<size_t>(i)]);
             }
         }
     }
@@ -240,7 +242,8 @@ farlands::Color Menu::colour_of(const char* key) const {
         for (int32_t i = 0; i < rows; ++i) {
             const Row* row = page_row_at(page, i);
             if (row != nullptr && row->key == key) {
-                return values_[static_cast<size_t>(page_first_value_of(page) + i)].colour;
+                return values_[static_cast<size_t>(page_first_value_of(page)) +
+                               static_cast<size_t>(i)].colour;
             }
         }
     }
@@ -395,9 +398,9 @@ std::string Menu::display(int32_t index) const {
         case RowKind::kColour: {
             char buffer[16] = {};
             std::snprintf(buffer, sizeof(buffer), "#%02X%02X%02X",
-                          static_cast<int>(value.colour.r * 255.0f + 0.5f),
-                          static_cast<int>(value.colour.g * 255.0f + 0.5f),
-                          static_cast<int>(value.colour.b * 255.0f + 0.5f));
+                          static_cast<int>(std::lround(value.colour.r * 255.0f)),
+                          static_cast<int>(std::lround(value.colour.g * 255.0f)),
+                          static_cast<int>(std::lround(value.colour.b * 255.0f)));
             return std::string(buffer);
         }
         case RowKind::kAction: {

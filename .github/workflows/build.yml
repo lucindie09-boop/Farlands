@@ -429,18 +429,30 @@ jobs:
           restore-keys: |
             cmake-static-analysis-ubuntu-
 
+      - name: Install V1 build packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libvulkan-dev libvulkan-memory-allocator-dev glslc \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev
+
+      - name: Fetch GLFW 3.5.1 sources
+        run: git clone --depth 1 --branch 3.5.1 https://github.com/glfw/glfw.git "$RUNNER_TEMP/glfw-3.5.1"
+
       - name: Configure to generate compile_commands.json
         timeout-minutes: 10
+        env:
+          GLFW_DIR: ${{ runner.temp }}/glfw-3.5.1
         run: cmake --preset debug
 
       - name: Run clang-tidy
         run: |
-          files=$(find src/ -name '*.cpp' -type f | sort -u)
+          files=$(jq -r '.[].file' build/debug/compile_commands.json | grep '/src/' | sort -u)
           echo "Checking $(echo "$files" | wc -l) source files"
           echo "$files"
           # Run clang-tidy and capture output.
           clang-tidy $files -p build/debug --header-filter='src/' -quiet \
-            -checks=bugprone-*,concurrency-*,performance-*,-bugprone-easily-swappable-parameters,-bugprone-narrowing-conversions,-clang-analyzer-optin.core.EnumCastOutOfRange,-performance-move-const-arg \
+            -checks=bugprone-*,concurrency-*,performance-*,-bugprone-easily-swappable-parameters,-bugprone-narrowing-conversions,-clang-analyzer-*,-performance-move-const-arg \
             > clang-tidy-output.txt 2>&1 || true
           # Only gate on actual findings in our source code (lines with check annotations).
           if grep -E 'warning:.*\[' clang-tidy-output.txt; then

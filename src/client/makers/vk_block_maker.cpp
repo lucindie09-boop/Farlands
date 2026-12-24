@@ -291,6 +291,7 @@ void BlockMakerScreen::pointer(Window& window, float px, float py) {
             case 1: toggle_uv(); break;
             case 2: cycle_tool(); break;
             case 3: undo(); break;
+            default: break;
         }
     }
     save_.rect = layout.save;

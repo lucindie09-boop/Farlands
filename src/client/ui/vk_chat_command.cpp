@@ -32,8 +32,8 @@ void ChatBox::run_command(const std::string& line, VoxelEngine::Inventory& inven
     namespace command = farlands::ui::chat_command;
     // A hook's answer, in the colour the line deserves: the game prints an unknown biome, an
     // unknown pack and a failed icon write in red, and V1 said all three in success green.
-    const auto answer = [this](std::string text, ChatMessage::Kind ok) {
-        say(std::move(text), chat_world::answer_is_failure(text) ? ChatMessage::Kind::kError : ok);
+    const auto answer = [this](const std::string& text, ChatMessage::Kind ok) {
+        say(text, chat_world::answer_is_failure(text) ? ChatMessage::Kind::kError : ok);
     };
     const command::Command asked = command::parse(line);
     if (asked.kind == command::Kind::kNone) {

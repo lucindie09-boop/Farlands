@@ -38,8 +38,8 @@ public:
     // The tooltip belongs to the frame that fills it: the pack's slot or the menu's row.
     // Cleared once a frame in `Hud::frame`; the screens and the menu fill it after.
     void clear_tooltip() { tooltip_.clear(); }
-    void set_tooltip(std::string text) {
-        tooltip_ = {hud_detail::TooltipLine{std::move(text), {255, 255, 255, 255}}};
+    void set_tooltip(const std::string& text) {
+        tooltip_ = {hud_detail::TooltipLine{text, {255, 255, 255, 255}}};
     }
     void set_tooltip_lines(std::vector<hud_detail::TooltipLine> lines) {
         tooltip_ = std::move(lines);

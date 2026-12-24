@@ -69,8 +69,9 @@ int run_brief41_demo() {
     }
     for (size_t i = 0; i < page.rows.size() && i < 4; ++i) {
         const farlands::ui::Row& row = page.rows[i];
-        std::printf("[v1] shaders page: row '%s' key '%s' %s\n", row.label.data(),
-                    row.key.data(), row.kind == farlands::ui::RowKind::kToggle ? "toggle" : "slider");
+        std::printf("[v1] shaders page: row '%s' key '%s' %s\n",
+                    std::string(row.label).c_str(), std::string(row.key).c_str(),
+                    row.kind == farlands::ui::RowKind::kToggle ? "toggle" : "slider");
     }
 
     // The filter, over the Render page: the game's own substring rule, and the empty answer.
@@ -82,10 +83,10 @@ int run_brief41_demo() {
     const farlands::ui::search::Result fog =
         farlands::ui::search::apply(rows.data(), rows.size(), "  FOG ");
     std::printf("[v1] search: '  FOG ' shows %d of %d rows on '%s'\n", fog.shown,
-                static_cast<int>(rows.size()), render.title.data());
+                static_cast<int>(rows.size()), std::string(render.title).c_str());
     for (size_t i = 0; i < rows.size(); ++i) {
         if (fog.visible[i] != 0) {
-            std::printf("[v1] search: hit '%s'\n", rows[i].label.data());
+            std::printf("[v1] search: hit '%s'\n", std::string(rows[i].label).c_str());
         }
     }
     const farlands::ui::search::Result none =
@@ -106,7 +107,8 @@ int run_brief41_demo() {
                                                                                    : "hidden");
     for (int32_t i = 0; i < count; ++i) {
         std::printf("[v1] rail: section %d '%s' from row %d, %d rows\n", i,
-                    sections[i].title.data(), sections[i].first_row, sections[i].row_count);
+                    std::string(sections[i].title).c_str(), sections[i].first_row,
+                    sections[i].row_count);
     }
     std::printf("[v1] rail: lit at the top %d, lit at row 9 %d, jump to section 1 %.1f px\n",
                 jumps::active(sections, count, 0), jumps::active(sections, count, 9),
@@ -119,7 +121,7 @@ int run_brief41_demo() {
                 categories::line_count(kSettingsCategories, kSettingsCategoryCount));
     for (int32_t i = 0; i < kSettingsCategoryCount; ++i) {
         std::printf("[v1] merged page: category %d '%s' heading line %d, %d rows\n", i,
-                    kSettingsCategories[i].title.data(),
+                    std::string(kSettingsCategories[i].title).c_str(),
                     categories::heading_line(kSettingsCategories, kSettingsCategoryCount,
                                              static_cast<size_t>(i)),
                     categories::rows_of(kSettingsCategories[i]));

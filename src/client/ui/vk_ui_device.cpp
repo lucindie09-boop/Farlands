@@ -37,7 +37,9 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
     vertices_.reserve(static_cast<std::size_t>(capacity_) * kVerticesPerQuad);
     VkBufferCreateInfo buffer_info{};
     buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    buffer_info.size = static_cast<VkDeviceSize>(capacity_) * kVerticesPerQuad * sizeof(UiVertex);
+    buffer_info.size = static_cast<VkDeviceSize>(capacity_) *
+                       static_cast<VkDeviceSize>(kVerticesPerQuad) *
+                       static_cast<VkDeviceSize>(sizeof(UiVertex));
     buffer_info.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
     buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     VmaAllocationCreateInfo buffer_allocation{};

@@ -239,7 +239,7 @@ public:
     }
     [[nodiscard]] const World& world() const { return world_; }
 
-    void set_version(std::string version) { version_ = std::move(version); }
+    void set_version(const std::string& version) { version_ = version; }
     [[nodiscard]] const std::string& version() const { return version_; }
 
     [[nodiscard]] Screen screen() const { return screen_; }

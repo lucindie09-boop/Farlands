@@ -316,10 +316,10 @@ void LiquidLabScreen::draw_settings(UiRenderer& ui) {
                         const float b = std::clamp(settings_.ramp[i][2], 0.0f, 1.0f);
                         const float a = std::clamp(settings_.ramp[i][3], 0.0f, 1.0f);
                         ui.add_rect(swatch.x, swatch.y, swatch.w, swatch.h,
-                                    UiColour{static_cast<uint8_t>(r * 255.0f + 0.5f),
-                                             static_cast<uint8_t>(g * 255.0f + 0.5f),
-                                             static_cast<uint8_t>(b * 255.0f + 0.5f),
-                                             static_cast<uint8_t>(a * 255.0f + 0.5f)});
+                                    UiColour{static_cast<uint8_t>(std::lround(r * 255.0f)),
+                                             static_cast<uint8_t>(std::lround(g * 255.0f)),
+                                             static_cast<uint8_t>(std::lround(b * 255.0f)),
+                                             static_cast<uint8_t>(std::lround(a * 255.0f))});
                         if (swatch.contains(hover_px_, hover_py_) || picker_stop_ == i) {
                             ui.add_rect(swatch.x, swatch.y, swatch.w, 1.0f,
                                         dr::kPreviewEdge);

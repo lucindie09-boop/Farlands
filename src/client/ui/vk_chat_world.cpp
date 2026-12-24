@@ -248,7 +248,7 @@ int32_t write_block_icons(const std::string& folder, std::string& why) {
         float rgb[3] = {0.5f, 0.5f, 0.5f};
         // The reticle's own sample: the block's texture layer when the array is loaded, and a
         // stable colour from its name when it is not. An icon is never blank.
-        aim_colour(static_cast<int32_t>(id), rgb);
+        (void)aim_colour(static_cast<int32_t>(id), rgb);
         std::string name = type.name;
         for (char& c : name) {
             const bool safe = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||

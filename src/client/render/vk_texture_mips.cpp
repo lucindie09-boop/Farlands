@@ -47,7 +47,9 @@ uint32_t level_count(uint32_t size, bool compressed) {
 void downsample(const uint8_t* src, uint32_t size, uint8_t* dst, uint32_t half) {
     for (uint32_t y = 0; y < half; ++y) {
         for (uint32_t x = 0; x < half; ++x) {
-            const std::size_t top_left = (static_cast<std::size_t>(y * 2) * size + x * 2) * 4u;
+            const std::size_t top_left =
+                (static_cast<std::size_t>(y) * 2u * size
+                 + static_cast<std::size_t>(x) * 2u) * 4u;
             const std::size_t bottom_left = top_left + static_cast<std::size_t>(size) * 4u;
             uint8_t* out = dst + (static_cast<std::size_t>(y) * half + x) * 4u;
             for (int c = 0; c < 4; ++c) {

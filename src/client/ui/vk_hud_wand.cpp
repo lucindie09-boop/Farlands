@@ -318,10 +318,12 @@ void Hud::draw_wand_menu(VkExtent2D extent) {
                               close_side;
         HudWandCard close{close_x, y + (tab_h - close_side) * 0.5f, close_side, close_side, 2, 0};
         if (sprite_has_area(close_art)) {
-            if (wand_.hover == 2) {
+            const bool hovered = wand_.hover == 2;
+            if (hovered) {
                 ui_.add_gui_tint(close.x, close.y, close.w, close.h, close_art.u0, close_art.v0,
                                  close_art.u1, close_art.v1, tint_factor(1.2f, 1.2f, 1.2f));
-            } else {
+            }
+            if (!hovered) {
                 ui_.add_gui(close.x, close.y, close.w, close.h, close_art.u0, close_art.v0,
                             close_art.u1, close_art.v1, UiColour{});
             }
@@ -431,7 +433,8 @@ void Hud::draw_wand_menu(VkExtent2D extent) {
         const HudWandCard& card = wand_.cards[static_cast<size_t>(wand_.hover)];
         if (card.kind == 3) {
             fx_.set_tooltip(std::string(kFunctionHint));
-        } else if (card.kind == 4) {
+        }
+        if (card.kind == 4) {
             fx_.set_tooltip(std::string(files[static_cast<size_t>(card.index)]));
         }
     }

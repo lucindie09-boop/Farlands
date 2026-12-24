@@ -77,37 +77,31 @@ void Hud::wand_pointer(Window* window, float px, float py, double wheel_notches)
     wand_.left_down = down;
     if (!edge || wand_.hover < 0) return;
     const HudWandCard& card = wand_.cards[static_cast<size_t>(wand_.hover)];
-    switch (card.kind) {
-        case kKindToolsTab:
+    if (card.kind == kKindToolsTab) {
+        wand_.page = "tools";
+    }
+    if (card.kind == kKindSchematicsTab) {
+        wand_.page = "schematics";
+    }
+    if (card.kind == kKindClose) {
+        close_wand_menu();
+    }
+    if (card.kind == kKindFunction) {
+        // The paste needs a build file, so picking it turns to the tab where one is
+        // chosen -- the game's `on_tool_card_pressed`.
+        wand_.page = "schematics";
+    }
+    if (card.kind == kKindFile && card.index >= 0 &&
+        card.index < static_cast<int32_t>(wand_.files.size())) {
+        const std::string& path = wand_.files[static_cast<size_t>(card.index)];
+        if (choose_wand_file(path, wand_.planned)) {
+            wand_.file = path;
+            wand_.file_label = wand_file_label(path);
+            // A chosen file stales the ghost the way the game's `choose_file`
+            // cancels its preview: the plan on screen was for the old build.
+            wand_tool().cancel();
             wand_.page = "tools";
-            break;
-        case kKindSchematicsTab:
-            wand_.page = "schematics";
-            break;
-        case kKindClose:
-            close_wand_menu();
-            break;
-        case kKindFunction:
-            // The paste needs a build file, so picking it turns to the tab where one is
-            // chosen -- the game's `on_tool_card_pressed`.
-            wand_.page = "schematics";
-            break;
-        case kKindFile:
-            if (card.index >= 0 &&
-                card.index < static_cast<int32_t>(wand_.files.size())) {
-                const std::string& path = wand_.files[static_cast<size_t>(card.index)];
-                if (choose_wand_file(path, wand_.planned)) {
-                    wand_.file = path;
-                    wand_.file_label = wand_file_label(path);
-                    // A chosen file stales the ghost the way the game's `choose_file`
-                    // cancels its preview: the plan on screen was for the old build.
-                    wand_tool().cancel();
-                    wand_.page = "tools";
-                }
-            }
-            break;
-        default:
-            break;
+        }
     }
 }
 

@@ -32,6 +32,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace farlands {
@@ -208,7 +209,7 @@ public:
     [[nodiscard]] bool take_arm_request(std::string& out);
     // One line under the search field, where the game prints its own answer -- a refused key is
     // named here rather than only in the log.
-    void set_note(std::string text) { share_note_ = text; }
+    void set_note(std::string text) { share_note_ = std::move(text); }
     // Whether a row carries the game's undo button: every row with a value, and a binding row,
     // which is a button with a value of its own. Reset All and Quit are buttons and have none.
     [[nodiscard]] bool row_has_reset(int32_t index) const;

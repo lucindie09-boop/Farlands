@@ -29,7 +29,7 @@ namespace VoxelEngine::pose_marker {
 
 // One joint the box rig turns about. The names are the game's own pivots that a model has:
 // `Hips`, `Spine`, `Neck`, `LeftArm`, `RightArm`.
-enum class Kind : int32_t { kHips = 0, kChest, kNeck, kShoulderLeft, kShoulderRight };
+enum class Kind : std::uint8_t { kHips = 0, kChest, kNeck, kShoulderLeft, kShoulderRight };
 
 // A marker's place, in the rig's own space: blocks from the feet, x to the body's right and z
 // toward its face. The numbers are the body's own pivots (`render/player_model.hpp`, baked from
@@ -84,8 +84,8 @@ inline constexpr float kTraceColour[3] = {0.25f, 0.85f, 0.95f};
 }
 
 // A marker's own box, centred on its pivot: the game's cube, half a side each way.
-[[nodiscard]] inline void marker_box(const farlands::Vec3& centre, farlands::Vec3& min,
-                                     farlands::Vec3& max) {
+inline void marker_box(const farlands::Vec3& centre, farlands::Vec3& min,
+                       farlands::Vec3& max) {
     const float half = kMarkerSize * 0.5f;
     min = farlands::Vec3{centre.x - half, centre.y - half, centre.z - half};
     max = farlands::Vec3{centre.x + half, centre.y + half, centre.z + half};
@@ -94,7 +94,7 @@ inline constexpr float kTraceColour[3] = {0.25f, 0.85f, 0.95f};
 // The path debug's own answer: which of the planner's two point sets the overlay draws. The
 // game's L key toggles the raw grid against the string-pulled waypoints, and P clears the route
 // when it is already showing one.
-enum class Trace : int32_t { kNone = 0, kRawGrid, kWaypoints };
+enum class Trace : std::uint8_t { kNone = 0, kRawGrid, kWaypoints };
 
 // The trace a key press leaves behind: `asked` is the P key, `toggled` the L key, and a route
 // that is already up is cleared by P rather than planned again.

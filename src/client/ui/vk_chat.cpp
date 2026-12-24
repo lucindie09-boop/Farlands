@@ -66,13 +66,13 @@ void ChatBox::attach(Window* window) {
 
 double ChatBox::clock() const { return window_ != nullptr ? window_->now() : 0.0; }
 
-void ChatBox::say(std::string text, ChatMessage::Kind kind) {
-    say(std::move(text), kind, ChatLink{});
+void ChatBox::say(const std::string& text, ChatMessage::Kind kind) {
+    say(text, kind, ChatLink{});
 }
 
-void ChatBox::say(std::string text, ChatMessage::Kind kind, ChatLink link) {
+void ChatBox::say(const std::string& text, ChatMessage::Kind kind, const ChatLink& link) {
     last_say_time_ = clock();
-    messages_.push_back(ChatMessage{std::move(text), kind, std::move(link)});
+    messages_.push_back(ChatMessage{text, kind, link});
     // The log is the node's bound rather than an unbounded list: a run that talks to
     // itself for an hour should not grow a vector for an hour.
     while (messages_.size() > 100) {

@@ -291,8 +291,9 @@ void UiRenderer::add_solid_polygon(const float* xy, int32_t count, UiColour colo
     // two triangles wound the same way, and the UI pipeline culls nothing, so the fan's
     // own order is the whole rule.
     for (int32_t i = 1; i + 1 < count; ++i) {
-        const float tri[3][2] = {{xy[0], xy[1]}, {xy[i * 2], xy[i * 2 + 1]},
-                                 {xy[(i + 1) * 2], xy[(i + 1) * 2 + 1]}};
+        const size_t i2 = static_cast<size_t>(i) * 2;
+        const size_t i3 = static_cast<size_t>(i + 1) * 2;
+        const float tri[3][2] = {{xy[0], xy[1]}, {xy[i2], xy[i2 + 1]}, {xy[i3], xy[i3 + 1]}};
         for (const auto& v : tri) {
             UiVertex vertex{};
             vertex.x = v[0];

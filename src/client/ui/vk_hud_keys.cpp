@@ -62,59 +62,70 @@ void Hud::handle_escape_stack(bool escape_press) {
     // Which screen the key closes is `ui/screen_stack.hpp`'s rule, not a chain of flags
     // here: the stack is kept level with the four screens, Escape closes the top one, and
     // only an empty stack opens the pause menu. One press, one screen.
-    {
-        namespace ui = farlands::ui;
-        screen_stack_.sync(ui::Screen::kMenu, menu_.is_open());
-        screen_stack_.sync(ui::Screen::kInventory, screens_.inventory_open());
-        screen_stack_.sync(ui::Screen::kTable, screens_.table_open());
-        screen_stack_.sync(ui::Screen::kChat, chat_.is_open());
-        screen_stack_.sync(ui::Screen::kWand, wand_.open);
-        if (escape_press) {
-            // The Tools page and its three makers are screens of their own over the world: Escape
-            // closes one, and a maker goes back to the page that opened it rather than to the
-            // world, which is the game's own Back.
-            if (tools_screen().is_open()) {
-                tools_screen().close();
-            } else if (skin_maker().is_open()) {
-                if (!skin_maker().dismiss_top()) {
-                    skin_maker().close();
-                    tools_screen().open();
-                }
-            } else if (liquid_lab_screen().is_open()) {
-                liquid_lab_screen().close();
-                tools_screen().open();
-            } else if (block_maker().is_open()) {
-                if (!block_maker().dismiss_top()) {
-                    block_maker().close();
-                    tools_screen().open();
-                }
-            } else if (screen_stack_.top() == ui::Screen::kMenu && menu_.shader_open()) {
-                // The game's `back_page_for` sends every page but the makers back to the pause
-                // column, a shader's own page included; its own Back button is what returns to
-                // the list (`settings_menu_state.cpp:124-134`).
-                menu_.back_to_pause();
-            } else if (!screen_stack_.escape()) {
-                // With nothing over the world, Escape opens the pause column: the game's own
-                // rule, and Resume is what takes it back down.
-                menu_.open_pause();
-            } else {
-                // Whatever the stack closed, the screen's own flag follows it.
-                if (!screen_stack_.contains(ui::Screen::kMenu)) {
-                    // A settings page opened from the pause column goes back there, not to
-                    // the world: one Escape closes the page, a second closes the pause.
-                    if (menu_.settings_from_pause()) {
-                        menu_.back_to_pause();
-                    } else {
-                        menu_.close();
-                    }
-                }
-                screens_.set_inventory_open(screen_stack_.contains(ui::Screen::kInventory));
-                screens_.set_table_open(screen_stack_.contains(ui::Screen::kTable));
-                wand_.open = screen_stack_.contains(ui::Screen::kWand);
-                if (!screen_stack_.contains(ui::Screen::kChat) && chat_.is_open()) chat_.close();
-            }
+    namespace ui = farlands::ui;
+    screen_stack_.sync(ui::Screen::kMenu, menu_.is_open());
+    screen_stack_.sync(ui::Screen::kInventory, screens_.inventory_open());
+    screen_stack_.sync(ui::Screen::kTable, screens_.table_open());
+    screen_stack_.sync(ui::Screen::kChat, chat_.is_open());
+    screen_stack_.sync(ui::Screen::kWand, wand_.open);
+    if (!escape_press) {
+        return;
+    }
+    // The Tools page and its three makers are screens of their own over the world: Escape
+    // closes one, and a maker goes back to the page that opened it rather than to the
+    // world, which is the game's own Back.
+    if (tools_screen().is_open()) {
+        tools_screen().close();
+        return;
+    }
+    if (skin_maker().is_open()) {
+        if (!skin_maker().dismiss_top()) {
+            skin_maker().close();
+            tools_screen().open();
+        }
+        return;
+    }
+    if (liquid_lab_screen().is_open()) {
+        liquid_lab_screen().close();
+        tools_screen().open();
+        return;
+    }
+    if (block_maker().is_open()) {
+        if (!block_maker().dismiss_top()) {
+            block_maker().close();
+            tools_screen().open();
+        }
+        return;
+    }
+    if (screen_stack_.top() == ui::Screen::kMenu && menu_.shader_open()) {
+        // The game's `back_page_for` sends every page but the makers back to the pause
+        // column, a shader's own page included; its own Back button is what returns to
+        // the list (`settings_menu_state.cpp:124-134`).
+        menu_.back_to_pause();
+        return;
+    }
+    if (!screen_stack_.escape()) {
+        // With nothing over the world, Escape opens the pause column: the game's own
+        // rule, and Resume is what takes it back down.
+        menu_.open_pause();
+        return;
+    }
+    // Whatever the stack closed, the screen's own flag follows it.
+    if (!screen_stack_.contains(ui::Screen::kMenu)) {
+        // A settings page opened from the pause column goes back there, not to
+        // the world: one Escape closes the page, a second closes the pause.
+        const bool from_pause = menu_.settings_from_pause();
+        if (from_pause) {
+            menu_.back_to_pause();
+        }
+        if (!from_pause) {
+            menu_.close();
         }
     }
+    screens_.set_inventory_open(screen_stack_.contains(ui::Screen::kInventory));
+    screens_.set_table_open(screen_stack_.contains(ui::Screen::kTable));
+    wand_.open = screen_stack_.contains(ui::Screen::kWand);
+    if (!screen_stack_.contains(ui::Screen::kChat) && chat_.is_open()) chat_.close();
 }
 
 bool Hud::handle_maker_input(Window* window, double wheel_notches) {
@@ -286,29 +297,36 @@ void Hud::handle_menu_keys(Window* window) {
         }
         for (int i = 0; i < 6; ++i) {
             const bool down = window->key_down(kMenuKeys[i]);
-            if (down && !key_edges_.menu[i]) {
-                const bool vertical = i < 2;
-                const int32_t direction = (i == 0 || i == 2 || i == 4) ? -1 : 1;
-                if (i >= 4) {
-                    // `[` and `]`: a page back or forward.
-                    menu_.next_page(direction);
-                    menu_.set_footer_focus(Menu::Footer::kNone);
-                } else if (menu_.footer_focus() != Menu::Footer::kNone) {
-                    // The footer holds the keyboard: Left and Right walk Back and Done, and Up or
-                    // Down gives the rows their keys back and moves the selection.
-                    if (!vertical) {
-                        menu_.cycle_footer_focus(direction);
-                    } else {
-                        menu_.set_footer_focus(Menu::Footer::kNone);
-                        menu_.move_selection(direction);
-                    }
-                } else if (vertical) {
-                    menu_.move_selection(direction);
-                } else {
-                    menu_.adjust(direction);
-                }
-            }
+            const bool pressed = down && !key_edges_.menu[i];
             key_edges_.menu[i] = down;
+            if (!pressed) {
+                continue;
+            }
+            const bool vertical = i < 2;
+            const int32_t direction = (i == 0 || i == 2 || i == 4) ? -1 : 1;
+            if (i >= 4) {
+                // `[` and `]`: a page back or forward.
+                menu_.next_page(direction);
+                menu_.set_footer_focus(Menu::Footer::kNone);
+                continue;
+            }
+            const bool footer_focused = menu_.footer_focus() != Menu::Footer::kNone;
+            if (footer_focused && !vertical) {
+                // The footer holds the keyboard: Left and Right walk Back and Done.
+                menu_.cycle_footer_focus(direction);
+                continue;
+            }
+            if (footer_focused) {
+                // Up or Down gives the rows their keys back and moves the selection.
+                menu_.set_footer_focus(Menu::Footer::kNone);
+                menu_.move_selection(direction);
+                continue;
+            }
+            if (vertical) {
+                menu_.move_selection(direction);
+                continue;
+            }
+            menu_.adjust(direction);
         }
         // Backspace edits the search field while the Settings page is up. On the press edge like
         // every other key, so a held key deletes one character, not the line.

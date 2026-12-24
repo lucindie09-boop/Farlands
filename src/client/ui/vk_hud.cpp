@@ -235,9 +235,11 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     }
 
     // The debug screen replaces the small counter: one readout at a time, like the game's own.
-    if (fx_.debug_open()) {
+    const bool debug_open = fx_.debug_open();
+    if (debug_open) {
         fx_.draw_debug_panel(extent);
-    } else {
+    }
+    if (!debug_open) {
         fx_.draw_fps_counter(extent);
     }
     // The pack's and the table's screens draw here, after the bar, the name and the counter
@@ -261,7 +263,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         // The row under the pointer, in the game's own `Label: value` shape.
         const std::string row_tip = menu_.hovered_tooltip();
         if (!row_tip.empty()) {
-            fx_.set_tooltip(std::move(row_tip));
+            fx_.set_tooltip(row_tip);
         }
     }
     // The brief-40 overlays go over everything the bars say: the compass letter, a hovered

@@ -164,11 +164,8 @@ void PostChain::set_effect_on(const std::string& id, bool on) {
         // list the run did not change.
         return;
     }
-    if (on) {
-        base_ids_.push_back(id);
-    } else {
-        base_ids_.erase(at);
-    }
+    if (on) base_ids_.push_back(id);
+    if (!on) base_ids_.erase(at);
     // The god rays' pass is added and removed by the Sky rows, but a run that names them here is
     // the same request: the flag follows the list so the two cannot disagree.
     if (id == "godrays") godrays_on_ = on;

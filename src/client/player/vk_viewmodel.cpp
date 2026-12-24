@@ -367,7 +367,8 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 2, sets, 0,
                                 nullptr);
-        const VkDeviceSize arm_offset = static_cast<VkDeviceSize>(36 * 9 * sizeof(float));
+        const VkDeviceSize arm_offset =
+            static_cast<VkDeviceSize>(36) * 9u * sizeof(float);
         vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &arm_offset);
         vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                            0, sizeof(Push), &push);
@@ -384,15 +385,10 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
 
     // The held thing, depth-tested like the game's item shader. The swap draws the
     // art it is leaving for the first half of the 0.25 s, as the game does.
-    const std::vector<float>* held = nullptr;
-    bool held_is_mesh = false;
-    if (shown_is_item) {
-        held = viewmodel_rig::item_vertices(shown);
-        held_is_mesh = held != nullptr;
-    } else {
-        held = viewmodel_rig::shaped_vertices(shown);
-        held_is_mesh = held != nullptr;
-    }
+    const std::vector<float>* held = shown_is_item
+                                         ? viewmodel_rig::item_vertices(shown)
+                                         : viewmodel_rig::shaped_vertices(shown);
+    const bool held_is_mesh = held != nullptr;
 
     const int32_t* drawn = shown_prev ? prev_layers_ : layers_;
     push.flags[0] = static_cast<float>(drawn[0]);

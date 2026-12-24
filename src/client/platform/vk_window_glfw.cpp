@@ -10,6 +10,8 @@
 
 #include "src/client/platform/vk_window.hpp"
 
+#include <array>
+#include <cstddef>
 #include <cstdio>
 
 namespace vk1 {
@@ -19,68 +21,39 @@ void report_error(int code, const char* description) {
     std::fprintf(stderr, "vulkan_v1: GLFW error %d: %s\n", code, description);
 }
 
-// The seam's key to the library's. No default branch: a new name in the enum has
-// to be answered here before the file compiles.
+// The seam's key to the library's. The table is indexed by the enum's own order;
+// the static assert below makes a new key unanswered until its slot is filled.
 int code_for(Key key) {
-    switch (key) {
-        case Key::kUnknown: return GLFW_KEY_UNKNOWN;
-        case Key::kSpace: return GLFW_KEY_SPACE;
-        case Key::kEscape: return GLFW_KEY_ESCAPE;
-        case Key::kEnter: return GLFW_KEY_ENTER;
-        case Key::kKeypadEnter: return GLFW_KEY_KP_ENTER;
-        case Key::kTab: return GLFW_KEY_TAB;
-        case Key::kBackspace: return GLFW_KEY_BACKSPACE;
-        case Key::kSlash: return GLFW_KEY_SLASH;
-        case Key::kLeftBracket: return GLFW_KEY_LEFT_BRACKET;
-        case Key::kRightBracket: return GLFW_KEY_RIGHT_BRACKET;
-        case Key::kUp: return GLFW_KEY_UP;
-        case Key::kDown: return GLFW_KEY_DOWN;
-        case Key::kLeft: return GLFW_KEY_LEFT;
-        case Key::kRight: return GLFW_KEY_RIGHT;
-        case Key::kLeftShift: return GLFW_KEY_LEFT_SHIFT;
-        case Key::kLeftControl: return GLFW_KEY_LEFT_CONTROL;
-        case Key::kA: return GLFW_KEY_A;
-        case Key::kD: return GLFW_KEY_D;
-        case Key::kE: return GLFW_KEY_E;
-        case Key::kF: return GLFW_KEY_F;
-        case Key::kG: return GLFW_KEY_G;
-        case Key::kH: return GLFW_KEY_H;
-        case Key::kK: return GLFW_KEY_K;
-        case Key::kL: return GLFW_KEY_L;
-        case Key::kP: return GLFW_KEY_P;
-        case Key::kB: return GLFW_KEY_B;
-        case Key::kS: return GLFW_KEY_S;
-        case Key::kT: return GLFW_KEY_T;
-        case Key::kW: return GLFW_KEY_W;
-        case Key::kN: return GLFW_KEY_N;
-        case Key::kZ: return GLFW_KEY_Z;
-        case Key::kQ: return GLFW_KEY_Q;
-        case Key::kF1: return GLFW_KEY_F1;
-        case Key::kF2: return GLFW_KEY_F2;
-        case Key::kF3: return GLFW_KEY_F3;
-        case Key::kF4: return GLFW_KEY_F4;
-        case Key::kF5: return GLFW_KEY_F5;
-        case Key::k1: return GLFW_KEY_1;
-        case Key::k2: return GLFW_KEY_2;
-        case Key::k3: return GLFW_KEY_3;
-        case Key::k4: return GLFW_KEY_4;
-        case Key::k5: return GLFW_KEY_5;
-        case Key::k6: return GLFW_KEY_6;
-        case Key::k7: return GLFW_KEY_7;
-        case Key::k8: return GLFW_KEY_8;
-        case Key::k9: return GLFW_KEY_9;
-        case Key::kF12: return GLFW_KEY_F12;
-    }
-    return GLFW_KEY_UNKNOWN;
+    static constexpr std::array<int, static_cast<std::size_t>(Key::kKeyCount)> kCodes = {
+        GLFW_KEY_UNKNOWN,       GLFW_KEY_SPACE,          GLFW_KEY_ESCAPE,
+        GLFW_KEY_ENTER,         GLFW_KEY_KP_ENTER,       GLFW_KEY_TAB,
+        GLFW_KEY_BACKSPACE,     GLFW_KEY_SLASH,          GLFW_KEY_LEFT_BRACKET,
+        GLFW_KEY_RIGHT_BRACKET, GLFW_KEY_UP,             GLFW_KEY_DOWN,
+        GLFW_KEY_LEFT,          GLFW_KEY_RIGHT,          GLFW_KEY_LEFT_SHIFT,
+        GLFW_KEY_LEFT_CONTROL,  GLFW_KEY_A,              GLFW_KEY_B,
+        GLFW_KEY_D,             GLFW_KEY_E,              GLFW_KEY_F,
+        GLFW_KEY_G,             GLFW_KEY_H,              GLFW_KEY_K,
+        GLFW_KEY_L,             GLFW_KEY_P,              GLFW_KEY_Q,
+        GLFW_KEY_S,             GLFW_KEY_T,              GLFW_KEY_W,
+        GLFW_KEY_N,             GLFW_KEY_Z,              GLFW_KEY_F1,
+        GLFW_KEY_F2,            GLFW_KEY_F3,             GLFW_KEY_F4,
+        GLFW_KEY_F5,            GLFW_KEY_F12,            GLFW_KEY_1,
+        GLFW_KEY_2,             GLFW_KEY_3,              GLFW_KEY_4,
+        GLFW_KEY_5,             GLFW_KEY_6,              GLFW_KEY_7,
+        GLFW_KEY_8,             GLFW_KEY_9,
+    };
+    const std::size_t index = static_cast<std::size_t>(key);
+    return index < kCodes.size() ? kCodes[index] : GLFW_KEY_UNKNOWN;
 }
 
 int code_for(MouseButton button) {
-    switch (button) {
-        case MouseButton::kLeft: return GLFW_MOUSE_BUTTON_LEFT;
-        case MouseButton::kRight: return GLFW_MOUSE_BUTTON_RIGHT;
-        case MouseButton::kMiddle: return GLFW_MOUSE_BUTTON_MIDDLE;
-    }
-    return GLFW_MOUSE_BUTTON_LEFT;
+    static constexpr std::array<int, 3> kCodes = {
+        GLFW_MOUSE_BUTTON_LEFT,
+        GLFW_MOUSE_BUTTON_RIGHT,
+        GLFW_MOUSE_BUTTON_MIDDLE,
+    };
+    const std::size_t index = static_cast<std::size_t>(button);
+    return index < kCodes.size() ? kCodes[index] : GLFW_MOUSE_BUTTON_LEFT;
 }
 
 // The window keeps itself in the platform's user pointer, so the two callbacks

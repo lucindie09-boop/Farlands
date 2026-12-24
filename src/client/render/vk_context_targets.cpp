@@ -98,9 +98,8 @@ bool ContextTargets::create_swapchain() {
     }
     const VkPresentModeKHR present_mode = present_mode_;
 
-    if (caps.currentExtent.width != 0xFFFFFFFFu) {
-        extent_ = caps.currentExtent;
-    } else {
+    extent_ = caps.currentExtent;
+    if (caps.currentExtent.width == 0xFFFFFFFFu) {
         // The window's own default (main.cpp) is the fallback, so a surface that does
         // not report a current extent still gets the size the baseline was taken at.
         extent_.width = std::clamp(pending_width_ != 0 ? pending_width_ : 1152u,

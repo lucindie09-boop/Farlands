@@ -93,14 +93,14 @@ TEST_CASE("a small image has no layout and keeps the built-in palette") {
 
 TEST_CASE("the manager prefers the named skin, then the shipped one") {
     using farlands::skin::Choice;
-    const std::vector<Choice> files{{"alex", "user/skins/alex.png", true},
+    const std::vector<Choice> files{{"alex", "userdata/skins/alex.png", true},
                                     {"skin", "assets/textures/skin.png", false},
-                                    {"steve", "user/skins/steve.png", true}};
+                                    {"steve", "userdata/skins/steve.png", true}};
     CHECK(farlands::skin::choose(files, "alex").name == "alex");
     CHECK(farlands::skin::choose(files, "skin").path == "assets/textures/skin.png");
     CHECK(farlands::skin::choose(files, "").name == "skin");
     CHECK(farlands::skin::choose(files, "nobody").name == "skin");
-    const std::vector<Choice> only_user{{"alex", "user/skins/alex.png", true}};
+    const std::vector<Choice> only_user{{"alex", "userdata/skins/alex.png", true}};
     CHECK(farlands::skin::choose(only_user, "steve").name == "alex");
     const Choice none = farlands::skin::choose({}, "alex");
     CHECK(none.name == "builtin");

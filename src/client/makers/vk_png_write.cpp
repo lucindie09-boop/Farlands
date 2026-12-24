@@ -95,7 +95,7 @@ std::vector<std::uint8_t> deflate_stored(const std::vector<std::uint8_t>& raw) {
     return out;
 }
 
-// `user://` becomes a real path: the platform's answer when it has one, and the plain `user/`
+// `user://` becomes a real path: the platform's answer when it has one, and the plain `userdata/`
 // the headless demos use when it does not.
 std::string real_path(const std::string& path) {
     const std::string prefix = "user://";
@@ -105,7 +105,7 @@ std::string real_path(const std::string& path) {
         resolved = platform->resolve("user://");
     }
     if (resolved.empty() || resolved.rfind(prefix, 0) == 0) {
-        resolved = "user/";
+        resolved = "userdata/";
     } else if (resolved.back() != '/' && resolved.back() != '\\') {
         resolved += '/';
     }

@@ -15,8 +15,8 @@
 // The rules are `render/skin_paint.hpp` through `vk_skin_paint`'s painter over the whole
 // 16x16 texture: every cube face maps the same 0..1 space, so the canvas path's bounds are
 // the whole image -- a fill floods all 256 texels, the way the game's face-rect fill does.
-// Save writes `user/blocks/<name>.png` plus the `<name>.json` noise sidecar and mirrors the
-// clean image to `user/current_block.png`, the file `BlockManager` reopens on; a stroke's
+// Save writes `userdata/blocks/<name>.png` plus the `<name>.json` noise sidecar and mirrors the
+// clean image to `userdata/current_block.png`, the file `BlockManager` reopens on; a stroke's
 // end and the page's close both write it, the game's debounced save's own moments.
 // -----------------------------------------------------------------------------
 
@@ -44,9 +44,9 @@ class UiRenderer;
 
 class BlockMakerScreen {
 public:
-    // Opens on the run's block: `user/current_block.png` when the last session left one, the
+    // Opens on the run's block: `userdata/current_block.png` when the last session left one, the
     // stone texture's own 16x16 otherwise, the picker on white, the tool at draw, the noise
-    // as the stored `gui/block_noise` row left it, and the gallery read from `user/blocks`.
+    // as the stored `gui/block_noise` row left it, and the gallery read from `userdata/blocks`.
     void open();
     void close();
     [[nodiscard]] bool is_open() const { return open_; }

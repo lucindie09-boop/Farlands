@@ -49,7 +49,7 @@ std::string sanitize_skin_name(const std::string& raw) {
 }
 
 void write_noise_sidecar(const std::string& name, double noise) {
-    const std::string path = "user/skins/" + name + ".json";
+    const std::string path = "userdata/skins/" + name + ".json";
     std::FILE* file = std::fopen(path.c_str(), "wb");
     if (file == nullptr) return;
     const double clamped = std::clamp(noise, 0.0, 100.0);
@@ -176,7 +176,7 @@ void SkinMakerScreen::update_noise_preview() {
 void SkinMakerScreen::save() {
     const std::string clean = sanitize_skin_name(name_.text);
     const std::string base = current_from_user_ ? clean : clean + "_edit";
-    const std::string path = "user/skins/" + base + ".png";
+    const std::string path = "userdata/skins/" + base + ".png";
     std::string error;
     if (!write_png_rgba(path, painter_state_.image.pixels.data(), painter_state_.image.width,
                         painter_state_.image.height, &error)) {

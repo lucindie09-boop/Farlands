@@ -5,7 +5,7 @@
 // The skin a V1 body wears, read from disk.
 //
 // The rule is the game's and lives in `src/core/skin_manager.hpp`; this is the part that
-// touches a file: it lists `user/skins/*.png`, adds the shipped `assets/textures/skin.png`
+// touches a file: it lists `userdata/skins/*.png`, adds the shipped `assets/textures/skin.png`
 // as "skin", lets the preferred name win, and decodes the winner with the same PNG reader
 // the block textures use. A skin that will not decode falls back to the shipped one and
 // then to the built-in palette, so a bad file costs a line, not a frame.

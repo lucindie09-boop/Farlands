@@ -8,7 +8,7 @@
 // and the pack-then-builtin resolution order -- is the same rule here, over `core/platform.hpp`
 // instead: a folder with a `pack.json` and `assets/textures/<name>.png` files.
 //
-// The caller passes its own root (`user/packs` in V1, `user://packs` in the game) and its own
+// The caller passes its own root (`userdata/packs` in V1, `user://packs` in the game) and its own
 // builtin folder, so neither client has to know the other's spelling.
 
 #include <optional>

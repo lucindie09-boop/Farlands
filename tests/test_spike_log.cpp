@@ -77,15 +77,15 @@ TEST_CASE("a spike's line is the game's own shape") {
 TEST_CASE("the summary is the count and the gaps' three numbers") {
     spike::Log log;
     spike::reset(log, 0.0);
-    CHECK(spike::format_summary(log, "user/spikes.log") ==
-          "0 spike(s), too few for a pattern. Log: user/spikes.log");
+    CHECK(spike::format_summary(log, "userdata/spikes.log") ==
+          "0 spike(s), too few for a pattern. Log: userdata/spikes.log");
     log.spikes = 3;
     log.gaps[0] = 4.0;
     log.gaps[1] = 1.0;
     log.gaps[2] = 2.0;
     log.gap_count = 3;
-    CHECK(spike::format_summary(log, "user/spikes.log") ==
-          "3 spikes; gap min 1.00 / median 2.00 / max 4.00 s. Log: user/spikes.log");
+    CHECK(spike::format_summary(log, "userdata/spikes.log") ==
+          "3 spikes; gap min 1.00 / median 2.00 / max 4.00 s. Log: userdata/spikes.log");
     // A null path falls back to the game's own.
     CHECK(spike::format_summary(log, nullptr) ==
           "3 spikes; gap min 1.00 / median 2.00 / max 4.00 s. Log: user://spikes.log");

@@ -1,2 +1,2 @@
 [v1] skin maker demo: painted 1 texel(s), 1 stroke(s), tool 'draw'
-[v1] skin maker demo: wrote user/skins/v1_maker_demo.png, read back 64x64, texel 9,9 255,255,255,255 against 255,255,255,255
+[v1] skin maker demo: wrote userdata/skins/v1_maker_demo.png, read back 64x64, texel 9,9 255,255,255,255 against 255,255,255,255

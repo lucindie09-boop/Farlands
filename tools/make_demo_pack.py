@@ -6,7 +6,7 @@ grass/water/wood/leaves/dirt.
 
 Usage:
   python tools/make_demo_pack.py <output_dir>
-  e.g. python tools/make_demo_pack.py user/packs   (writes user/packs/demo)
+  e.g. python tools/make_demo_pack.py userdata/packs   (writes userdata/packs/demo)
 
 The generator is dependency-free: a ~60 line PNG reader/writer (zlib + struct)
 decodes the built-in res://assets/textures/blocks PNGs, scales each channel, and

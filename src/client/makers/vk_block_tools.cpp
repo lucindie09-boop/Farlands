@@ -284,10 +284,10 @@ bool write_icon_sheet(const char* path, int32_t count) {
 
     const std::vector<uint8_t> bytes = bmp_bytes(image);
     // The chat's own icon writer opens the file directly, and a headless demo has no platform
-    // set up to resolve `user://` for it, so this does the same: the prefix becomes `user/`.
-    std::string real = path != nullptr ? path : "user/icons/sheet.bmp";
+    // set up to resolve `user://` for it, so this does the same: the prefix becomes `userdata/`.
+    std::string real = path != nullptr ? path : "userdata/icons/sheet.bmp";
     const std::string prefix = "user://";
-    if (real.rfind(prefix, 0) == 0) real = "user/" + real.substr(prefix.size());
+    if (real.rfind(prefix, 0) == 0) real = "userdata/" + real.substr(prefix.size());
     std::error_code code;
     std::filesystem::create_directories(std::filesystem::path(real).parent_path(), code);
     std::ofstream file(real, std::ios::binary);

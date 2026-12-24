@@ -52,7 +52,7 @@ std::string sanitize_block_name(const std::string& raw) {
 }
 
 void write_noise_sidecar(const std::string& name, double noise) {
-    const std::string path = "user/blocks/" + name + ".json";
+    const std::string path = "userdata/blocks/" + name + ".json";
     std::FILE* file = std::fopen(path.c_str(), "wb");
     if (file == nullptr) return;
     const double clamped = std::clamp(noise, 0.0, 100.0);
@@ -60,7 +60,7 @@ void write_noise_sidecar(const std::string& name, double noise) {
     std::fclose(file);
 }
 
-// `user/blocks`'s png stems, the gallery's whole roster -- the game's list_saved_blocks.
+// `userdata/blocks`'s png stems, the gallery's whole roster -- the game's list_saved_blocks.
 // Defined in vk_block_maker_gallery.cpp for the refresh; declared here for open()'s count.
 
 // A PNG on disk as a 16x16 atlas image: BlockManager::resized_to_atlas's NEAREST resize,
@@ -102,7 +102,7 @@ farlands::skin::Image load_block_image(const std::string& path) {
 // BlockManager::_ready's own order: the last session's block, then the stone texture, then
 // a white atlas so the painter always has texels.
 farlands::skin::Image block_start_image() {
-    farlands::skin::Image image = load_block_image("user/current_block.png");
+    farlands::skin::Image image = load_block_image("userdata/current_block.png");
     if (!image.empty()) return image;
     image = load_block_image("assets/textures/blocks/stone.png");
     if (!image.empty()) return image;
@@ -216,7 +216,7 @@ void BlockMakerScreen::write_current_block() {
     // display effect here, so the file never carries the grain; the stored row brings it
     // back, which is the same picture the game's noise_base snapshot produces.
     std::string error;
-    if (!write_png_rgba("user/current_block.png", painter_state_.image.pixels.data(),
+    if (!write_png_rgba("userdata/current_block.png", painter_state_.image.pixels.data(),
                         painter_state_.image.width, painter_state_.image.height, &error)) {
         std::printf("[v1] block maker: current_block save failed: %s\n", error.c_str());
         std::fflush(stdout);
@@ -225,7 +225,7 @@ void BlockMakerScreen::write_current_block() {
 
 void BlockMakerScreen::save() {
     const std::string base = sanitize_block_name(name_.text);
-    const std::string dir = "user/blocks";
+    const std::string dir = "userdata/blocks";
     std::error_code code;
     std::filesystem::create_directories(dir, code);
     const std::string path = dir + "/" + base + ".png";

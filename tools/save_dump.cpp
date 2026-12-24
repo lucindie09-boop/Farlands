@@ -4,7 +4,7 @@
 // bare compiler and it prints the same lines for the same files, whatever wrote them:
 //
 //    g++ -std=c++17 -O2 tools/save_dump.cpp -o save_dump
-//    ./save_dump <user dir>            # e.g. user/, or a copy the game or V1 wrote
+//    ./save_dump <user dir>            # e.g. userdata/, or a copy the game or V1 wrote
 //
 // The lines are the digest `tools/save_cross_check.py` compares, and the format
 // `tools/save_dump_format.hpp` documents and `tests/test_save_dump_format.cpp` pins:

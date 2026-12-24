@@ -319,7 +319,7 @@ int32_t g_spike_bodies = 0;
 std::string g_spike_tail;
 // Where the file lands once the platform has rewritten the prefix; the summary says this rather
 // than the `user://` form, because it is the path a reader can open.
-constexpr const char* kSpikeShownPath = "user/spikes.log";
+constexpr const char* kSpikeShownPath = "userdata/spikes.log";
 
 // The whole file, rewritten: the header, the ring's lines oldest first, and the summary when the
 // log has been turned off. A spike log is a few kilobytes, so a rewrite is cheaper than an

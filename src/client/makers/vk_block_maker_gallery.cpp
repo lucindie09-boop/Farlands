@@ -23,10 +23,10 @@ namespace detail {
 
 namespace {
 
-// `user/blocks`'s png stems, the gallery's whole roster -- the game's list_saved_blocks.
+// `userdata/blocks`'s png stems, the gallery's whole roster -- the game's list_saved_blocks.
 void saved_block_names(std::vector<std::string>& out) {
     std::error_code code;
-    const std::filesystem::path root{"user/blocks"};
+    const std::filesystem::path root{"userdata/blocks"};
     if (std::filesystem::is_directory(root, code)) {
         for (const std::filesystem::directory_entry& entry :
              std::filesystem::directory_iterator(root, code)) {
@@ -45,7 +45,7 @@ farlands::skin::Image gallery_block_image(const std::string& name) {
     int width = 0;
     int height = 0;
     std::vector<std::uint8_t> pixels;
-    const std::string path = "user/blocks/" + name + ".png";
+    const std::string path = "userdata/blocks/" + name + ".png";
     if (!decode_image_rgba8(path, width, height, pixels) || width <= 0 || height <= 0) {
         return {};
     }
@@ -123,7 +123,7 @@ void BlockMakerScreen::load_block(const char* block_name) {
 
 void BlockMakerScreen::delete_block(const char* block_name) {
     std::error_code code;
-    const std::string base = "user/blocks/" + std::string(block_name);
+    const std::string base = "userdata/blocks/" + std::string(block_name);
     std::filesystem::remove(base + ".png", code);
     std::filesystem::remove(base + ".json", code);
     std::printf("[v1] block maker: deleted '%s'\n", block_name);

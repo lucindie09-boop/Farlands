@@ -1,5 +1,5 @@
 // `--skin-maker-demo`: a headless round trip through the Skin Maker's paint pass -- one
-// stroke, one save to `user/skins/`, and the file read back through the reader a run
+// stroke, one save to `userdata/skins/`, and the file read back through the reader a run
 // wears. No window and no GPU, which is the check a machine without a display can run.
 // The screen's own half stays in vk_skin_maker.cpp.
 
@@ -38,7 +38,7 @@ int run_skin_maker_demo() {
 
                 pressed, painter.history.depth(),
                 page_paint::tool_name(painter.tool));
-    const char* path = "user/skins/v1_maker_demo.png";
+    const char* path = "userdata/skins/v1_maker_demo.png";
     std::string error;
     if (!write_png_rgba(path, painter.image.pixels.data(), painter.image.width,
                         painter.image.height, &error)) {

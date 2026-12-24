@@ -21,7 +21,7 @@ namespace detail {
 
 // The sidecar's noise, 0 when absent or unreadable -- the game's load_skin_sidecar.
 inline double skin_sidecar_noise(const std::string& name) {
-    const std::string path = "user/skins/" + name + ".json";
+    const std::string path = "userdata/skins/" + name + ".json";
     VoxelEngine::schematic::JsonValue document;
     std::string error;
     if (!VoxelEngine::json_detail::read_json_document(path, document, &error)) return 0.0;

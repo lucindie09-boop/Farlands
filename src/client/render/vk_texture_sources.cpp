@@ -41,7 +41,7 @@ std::string& pack_name() {
 }
 
 std::string& pack_root() {
-    static std::string root = "user/packs";
+    static std::string root = "userdata/packs";
     return root;
 }
 

@@ -69,7 +69,7 @@ farlands::skin::Image load_block_image(const std::string& path) {
 }
 
 // The stone texture, then a white atlas so the painter always has texels. BlockManager's
-// own order also tries `user/current_block.png` first, but that file is untracked local
+// own order also tries `userdata/current_block.png` first, but that file is untracked local
 // state: a golden made on a machine that has one cannot match a clean checkout, so the
 // probe starts from the shipped texture instead.
 farlands::skin::Image block_start_image() {
@@ -101,7 +101,7 @@ int run_block_maker_demo() {
     std::printf("[v1] block maker demo: painted %d texel(s), %d stroke(s), tool '%s'\n",
                 pressed, painter.history.depth(),
                 page_paint::tool_name(painter.tool));
-    const char* path = "user/blocks/v1_maker_demo.png";
+    const char* path = "userdata/blocks/v1_maker_demo.png";
     std::string error;
     if (!write_png_rgba(path, painter.image.pixels.data(), painter.image.width,
                         painter.image.height, &error)) {

@@ -77,12 +77,12 @@ std::string sidecar_json(const liquid::Settings& s) {
     return out;
 }
 
-// `user://` becomes `user/`, the same prefix the platform resolves, and the directory is made
+// `user://` becomes `userdata/`, the same prefix the platform resolves, and the directory is made
 // first: a headless demo has no platform set up to do either.
 bool write_sidecar(const std::string& path, const std::string& text) {
     std::string real = path;
     const std::string prefix = "user://";
-    if (real.rfind(prefix, 0) == 0) real = "user/" + real.substr(prefix.size());
+    if (real.rfind(prefix, 0) == 0) real = "userdata/" + real.substr(prefix.size());
     std::error_code code;
     std::filesystem::create_directories(std::filesystem::path(real).parent_path(), code);
     std::ofstream file(real, std::ios::binary);

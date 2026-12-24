@@ -1,7 +1,7 @@
 // `--brief42-demo`: brief 42's numbers with no window and no GPU -- the three colour passes
 // and their defaults, the sheen band and the section shadow, the world bend, and the chat's
 // own answers to `/squish` and `/testicons` (the second of which writes real PNGs into
-// `user/icons`). This used to be `run_brief42_demo` and its file-local printers in
+// `userdata/icons`). This used to be `run_brief42_demo` and its file-local printers in
 // `src/client/render/vk_post_shaders.cpp`; as a probe they live in the probes binary, so the game
 // carries no demo code.
 
@@ -139,7 +139,7 @@ int run_brief42_demo() {
     hooks.squish = [](double amount) { return chat_world::squished(amount); };
     hooks.test_icons = []() {
         std::string why;
-        const int32_t written = chat_world::write_block_icons("user/icons", why);
+        const int32_t written = chat_world::write_block_icons("userdata/icons", why);
         return written > 0 ? chat_world::icons_written(written, "user://icons/")
                            : chat_world::icons_failed(why);
     };

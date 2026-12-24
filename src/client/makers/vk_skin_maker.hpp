@@ -14,7 +14,7 @@
 // The rules are `render/skin_paint.hpp` (the brush, fill, box and one-stroke undo) over the
 // whole atlas: a press on the body names the face its ray hit, the fill floods that face and
 // the box stays inside it, and a press on empty space orbits the camera the way
-// `SkinPreview`'s does. Save writes `user/skins/<name>.png` plus the `<name>.json` noise
+// `SkinPreview`'s does. Save writes `userdata/skins/<name>.png` plus the `<name>.json` noise
 // sidecar, the pair the game's own save makes.
 // -----------------------------------------------------------------------------
 
@@ -43,7 +43,7 @@ class UiRenderer;
 class SkinMakerScreen {
 public:
     // Opens on the run's skin: the body canvas, the picker on white, the tool at draw, dark
-    // mode and noise as the stored rows left them, and the gallery read from `user/skins`.
+    // mode and noise as the stored rows left them, and the gallery read from `userdata/skins`.
     void open();
     void close();
     [[nodiscard]] bool is_open() const { return open_; }

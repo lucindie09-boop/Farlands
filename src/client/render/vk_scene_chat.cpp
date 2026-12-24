@@ -231,7 +231,7 @@ void install_chat(Hud& hud, const ChatWorld& world) {
     };
     session.hooks.test_icons = []() -> std::string {
         std::string why;
-        const int32_t written = chat_world::write_block_icons("user/icons", why);
+        const int32_t written = chat_world::write_block_icons("userdata/icons", why);
         return written > 0 ? chat_world::icons_written(written, "user://icons/")
                            : chat_world::icons_failed(why);
     };

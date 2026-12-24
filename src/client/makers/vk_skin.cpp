@@ -19,11 +19,11 @@ using namespace skin_body;
 
 namespace {
 
-// Every `*.png` under `user/skins`, by stem, in name order.
+// Every `*.png` under `userdata/skins`, by stem, in name order.
 std::vector<farlands::skin::Choice> user_skins() {
     std::vector<farlands::skin::Choice> found;
     std::error_code code;
-    const std::filesystem::path root{"user/skins"};
+    const std::filesystem::path root{"userdata/skins"};
     if (!std::filesystem::is_directory(root, code)) return found;
     for (const std::filesystem::directory_entry& entry :
          std::filesystem::directory_iterator(root, code)) {

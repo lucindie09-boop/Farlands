@@ -1,7 +1,7 @@
 #ifndef FARLANDS_VK_BLOCK_MAKER_INTERNAL_HPP
 #define FARLANDS_VK_BLOCK_MAKER_INTERNAL_HPP
 
-// The Block Maker's shared helpers: the noise sidecar's read under `user/blocks/`, the
+// The Block Maker's shared helpers: the noise sidecar's read under `userdata/blocks/`, the
 // grained preview copy, and the whole-texture paint bound, used by both
 // vk_block_maker.cpp and vk_block_maker_gallery.cpp. Split when the screen passed the
 // 500-line cap; the grain map itself is the skin maker's (same seed, tiled at 16).
@@ -19,7 +19,7 @@ namespace detail {
 // The sidecar's noise, 0 when absent or unreadable -- the game's load_block_sidecar,
 // which reads the same {"noise": v} document the skin sidecar does, one folder over.
 inline double block_sidecar_noise(const std::string& name) {
-    const std::string path = "user/blocks/" + name + ".json";
+    const std::string path = "userdata/blocks/" + name + ".json";
     VoxelEngine::schematic::JsonValue document;
     std::string error;
     if (!VoxelEngine::json_detail::read_json_document(path, document, &error)) return 0.0;

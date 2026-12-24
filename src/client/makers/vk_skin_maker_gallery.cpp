@@ -23,11 +23,11 @@ namespace detail {
 
 namespace {
 
-// `user/skins`'s png stems plus the shipped skin, the gallery's whole roster -- the game's
+// `userdata/skins`'s png stems plus the shipped skin, the gallery's whole roster -- the game's
 // list_saved_skins plus its always-present "skin" card.
 void saved_skin_names(std::vector<std::string>& out) {
     std::error_code code;
-    const std::filesystem::path root{"user/skins"};
+    const std::filesystem::path root{"userdata/skins"};
     if (std::filesystem::is_directory(root, code)) {
         for (const std::filesystem::directory_entry& entry :
              std::filesystem::directory_iterator(root, code)) {
@@ -93,7 +93,7 @@ void SkinMakerScreen::load_skin(const char* skin_name) {
 
 void SkinMakerScreen::delete_skin(const char* skin_name) {
     std::error_code code;
-    const std::string base = "user/skins/" + std::string(skin_name);
+    const std::string base = "userdata/skins/" + std::string(skin_name);
     std::filesystem::remove(base + ".png", code);
     std::filesystem::remove(base + ".json", code);
     std::printf("[v1] skin maker: deleted '%s'\n", skin_name);

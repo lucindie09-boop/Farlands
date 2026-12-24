@@ -1310,8 +1310,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   `assets/textures/blocks/`; a missing texture falls back to the built-in and a corrupt PNG
   degrades to it rather than dropping the layer. Commands: `/texturepack` lists packs,
   `/texturepack <name>` activates one (case-insensitive), `/texturepack off` returns to the
-  built-ins. `python tools/make_demo_pack.py user/packs` generates a demo pack under
-  `user/packs/demo`.
+  built-ins. `python tools/make_demo_pack.py userdata/packs` generates a demo pack under
+  `userdata/packs/demo`.
 - **Block outline system**: Adjustable block outline with pulse effects, thickness control
   (0.0-0.99), fill box with separate color/opacity controls. **Fully native**: the
   `BlockOutline` Node3D class (src/godot_bindings/block_outline.*) replaces block_outline.gd —

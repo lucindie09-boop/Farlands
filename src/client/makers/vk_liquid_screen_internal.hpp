@@ -42,7 +42,7 @@ inline std::uint64_t digest_of(const std::vector<std::uint8_t>& bytes) {
 }
 
 // `user://` becomes a real path: V1's own host when one is installed (a windowed run),
-// and the plain `user/` a headless demo uses when it is not.
+// and the plain `userdata/` a headless demo uses when it is not.
 inline std::string real_path(const std::string& path) {
     const std::string prefix = "user://";
     if (path.rfind(prefix, 0) != 0) return path;
@@ -50,7 +50,7 @@ inline std::string real_path(const std::string& path) {
     if (VkPlatform* host = VkPlatform::installed(); host != nullptr) {
         resolved = host->resolve("user://");
     }
-    if (resolved.empty()) resolved = "user/";
+    if (resolved.empty()) resolved = "userdata/";
     if (resolved.back() != '/' && resolved.back() != '\\') resolved += '/';
     return resolved + path.substr(prefix.size());
 }

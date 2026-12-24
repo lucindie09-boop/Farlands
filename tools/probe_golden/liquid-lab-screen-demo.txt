@@ -1,5 +1,0 @@
-[v1] liquid lab screen: panel 1248x688 at 16,16; settings 486x606, preview 730x606, footer 1228x24, column 236 content 430, footer widgets 16
-[v1] liquid lab screen: strip 16x16, 32 frames, digest 9aa749ea72cf2b6a, <ms>
-[v1] liquid lab screen: after frame 31 comes 1, thumbnails 8, load list 0
-[v1] liquid lab screen: saved user://liquids/water_anim.rgba (32800 bytes) and user://liquids/water_anim.json (653 bytes)
-[v1] liquid lab screen: Live: the strip's 16 px goes into the world's 16 px layer

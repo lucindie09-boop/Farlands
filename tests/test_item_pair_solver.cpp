@@ -2,8 +2,6 @@
 #include "core/base_types.hpp"
 #include "engine/item_pair_solver.hpp"
 
-#include <godot_cpp/variant/quaternion.hpp>
-
 #include <algorithm>
 #include <cstdint>
 #include <vector>

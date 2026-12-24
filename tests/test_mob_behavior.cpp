@@ -2,7 +2,6 @@
 
 #include "core/mob_attributes.hpp"
 #include "core/mob_behavior.hpp"
-#include "godot_bindings/goblin_config.hpp"
 
 #include <fstream>
 #include <sstream>
@@ -83,15 +82,15 @@ TEST_CASE("a profile states what it changes and defaults to the goblin's own num
     // Every default is the goblin's own constant, so a file that states nothing
     // but `disposition` runs the body the script was tuned with.
     BehaviorProfile defaults;
-    CHECK(defaults.reach == doctest::Approx(goblin_cfg::kChaseReach));
-    CHECK(defaults.reach_slack == doctest::Approx(goblin_cfg::kChaseSlack));
-    CHECK(defaults.stop_distance == doctest::Approx(goblin_cfg::kChaseStop));
-    CHECK(defaults.close_gap == doctest::Approx(goblin_cfg::kChaseCloseGap));
-    CHECK(defaults.press_rise == doctest::Approx(goblin_cfg::kClimbRise));
-    CHECK(defaults.aggro_range == doctest::Approx(goblin_cfg::kAggroRange));
-    CHECK(defaults.flee_health == doctest::Approx(goblin_cfg::kFleeHealth));
-    CHECK(defaults.flee_distance == doctest::Approx(goblin_cfg::kFleeDistance));
-    CHECK(defaults.flee_radius == doctest::Approx(goblin_cfg::kFleeRadius));
+    CHECK(defaults.reach == doctest::Approx(1.45f));
+    CHECK(defaults.reach_slack == doctest::Approx(0.5f));
+    CHECK(defaults.stop_distance == doctest::Approx(0.9f));
+    CHECK(defaults.close_gap == doctest::Approx(4.0f));
+    CHECK(defaults.press_rise == doctest::Approx(0.5f));
+    CHECK(defaults.aggro_range == doctest::Approx(16.0f));
+    CHECK(defaults.flee_health == doctest::Approx(4.0f));
+    CHECK(defaults.flee_distance == doctest::Approx(16.0f));
+    CHECK(defaults.flee_radius == doctest::Approx(8.0f));
 }
 
 TEST_CASE("a shared profile and a per-mob override are one profile and one copy") {
@@ -334,8 +333,8 @@ TEST_CASE("the built-in set is the goblin, and a missing behaviours file keeps i
     if (goblin != nullptr) {
         CHECK(goblin->name == "goblin");
         CHECK(goblin->disposition == Disposition::Hostile);
-        CHECK(goblin->reach == doctest::Approx(goblin_cfg::kChaseReach));
-        CHECK(goblin->flee_health == doctest::Approx(goblin_cfg::kFleeHealth));
+        CHECK(goblin->reach == doctest::Approx(1.45f));
+        CHECK(goblin->flee_health == doctest::Approx(4.0f));
     }
     // An absent file is the built-in set, not a failure: a build with no
     // behaviours.json is a goblin, and the mobs file's own `behavior` names have
@@ -385,15 +384,15 @@ TEST_CASE("the shipped data/behaviors.json describes the goblin the script was t
     CHECK_FALSE(goblin->hunts);
     CHECK(goblin->call_for_help);
     CHECK(goblin->flee);
-    CHECK(goblin->reach == doctest::Approx(goblin_cfg::kChaseReach));
-    CHECK(goblin->reach_slack == doctest::Approx(goblin_cfg::kChaseSlack));
-    CHECK(goblin->stop_distance == doctest::Approx(goblin_cfg::kChaseStop));
-    CHECK(goblin->close_gap == doctest::Approx(goblin_cfg::kChaseCloseGap));
-    CHECK(goblin->press_rise == doctest::Approx(goblin_cfg::kClimbRise));
-    CHECK(goblin->aggro_range == doctest::Approx(goblin_cfg::kAggroRange));
-    CHECK(goblin->flee_health == doctest::Approx(goblin_cfg::kFleeHealth));
-    CHECK(goblin->flee_distance == doctest::Approx(goblin_cfg::kFleeDistance));
-    CHECK(goblin->flee_radius == doctest::Approx(goblin_cfg::kFleeRadius));
+    CHECK(goblin->reach == doctest::Approx(1.45f));
+    CHECK(goblin->reach_slack == doctest::Approx(0.5f));
+    CHECK(goblin->stop_distance == doctest::Approx(0.9f));
+    CHECK(goblin->close_gap == doctest::Approx(4.0f));
+    CHECK(goblin->press_rise == doctest::Approx(0.5f));
+    CHECK(goblin->aggro_range == doctest::Approx(16.0f));
+    CHECK(goblin->flee_health == doctest::Approx(4.0f));
+    CHECK(goblin->flee_distance == doctest::Approx(16.0f));
+    CHECK(goblin->flee_radius == doctest::Approx(8.0f));
     // `leash` and `call_radius` are 0 in the file, which is "the body's own":
     // its follow range and its alert box, both from data/mobs.json.
     CHECK(goblin->leash_distance(35.0f) == doctest::Approx(35.0f));

@@ -1,3 +1,0 @@
-[v1] skin: skin 64x64, head 140,167,49, body 129,129,26, arm 132,162,42, leg 148,135,51
-[v1] skin-demo: layout 64x64, face decoded
-[v1] skin-demo: preview body 6 boxes, 32 units tall, 18 faces seen

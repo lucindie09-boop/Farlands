@@ -2,19 +2,26 @@
 import os, sys
 from SCons.Script import AddPostAction, Copy
 
-# A plain `git clone` leaves godot-cpp/ an empty directory, because it is a
-# submodule: the tree is a gitlink, not its contents. `SConscript` then reports
-# `missing SConscript file 'godot-cpp/SConstruct'`, which reads like a broken
-# checkout rather than the one command that fixes it. Say so here instead.
-if not os.path.exists(os.path.join("godot-cpp", "SConstruct")):
-    print("godot-cpp/ is not populated — it is a git submodule, so a clone gets")
-    print("an empty directory until it is initialised. Run:\n")
-    print("    git submodule update --init --recursive\n")
-    print("and build again.", file=sys.stderr)
-    Exit(1)
+EnsureSConsVersion(4, 0)
+EnsurePythonVersion(3, 8)
 
-env = SConscript("godot-cpp/SConstruct")
+# The tree builds with no engine in the link: the game is the Vulkan client
+# (`tools/vk/`) and the tests and tools are plain executables. The environment is
+# SCons's own default toolchain for the host (MSVC on Windows, GCC or Clang
+# elsewhere).
+env = Environment(tools=["default"])
+if sys.platform == "win32":
+    env.Append(CXXFLAGS=["/std:c++17", "/EHsc"])
+    # windows.h defines min/max as macros, which collide with the Vec3 methods of
+    # the same name; the include order used to hide it.
+    env.Append(CPPDEFINES=["NOMINMAX"])
+else:
+    env.Append(CXXFLAGS=["-std=c++17"])
+    env.Append(CCFLAGS=["-pthread"])
+    env.Append(LINKFLAGS=["-pthread"])
 env.Append(CPPPATH=["src/"])
+# The debug-only checks the chunk map and the lock-order checker carry.
+env.Append(CPPDEFINES=["DEBUG_ENABLED"])
 
 # Chunk dimensions are a build, not a setting (src/core/chunk_coords.hpp): the chunk's
 # storage, its palette sections and every mesh loop are sized from that constant, so another
@@ -51,33 +58,17 @@ if coverage == "1" and sys.platform != "win32":
     env.Append(CCFLAGS=["--coverage", "-fprofile-update=atomic"])
     env.Append(LINKFLAGS=["--coverage"])
 
-# Collect all .cpp files in src/ and subdirectories
-sources = Glob("src/*.cpp") + Glob("src/*/*.cpp")
-
-# Exclude standalone tools from the main library
-lib_sources = [s for s in sources if os.path.basename(str(s)) not in ("terrain_debug.cpp", "benchmark.cpp")]
-
-# Remove any non-existent .cpp files (like crc32.cpp which is header-only)
-lib_sources = [s for s in lib_sources if os.path.exists(str(s))]
-
 # Windows crash reports: dbghelp is what writes the minidump and turns a stack of
 # addresses into function names, and /DEBUG is what produces the .pdb beside the
-# DLL that makes our own frames readable — a minidump of an optimized DLL with no
-# symbols is just a column of numbers.
+# executable that makes our own frames readable.
 if sys.platform == "win32":
-    # dbghelp: crash reports (see debug/crash_dump.hpp). pdh: the GPU Engine
-    # performance counters the F3 screen's GPU row reads (debug/system_stats_*).
-    # dbghelp: minidump symbolisation (debug/crash_dump*); pdh: the GPU Engine
-    # counters (debug/system_stats_windows.cpp); dxgi: the adapter's VRAM total.
-    # psapi: this process's working set, the P page's `Mem` row (debug/system_stats_windows.cpp).
-    # advapi32: the CPU's registry name for the F3 SPECS row (debug/system_stats_windows.cpp).
+    # dbghelp: crash reports (see debug/crash_dump.hpp) and minidump symbolisation.
+    # pdh: the GPU Engine counters (debug/system_stats_windows.cpp).
+    # dxgi: the adapter's VRAM total. psapi: this process's working set.
+    # advapi32: the CPU's registry name for the F3 SPECS row.
     env.Append(LIBS=["dbghelp", "pdh", "dxgi", "psapi", "advapi32"])
     env.Append(LINKFLAGS=["/DEBUG:FULL"])
 
-library = env.SharedLibrary("bin/libgdextension{}{}".format(env["suffix"], env["SHLIBSUFFIX"]), source=lib_sources)
-# V1 is the default build (brief 45): the extension is built by its own alias, not by a bare
-# `scons`, so a machine that runs `scons` gets the client the migration is for.
-Alias("extension", library)
 Default(cdb)
 
 # Pre-compile sources shared between the library and standalone targets once
@@ -108,8 +99,8 @@ shared_sources = [
     # One placement rule for the game's node and V1's editor: which id lands in which
     # cell (slab merge, stair rotation, wall merge), covered by test_block_placement.
     "src/world/block_placement.cpp",
-    # The texture pack's files, read without the engine, so V1 resolves a face name the
-    # same way the game's manager does (test_texture_pack_files).
+    # The texture pack's files, so V1 resolves a face name the same way
+    # (test_texture_pack_files).
     "src/render/texture_pack_files.cpp",
     # The title's update-log card reads the game's changelog, so the test binary needs it.
     "src/ui/changelog.cpp",
@@ -175,7 +166,6 @@ shared_sources = [
     "src/engine/sleep_policy.cpp",
     "src/engine/player_controller.cpp",
     "src/engine/player_controller_box.cpp",
-    "src/render/texture_pack_manager.cpp",
     "src/render/minecraft_pack_converter.cpp",
     "src/render/block_outline_mesh.cpp",
     "src/fluids/fluid_rules.cpp",
@@ -384,7 +374,7 @@ test_light_propagator_object = test_env.Object("src/lighting/light_propagator_te
 # reference, so it is compiled the same way.
 test_light_propagator_sky_object = test_env.Object("src/lighting/light_propagator_sky_test", source="src/lighting/light_propagator_sky.cpp")
 # Note: edit_map.cpp and block_light_region.cpp are already in shared_sources via library build
-# The crosshair's geometry is pure (no godot types), so it is compiled into the
+# The crosshair's geometry is pure, so it is compiled into the
 # test executable like the codecs above.
 test_crosshair_shape_object = test_env.Object(
     "src/render/crosshair_shape_test", source="src/render/crosshair_shape.cpp")
@@ -405,9 +395,10 @@ test_prog = test_env.Program("bin/run_tests", Glob("tests/*.cpp") + shared_objec
                               test_terrain_cache_reader_object,
                               test_terrain_cache_writer_object,
                               test_light_propagator_object, test_light_propagator_sky_object,
-                              test_crosshair_shape_object, test_item_names_object] +
+                                                               test_crosshair_shape_object, test_item_names_object] +
                              test_parity_objects)
 Alias("test", test_prog)
+Default(test_prog)
 
 # File-size guard: no C++ file under src/, tests/ or tools/ may exceed 500 lines.
 # A mega file is what this alias exists to prevent, so it always re-runs.
@@ -445,11 +436,9 @@ rescheck = env.Command("bin/.rescheck_stamp", [], '"{}" tools/check_res_paths.py
 AlwaysBuild(rescheck)
 Alias("rescheck", rescheck)
 
-# Engine-free guard: the six directories the test binary and the fuzz harnesses
-# build with no Godot in the link may not name a `godot::` type or include a
-# godot_cpp header. MSVC resolves the include and the extension build has the
-# engine anyway, so the break lands on the Linux fuzz legs and nowhere else.
-# Same always-runs treatment as the gates above.
+# Engine-free guard: the core directories build with no engine in the link and may
+# not name an engine type or include an engine header. Same always-runs treatment
+# as the gates above.
 enginefree = env.Command("bin/.enginefree_stamp", [], '"{0}" tools/check_engine_free.py'.format(sys.executable))
 AlwaysBuild(enginefree)
 Alias("enginefree", enginefree)
@@ -474,12 +463,6 @@ gates = env.Command(
 AlwaysBuild(gates)
 Alias("gates", gates)
 
-# Wall-clock gate for the player-facing timings (boot, fill, fps settle). It is
-# local-only by design: it needs a window and a GPU, which CI runners have not.
-timings = env.Command("bin/.timings_stamp", [], '"{}" tools/check_timings.py'.format(sys.executable))
-AlwaysBuild(timings)
-Alias("timings", timings)
-
 # Rewrap the docs to the width the guard wants (whitespace only, verified).
 reflow = env.Command("bin/.reflow_stamp", [], '"{}" tools/reflow_docs.py'.format(sys.executable))
 AlwaysBuild(reflow)
@@ -488,7 +471,7 @@ Alias("reflow", reflow)
 # LibFuzzer harnesses (Clang-only, Linux/macOS)
 # Build with: scons fuzz  (requires clang++)
 if sys.platform != "win32":
-    # Create fresh environment to avoid godot-cpp GCC-specific flags
+    # A fresh environment for Clang's fuzzer flags.
     fuzz_env = Environment()
     fuzz_env["CC"] = "clang"
     fuzz_env["CXX"] = "clang++"
@@ -675,18 +658,14 @@ else:
         .format(vk_glslc)))
 
     vk_env = env.Clone()
-    # godot-cpp's headers stay on this path for the world, mesh and lighting sources
-    # above, which the extension also builds. V1's own sources need none of them: the
-    # cloud mask moved to `src/render/cloud_layer_generation.cpp` and carries the hash
-    # it used to include.
+    # The world, mesh and lighting sources V1 links are engine-free, so no engine
+    # include path is needed here.
     vk_sdk_include = os.path.join(vk_sdk, "Include" if _vk_windows else "include")
     vk_env.Append(CPPPATH=[Dir(".").abspath,
                            vk_sdk_include,
                            # The SDK puts VMA under include/vma; the Debian/Ubuntu
                            # package puts vk_mem_alloc.h straight in /usr/include.
-                           os.path.join(vk_sdk_include, "vma"),
-                           os.path.join("godot-cpp", "include"),
-                           os.path.join("godot-cpp", "gen", "include")])
+                           os.path.join(vk_sdk_include, "vma")])
     if vk_use_sdl:
         vk_env.Append(CPPPATH=[os.path.join(vk_sdl, "include")])
         vk_env.Append(LIBPATH=[vk_sdl_lib_dir])
@@ -713,9 +692,7 @@ else:
 
     # The world and mesh code the game streams with, so V1 runs the engine's own
     # pipeline instead of a second copy of it. What `shared_sources` already links
-    # is skipped by path, and `mesh_manager_binding.cpp` is left out on purpose: it
-    # is the one mesh file that resolves Godot materials, and nothing below the
-    # seam calls it.
+    # is skipped by path.
     _vk_shared = set(os.path.normpath(str(s)) for s in shared_sources)
     # `render_device_global.cpp` is the installed-device pointer the mesh upload asks
     # for; the terrain cache and the water wake live in `core` and `fluids` but are
@@ -732,7 +709,6 @@ else:
                         + Glob("src/fluids/*.cpp"))
     vk_world_sources = [s for s in vk_stream_groups
                         if os.path.exists(str(s))
-                        and os.path.basename(str(s)) != "mesh_manager_binding.cpp"
                         and os.path.normpath(str(s)) not in _vk_shared]
     vk_world_objects = [
         vk_env.Object("build/v1/stream_" + os.path.splitext(os.path.basename(s))[0] + ".obj", s)

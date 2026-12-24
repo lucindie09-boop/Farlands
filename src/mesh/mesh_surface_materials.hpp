@@ -2,7 +2,7 @@
 
 // The two materials a chunk surface is drawn with, in the form the device speaks.
 //
-// The mesh manager used to take `godot::Ref<godot::ShaderMaterial>` everywhere it
+// The mesh manager used to take engine material references everywhere it
 // uploaded, which put an engine type in the middle of a path that is otherwise
 // engine-free: the device it uploads through is `render::RenderDevice`, and a
 // material is already a `render::MaterialId` there. Resolving the material object

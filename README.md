@@ -5,11 +5,10 @@ colored lighting, day/night cycle, distance LOD, fluids, mobs, inventory and cra
 
 ![Farlands — the standalone Vulkan client](docs/v1-shots/world-sea.png)
 
-The game is now a **standalone Vulkan client** (`tools/vk/`, built to
+The game is a **standalone Vulkan client** (`tools/vk/`, built to
 `bin/vulkan_v1.exe`) — no engine, no GDScript, just the window and the GPU. The original
-Godot 4 + C++ GDExtension build is still in the tree as the reference implementation the
-port is checked against; [docs/v1-open.md](docs/v1-open.md) is the one list of what still
-differs.
+Godot 4 + C++ GDExtension implementation was removed once the port was finished;
+[docs/v1-open.md](docs/v1-open.md) lists what still differs from it.
 
 **New here?** [GAME.md](GAME.md) is the plain-language overview;
 [docs/README.md](docs/README.md) indexes every document.
@@ -22,9 +21,7 @@ Requires Python 3 + SCons, a C++17 compiler, and for V1 a Vulkan SDK, `glslc` an
 ```bash
 scons v1release   # the game: bin/vulkan_v1_release.exe
 ./bin/vulkan_v1_release.exe            # plays directly (launcher + player + edit)
-
-scons extension target=template_release  # the Godot build's library
-# then open the project root in Godot 4 and press Play
+scons test        # the test suite: bin/run_tests.exe
 ```
 
 `bin/vulkan_v1.exe --help`-style flags (`--stream`, `--fly`, `--shot`, `--set`, …) are the
@@ -41,9 +38,8 @@ liquid/mob rules are in [GAME.md](GAME.md) and [docs/](docs/README.md).
 ## Layout
 
 - `tools/vk/` — the Vulkan client (window, renderer, HUD, input)
-- `src/` — the shared engine-free core both builds link: worldgen, chunk world,
+- `src/` — the engine-free core the client and the tests link: worldgen, chunk world,
   meshing, lighting, fluids, pathfinding, inventory, mobs
-- `src/godot_bindings/` — the Godot adapter, retired when parity is signed off
 - `data/` — every tunable: blocks, items, recipes, mobs, biomes, terrain, shaders
 - `docs/` — per-system pages and their engineering notes; `docs/archive/` holds the
   closed reviews and the run log

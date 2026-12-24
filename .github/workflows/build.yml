@@ -36,8 +36,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - uses: actions/setup-python@v5
         with:
@@ -56,10 +54,8 @@ jobs:
         run: python tools/check_portability.py
 
       - name: Check the engine-free cores
-        # src/ui, src/fluids, src/pathfinding, src/schematic, src/worldgen and
-        # src/lighting are built by the test binary and the fuzz harnesses with no
-        # Godot in the link, so a godot:: name there breaks those legs and nowhere
-        # else. The five files that still reach the engine are named in the script.
+        # The core directories are built with no engine in the link; the gate
+        # keeps engine types out of them.
         run: python tools/check_engine_free.py
 
       - name: Check documentation
@@ -74,27 +70,18 @@ jobs:
         # disk; Windows resolves a drifted path anyway, an export does not.
         run: python tools/check_res_paths.py
 
-      - name: Compute godot-cpp submodule hash
-        id: cachekey
-        shell: bash
-        run: echo "godotcpp=$(git rev-parse HEAD:godot-cpp)" >> "$GITHUB_OUTPUT"
-
       - name: Cache SCons build artifacts
         uses: actions/cache@v4
         with:
           path: |
             .sconsign.dblite
-            godot-cpp/bin
-            godot-cpp/gen
-            godot-cpp/src/**/*.obj
-            godot-cpp/src/**/*.o
             src/**/*.obj
             src/**/*.o
             tests/**/*.obj
             tests/**/*.o
             tools/**/*.obj
             tools/**/*.o
-          key: scons-${{ matrix.os }}-tsan${{ matrix.tsan }}-asan${{ matrix.asan || 0 }}-${{ steps.cachekey.outputs.godotcpp }}
+          key: scons-${{ matrix.os }}-tsan${{ matrix.tsan }}-asan${{ matrix.asan || 0 }}
           restore-keys: |
             scons-${{ matrix.os }}-tsan${{ matrix.tsan }}-asan${{ matrix.asan || 0 }}-
 
@@ -143,8 +130,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - uses: actions/setup-python@v5
         with:
@@ -234,8 +219,6 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - uses: actions/setup-python@v5
         with:
@@ -284,8 +267,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - uses: actions/setup-python@v5
         with:
@@ -403,13 +384,6 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: Check the timing gate's comparison
-        # The gate itself runs `probe_launch`, `probe_start_fill` and
-        # `probe_fps_settle`, which need a window and a GPU -- so CI runs the
-        # self-test instead: the pass, regression and missing-entry paths of the
-        # comparison, with no Godot binary and no game launch.
-        run: python tools/check_timings.py --selftest
-
       - name: Check the V1 bench's comparison
         # Same shape as the timing gate: v1_bench.py needs a window and a GPU, so
         # CI runs its self-test -- the summary parse and the pass/fail/missing
@@ -420,8 +394,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - uses: actions/setup-python@v5
         with:
@@ -433,31 +405,22 @@ jobs:
       - name: Install clang-tidy
         run: sudo apt-get install -y clang-tidy
 
-      - name: Compute godot-cpp submodule hash
-        id: cachekey
-        shell: bash
-        run: echo "godotcpp=$(git rev-parse HEAD:godot-cpp)" >> "$GITHUB_OUTPUT"
-
       - name: Cache SCons build artifacts
         uses: actions/cache@v4
         with:
           path: |
             .sconsign.dblite
-            godot-cpp/bin
-            godot-cpp/gen
-            godot-cpp/src/**/*.obj
-            godot-cpp/src/**/*.o
             src/**/*.obj
             src/**/*.o
             tests/**/*.obj
             tests/**/*.o
             tools/**/*.obj
             tools/**/*.o
-          key: scons-ubuntu-latest-tsan0-asan0-${{ steps.cachekey.outputs.godotcpp }}
+          key: scons-ubuntu-latest-tsan0-asan0
           restore-keys: |
             scons-ubuntu-latest-tsan0-asan0-
 
-      - name: Run scons to generate godot-cpp headers and compile_commands.json
+      - name: Run scons to generate compile_commands.json
         timeout-minutes: 10
         run: scons -j$(nproc)
 
@@ -470,13 +433,12 @@ jobs:
           files=$(find src/ -name '*.cpp' -type f | sort -u)
           echo "Checking $(echo "$files" | wc -l) source files"
           echo "$files"
-          # Run clang-tidy and capture output. Don't fail on godot-cpp header noise.
+          # Run clang-tidy and capture output.
           clang-tidy $files -p . --header-filter='src/' -quiet \
             -checks=bugprone-*,concurrency-*,performance-*,-bugprone-easily-swappable-parameters,-bugprone-narrowing-conversions,-clang-analyzer-optin.core.EnumCastOutOfRange,-performance-move-const-arg \
             > clang-tidy-output.txt 2>&1 || true
           # Only gate on actual findings in our source code (lines with check annotations).
-          # godot-cpp parse errors produce "warnings N and M errors generated" lines without check names.
-          if grep -E 'warning:.*\[' clang-tidy-output.txt | grep -v 'godot-cpp'; then
+          if grep -E 'warning:.*\[' clang-tidy-output.txt; then
             echo "::error::clang-tidy found issues in source files"
             exit 1
           fi
@@ -486,8 +448,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - uses: actions/setup-python@v5
         with:
@@ -499,11 +459,6 @@ jobs:
       - name: Install lcov
         run: sudo apt-get install -y lcov
 
-      - name: Compute godot-cpp submodule hash
-        id: cachekey
-        shell: bash
-        run: echo "godotcpp=$(git rev-parse HEAD:godot-cpp)" >> "$GITHUB_OUTPUT"
-
       # Dedicated coverage cache: instrumented (.o + .gcno) objects only, never
       # .gcda (runtime data would merge stale counts into fresh runs and
       # mismatch new checksums). Kept separate from the plain ubuntu cache so a
@@ -513,14 +468,11 @@ jobs:
         with:
           path: |
             .sconsign.dblite
-            godot-cpp/bin
-            godot-cpp/gen
-            godot-cpp/src/**/*.o
             src/**/*.o
             src/**/*.gcno
             tests/**/*.o
             tests/**/*.gcno
-          key: scons-coverage-ubuntu-latest-${{ steps.cachekey.outputs.godotcpp }}
+          key: scons-coverage-ubuntu-latest
           restore-keys: |
             scons-coverage-ubuntu-latest-
 
@@ -535,11 +487,7 @@ jobs:
 
       - name: Generate coverage report
         run: |
-          # Capture only the project's own coverage data. A repo-wide
-          # --directory . also captures godot-cpp, whose runtime .gcda files may
-          # lack matching .gcno files (the coverage cache only glues our gcno in
-          # place), and lcov 2.x hard-errors on that mismatch. godot-cpp data is
-          # dropped from the report anyway.
+          # Capture only the project's own coverage data.
           #
           # Each ignored type is named twice because capture runs in two phases.
           #   negative     - the worker threads' counters (the coverage build now
@@ -551,7 +499,7 @@ jobs:
           #                  there is nothing here we could act on.
           IGNORE='--ignore-errors negative,negative,inconsistent,inconsistent'
           lcov --capture --directory src --directory tests --output-file coverage.info $IGNORE
-          lcov --remove coverage.info '/usr/*' 'godot-cpp/*' --output-file coverage.info $IGNORE
+          lcov --remove coverage.info '/usr/*' --output-file coverage.info $IGNORE
           lcov --list coverage.info
 
       - name: Upload coverage to Codecov

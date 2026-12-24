@@ -3,7 +3,6 @@
 #include "core/mob_hurt.hpp"
 #include "core/mob_jump.hpp"
 #include "core/mob_spawn_rule.hpp"
-#include "godot_bindings/goblin_config.hpp"
 
 // The extraction's own test: the numbers moved out of the Godot node are the node's numbers, and
 // the three rules answer what their functions say. If the node's header changes, the asserts here
@@ -19,13 +18,13 @@ TEST_CASE("mob loop: the extracted numbers are the game's own") {
     CHECK(VoxelEngine::kHurtResistTime == 20);
     CHECK(VoxelEngine::kHurtResistWindow == 10);
     CHECK(VoxelEngine::kHurtAnimTime == 10);
-    // The jump decisions, from the goblin node's own header (src/godot_bindings/goblin_config.hpp).
-    CHECK(VoxelEngine::mob_jump::kHopLeadTicks == goblin_cfg::kHopLeadTicks);
-    CHECK(VoxelEngine::mob_jump::kHopMinSpeed == goblin_cfg::kHopMinSpeed);
-    CHECK(VoxelEngine::mob_jump::kRunupTicks == goblin_cfg::kRunupTicks);
-    CHECK(VoxelEngine::mob_jump::kHopRunupLimit == goblin_cfg::kHopRunupLimit);
-    CHECK(VoxelEngine::mob_jump::kCornerJumpLead == goblin_cfg::kCornerJumpLead);
-    CHECK(VoxelEngine::mob_jump::kCornerPress == goblin_cfg::kCornerPress);
+    // The jump decisions' numbers: the game's own values, carried by core/mob_jump.hpp.
+    CHECK(VoxelEngine::mob_jump::kHopLeadTicks == 2.5);
+    CHECK(VoxelEngine::mob_jump::kHopMinSpeed == 0.078);
+    CHECK(VoxelEngine::mob_jump::kRunupTicks == 8);
+    CHECK(VoxelEngine::mob_jump::kHopRunupLimit == 3);
+    CHECK(VoxelEngine::mob_jump::kCornerJumpLead == 0.4);
+    CHECK(VoxelEngine::mob_jump::kCornerPress == 0.6);
 }
 
 TEST_CASE("mob loop: a hurt window opens for twenty ticks and a flurry lands its excess") {

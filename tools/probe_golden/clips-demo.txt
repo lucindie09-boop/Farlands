@@ -1,7 +1,0 @@
-[v1] clips: 32 steps a table, walk leg 0.50 rad arm -0.40, run leg 0.75 arm -0.60
-[v1] retarget: 6 of 6 tracks kept, Hips x1.11, LeftUpLeg x1.33, RightUpLeg x1.33, LeftArm x1.67, RightArm x1.67, Head x2.22
-[v1] blend: 0.00 blocks/s idle 1.00 walk 0.00 run 0.00, time scale 0.25, leg 0.00 rad at quarter phase
-[v1] blend: 2.50 blocks/s idle 0.50 walk 0.50 run 0.00, time scale 0.50, leg 0.25 rad at quarter phase
-[v1] blend: 5.00 blocks/s idle 0.00 walk 1.00 run 0.00, time scale 1.00, leg 0.50 rad at quarter phase
-[v1] blend: 7.50 blocks/s idle 0.00 walk 0.50 run 0.50, time scale 1.50, leg 0.62 rad at quarter phase
-[v1] blend: 10.00 blocks/s idle 0.00 walk 0.00 run 1.00, time scale 2.00, leg 0.75 rad at quarter phase

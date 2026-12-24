@@ -1,6 +1,5 @@
 #include "engine/item_pair_solver.hpp"
 
-#include "godot_bindings/convert.hpp"
 
 #include <algorithm>
 #include <cmath>

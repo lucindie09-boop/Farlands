@@ -60,6 +60,8 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from removed_with_godot import REMOVED_WITH_GODOT  # noqa: E402
 
 # Directories that hold no documentation of ours, or vendored/generated content.
 SKIP_DIRS = {
@@ -217,6 +219,9 @@ def path_exists(token, basenames):
         # name is cited too, so nothing is left unchecked by skipping these.
         return True
     if token in ALLOWED_MISSING or token in ALLOWED_IGNORED:
+        return True
+    # Files removed with the Godot extension: historical records may still cite them.
+    if token in REMOVED_WITH_GODOT:
         return True
     if _resolves(token, basenames):
         return True

@@ -45,7 +45,7 @@ constexpr float kFillFacePositions[] = {
 
 bool Overlay::create(Context& context, const char* shader_dir) {
     context_ = &context;
-    shader_dir_ = shader_dir != nullptr ? shader_dir : "bin/vk";
+    shader_dir_ = shader_dir != nullptr ? shader_dir : "build/vk";
     const VkDevice device = context.device();
 
     // The same 64-byte matrix push constant the chunk pipeline takes: the driver

@@ -664,13 +664,13 @@ else:
         + Glob("src/client/render/shaders/*.comp"))
     for shader in vk_shader_sources:
         vk_shaders.append(vk_shader_env.Command(
-            "bin/vk/" + os.path.basename(shader) + ".spv", shader,
+            "build/vk/" + os.path.basename(shader) + ".spv", shader,
             '"{}" -O --target-env=vulkan1.1 -I src/client/render/shaders -o $TARGET $SOURCE'.format(vk_glslc)))
     # hiz_depth.comp is the one source compiled twice: the multisampled scene
     # depth needs a sampler2DMS fetch the single-sample view does not, so the
     # same file builds hiz_depth_msaa.spv under -D HIZ_MSAA.
     vk_shaders.append(vk_shader_env.Command(
-        "bin/vk/hiz_depth_msaa.spv", "src/client/render/shaders/hiz_depth.comp",
+        "build/vk/hiz_depth_msaa.spv", "src/client/render/shaders/hiz_depth.comp",
         '"{}" -O --target-env=vulkan1.1 -DHIZ_MSAA -I src/client/render/shaders -o $TARGET $SOURCE'
         .format(vk_glslc)))
 

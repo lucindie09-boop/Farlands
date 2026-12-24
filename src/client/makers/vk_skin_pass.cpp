@@ -32,7 +32,7 @@ bool SkinPass::create(Context& context, const TextureArray& blocks, const char* 
     context_ = &context;
     env_layout_ = env_layout;
     blocks_ = &blocks;
-    shader_dir_ = shader_dir != nullptr ? shader_dir : "bin/vk";
+    shader_dir_ = shader_dir != nullptr ? shader_dir : "build/vk";
     const VkDevice device = context.device();
 
     VkSamplerCreateInfo sampler_info{};

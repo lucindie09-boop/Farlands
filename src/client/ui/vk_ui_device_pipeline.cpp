@@ -15,7 +15,7 @@ namespace detail {
 bool UiRenderer::create_pipeline(Context& context, VkDescriptorSetLayout block_layout,
                                  const char* shader_dir) {
     const VkDevice device = context.device();
-    const std::string dir = shader_dir != nullptr ? shader_dir : "bin/vk";
+    const std::string dir = shader_dir != nullptr ? shader_dir : "build/vk";
 
     const VkShaderModule vert = load_shader(device, dir + "/ui.vert.spv");
     const VkShaderModule frag = load_shader(device, dir + "/ui.frag.spv");

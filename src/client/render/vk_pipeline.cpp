@@ -68,7 +68,7 @@ bool ChunkPipeline::create(Context& context, VkDescriptorSetLayout texture_layou
     environment_layout_ = environment_layout;
     params_layout_ = params_layout;
     // Stored, not just used: a rebuild against a new scene pass has to find the shaders again.
-    shader_dir_ = shader_dir != nullptr ? shader_dir : "bin/vk";
+    shader_dir_ = shader_dir != nullptr ? shader_dir : "build/vk";
     const VkDevice device = context.device();
 
     // Set 0 is the texture array the shader samples, set 1 the frame environment

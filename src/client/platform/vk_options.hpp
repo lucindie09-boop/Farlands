@@ -23,7 +23,7 @@ namespace detail {
 // (`project.godot:34`) -- `--vsync` asks for the FIFO frame time a measurement
 // wants. `--novsync` still parses, as the flag's old name.
 struct Options {
-    const char* shader_dir = "bin/vk";
+    const char* shader_dir = "build/vk";
     int32_t columns = 0;    // 0 = the driver's default
     int32_t frames = 0;     // 0 = until the window closes
     bool vsync = false;

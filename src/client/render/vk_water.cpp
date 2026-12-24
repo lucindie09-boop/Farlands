@@ -65,7 +65,7 @@ bool WaterPipeline::create(Context& context, VkDescriptorSetLayout texture_layou
     texture_layout_ = texture_layout;
     environment_layout_ = environment_layout;
     params_layout_ = params_layout;
-    shader_dir_ = shader_dir != nullptr ? shader_dir : "bin/vk";
+    shader_dir_ = shader_dir != nullptr ? shader_dir : "build/vk";
     const VkDevice device = context.device();
 
     // Same three sets as the chunk pipeline and, like it, no push constant: a

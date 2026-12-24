@@ -25,7 +25,7 @@ namespace effects = farlands::render::effects;
 
 bool PostChain::create(Context& context, const char* shader_dir, std::string& why) {
     context_ = &context;
-    shader_dir_ = shader_dir != nullptr ? shader_dir : "bin/vk";
+    shader_dir_ = shader_dir != nullptr ? shader_dir : "build/vk";
     if (!create_pipelines(why)) {
         return false;
     }

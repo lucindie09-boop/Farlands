@@ -114,7 +114,7 @@ bool CloudPass::upload_mesh(const farlands::render::clouds::Mesh& mesh,
 
 bool CloudPass::create(Context& context, const char* shader_dir) {
     context_ = &context;
-    shader_dir_ = shader_dir != nullptr ? shader_dir : "bin/vk";
+    shader_dir_ = shader_dir != nullptr ? shader_dir : "build/vk";
     const VkDevice device = context.device();
 
     // The game's own generation thread's work, done up front: a mask and a greedy

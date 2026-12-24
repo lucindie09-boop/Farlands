@@ -58,7 +58,7 @@ bool SkyPass::create(Context& context, VkDescriptorSetLayout environment_layout,
                      const char* shader_dir) {
     context_ = &context;
     environment_layout_ = environment_layout;
-    shader_dir_ = shader_dir != nullptr ? shader_dir : "bin/vk";
+    shader_dir_ = shader_dir != nullptr ? shader_dir : "build/vk";
     const VkDevice device = context.device();
 
     // Set 0 is the sky's own two images -- the game's `sun_texture` and `star_texture` -- and

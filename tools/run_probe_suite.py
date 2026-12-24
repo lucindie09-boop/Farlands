@@ -84,6 +84,10 @@ def normalise(text):
     # between libms shows up in the last digit. Rounding every literal to two decimals
     # keeps the check -- a drift that matters moves more than that -- while making the
     # golden portable across platforms.
+    # Scientific notation is a tolerance figure (`projection*inverse within 1.19e-07`);
+    # its exact ulp differs between compilers and libms, and the probe's exit code is
+    # the verdict that the figure stays under its limit, so fold it whole.
+    text = re.sub(r"-?\d+\.\d+[eE][+-]\d+", "<e>", text)
     text = re.sub(r"-?\d+\.\d+",
                   lambda m: f"{float(m.group(0)):.2f}", text)
     # mob-demo's closing hash is FNV over its own printed lines, so it inherits every

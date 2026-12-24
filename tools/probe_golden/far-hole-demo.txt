@@ -1,1 +1,1 @@
-[v1] far-hole camera: eye 0.00,300.00,0.00, viewport 1152x648, projection*inverse within 1.19e-07, round trip within 0.00e+00, clip 0.00,0.00,0.99
+[v1] far-hole camera: eye 0.00,300.00,0.00, viewport 1152x648, projection*inverse within <e>, round trip within <e>, clip 0.00,0.00,0.99

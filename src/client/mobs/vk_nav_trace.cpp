@@ -3,7 +3,7 @@
 
 #include "src/client/mobs/vk_nav_trace.hpp"
 
-#include "tools/vk/vk_ghost.hpp"
+#include "src/client/render/vk_ghost.hpp"
 #include "src/client/mobs/vk_mobs.hpp"
 #include "src/client/mobs/vk_nav_trace_internal.hpp"
 #include "src/client/ui/vk_overlay.hpp"

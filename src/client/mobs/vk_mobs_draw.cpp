@@ -224,7 +224,7 @@ void MobDraw::draw_parts(const MobSim& sim, Overlay& overlay, SkinPass* skins,
             continue;
         }
         // The body's own file: a zombie's parts are not the goblin's, and its own PNG is beside
-        // it (`tools/vk/vk_mobs_skin.*`). An empty skin is the tint-only body.
+        // it (`src/client/mobs/vk_mobs_skin.*`). An empty skin is the tint-only body.
         const size_t model_index = static_cast<size_t>(body->model_index);
         const VoxelEngine::obj::Model& model = models_[model_index];
         const mob_pose::ModelPose& pose = model_pose_[model_index];
@@ -291,7 +291,7 @@ void MobDraw::draw_parts(const MobSim& sim, Overlay& overlay, SkinPass* skins,
         }
         // A hand this arm carries: the seat is built once a (model, arm, item), and so is its rest
         // mesh, so this frame is one matrix for the whole item rather than a triangle a body
-        // (`tools/vk/vk_mobs_held.*`). The first "arm" part is the game's "arm" (the offhand), the
+        // (`src/client/mobs/vk_mobs_held.*`). The first "arm" part is the game's "arm" (the offhand), the
         // second its "arm2".
         for (int32_t part_index = 0; part_index < part_count; ++part_index) {
             const mob_pose::PartInfo& info = pose.parts[static_cast<size_t>(part_index)];

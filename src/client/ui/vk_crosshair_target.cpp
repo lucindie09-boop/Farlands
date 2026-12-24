@@ -5,7 +5,7 @@
 
 #include "core/block_types.hpp"
 #include "src/client/ui/vk_overlay_marks.hpp"
-#include "tools/vk/vk_texture_sources.hpp"
+#include "src/client/render/vk_texture_sources.hpp"
 
 #include <cstdio>
 #include <cstring>

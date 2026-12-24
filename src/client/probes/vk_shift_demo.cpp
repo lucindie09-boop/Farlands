@@ -3,9 +3,9 @@
 // is a free function that drives the same public `Hud::shift_move` the pointer path calls,
 // so the HUD keeps no demo state.
 
-#include "tools/vk/probes/probes.hpp"
+#include "src/client/probes/probes.hpp"
 
-#include "tools/vk/vk_blocks.hpp"
+#include "src/client/render/vk_blocks.hpp"
 #include "src/client/ui/vk_hud.hpp"
 
 #include "core/block_types.hpp"

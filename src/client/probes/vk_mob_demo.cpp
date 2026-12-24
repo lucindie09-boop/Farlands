@@ -4,7 +4,7 @@
 // player's scripted positions and the pace the mob closes at, which the world would otherwise
 // answer. No window and no GPU, and one seed, so two runs of it are the same run.
 
-#include "tools/vk/probes/probes.hpp"
+#include "src/client/probes/probes.hpp"
 
 #include "src/client/mobs/vk_mobs.hpp"
 
@@ -17,8 +17,8 @@
 #include "core/mob_behavior.hpp"
 #include "core/mob_pace.hpp"
 #include "pathfinding/nav_types.hpp"
-#include "tools/vk/vk_blocks.hpp"
-#include "tools/vk/vk_items.hpp"
+#include "src/client/render/vk_blocks.hpp"
+#include "src/client/render/vk_items.hpp"
 #include "src/client/mobs/vk_mob_route.hpp"
 
 #include <algorithm>

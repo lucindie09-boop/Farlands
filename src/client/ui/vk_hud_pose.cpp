@@ -2,7 +2,7 @@
 //
 // The arithmetic is `vk_viewmodel_pose.cpp`'s (`toggle_pose_adjuster`, `cycle_pose_mode`,
 // `pose_adjust`, `pose_adjust_text`) and it was written with no caller: the game's own key
-// handler is `viewmodel_hud.cpp`'s, and nothing in `tools/vk` read F12. This file is that
+// handler is `viewmodel_hud.cpp`'s, and nothing in `src/client` read F12. This file is that
 // caller, so the game's dev key exists in V1.
 //
 // The keys are V1's, not the game's letters. The game uses R/F, A/D, W/S and nine letters,

@@ -3,7 +3,7 @@
 // This used to be `run_codes_demo` in `src/client/ui/vk_menu_codes.cpp`; as a probe it lives in
 // the probes binary, so the game carries no demo code.
 
-#include "tools/vk/probes/probes.hpp"
+#include "src/client/probes/probes.hpp"
 
 #include "src/client/ui/vk_menu.hpp"
 #include "src/client/ui/vk_menu_codes.hpp"

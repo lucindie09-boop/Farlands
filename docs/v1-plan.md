@@ -1,6 +1,6 @@
 # V1: what it is for, what is done, what is next
 
-V1 (`tools/vk/`) is the client Farlands is moving to: a standalone Vulkan window that drives the
+V1 (`src/client/`) is the client Farlands is moving to: a standalone Vulkan window that drives the
 game's own `ChunkWorld`, `WorldUpdater`, `MeshManager` and LOD code with no Godot in the
 process. (The seed-grid far field — `src/lod/`, the `--far` flag and its settings rows — was
 removed from both engines; entries below that predate the removal describe it as it was.) It is also, still, the only place some numbers can be taken -- frame time per draw,
@@ -55,7 +55,7 @@ today, so a reader can see which step is being worked on.
    water is written where a column's top falls below `sea_level` (200), so an ocean basin. What
    was wrong is bigger: V1 generated with `TerrainParams` defaults and an empty `BiomeConfig`,
    because it read neither `data/terrain_config.json` nor `data/biomes.json`. With both read
-   through the game's own loaders (`tools/vk/vk_worldgen.*`, the same calls
+   through the game's own loaders (`src/client/render/vk_worldgen.*`, the same calls
    `VoxelEngineController::load_world_configs` makes through `FileAccess`), the surface of the
    spawn ring is 204..289 blocks against the 200 it was not: the world V1 drew before this sat
    around 500 and was not the game's world at all. Water then appears where the game puts it --
@@ -65,7 +65,7 @@ today, so a reader can see which step is being worked on.
 3. **Saving and loading.** Done in V1, by using the game's own code rather than a format of its
    own. `src/world/chunk_world_persistence.cpp` was already engine-free -- it reaches files
    through `core/platform.hpp` and `tests/test_persistence.cpp` exercises it -- so the only thing
-   missing was a host that says where `user://` is: `tools/vk/vk_platform.*` forwards every call
+   missing was a host that says where `user://` is: `src/client/platform/vk_platform.*` forwards every call
    to `StdPlatform` and rewrites the two prefixes, `user://` to `--user` (default `./user`) and
    `res://` to the tree's root. Without it the save code hands `user:chunks/world.meta` to the
    filesystem, where `user:` is not a legal name, so a V1 save and a game save could never be the
@@ -84,7 +84,7 @@ today, so a reader can see which step is being worked on.
 4. **Make V1's settings real.** The four rows are wired: Frustum Culling, Noisy Blocks, Far Field
    and Render Distance, the last through a real re-stream (`StreamedWorld::set_render_distance`
    moves the updater's streaming ring, the mesh manager's draw ring and the far field's inner
-   edge; the fog's radius moves with it). The page rows now go through `tools/vk/vk_apply_*.cpp`,
+   edge; the fog's radius moves with it). The page rows now go through `src/client/platform/vk_apply_*.cpp`,
    one file a page -- General (distance, scale, fps cap, counter interval), Sky and Lighting (the
    six colours, cloud layers and spacing), Render (fog mode, textures) and Gui (every crosshair,
    dot, outline and fill row) -- and `vk_menu_apply.*` keeps the rows that are V1's own. A row
@@ -145,7 +145,7 @@ today, so a reader can see which step is being worked on.
    probes read. 120 lines left that file (398 to 278), and the shape row the solver is handed is
    now built from the same box list V1 will hand it.
 
-   V1 has drops. `--drop id[,count]` puts a pile in front of the eye; `tools/vk/vk_items.*`
+   V1 has drops. `--drop id[,count]` puts a pile in front of the eye; `src/client/render/vk_items.*`
    holds the list and the shape table, steps it with the game's `ItemBodySolver` over the
    streamed world's own `CollisionResolver` in slices no longer than `kMaxSubstep` (now the core
    module's number, aliased by the node), and draws one icon a drop as a projected billboard of
@@ -272,7 +272,7 @@ today, so a reader can see which step is being worked on.
    draws the same rows: `heart_state` (two halves fill a heart, and the row fills from the left),
    `bubble_filled` (one tenth of the breath each) and `air_visible` (no row while the breath is
    full). The art is five files -- the hotbar strip, the three heart states and the bubble -- and
-   the UI pass samples one gui texture, so `tools/vk/vk_ui_atlas.*` blits them into one image with a
+   the UI pass samples one gui texture, so `src/client/ui/vk_ui_atlas.*` blits them into one image with a
    texel of air between, and the hotbar quad now takes its own UVs from that atlas instead of the
    whole image.
 
@@ -417,16 +417,16 @@ What the renderer itself still owes, inside those steps:
    placed stone 0 to 1 at `0,500,-25`, and the same run ended with 216,804 vertices against
    216,792 without the edit -- the chunk re-meshed. A picture at `--cam 0,-85` shows the
    box on the block under the feet and the crosshair at the centre.
-3a. **Renderer completeness.** Started: the frame environment (`tools/vk/vk_environment.*`) is the
+3a. **Renderer completeness.** Started: the frame environment (`src/client/render/vk_environment.*`) is the
    game's own `DayNightCycle` and `render::fog_end`/`fog_scatter`, pushed as one 144-byte block;
    the chunk shader now runs the game's fog chain (four modes, height fog, horizon band, turbidity
    haze, sun scatter, aerial perspective, desaturation and grade) and the sky is a new full-screen
-   pass (`tools/vk/vk_sky.*`, `shaders/sky.*`) with the game's horizon-to-zenith grade, the sun's
+   pass (`src/client/render/vk_sky.*`, `shaders/sky.*`) with the game's horizon-to-zenith grade, the sun's
    glow and its disc, and stars. A sun-straight-up shot reads (69,149,227) against the hand-worked
    ACES value (74,148,229), and the horizon fades into the sky's own colour. Block noise is ported
    whole from `block_noise.gdshaderinc` (`--noise`, 0..100 on the makers' scale); `--noise 25`
    against `--noise 0` differs on 40.9% of the frame's pixels. The water surface is ported from
-   `voxel_shader_water.gdshader` as a second material (`tools/vk/vk_water.*`, `shaders/water.*`):
+   `voxel_shader_water.gdshader` as a second material (`src/client/render/vk_water.*`, `shaders/water.*`):
    the texture flow, the liquid's grain, the sky light with no AO, the shimmer, the sun's glint,
    the shared fog include (`shaders/fog.glslinc`, now one copy for both materials) and the game's
    alpha with its shoreline fade, blended and with depth write on. The world this build generates
@@ -441,19 +441,19 @@ What the renderer itself still owes, inside those steps:
    chunk shader adds it where the game does (after the desaturation, before the grade). No
    picture changes from it: the shipped art has one emissive file (`torch_emit.png`), whose
    blocks (`light_torch*`) are not in this build's block table, and the four `light_*_emit`
-   names have no file at all. The clouds are `tools/vk/vk_clouds.*` on `shaders/clouds.*`:
+   names have no file at all. The clouds are `src/client/render/vk_clouds.*` on `shaders/clouds.*`:
    the mask is `CloudLayerDetail::cloud_values` and friends, linked from
    `src/render/cloud_layer_generation.cpp` (it carries its own copy of the hash it used to take
    from godot-cpp), and 80,196 of its 262,144 texels are cloud. Not ported there: the four-block
    extrusion and its walls (`build_cloud_mesh`) and the two upper layers.
 4. **HUD and inventory**, which is the largest genuinely new surface, and the point at which V1
-   stops being a measurement tool. Started: the 2D renderer (`tools/vk/vk_ui.*`, split into the
+   stops being a measurement tool. Started: the 2D renderer (`src/client/ui/vk_ui.*`, split into the
    batch builder and `vk_ui_device.cpp`) batches every quad of a frame into one draw call from
    three sources -- a solid fill, a layer of the block array (an item's icon) and a glyph of the
    font atlas -- with the phase's own ortho. The font is `assets/fonts/munro.ttf`, built at
    runtime through GDI's `GetGlyphOutline(GGO_GRAY8_BITMAP)` for ASCII 32..126, 95 glyphs at
    16 px; a non-Windows build gets a stub and no text. On top of that the hotbar
-   (`tools/vk/vk_hud.*`): `assets/textures/gui/hotbar.png` (nine 20-unit cells), the game's
+   (`src/client/ui/vk_hud.*`): `assets/textures/gui/hotbar.png` (nine 20-unit cells), the game's
    `Inventory` for the slots, `ui/block_icon_art.hpp`'s icon box, `ui/item_names.hpp`'s name and
    the digits 1..9 selecting a slot, which is also what the editor then places. Measured in a
    shot: the bar with four icons and their counts, the selection frame and the name "Stone".
@@ -466,7 +466,7 @@ What the renderer itself still owes, inside those steps:
    Crafting needed one thing V1 did not have: the game's block table. The built-in
    `initialize_default_blocks()` subset has no oak planks, so every recipe in
    `data/recipes.json` was skipped as naming an unknown block. V1 now reads
-   `data/block_definitions.json` through the game's own loader (`tools/vk/vk_blocks.*`), once,
+   `data/block_definitions.json` through the game's own loader (`src/client/render/vk_blocks.*`), once,
    before the texture array is built -- the array's layer indices come from that table, so
    loading it late left the icons pointing at the wrong art. Against the game's table, 23 of
    the 43 recipes load (the rest name items, which V1 does not have) and four planks in the
@@ -474,7 +474,7 @@ What the renderer itself still owes, inside those steps:
    deduct one craft -- moved into `core/crafting.cpp` as `match_grid` and `consume_grid`, and
    the Godot node now calls them instead of carrying its own copies.
 
-   Then the chat (`tools/vk/vk_chat.*`): T opens the box and a slash opens it with the slash
+   Then the chat (`src/client/ui/vk_chat.*`): T opens the box and a slash opens it with the slash
    typed, the window's character callback feeds the input line, Enter submits and Escape
    closes, Up and Down walk the history and Tab completes from the command list -- all of it
    through `ui/chat_line.hpp`, the header the native Chat node asks, so the completion and
@@ -486,7 +486,7 @@ What the renderer itself still owes, inside those steps:
    `docs/v1-shots/chat.png`: four lines in the system, player, success and error colours and
    a half-typed `/give stone 16` in the input box above the hotbar.
 
-   Then the pause menu (`tools/vk/vk_menu.*`): Escape opens and closes it, Up and Down
+   Then the pause menu (`src/client/ui/vk_menu.*`): Escape opens and closes it, Up and Down
    move the selection, Left and Right change the value, and the rows are
    `farlands::ui::Row`s so a value is clamped and snapped by the schema's own
    `clamp_to_row` -- the arithmetic the game's settings page uses. The list is V1's, and
@@ -518,7 +518,7 @@ What the renderer itself still owes, inside those steps:
      volume, so a block going in bips, a block coming out pops, and a footfall makes the quieter
      clop (0.35, because it repeats). `tests/test_sound_events.cpp` pins the three mappings, the
      three paths and the volume order.
-   * `tools/vk/vk_audio.*` is the host: `Audio::open` starts the device and decodes all three clips
+   * `src/client/platform/vk_audio.*` is the host: `Audio::open` starts the device and decodes all three clips
      up front, `play` seeks to the top and starts one, and `audio()` is the process's single
      instance so the edit path reaches it without a new parameter through four layers.
 
@@ -544,7 +544,7 @@ What the renderer itself still owes, inside those steps:
 7. **The platform layer.** The two things that made a non-Windows build useless are gone, and they
    were the font and the image decoder. Both were platform calls, and both are vendored headers now:
 
-   * `tools/vk/vk_ui_font.cpp` rasterized `assets/fonts/munro.ttf` with `AddFontResourceEx` and
+   * `src/client/ui/vk_ui_font.cpp` rasterized `assets/fonts/munro.ttf` with `AddFontResourceEx` and
      `GetGlyphOutline(GGO_GRAY8_BITMAP)`, under `#ifdef _WIN32`, and the other branch returned
      `false` -- so a Linux or Android build drew bars and icons and no text at all. It is
      `stb_truetype` now (1.28, `third_party/stb/`), which reads the same file: one em scaled to the
@@ -555,7 +555,7 @@ What the renderer itself still owes, inside those steps:
    * The old decoder file, the one named for Windows Imaging Component, decoded every PNG with Windows Imaging Component: COM
      initialisation, a factory, a format converter, and a stub on other platforms that returned
      `false` for every file, which is a checker texture over the whole world. It is
-     `tools/vk/vk_texture_image.cpp` now, with `stb_image` (2.34) asked for four channels whatever
+     `src/client/render/vk_texture_image.cpp` now, with `stb_image` (2.34) asked for four channels whatever
      the file holds, so alpha still cuts out a plant's planes and a glass frame's holes.
 
    Measured: `[v1] ui: 95 glyphs at 16 px, hotbar atlas 223x22, inventory atlas 218x207` and
@@ -566,8 +566,8 @@ What the renderer itself still owes, inside those steps:
 
    What this does not settle: the window and the input were still GLFW on the day this step closed;
    they now sit behind a seam of V1's own (see the section below), with GLFW as its one backend. The
-   Linux and Android builds are **not verified** -- no `_WIN32` is left in `tools/vk` (`grep -rn
-   _WIN32 tools/vk` is empty; `tools/` only has the checker scripts that look for it), which is what
+   Linux and Android builds are **not verified** -- no `_WIN32` is left in `src/client` (`grep -rn
+   _WIN32 src/client` is empty; `tools/` only has the checker scripts that look for it), which is what
    the change was for, but a claim that it builds there needs a machine that is not this one. SDL3
    was not adopted for step 8: sound no longer needed it (step 6), and the font and the decoder
    became one vendored header each.
@@ -580,11 +580,11 @@ loop.
 
 | Part | Where | What it says |
 |---|---|---|
-| The seam | `tools/vk/vk_window.hpp` | `vk1::Window`: create and destroy, the instance extensions it needs, surface creation, poll, should-close and request-close, window and framebuffer size, a resize callback, `now()`, key-down, mouse-button-down, cursor position, and a text callback that delivers one codepoint at a time (what chat takes). It also holds V1's own `Key` and `MouseButton` lists. The handle is opaque: `void*` inside, `Window*` in every signature, no library type in the header. |
-| The backend | `tools/vk/vk_window_glfw.cpp` | The only file in `tools/vk` that includes a GLFW header. Its key table has no default branch, so a new `Key` does not compile until the backend answers it. |
+| The seam | `src/client/platform/vk_window.hpp` | `vk1::Window`: create and destroy, the instance extensions it needs, surface creation, poll, should-close and request-close, window and framebuffer size, a resize callback, `now()`, key-down, mouse-button-down, cursor position, and a text callback that delivers one codepoint at a time (what chat takes). It also holds V1's own `Key` and `MouseButton` lists. The handle is opaque: `void*` inside, `Window*` in every signature, no library type in the header. |
+| The backend | `src/client/platform/vk_window_glfw.cpp` | The only file in `src/client` that includes a GLFW header. Its key table has no default branch, so a new `Key` does not compile until the backend answers it. |
 | The name | not `vk_platform.*` | That name already holds the `user://` / `res://` path host, which this did not touch. |
 
-Measured over the change, on this machine: `grep -rn -i glfw tools/vk` finds the backend file and
+Measured over the change, on this machine: `grep -rn -i glfw src/client` finds the backend file and
 nothing else. The three screenshots (fly, `--player`, `--far`) and a `--player-demo --edit` run were
 taken before and after on the same commands. The scripted run is the exact check: **walked 17.43
 blocks, jump rising 2.25, 169 sim ticks, block 3 -> 0 at 0,240,-21, block 0 -> 1 at 0,240,-22**,
@@ -623,9 +623,9 @@ key names, the text callback and the resize callback are wired, but wired is not
 
 ## Working rules for this directory
 
-Three files are at the 500-line cap and must be split before they grow: `tools/vk/vk_scene.cpp`,
-`tools/vk/vk_stream.cpp` and `tools/vk/scene_chunks.cpp`.
+Three files are at the 500-line cap and must be split before they grow: `src/client/render/vk_scene.cpp`,
+`src/client/render/vk_stream.cpp` and `src/client/render/scene_chunks.cpp`.
 
 A change here is measured or it is not made: same-session numbers, one significant figure on
 frames, and a diff for anything that claims "the picture is unchanged". `scons v1release` is the
-only build that compiles `tools/vk`; `scons` and `scons test` do not.
+only build that compiles `src/client`; `scons` and `scons test` do not.

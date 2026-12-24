@@ -3,7 +3,7 @@
 // What runs here is the game's own: `core/mob_loop` for the fight, `core/mob_hurt` for the
 // blow's window and armor, `core/mob_spawn_rule` for the cap, `core/mob_jump` for the
 // step's decision, `core/mob_pace` for the chase speed and `core/loot_table` for the drop.
-// The scenario is `tools/vk/probes/vk_mob_demo.cpp`'s, kept identical so the demo's hash
+// The scenario is `src/client/probes/vk_mob_demo.cpp`'s, kept identical so the demo's hash
 // and this phase's trace describe one run: a goblin, a scripted player on one line, and
 // the player's swings through the same damage chain the click uses.
 //

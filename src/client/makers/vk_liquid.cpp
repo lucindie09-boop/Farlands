@@ -5,9 +5,9 @@
 #include "core/bucket_fill.hpp"
 #include "core/inventory.hpp"
 #include "core/item_registry.hpp"
-#include "tools/vk/vk_blocks.hpp"
+#include "src/client/render/vk_blocks.hpp"
 #include "src/client/player/vk_edit.hpp"
-#include "tools/vk/vk_scene.hpp"
+#include "src/client/render/vk_scene.hpp"
 #include "world/block_editor.hpp"
 
 #include <cstdio>

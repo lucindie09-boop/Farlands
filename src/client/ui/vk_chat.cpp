@@ -4,7 +4,7 @@
 #include "src/client/ui/vk_chat_complete.hpp"
 #include "src/client/ui/vk_chat_internal.hpp"
 #include "src/client/ui/vk_chat_world.hpp"
-#include "tools/vk/vk_blocks.hpp"
+#include "src/client/render/vk_blocks.hpp"
 
 #include "ui/chat_command.hpp"
 

@@ -8,7 +8,7 @@
 // and the box in `vk_chat.cpp` only calls it.
 // -----------------------------------------------------------------------------
 
-#include "tools/vk/vk_blocks.hpp"
+#include "src/client/render/vk_blocks.hpp"
 #include "src/client/ui/vk_chat.hpp"
 #include "src/client/ui/vk_chat_internal.hpp"
 #include "src/client/ui/vk_chat_world.hpp"

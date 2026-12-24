@@ -13,7 +13,7 @@
 
 #include "src/client/platform/vk_apply.hpp"
 
-#include "tools/vk/vk_post.hpp"
+#include "src/client/render/vk_post.hpp"
 
 #include <cstddef>
 #include <cstdio>

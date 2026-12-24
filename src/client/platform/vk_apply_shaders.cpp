@@ -3,9 +3,9 @@
 #include "src/client/platform/vk_apply_shaders.hpp"
 
 #include "core/platform.hpp"
-#include "tools/vk/vk_environment.hpp"
+#include "src/client/render/vk_environment.hpp"
 #include "src/client/ui/vk_menu.hpp"
-#include "tools/vk/vk_post.hpp"
+#include "src/client/render/vk_post.hpp"
 #include "ui/shaders_page.hpp"
 
 #include <cmath>

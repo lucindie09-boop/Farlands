@@ -3,7 +3,7 @@
 #include "doctest.h"
 
 #include "render/camera_jitter.hpp"
-#include "tools/vk/vk_scene.hpp"
+#include "src/client/render/vk_scene.hpp"
 
 #include <cmath>
 

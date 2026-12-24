@@ -2,7 +2,7 @@
 // catching the next key or button, and writing the result back to `user://v1_controls.cfg`.
 //
 // Split out of vk_hud.cpp when that file reached the line cap (SConstruct globs it like any
-// other tools/vk source). The text moved as it was; what lives here is the capture, and what
+// other src/client source). The text moved as it was; what lives here is the capture, and what
 // stays in vk_hud.cpp is the frame's key handling that calls it.
 
 #include "src/client/ui/vk_hud.hpp"

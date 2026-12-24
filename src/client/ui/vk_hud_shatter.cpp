@@ -6,7 +6,7 @@
 
 #include "src/client/ui/vk_hud_shatter.hpp"
 
-#include "tools/vk/vk_texture_sources.hpp"
+#include "src/client/render/vk_texture_sources.hpp"
 
 #include <cstdio>
 #include <string>

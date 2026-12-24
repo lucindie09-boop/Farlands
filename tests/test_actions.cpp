@@ -1,4 +1,4 @@
-// `tools/vk/vk_actions.hpp` and `tools/vk/vk_keys.hpp`: the names, the defaults, the
+// `src/client/player/vk_actions.hpp` and `src/client/platform/vk_keys.hpp`: the names, the defaults, the
 // conflict rule and the text a controls file is written in.
 //
 // The point of these is the round trip. A name that cannot be read back is a binding that
@@ -8,7 +8,7 @@
 
 #include "doctest.h"
 
-#include "tools/vk/vk_actions.hpp"
+#include "src/client/player/vk_actions.hpp"
 
 #include <string>
 

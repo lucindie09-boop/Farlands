@@ -1,5 +1,5 @@
 // `v1_probes`: the headless half of V1. Every flag that runs a check and exits without
-// opening the game lives here, in `tools/vk/probes/`, so `bin/vulkan_v1` carries only the
+// opening the game lives here, in `src/client/probes/`, so `bin/vulkan_v1` carries only the
 // game and its in-world diagnostics. The probes link the same game code -- the demos call
 // the HUD's, the mobs' and the menu's own entry points -- they just never create a window.
 //

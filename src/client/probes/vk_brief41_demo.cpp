@@ -2,7 +2,7 @@
 // no window and no GPU. This used to be `run_brief41_demo` in `src/client/ui/vk_menu_search.cpp`;
 // as a probe it lives in the probes binary, so the game carries no demo code.
 
-#include "tools/vk/probes/probes.hpp"
+#include "src/client/probes/probes.hpp"
 
 #include "src/client/ui/vk_menu.hpp"
 #include "src/client/ui/vk_menu_internal.hpp"

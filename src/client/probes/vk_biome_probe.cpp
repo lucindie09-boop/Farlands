@@ -2,8 +2,8 @@
 // own answers, printed; no window and no world.
 
 #include "src/client/platform/vk_options.hpp"
-#include "tools/vk/vk_scene_session.hpp"
-#include "tools/vk/vk_worldgen.hpp"
+#include "src/client/render/vk_scene_session.hpp"
+#include "src/client/render/vk_worldgen.hpp"
 
 namespace vk1 {
 namespace detail {

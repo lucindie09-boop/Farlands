@@ -2,7 +2,7 @@
 // `Launcher::update`, printed step by step; no window and no GPU.
 
 #include "src/client/ui/vk_launcher.hpp"
-#include "tools/vk/vk_scene_title.hpp"
+#include "src/client/render/vk_scene_title.hpp"
 
 #include <cstdio>
 

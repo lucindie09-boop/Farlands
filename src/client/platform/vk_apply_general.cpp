@@ -10,9 +10,9 @@
 
 #include "src/client/platform/vk_apply.hpp"
 
-#include "tools/vk/vk_environment.hpp"
+#include "src/client/render/vk_environment.hpp"
 #include "src/client/ui/vk_hud.hpp"
-#include "tools/vk/vk_stream.hpp"
+#include "src/client/render/vk_stream.hpp"
 
 #include <cstdint>
 #include <cstdio>

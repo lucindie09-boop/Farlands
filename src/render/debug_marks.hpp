@@ -10,7 +10,7 @@
 // near enough to draw, and where a body's box sits above its feet.
 //
 // This header is that arithmetic, so a test can pin the count and the corners. The drawing is
-// the adapter's (`tools/vk/vk_debug_marks.cpp`), and the chunk width is a parameter rather than
+// the adapter's (`src/client/render/vk_debug_marks.cpp`), and the chunk width is a parameter rather than
 // a constant because the build knob changes it (`scons CHUNK=...`).
 // -----------------------------------------------------------------------------
 

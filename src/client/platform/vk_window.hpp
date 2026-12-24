@@ -5,7 +5,7 @@
 // The window and the input, as V1 needs them. One opaque handle, one poll, one
 // question per thing the frame loop asks. Nothing above this header names the
 // library that owns the window: one backend file implements this header and is
-// the only file in tools/vk that includes that library's header, and a second
+// the only file in src/client that includes that library's header, and a second
 // backend would be a second file of the same shape.
 //
 // This is not vk_platform.hpp: that one answers `user://` and `res://` and has
@@ -132,7 +132,7 @@ public:
     [[nodiscard]] bool mouse_inside() const { return mouse_inside_ || virtual_cursor_; }
 
     // The backend's own entry points: its callbacks land here, and nothing else
-    // in tools/vk calls them.
+    // in src/client calls them.
     void dispatch_resize(uint32_t width, uint32_t height);
     void dispatch_text(uint32_t codepoint);
     void dispatch_focus(bool focused);

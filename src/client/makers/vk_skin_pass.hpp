@@ -18,10 +18,10 @@
 
 #include "core/base_types.hpp"
 #include "core/skin_manager.hpp"
-#include "tools/vk/vk_allocator.hpp"
-#include "tools/vk/vk_context.hpp"
+#include "src/client/render/vk_allocator.hpp"
+#include "src/client/render/vk_context.hpp"
 #include "src/client/mobs/vk_mob_mesh.hpp"
-#include "tools/vk/vk_scene_pass.hpp"
+#include "src/client/render/vk_scene_pass.hpp"
 
 #include <vulkan/vulkan.h>
 

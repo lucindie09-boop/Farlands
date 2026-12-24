@@ -12,7 +12,7 @@
 #include "engine/collision_resolver.hpp"
 #include "engine/sleep_policy.hpp"
 #include "engine/tick_bracket.hpp"
-#include "tools/vk/vk_items.hpp"
+#include "src/client/render/vk_items.hpp"
 #include "src/client/mobs/vk_nav_trace.hpp"
 #include "src/client/player/vk_player.hpp"
 

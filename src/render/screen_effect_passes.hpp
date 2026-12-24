@@ -7,9 +7,9 @@
 //
 // The game's half is three canvas shaders -- `assets/shaders/invert.gdshader`,
 // `sepia.gdshader` and `anime.gdshader` -- each of which reads the screen once and writes it
-// back changed. V1's frame walk (`tools/vk/vk_post.cpp`) gives every enabled effect one
+// back changed. V1's frame walk (`src/client/render/vk_post.cpp`) gives every enabled effect one
 // full-screen pass, so the same three are three fragment shaders over the chain's targets
-// (`tools/vk/shaders/invert.frag`, `sepia.frag`, `anime.frag`), and this header is the part
+// (`src/client/render/shaders/invert.frag`, `sepia.frag`, `anime.frag`), and this header is the part
 // of each that is arithmetic rather than a sample: the mix weights, the sepia matrix, the
 // shading bands, the Kuwahara pick and the ink threshold.
 //
@@ -195,7 +195,7 @@ inline constexpr float kInkDarkest = 0.12f;
 // and away and the far field climbs over the horizon. Ported from
 // `assets/shaders/world_bend.gdshaderinc`, which the game includes in its terrain and water
 // materials. V1's chunk and water vertex shaders call the same function from
-// `tools/vk/shaders/environment.glslinc`; the numbers below are what a test pins and what the
+// `src/client/render/shaders/environment.glslinc`; the numbers below are what a test pins and what the
 // demo prints.
 //
 // It is not a projection and it is not collision: the vertices move where they are, so

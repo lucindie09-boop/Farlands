@@ -5,10 +5,10 @@
 // writes through it -- so the icon helpers it shares are duplicated below, named for their
 // source in `vk_block_tools.cpp`.
 
-#include "tools/vk/probes/probes.hpp"
+#include "src/client/probes/probes.hpp"
 
 #include "src/client/makers/vk_block_tools.hpp"
-#include "tools/vk/vk_blocks.hpp"
+#include "src/client/render/vk_blocks.hpp"
 
 #include "core/block_types.hpp"
 #include "render/block_icon_math.hpp"

@@ -6,7 +6,7 @@
 
 #include "src/client/makers/vk_skin_pass.hpp"
 
-#include "tools/vk/vk_pipeline.hpp"
+#include "src/client/render/vk_pipeline.hpp"
 
 namespace vk1 {
 

@@ -1,7 +1,7 @@
 // Brief 43's adapters: the wand's ghost, the maker's gallery, the icon sheet and the painter's
 // grid. See vk_block_tools.hpp. The rules are the headers; this file draws them and writes the
 // sheet. The headless demo that prints what a run can check is a probe now:
-// `tools/vk/probes/vk_brief43_demo.cpp`.
+// `src/client/probes/vk_brief43_demo.cpp`.
 
 #include "src/client/makers/vk_block_tools.hpp"
 
@@ -9,7 +9,7 @@
 #include "core/platform.hpp"
 #include "render/block_icon_math.hpp"
 #include "render/wand_ghost.hpp"
-#include "tools/vk/vk_ghost.hpp"
+#include "src/client/render/vk_ghost.hpp"
 #include "src/client/ui/vk_overlay.hpp"
 #include "src/client/player/vk_paste.hpp"
 

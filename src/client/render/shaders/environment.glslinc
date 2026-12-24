@@ -1,0 +1,198 @@
+// The frame's environment: nine vec4s, set 1 binding 0.
+//
+// The layout is `detail::FrameEnvironment` in src/client/render/vk_environment.hpp, float for
+// float. Change one and change the other -- a mismatch here is a shader reading a
+// sun direction out of a fog colour, and nothing reports it.
+//
+// xyz/w packing, in declaration order:
+//   sun_direction    xyz sun direction,      w sky-light intensity
+//   sky_light_color  rgb ground light,       w sky turbidity
+//   sky_warmth       rgb ground light tint,  w fog scatter
+//   fog_color        rgb fog base,           w fog begin (blocks)
+//   horizon_color    rgb sky horizon,        w fog end (blocks)
+//   zenith_color     rgb sky zenith,         w fog density
+//   grade            x saturation, y contrast, z aerial strength, w height fog
+//   camera           xyz eye position,       w sea level
+//   daylight         x day/night blend, y sun elevation, z fog mode, w exposure
+//   light_info       x live entity lights, y world bend amount, z bend radius, w bend rise
+//   sky_extra        x horizon curve on, y planet radius (blocks), z moon phase, w unused
+//   held_light       rgb the held item's light x strength, w reach in blocks (0 = off)
+//   ao               rgb the AO tint, w its strength (Advanced Rendering's AO rows)
+//   darkness         rgb the floor a face falls to with no light (default black)
+//   player_light     xyz the player's position, w the glow's radius in blocks
+//   player_light_color  rgb the glow's colour, w its intensity (0 = off)
+//   sun_warmth        rgb the sun's warm colour, w fog scatter
+//   day_horizon_color   rgb the day's horizon, w unused
+//   night_horizon_color rgb the night's horizon, w unused
+//   view_projection     the world-to-clip matrix, column-major (the chunk and water
+//                       vertex shaders' model-view-projection; appended last so every
+//                       earlier field keeps its offset)
+//
+// The last four are appended last so every earlier field keeps its offset.
+
+layout(set = 1, binding = 0) uniform EnvironmentBlock {
+    vec4 sun_direction;
+    vec4 sky_light_color;
+    vec4 sky_warmth;
+    vec4 fog_color;
+    vec4 horizon_color;
+    vec4 zenith_color;
+    vec4 grade;
+    vec4 camera;
+    vec4 daylight;
+    vec4 effects;  // x block noise 0..100, y noise switch, z/w unused
+    // The moving lights: a torch in a body's offhand. xyz position, w radius; then the
+    // colour with its intensity packed in. `light_info.x` is the live count.
+    vec4 lights[4];
+    vec4 light_colors[4];
+    // x live light count, y world bend amount, z bend radius in blocks, w bend rise.
+    vec4 light_info;
+    // x horizon curve on, y planet radius in blocks, z moon phase 0..1, w unused.
+    vec4 sky_extra;
+    // rgb the held item's light colour times its strength, w its reach in blocks.
+    vec4 held_light;
+    // rgb the AO tint, w its strength; then rgb the darkness floor, w unused.
+    vec4 ao;
+    vec4 darkness;
+    // xyz the player's position, w the glow's radius; rgb its colour, w intensity.
+    vec4 player_light;
+    vec4 player_light_color;
+    // rgb the sun's own warm colour (cream at the zenith, orange at the horizon);
+    // the game's `fog_scatter_color`, which tints the fog's forward scatter.
+    vec4 sun_warmth;
+    // The sky's two horizon colours, unblended: the game's `day_horizon_color`
+    // and `night_horizon_color`, which the sky shader mixes by the blend while
+    // `horizon_color` stays the blended value the fog uses.
+    vec4 day_horizon_color;
+    vec4 night_horizon_color;
+    // The frame's world-to-clip matrix, column-major: what the chunk and water
+    // pipelines used to receive per draw as 64 of the push constant's 80 bytes. It is
+    // the same for every surface of the frame, so it lives here once instead; the
+    // push constant is down to the drawable's own translation.
+    mat4 view_projection;
+} env;
+
+// World Bend: the ground bends around the camera. Ported from
+// assets/shaders/world_bend.gdshaderinc; the numbers are `screen_effect_passes.hpp`'s
+// `bend` namespace, and the vertex shaders that call this are chunk.vert and water.vert.
+//
+// It is not a projection: the vertices move where they are, so the camera's own matrices,
+// culling and collision all go on working on a world whose vertices have moved. The bend is
+// a pure function of a world position, so the two vertices a mesh edge shares with its
+// neighbour's edge move together and the surface stays welded.
+//
+// With the amount at zero this returns the position it was given, which is how the effect
+// ships: the game's switch is off by default.
+vec3 bend_world(vec3 world, float sway, float seconds) {
+    float amount = env.light_info.y;
+    if (amount <= 0.0) {
+        return world;
+    }
+    vec3 relative = world - env.camera.xyz;
+    float horizontal = length(relative.xz);
+    if (horizontal < 0.0001) {
+        return world;
+    }
+    float radius = max(env.light_info.z, 1.0);
+    // The distance mixed with itself wrapped onto a cylinder of `radius`: endless world folds
+    // into a disc of (pi/2)*radius, and the convex mix keeps the map monotone.
+    float wrapped = atan(horizontal / radius) * radius;
+    float closed = mix(horizontal, wrapped, clamp(amount, 0.0, 1.0));
+    // Distance squared over the radius at first, levelling off at `rise * radius`.
+    float ratio = horizontal / radius;
+    float lift = clamp(amount, 0.0, 1.0) * env.light_info.w * radius *
+                 (1.0 - inversesqrt(1.0 + ratio * ratio));
+    relative.xz *= closed / horizontal;
+    relative.y += lift;
+    if (sway > 0.0) {
+        float phase = seconds * 6.28318530718 * 0.6 + relative.y * 0.35;
+        relative.x += sin(phase) * sway;
+        relative.z += cos(phase * 0.9) * sway * 0.7;
+    }
+    return env.camera.xyz + relative;
+}
+
+// World Horizon Curve: the ground falls away from the camera because the world is a sphere.
+// Ported from assets/shaders/world_horizon.gdshaderinc -- the formula, the radius and the two
+// switches are the game's, and the numbers are `data/shaders.json`'s `horizon` entry.
+//
+// A sphere of `radius` touches the ground under the eye, and the flat world is the plane
+// tangent to it there; a point `d` blocks out along that plane lands
+//
+//     radius * (1 - cos(atan(d / radius)))  =  radius * (1 - 1 / sqrt(1 + (d/radius)^2))
+//
+// below the plane. Only y moves, so every vertical edge stays vertical, every distance along
+// the ground is the distance it was, and two vertices a chunk shares with its neighbour drop
+// together and keep the surface welded. At the registry's own 1500 blocks the far edge of a
+// 1024-block view falls 261 blocks, so the horizon is where the ground has sunk too far to see.
+//
+// It is a vertex effect, like the bend: `horizon_world` is called on a world position beside
+// `bend_world`, and the two are independent because each is measured from where the vertex
+// really is. The game's own note says culling has to be told about it, exactly as for the bend
+// (`src/core/world_cull.hpp`); V1's cull box is still the bend's, which is a known gap.
+vec3 horizon_world(vec3 world) {
+    if (env.sky_extra.x < 0.5 || env.sky_extra.y <= 0.0) {
+        return world;
+    }
+    vec2 relative = world.xz - env.camera.xz;
+    float horizontal = length(relative);
+    float radius = max(env.sky_extra.y, 1.0);
+    float ratio = horizontal / radius;
+    float drop = radius * (1.0 - inversesqrt(1.0 + ratio * ratio));
+    return vec3(world.x, world.y - drop, world.z);
+}
+
+// The held item's glow on the world: the same quadratic falloff as an entity light, measured
+// from the eye, because that is where the hand is. The game's `voxel_shader` takes the
+// player's held light the same way. Zero when no light is carried.
+vec3 held_item_glow(vec3 world) {
+    float reach = env.held_light.w;
+    if (reach <= 0.0) {
+        return vec3(0.0);
+    }
+    float falloff = clamp(1.0 - length(world - env.camera.xyz) / reach, 0.0, 1.0);
+    return env.held_light.rgb * falloff * falloff;
+}
+
+// The moving lights' contribution at a world point: the game's quadratic falloff, each
+// light maxed into the running best rather than added -- `voxel_shader.gdshader`'s own
+// `combinedLight = max(combinedLight, ...)`, so two torches overlapping do not sum past
+// the brightest. Zero when no light is live, so a run without a torch pays one comparison
+// a light.
+vec3 entity_light(vec3 world) {
+    int count = int(env.light_info.x + 0.5);
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 4; ++i) {
+        if (i >= count) break;
+        vec4 light = env.lights[i];
+        float reach = clamp(1.0 - length(world - light.xyz) / light.w, 0.0, 1.0);
+        sum = max(sum, env.light_colors[i].rgb * reach * reach);
+    }
+    return sum;
+}
+
+// The player's own glow at a world point: the same quadratic falloff the game's
+// `player_light_*` uniforms give the terrain and the item shaders
+// (`voxel_shader.gdshader`, `item_lighting.gdshaderinc`). The colour already
+// carries nothing -- the level's share is the intensity in `.a`, multiplied here
+// the way the game multiplies its separate uniform.
+vec3 player_light_glow(vec3 world) {
+    float radius = env.player_light.w;
+    if (radius <= 0.0) {
+        return vec3(0.0);
+    }
+    float falloff = 1.0 - clamp(distance(world, env.player_light.xyz) /
+                                    max(radius, 0.001),
+                                0.0, 1.0);
+    falloff *= falloff;
+    return env.player_light_color.rgb * falloff * env.player_light_color.a;
+}
+
+vec3 aces_tonemap(vec3 x) {
+    float a = 2.51;
+    float b = 0.03;
+    float c = 2.43;
+    float d = 0.59;
+    float e = 0.14;
+    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}

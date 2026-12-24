@@ -160,7 +160,7 @@ private:
     void step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye,
                    const farlands::Vec3& wish, PlayerBody* player, ItemDrops& drops);
     // The body's turn and the head's look, one 20 Hz step's worth, run from `drive`'s tick loop
-    // (`tools/vk/vk_mobs_head.*`). The body turns toward what it is walking at; the head turns the
+    // (`src/client/mobs/vk_mobs_head.*`). The body turns toward what it is walking at; the head turns the
     // rest of the way toward the eye it is looking at, inside the game's own limits.
     void update_look(MobBody& body, const farlands::Vec3& eye, bool look_at_player);
     // The drawn-frame ease (`goblin_frame.cpp`'s `turn` plus the head's own): the facing and

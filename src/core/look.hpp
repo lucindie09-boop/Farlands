@@ -4,7 +4,7 @@
 // Mouse look: one rule, written where both hosts can call it.
 //
 // **Two conventions, and they are not the same.** V1's is its own camera's
-// (`tools/vk/vk_camera.cpp`, `camera_axes`): forward is
+// (`src/client/render/vk_camera.cpp`, `camera_axes`): forward is
 // `(sin yaw * cos pitch, sin pitch, -cos yaw * cos pitch)`, so **yaw grows turning right and
 // pitch grows looking up**. A mouse moved right must turn right and one moved down must look
 // down, which is

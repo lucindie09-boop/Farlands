@@ -115,7 +115,7 @@ jobs that run on every push.
   clang-tidy (the constraint
   above). The Linux legs are the only place GCC/clang and the sanitizers ever see this code,
   which is what makes those three checks a class of their own
-- **V1 checks**: `v1-shaders` (ubuntu) compiles every `tools/vk/shaders/*.vert` and
+- **V1 checks**: `v1-shaders` (ubuntu) compiles every `src/client/render/shaders/*.vert` and
   `*.frag` with glslc (`tools/check_shaders.py --compile`), proves the golden picture
   comparison fires (`tools/bmp_diff.py --self-test`, synthetic BMPs, no GPU) and checks
   the gallery. `v1-build` (windows) installs the Vulkan SDK and GLFW 3.5.1 and builds

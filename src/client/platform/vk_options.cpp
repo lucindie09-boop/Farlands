@@ -2,7 +2,7 @@
 
 #include "src/client/platform/vk_options.hpp"
 
-#include "tools/vk/vk_far_hole_pass.hpp"
+#include "src/client/render/vk_far_hole_pass.hpp"
 
 #include <cmath>
 #include <cstddef>

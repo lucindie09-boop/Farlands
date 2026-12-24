@@ -1,6 +1,6 @@
 // `--liquid-lab-demo`: the Liquid Texture Lab's panel, a generated strip, the seam's next
 // frame, the two files a save writes and the live push's answer, printed with no window.
-// This is `vk_liquid_lab.cpp`'s whole contents moved under `tools/vk/probes/`: the rules are
+// This is `vk_liquid_lab.cpp`'s whole contents moved under `src/client/probes/`: the rules are
 // `render/liquid_lab_state.hpp` and `ui/liquid_lab_panel.hpp`, the strip is the same
 // generator `--liquid-demo` plays (`render/liquid_texture.hpp`).
 

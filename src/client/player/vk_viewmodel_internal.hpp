@@ -4,7 +4,7 @@
 // The hand's cube, split out of `vk_viewmodel.cpp` at the 500-line cap. The vertex layout is
 // the pipeline's: position, normal, uv, face index.
 
-#include "tools/vk/vk_allocator.hpp"
+#include "src/client/render/vk_allocator.hpp"
 
 #include <vulkan/vulkan.h>
 

@@ -10,7 +10,7 @@
 // -- all three drive the same code, which is the point: the launcher, the world select
 // and the creation tools should not each invent hover, drag and wheel again.
 //
-// The widgets are STATE plus HIT TESTING. They draw nothing; `tools/vk/vk_widgets.*`
+// The widgets are STATE plus HIT TESTING. They draw nothing; `src/client/ui/vk_widgets.*`
 // paints them through V1's UI renderer so they look like the settings screens.
 //
 //   Button      a rect, and a click that starts and ends inside it

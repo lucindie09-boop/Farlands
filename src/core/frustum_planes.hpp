@@ -3,7 +3,7 @@
 
 // The maths behind V1's culling, with nothing around it: no engine, no GLFW, no
 // window. It lives here rather than next to the tool that uses it because the
-// test binary links this and cannot link `tools/vk` (that pulls in the window
+// test binary links this and cannot link `src/client` (that pulls in the window
 // library), and the plane extraction is exactly the part of a frustum cull that
 // goes wrong quietly -- a flipped sign culls the world in front of the camera and
 // draws the world behind it, which reads as a rendering bug rather than a matrix

@@ -27,7 +27,7 @@
 #include "engine/player_damage.hpp"
 #include "ui/vitals_bar.hpp"
 #include "engine/player_controller.hpp"
-#include "tools/vk/vk_scene.hpp"
+#include "src/client/render/vk_scene.hpp"
 
 namespace vk1 {
 class Window;

@@ -4,8 +4,8 @@
 
 #include "src/client/makers/vk_liquid_frames.hpp"
 
-#include "tools/vk/vk_context.hpp"
-#include "tools/vk/vk_pipeline.hpp"
+#include "src/client/render/vk_context.hpp"
+#include "src/client/render/vk_pipeline.hpp"
 
 #include "core/block_types.hpp"
 #include "render/liquid_animation.hpp"

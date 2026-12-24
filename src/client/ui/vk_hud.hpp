@@ -54,7 +54,7 @@ namespace detail {
 using hud_detail::TooltipLine;
 
 // `v1_probes`' `--ui-rules-demo`: the compass, tooltip, curtain, shatter, reticle and
-// title-wind rules printed with no window (`tools/vk/probes/vk_ui_rules_demo.cpp`).
+// title-wind rules printed with no window (`src/client/probes/vk_ui_rules_demo.cpp`).
 int run_ui_rules_demo();
 
 class ScenePasses;

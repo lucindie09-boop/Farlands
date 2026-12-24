@@ -4,7 +4,7 @@
 #include "src/client/ui/vk_panel_blur.hpp"
 
 #include "src/client/ui/vk_hud.hpp"
-#include "tools/vk/vk_post.hpp"
+#include "src/client/render/vk_post.hpp"
 #include "src/client/platform/vk_window.hpp"
 
 #include <algorithm>

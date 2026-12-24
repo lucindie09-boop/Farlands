@@ -1,6 +1,6 @@
 // The SDL3 backend of the window seam (vk_window.hpp).
 //
-// This is the only file in tools/vk that includes an SDL header. It answers the same
+// This is the only file in src/client that includes an SDL header. It answers the same
 // questions `vk_window_glfw.cpp` answers, so the frame loop, the input and the menu never
 // learn which library owns the window: the build picks one of the two files by
 // `VK_WINDOW=sdl` in SConstruct, and the other is not compiled.

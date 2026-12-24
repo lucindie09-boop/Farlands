@@ -8,7 +8,7 @@
 // The menu screen's engine-free state machine (`ui/menu_screen.hpp`): which screen is up,
 // whether a page remembers it came from the pause column, the pause entries and the
 // actions they name, the footer's focus walk, the frame-cap floor and the page-turn clamp.
-// This is the decision half of V1's `Menu` (`tools/vk/vk_menu*.cpp`), covered here without
+// This is the decision half of V1's `Menu` (`src/client/ui/vk_menu*.cpp`), covered here without
 // a Vulkan device.
 
 #include "ui/menu_screen.hpp"

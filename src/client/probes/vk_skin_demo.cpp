@@ -2,7 +2,7 @@
 // four colours its body takes -- with no window, no GPU and no world. The boxes and the
 // projection the face count goes through are the draw's own (`vk_skin_body_internal.hpp`).
 
-#include "tools/vk/probes/probes.hpp"
+#include "src/client/probes/probes.hpp"
 
 #include "src/client/makers/vk_skin.hpp"
 #include "src/client/makers/vk_skin_body_internal.hpp"

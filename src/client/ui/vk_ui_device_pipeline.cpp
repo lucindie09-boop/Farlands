@@ -3,7 +3,7 @@
 
 #include "src/client/ui/vk_ui.hpp"
 
-#include "tools/vk/vk_context.hpp"
+#include "src/client/render/vk_context.hpp"
 #include "src/client/makers/vk_skin_pass_internal.hpp"  // detail::load_shader
 
 #include <cstdio>

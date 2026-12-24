@@ -5,16 +5,16 @@
 // Which library makes the window is the seam's business (vk_window.hpp): this
 // file does not name one, and the backend is the only file that does.
 //
-// The headless demos and probes live in `bin/v1_probes` (tools/vk/probes/main.cpp):
+// The headless demos and probes live in `bin/v1_probes` (src/client/probes/main.cpp):
 // this binary plays the game and runs the in-world diagnostics, and nothing here
 // checks a result and exits.
 
-#include "tools/vk/vk_blocks.hpp"
+#include "src/client/render/vk_blocks.hpp"
 #include "src/client/player/vk_edit.hpp"
 #include "src/client/platform/vk_launch_dir.hpp"
 #include "src/client/platform/vk_log_sink.hpp"
 #include "src/client/platform/vk_options.hpp"
-#include "tools/vk/vk_scene.hpp"
+#include "src/client/render/vk_scene.hpp"
 #include "src/client/platform/vk_window.hpp"
 
 #include <cstdio>

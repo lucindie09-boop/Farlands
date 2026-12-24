@@ -11,7 +11,7 @@
 #include "core/mining_progress.hpp"
 #include "render/block_outline_mesh.hpp"
 #include "render/crosshair_shape.hpp"
-#include "tools/vk/vk_context.hpp"
+#include "src/client/render/vk_context.hpp"
 #include "src/client/ui/vk_overlay_internal.hpp"
 
 #include <algorithm>

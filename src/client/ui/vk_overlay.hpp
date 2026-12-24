@@ -11,15 +11,15 @@
 // `render/crosshair_shape.hpp`'s span maths, the port of scripts/crosshair.gd. This
 // file only gets them onto the screen: one pipeline, one vertex buffer, two draws.
 //
-// One shader pair serves both (tools/vk/shaders/overlay.*). The difference between a
+// One shader pair serves both (src/client/render/shaders/overlay.*). The difference between a
 // world-space box and a screen-space reticle is the matrix in the push constant, so
 // the outline gets the camera's view-projection and the crosshair gets the identity.
 // -----------------------------------------------------------------------------
 
 #include "core/base_types.hpp"
-#include "tools/vk/vk_allocator.hpp"
-#include "tools/vk/vk_context.hpp"
-#include "tools/vk/vk_scene_pass.hpp"
+#include "src/client/render/vk_allocator.hpp"
+#include "src/client/render/vk_context.hpp"
+#include "src/client/render/vk_scene_pass.hpp"
 #include <vulkan/vulkan.h>
 
 #include <cstdint>

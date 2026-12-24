@@ -21,7 +21,7 @@
 
 #include "src/client/ui/vk_hud.hpp"
 
-#include "tools/vk/vk_blocks.hpp"
+#include "src/client/render/vk_blocks.hpp"
 #include "src/client/ui/vk_hud_internal.hpp"
 #include "src/client/ui/vk_hud_inventory_effects.hpp"
 

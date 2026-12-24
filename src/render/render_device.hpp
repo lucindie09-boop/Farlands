@@ -236,7 +236,7 @@ inline SurfaceView make_chunk_surface(VertexStream (&streams)[kChunkStreamCount]
 }
 
 // The far field's vertex layout, kept for the Vulkan stage's surface matching
-// (tools/vk/vk_render_device_stage.cpp): 44 bytes per vertex in four streams, no
+// (src/client/render/vk_render_device_stage.cpp): 44 bytes per vertex in four streams, no
 // index buffer (its quads are already triangle soup, and the merge is one pass
 // over tiles), and the colour is four floats rather than RGBA8 because `shade` is
 // baked per face and `mix` is blended across a tile -- quantising either bands a

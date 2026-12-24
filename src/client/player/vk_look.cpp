@@ -3,7 +3,7 @@
 #include "src/client/player/vk_look.hpp"
 
 #include "core/look.hpp"
-#include "tools/vk/vk_scene.hpp"
+#include "src/client/render/vk_scene.hpp"
 #include "src/client/platform/vk_window.hpp"
 
 namespace vk1 {

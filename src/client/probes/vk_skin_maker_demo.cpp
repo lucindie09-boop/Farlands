@@ -3,7 +3,7 @@
 // wears. No window and no GPU, which is the check a machine without a display can run.
 // The screen's own half stays in vk_skin_maker.cpp.
 
-#include "tools/vk/probes/probes.hpp"
+#include "src/client/probes/probes.hpp"
 
 #include "src/client/makers/vk_png_write.hpp"
 #include "src/client/makers/vk_skin.hpp"

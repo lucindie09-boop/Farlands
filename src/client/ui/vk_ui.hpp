@@ -21,8 +21,8 @@
 // icon are in the same batch and the same draw.
 // -----------------------------------------------------------------------------
 
-#include "tools/vk/vk_allocator.hpp"
-#include "tools/vk/vk_context.hpp"
+#include "src/client/render/vk_allocator.hpp"
+#include "src/client/render/vk_context.hpp"
 #include "src/client/ui/vk_ui_font.hpp"
 #include "src/client/ui/vk_ui_image.hpp"
 
@@ -282,7 +282,7 @@ private:
 };
 
 // The interface atlas: one PNG on disk, decoded with the same reader the block art
-// uses (`decode_image_rgba8`, tools/vk/vk_texture_sources.hpp).
+// uses (`decode_image_rgba8`, src/client/render/vk_texture_sources.hpp).
 [[nodiscard]] bool load_ui_image(const char* path, UiImage& out);
 
 } // namespace detail

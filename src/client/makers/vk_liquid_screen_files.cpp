@@ -4,7 +4,7 @@
 // generation, this one the `.rgba`/`.json` pair under user://liquids, the load list
 // scanned from the sidecars, the game's load/delete rules and the seed/name fields'
 // commit path. The headless demo wrapper moved to
-// `tools/vk/probes/vk_liquid_lab_screen_demo.cpp`.
+// `src/client/probes/vk_liquid_lab_screen_demo.cpp`.
 
 #include "src/client/makers/vk_liquid_screen.hpp"
 

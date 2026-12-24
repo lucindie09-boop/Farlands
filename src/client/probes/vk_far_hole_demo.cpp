@@ -1,7 +1,7 @@
 // `--far-hole-demo`: see vk_far_hole_camera.hpp. The projection built for a known pose,
 // multiplied by its inverse and a point taken back through both; no window and no GPU.
 
-#include "tools/vk/vk_far_hole_camera.hpp"
+#include "src/client/render/vk_far_hole_camera.hpp"
 
 #include <algorithm>
 #include <cmath>

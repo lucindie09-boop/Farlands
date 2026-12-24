@@ -89,7 +89,7 @@ struct Options {
     bool stream = false;
     // `--far-hole`: the band where the world's geometry stops short of the far plane, filled
     // with the frame's fog colour, so the horizon reads as distance instead of as sky
-    // (`tools/vk/vk_far_hole_pass.*`).
+    // (`src/client/render/vk_far_hole_pass.*`).
     bool far_hole = false;
     bool cull = true;        // frustum-cull the chunk surfaces; --nocull is the A/B
     // `--cull-fault`: make the cull test wrong on purpose -- it drops the chunks the
@@ -180,7 +180,7 @@ struct Options {
     bool find_water = false;
     // Fills a square pond of this radius (0 = no pond) into the world once the fill
     // settles, and puts the eye above it. The generated world has no surface water to
-    // aim at, so a water shot needs one poured (tools/vk/vk_pond.hpp).
+    // aim at, so a water shot needs one poured (src/client/render/vk_pond.hpp).
     int32_t pond = 0;
     // Opens the inventory screen at startup, so a run can take a shot of it: the
     // screen is otherwise behind the E key, which a shot cannot press.

@@ -4,7 +4,7 @@
 
 #include "doctest.h"
 
-#include "tools/vk/vk_input_script.hpp"
+#include "src/client/platform/vk_input_script.hpp"
 
 #include <cmath>
 #include <string>

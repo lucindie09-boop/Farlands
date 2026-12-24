@@ -252,7 +252,7 @@ jobs:
         run: git clone --depth 1 --branch 3.5.1 https://github.com/glfw/glfw.git C:\glfw-3.5.1
 
       - name: Build V1
-        # Compiles every tools/vk source, every shader through glslc and links
+        # Compiles every src/client source, every shader through glslc and links
         # bin/vulkan_v1.exe. A GitHub runner has no Vulkan device, so the binary
         # is not run here; the V1 runs stay local like the probes.
         shell: bash

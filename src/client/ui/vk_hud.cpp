@@ -8,7 +8,7 @@
 
 #include "src/client/player/vk_actions.hpp"
 
-#include "tools/vk/vk_blocks.hpp"
+#include "src/client/render/vk_blocks.hpp"
 #include "src/client/ui/vk_hud_internal.hpp"
 #include "src/client/ui/vk_icon_art.hpp"
 #include "src/client/ui/vk_overlay_marks.hpp"

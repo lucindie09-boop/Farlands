@@ -11,7 +11,7 @@
 
 #include "src/client/mobs/vk_mobs.hpp"
 
-#include "tools/vk/vk_items.hpp"
+#include "src/client/render/vk_items.hpp"
 #include "src/client/mobs/vk_mob_route.hpp"
 #include "src/client/mobs/vk_nav_trace.hpp"
 

@@ -316,7 +316,7 @@ culling off is not that.
 
 A standing world cannot be compared with V1's flying one, so `probes/probe_fly.gd` waits
 for the same fill to drain and then moves the player straight along +X at **32 blocks per
-second** -- the constant `tools/vk/vk_scene.cpp` flies at -- sampling the frame time every
+second** -- the constant `src/client/render/vk_scene.cpp` flies at -- sampling the frame time every
 frame and printing one line a second plus a summary with blocks flown, blocks/s, mean,
 worst, and the frames over 16.7 ms and over 33.3 ms. The step is a function of elapsed
 time, not of the frame count: a per-frame step would let a faster machine cover more
@@ -463,7 +463,7 @@ That is a feature gap, not a slow path. `MeshManager` gives each chunk a detail 
 reduced mesh, and merges LOD-reduced chunks into one surface per region -- 4x4 chunks for mid LOD
 and 8x8 for far (`mesh_manager.hpp`'s `region_size_xz`), so the whole view is 229 drawables. V1's
 chunk path has neither: `record_drawable` issues one indexed draw per chunk surface and there is no
-`lod_distance` anywhere in `tools/vk`, so 1,291 visible chunks are 1,291 full-detail draws. V1 does
+`lod_distance` anywhere in `src/client`, so 1,291 visible chunks are 1,291 full-detail draws. V1 does
 have a merged far field (`src/lod`), but it starts beyond the loaded ring and was off in this run. `--nocull` is not the experiment for
 this: it left the draw count at 1,291 in `--stream` mode, so the flag does not reach the device
 on that path.
@@ -492,7 +492,7 @@ as a startup frame.
 ## The chunk LOD arrives, and V1 takes the lead
 
 The gap this page measured was that V1 never set the mesh manager's LOD distance: every chunk kept
-full detail and was its own drawable. It does now (`tools/vk/vk_stream_lod.cpp`): `lod_distance 6`,
+full detail and was its own drawable. It does now (`src/client/render/vk_stream_lod.cpp`): `lod_distance 6`,
 `lod_detail_level 0.5`, `far_lod_distance 16`, `far_lod_detail_level 0.25` -- Main.tscn's value and
 the manager's three defaults. Same runs, same conditions (rd 32, 1152x648, `--novsync`, fresh
 world), before and after:

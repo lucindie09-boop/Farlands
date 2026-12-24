@@ -5,7 +5,7 @@
 #include "src/client/ui/vk_chat.hpp"
 
 #include "core/item_registry.hpp"
-#include "tools/vk/vk_blocks.hpp"
+#include "src/client/render/vk_blocks.hpp"
 #include "src/client/ui/vk_chat_world.hpp"
 
 #include "ui/chat_command.hpp"

@@ -24,9 +24,9 @@
 
 #include "src/client/platform/vk_apply.hpp"
 
-#include "tools/vk/vk_environment.hpp"
-#include "tools/vk/vk_pipeline.hpp"
-#include "tools/vk/vk_render_device.hpp"
+#include "src/client/render/vk_environment.hpp"
+#include "src/client/render/vk_pipeline.hpp"
+#include "src/client/render/vk_render_device.hpp"
 
 #include <cstddef>
 #include <cstdio>

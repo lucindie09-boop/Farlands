@@ -5,7 +5,7 @@
 // (the settings pages or the pause column), whether a page remembers it came from the
 // pause column, and the one action a pause entry hands back to the driver.
 //
-// This is the part of V1's `Menu` (`tools/vk/vk_menu*.cpp`) that decides rather than
+// This is the part of V1's `Menu` (`src/client/ui/vk_menu*.cpp`) that decides rather than
 // draws. The rows, the layout and the values stay with the client; what lives here is
 // the rule every client would answer the same way:
 //
@@ -18,7 +18,7 @@
 //     only buttons a page has.
 //   * An open menu never runs slower than `kMenuMinFps`, whatever cap the world set.
 //
-// `tools/vk`'s `Menu` keeps a `ScreenFlow` for the first four and asks the free
+// `src/client`'s `Menu` keeps a `ScreenFlow` for the first four and asks the free
 // functions for the rest; `tests/test_menu_screen.cpp` covers all of it without a
 // Vulkan device.
 

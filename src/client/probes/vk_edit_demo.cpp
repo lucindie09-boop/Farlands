@@ -11,7 +11,7 @@
 #include "core/item_use.hpp"
 #include "core/mining.hpp"
 #include "core/mining_progress.hpp"
-#include "tools/vk/vk_blocks.hpp"
+#include "src/client/render/vk_blocks.hpp"
 
 #include <cstdio>
 #include <fstream>

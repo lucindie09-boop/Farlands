@@ -30,10 +30,10 @@ exists, no run or picture shows it), **structural** (the engine gave it for free
 ## Structural
 
 - **A second window backend**: `VK_WINDOW=sdl scons v1release` builds and runs
-  `tools/vk/vk_window_sdl.cpp` against SDL3 (run 278; `SDL3.dll` beside the exe at run
+  `src/client/platform/vk_window_sdl.cpp` against SDL3 (run 278; `SDL3.dll` beside the exe at run
   time). Android has not been built by any machine here.
 - **A tree with no Godot in it** (P5): `src/godot_bindings` and `project.godot` are still in the
-  tree and still build. No file in `tools/vk` includes a Godot header any more; what remains is
+  tree and still build. No file in `src/client` includes a Godot header any more; what remains is
   the extension itself, retired only after the rows above close.
 
 ## Minor residuals (named so they are not lost)

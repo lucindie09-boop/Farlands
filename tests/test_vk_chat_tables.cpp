@@ -1,10 +1,10 @@
-// V1's chat box keeps its own copy of the game's completion tables (tools/vk/vk_chat_internal.hpp)
-// so that tools/vk includes no Godot header. This test pins the copy's entries to the
+// V1's chat box keeps its own copy of the game's completion tables (src/client/ui/vk_chat_internal.hpp)
+// so that src/client includes no Godot header. This test pins the copy's entries to the
 // game's lists as written here: a second copy is only safe while something compares them.
 
 #include "doctest.h"
 
-#include "tools/vk/vk_chat_internal.hpp"
+#include "src/client/ui/vk_chat_internal.hpp"
 
 #include <iterator>
 #include <string>

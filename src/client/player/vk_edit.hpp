@@ -20,7 +20,7 @@
 #include "core/base_types.hpp"
 #include "core/block_types.hpp"
 #include "core/mining_progress.hpp"
-#include "tools/vk/vk_scene.hpp"
+#include "src/client/render/vk_scene.hpp"
 
 #include <cstdint>
 #include <string>

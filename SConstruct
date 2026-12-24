@@ -6,7 +6,7 @@ EnsureSConsVersion(4, 0)
 EnsurePythonVersion(3, 8)
 
 # The tree builds with no engine in the link: the game is the Vulkan client
-# (`tools/vk/`) and the tests and tools are plain executables. The environment is
+# (`src/client/`) and the tests and tools are plain executables. The environment is
 # SCons's own default toolchain for the host (MSVC on Windows, GCC or Clang
 # elsewhere).
 # The old engine extension's SConstruct compiled its template_debug target with
@@ -541,7 +541,7 @@ if sys.platform != "win32":
 # V1: a standalone Vulkan window that draws the core's own chunk data with no
 # Godot in the link (docs/work-packages.md, Wave 3).
 #
-# It lives under tools/vk/ and is named only here. `sources` above globs
+# It lives under src/client/ and is named only here. `sources` above globs
 # src/*/*.cpp into the extension, so a Vulkan backend under src/ would be
 # compiled into the GDExtension and break it -- this Program() is the whole
 # reason that directory exists.
@@ -643,11 +643,10 @@ else:
     vk_other_backend = "vk_window_glfw.cpp" if vk_use_sdl else "vk_window_sdl.cpp"
 
     def _vk_tool_sources():
-        # The client lives in src/client/<area>/; tools/vk/ still holds the files
-        # whose area has not moved yet. The probes under probes/ are their own
-        # target, never part of the game binary's source list.
+        # The client lives in src/client/<area>/. The probes under probes/ are
+        # their own target, never part of the game binary's source list.
         result = []
-        for s in Glob("tools/vk/*.cpp") + Glob("src/client/*/*.cpp"):
+        for s in Glob("src/client/*/*.cpp"):
             path = str(s).replace("\\", "/")
             if "/probes/" in path:
                 continue
@@ -661,18 +660,18 @@ else:
     vk_shader_env = env.Clone()
     vk_shaders = []
     vk_shader_sources = sorted(
-        str(s) for s in Glob("tools/vk/shaders/*.vert") + Glob("tools/vk/shaders/*.frag")
-        + Glob("tools/vk/shaders/*.comp"))
+        str(s) for s in Glob("src/client/render/shaders/*.vert") + Glob("src/client/render/shaders/*.frag")
+        + Glob("src/client/render/shaders/*.comp"))
     for shader in vk_shader_sources:
         vk_shaders.append(vk_shader_env.Command(
             "bin/vk/" + os.path.basename(shader) + ".spv", shader,
-            '"{}" -O --target-env=vulkan1.1 -I tools/vk/shaders -o $TARGET $SOURCE'.format(vk_glslc)))
+            '"{}" -O --target-env=vulkan1.1 -I src/client/render/shaders -o $TARGET $SOURCE'.format(vk_glslc)))
     # hiz_depth.comp is the one source compiled twice: the multisampled scene
     # depth needs a sampler2DMS fetch the single-sample view does not, so the
     # same file builds hiz_depth_msaa.spv under -D HIZ_MSAA.
     vk_shaders.append(vk_shader_env.Command(
-        "bin/vk/hiz_depth_msaa.spv", "tools/vk/shaders/hiz_depth.comp",
-        '"{}" -O --target-env=vulkan1.1 -DHIZ_MSAA -I tools/vk/shaders -o $TARGET $SOURCE'
+        "bin/vk/hiz_depth_msaa.spv", "src/client/render/shaders/hiz_depth.comp",
+        '"{}" -O --target-env=vulkan1.1 -DHIZ_MSAA -I src/client/render/shaders -o $TARGET $SOURCE'
         .format(vk_glslc)))
 
     vk_env = env.Clone()
@@ -747,12 +746,12 @@ else:
 
     # `bin/v1_probes`: the headless demos and probes, out of the game binary. It links the
     # same game code -- the demos call the HUD's, the mobs' and the menu's own entry points
-    # -- minus `src/client/probes/main.cpp`, whose dispatch lives in `tools/vk/probes/main.cpp`
-    # instead. The `tools/vk/*.cpp` glob does not recurse, so the probe sources under
-    # `tools/vk/probes/` are this target's alone and never reach `bin/vulkan_v1`.
+    # -- minus `src/client/platform/main.cpp`, whose dispatch lives in `src/client/probes/main.cpp`
+    # instead. The `src/client/*/*.cpp` glob is filtered above, so the probe sources under
+    # `src/client/probes/` are this target's alone and never reach `bin/vulkan_v1`.
     vk_probe_tool_sources = [s for s in _vk_tool_sources()
                              if os.path.basename(str(s)) != "main.cpp"]
-    vk_probe_sources = Glob("tools/vk/probes/*.cpp") + Glob("src/client/probes/*.cpp")
+    vk_probe_sources = Glob("src/client/probes/*.cpp")
     vk_probes_prog = vk_env.Program(
         "bin/v1_probes",
         vk_probe_tool_sources + vk_probe_sources
@@ -779,8 +778,8 @@ else:
         vk_rel.Append(CCFLAGS=["-O2", "-DNDEBUG"])
 
     def _vk_rel_object(source):
-        # The flattened relative path, not the basename: `src/client/probes/main.cpp` and
-        # `tools/vk/probes/main.cpp` are two files and must not share one object.
+        # The flattened relative path, not the basename: `src/client/platform/main.cpp` and
+        # `src/client/probes/main.cpp` are two files and must not share one object.
         # `relpath` raises when a source sits on another drive -- an absolute
         # GLFW_DIR on a CI runner, say -- and the absolute path is just as unique.
         src = os.path.abspath(str(source))

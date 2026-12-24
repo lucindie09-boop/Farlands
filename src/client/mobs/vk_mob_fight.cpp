@@ -7,7 +7,7 @@
 
 #include "src/client/mobs/vk_mobs.hpp"
 
-#include "tools/vk/vk_items.hpp"
+#include "src/client/render/vk_items.hpp"
 
 #include <cstring>
 
@@ -24,9 +24,9 @@
 #include "src/client/mobs/vk_mob_steer.hpp"
 #include "src/client/mobs/vk_mob_steer_internal.hpp"
 #include "src/client/mobs/vk_nav_trace.hpp"
-#include "tools/vk/vk_items.hpp"
+#include "src/client/render/vk_items.hpp"
 #include "src/client/player/vk_player.hpp"
-#include "tools/vk/vk_scene.hpp"
+#include "src/client/render/vk_scene.hpp"
 
 #include <algorithm>
 #include <cmath>

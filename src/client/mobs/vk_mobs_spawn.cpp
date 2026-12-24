@@ -9,7 +9,7 @@
 
 #include "core/mob_attributes.hpp"
 #include "core/mob_hurt.hpp"
-#include "tools/vk/vk_items.hpp"
+#include "src/client/render/vk_items.hpp"
 #include "src/client/player/vk_player.hpp"
 
 #include <cmath>

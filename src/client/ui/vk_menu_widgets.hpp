@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // The settings page's own art: a nine-slice panel and the number row's spin box.
 //
-// `tools/vk/vk_widgets.*` draws the controls a row shares with every other screen (the
+// `src/client/ui/vk_widgets.*` draws the controls a row shares with every other screen (the
 // switch, the slider's track, a button). The two pieces here are the page's: the panel
 // behind it, which is the game's `effect_background.png` stretched by the nine-slice rule
 // of `ui/ui_art.hpp`, and the spin box the game uses for a whole number -- the value in a

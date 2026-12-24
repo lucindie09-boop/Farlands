@@ -11,7 +11,7 @@ it in.
     py -3 tools/check_headers.py --jobs 4   # fewer compiles at once
     py -3 tools/check_headers.py --verbose  # one line per header
 
-Compiles each `*.hpp` under `src/core`, `src/ui` and `tools/vk` alone with a
+Compiles each `*.hpp` under `src/core`, `src/ui` and `src/client` alone with a
 syntax-only flag, in parallel, and prints the compiler it used.
 
 What it can catch depends on the standard library the compiler ships. MSVC's
@@ -22,7 +22,7 @@ Run it with g++ where one is installed for the strict answer.
 
 The compilers are tried in this order: `g++`, `clang++`, then MSVC `cl` (through
 `vcvars64.bat`). The Vulkan SDK and GLFW include directories are added when they
-exist, so `tools/vk` headers can be compiled alone.
+exist, so `src/client` headers can be compiled alone.
 """
 
 import argparse
@@ -37,7 +37,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import vulkan_sdk  # noqa: E402  (the build's own SDK search)
 
-HEADER_DIRS = ("src/core", "src/ui", "src/client", "tools/vk")
+HEADER_DIRS = ("src/core", "src/ui", "src/client")
 WINDOWS = sys.platform == "win32"
 
 

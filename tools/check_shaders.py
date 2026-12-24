@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compile every V1 shader, or list the ones the build compiles.
 
-`scons v1` compiles `tools/vk/shaders/*.vert`, `*.frag` and `*.comp` through
+`scons v1` compiles `src/client/render/shaders/*.vert`, `*.frag` and `*.comp` through
 glslc with the flags below. That only runs on a machine that can build V1 (the
 Vulkan SDK, MSVC, GLFW), so a shader typo otherwise leaves CI green and fails
 on the next local build. This runs the same glob and the same flags without a
@@ -19,7 +19,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vulkan_sdk  # noqa: E402  (beside this file; same search as SConstruct)
 
-SHADER_DIR = os.path.join("tools", "vk", "shaders")
+SHADER_DIR = os.path.join("src", "client", "render", "shaders")
 FLAGS = ["-O", "--target-env=vulkan1.1", "-I", SHADER_DIR]
 
 

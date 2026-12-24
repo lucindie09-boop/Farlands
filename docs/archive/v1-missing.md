@@ -3,7 +3,7 @@
 `docs/migration-checklist.md` maps every feature to V1 and nearly every row says `done`. A `done`
 row means the game's own rule is **called**, not that the picture, the behaviour or the speed is
 the same. `docs/archive/v1-gaps.md` collects the substitutes that were known when it was written. This page
-is a fresh, wider pass: six readers, one area each, comparing the Godot files against `tools/vk` on
+is a fresh, wider pass: six readers, one area each, comparing the Godot files against `src/client` on
 12 December, and keeping only what both sides of the code could show. It found three things no page
 had. A second pass on 15 December -- four readers over the rebuilt viewmodel, the chat and hotbar,
 the mob/drop/combat path and movement -- added section F; the user's own report of weak sway and no
@@ -28,12 +28,12 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 
 ## The five that matter most
 
-1. **Block shapes were never loaded.** **Closed on 14 December**: `tools/vk/vk_blocks.cpp` now reads
+1. **Block shapes were never loaded.** **Closed on 14 December**: `src/client/render/vk_blocks.cpp` now reads
    `data/block_shapes.json` and then `data/block_definitions.json` -- the order the extension's own
    bootstrap uses, and the definitions resolve each block's "shape" against that table. The run
    says `[v1] shapes: read data/block_shapes.json` and `[v1] blocks: 177 ... , 136 with their own
    shape`; with the file unread that count is zero.
-2. **There was no fluid simulation.** **Closed on 14 December**: `tools/vk/vk_stream.cpp` builds the
+2. **There was no fluid simulation.** **Closed on 14 December**: `src/client/render/vk_stream.cpp` builds the
    `FluidStateTable` from the block table after it loads and hands it to the updater, with the two
    edit listeners (`set_edit_listener`, and the POSTED `set_worker_edit_listener`) pointed at it, as
    `VoxelEngineController`'s constructor does. `--pond` now pours LIVE water, so a run shows the
@@ -42,7 +42,7 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
    edit maps (`218 settled`, water still at `-4,250,0`).
 3. **No chunk mesh LOD and no region merging.** V1 never called `set_lod_distance`, so every chunk
    kept full detail and was its own drawable: 1,291 draws and 2.86 M triangles against the game's
-   229 draws and 1.40 M. **Closed on 12 December** (`tools/vk/vk_stream_lod.cpp`): 171 draws,
+   229 draws and 1.40 M. **Closed on 12 December** (`src/client/render/vk_stream_lod.cpp`): 171 draws,
    0.93 M triangles, a 0.63 ms still frame against the game's 0.83. The fill paid 10%. Numbers in
    `docs/archive/godot-baseline.md`.
 4. **Chunks reach the disk only at exit.** `save_state` (which flushes dirty chunks) is called from
@@ -50,7 +50,7 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 5. **The Skin and Block makers cannot paint.** Both pages draw and answer; the paint passes (brush,
    fill, box, undo, the galleries) are absent, so the two editors are demonstrations. **Closed on
    14 December**: both makers are screens now. The Skin Maker paints the head's front face through
-   the painter's own rules and saves a real PNG through a new writer (`tools/vk/vk_png_write.*`),
+   the painter's own rules and saves a real PNG through a new writer (`src/client/makers/vk_png_write.*`),
    the block maker paints a block face and saves a texture pack, and the gallery's cards draw each
    saved skin as the game's player body. The Tools page opens all three makers (and the Liquid
    Lab, which is a screen too). Runs 184 to 190. The pointer path can now be driven headless:
@@ -76,16 +76,16 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 | MSAA 3D | `settings_menu_render_page.cpp:100-101` | done, 14 December: the scene target is multisampled with a resolve into the post chain's source, `Context::set_sample_count` clamps the row to what the device offers, and every pipeline follows the pass (run 177: `msaa: 4 samples`, five `pass: rebuilt` lines) | closed | M |
 | Block-array mipmaps and bias | `chunk_manager_render.cpp:87`, live rebuild | done, 14 December: the array carries a 16/8/4/2/1 chain built the way `Image::generate_mipmaps` builds it, and the sampler's `maxLod` and `mipLodBias` are the two rows (run 176, 179) | closed | M |
 | Texture and vertex compression | `chunk_manager_properties.cpp:389-390` | done, 14 December: the block and emissive arrays rebuild in BC1 when the row is on (run 178; 3 levels, since a block-compressed image may not go under 4x4). The vertex streams were already the packed layout the seam names, so the vertex half had nothing to toggle | closed | M |
-| Water ordering | separate surface and material, sorted into the transparent pass | **re-checked 14 December**: closed. The water surfaces are their own list, drawn after the rest and sorted back to front by eye distance (`tools/vk/vk_render_device_draw.cpp:92-129`) | closed | S |
+| Water ordering | separate surface and material, sorted into the transparent pass | **re-checked 14 December**: closed. The water surfaces are their own list, drawn after the rest and sorted back to front by eye distance (`src/client/render/vk_render_device_draw.cpp:92-129`) | closed | S |
 | World bend / horizon cull boxes | `update_world_cull` every frame at `chunk_manager.cpp:196` | wired 12 December: `place_eye` refreshes the boxes, `/squish` sets the bend, and the device now culls against the seam's box (158 drawn with the bend on, 128 without) | closed | M |
 | World horizon curve | `world_horizon.gdshaderinc` | **stale row**: the curve is in `environment.glslinc`'s `horizon_world`, called by `chunk.vert:57` and `water.vert:35` beside `bend_world` (runs 163-165) | closed | M |
 | Moon | `sky_controller.hpp:108-120` | not a gap: the game hands `moon_phase` to its sky and the sky's own GLSL (`src/render/sky_controller.hpp`, the moon block at 108-120) never reads it; V1's `sky.frag:23` says the same and does the same. Both draw the moon disc, neither draws a phase | closed | S |
-| Textured sun and stars | `sky_controller.hpp:31-33, 101, 142` | **re-checked 14 December**: closed. `tools/vk/shaders/sky.frag` binds `sun_texture` and `star_texture` (bindings 0 and 1, lines 39-40) and samples both | closed | S |
+| Textured sun and stars | `sky_controller.hpp:31-33, 101, 142` | **re-checked 14 December**: closed. `src/client/render/shaders/sky.frag` binds `sun_texture` and `star_texture` (bindings 0 and 1, lines 39-40) and samples both | closed | S |
 | Held-item glow on the world | `voxel_shader.gdshader` takes the held light | **stale row**: `chunk.frag:112` joins `held_item_glow(v_world)` to the block and sky terms | closed | S |
 | Liquid strip animation | `liquid_animator.cpp:73-76` pushes each frame | **stale row**: `vk_liquid_frames.cpp` steps each strip on a 20 Hz clock from `flush_uploads`, and now writes through `TextureArray::write_layer`, so the layer's mips move with the frame (run 181: `layer 35 frame 1 of 32`) | closed | M |
 | Mob body shading | `body_batch.gdshader` | done, 14 December: each part takes the light of its OWN cell (`vk_mobs_shade.cpp`) and the game's squared-component face shade on its outward normal, instead of one tone a triangle (run 182). Closed 14 December: a part with uvs and a loaded PNG goes to the textured per-pixel pass (`vk_skin_pass.*`, `vk_mobs_draw.cpp:261`); the `.mtl` is still not read, and a model with no uv keeps one texel a triangle. Residual found 15 December and closed the same day: the textured pass now runs the full `item_lighting.gdshaderinc` in `skin.frag` (cell light per primitive, sky warmth, player and entity lights, darkness floor, grade) -- see the body-lighting rows in section G | closed | M |
 | Item emission and rim | `item_shader.gdshader` + include | **not a gap**: `assets/shaders/item_lighting.gdshaderinc` has no rim and no specular; the game's item model is the cell's light, the face shade and the finish, which V1 has (`viewmodel.frag`, `vk_items.cpp`) | closed | S |
-| Hurt vignette | `hurt_vignette.gdshader` | **re-checked 14 December**: closed. `tools/vk/vk_hud_hurt.cpp` draws the shader's own field -- `edge_power` 2.4, `wash` 0.22, 48 rim steps of quads with the shader's alpha at each radius | closed | S |
+| Hurt vignette | `hurt_vignette.gdshader` | **re-checked 14 December**: closed. `src/client/ui/vk_hud_hurt.cpp` draws the shader's own field -- `edge_power` 2.4, `wash` 0.22, 48 rim steps of quads with the shader's alpha at each radius | closed | S |
 | Card sheen | `ui_sheen.gdshader` on each card | done: the band slices are pushed through the UI batch by `sheen_ring`/`sheen_strip` in `vk_launcher_cards.cpp` (ring-only, the game's own card treatment); `Overlay::add_sheen` is the overlay-batch twin and stays uncalled | not a gap | S |
 | Section shadow | `section_shadow.gdshader` per section | done, run 175: one plate a category in the UI batch (`vk_menu_shadow.cpp`), the `inventory_effects` rule as eight strips a side with the alpha carried across each band, placed off `clamped_scroll()`. `Overlay::add_section_shadow` (`vk_overlay_marks.cpp:368`) holds the same rule for the overlay's batch, which is built before the menu has a rect | closed | S |
 | Painter's grids and pivot markers | three overlay shaders | **re-checked 14 December**: closed. `draw_skin_grid` is called by the Skin Maker (`vk_skin_paint.cpp:212`), `draw_block_grid` by the galleries (`vk_block_tools_gallery.cpp`), and `draw_pose_markers` by the debug marks and the pose clone (`vk_debug_marks.cpp:75`, `vk_pose_clone.cpp:50`) | closed | S |
@@ -94,7 +94,7 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 
 | gap | the game | V1 today | kind | size |
 |---|---|---|---|---|
-| The dummy body | `dummy.cpp`, K spawns it, it blocks the break aim and is punchable | done, 14 December: `tools/vk/vk_dummy.cpp` is the game's figure -- the player model's six boxes, frozen -- and the dummy egg puts it down through the item-use path (`vk_edit_use.cpp:117`); it blocks the break aim (`vk_edit.cpp:189`) and takes the player's swings (`vk_edit.cpp:265`) [present] | closed | M |
+| The dummy body | `dummy.cpp`, K spawns it, it blocks the break aim and is punchable | done, 14 December: `src/client/mobs/vk_dummy.cpp` is the game's figure -- the player model's six boxes, frozen -- and the dummy egg puts it down through the item-use path (`vk_edit_use.cpp:117`); it blocks the break aim (`vk_edit.cpp:189`) and takes the player's swings (`vk_edit.cpp:265`) [present] | closed | M |
 | Item use kinds: dummy egg, goblin egg, fishing rod | `player_controller_interact.cpp:219-229`, `item_registry.hpp:75-83` | done, 14 December: the dispatch answers the dummy egg (the dummy body), the goblin egg (`Mobs::spawn_at`) and the rod's swap as well as `pour` and `fill` (`vk_edit_use.cpp:105-150`) [present] | closed | S |
 | The wand tool | `wand.cpp`, two anchors and a ghost | **re-checked 14 December**: closed, with one residual. `vk_edit_use.cpp:68-83` anchors the ghost from a use press and `:183-188` places it on a left click, and `vk_debug_marks.cpp:37` draws it. Residual closed 15 December: the wand picker menu (`vk_hud_wand.cpp`/`vk_hud_wand_input.cpp`) picks the build file | closed | S |
 | Shift-click transfer | `inventory_input.cpp:73-85, 234` | done, run 172: shift takes the press edge in `vk_hud_input.cpp` (cell -> pack, output -> craft-all, slot -> the other range) and arms the drag, which moves every slot the pointer enters; the rule is `src/ui/inventory_quick_move.hpp`, the screen's half `vk_hud_shift.cpp` | S |
@@ -106,8 +106,8 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 | Equip animation on a swap | `viewmodel.cpp:215`, 0.25 s ease | done: the equip clock and its ease are `vk_viewmodel.hpp:100-102` and `vk_viewmodel_pose.cpp:57` (`equip_`, `step_equip`, `dt / 0.25`), and a swap draws the old art first; the swap's own instant half landed too -- `note_instant_swap`/`instant_swap_` is `instant_swap_slot_`, so a rod's cast changes the held item with no equip (`vk_viewmodel.cpp`, `vk_scene_hand.cpp`) | closed | S |
 | F12 pose adjuster | `viewmodel_hud.cpp:60` | done, 14 December: the arithmetic was there with no caller (`vk_viewmodel_pose.cpp`: toggle, mode cycle, seven fields, readout). `vk_hud_pose.cpp` is the caller -- F12 opens it, `B` cycles ARM/BLOCK/ITEM/ITEM2/ITEM3, the digits 1-7 pick a field and Up/Down move it -- and the HUD draws its two lines (`vk_hud_pose.cpp`). V1's keys are its own, because the game's letters are the walk keys. Runs 203 and 204 | closed | S |
 | ITEM and ITEM3 poses | `viewmodel.hpp:225-227` | **re-checked 14 December**: closed. `Viewmodel::item_seat_z` lowers the seat's Z by the game's `kItem2ZDelta` -90 and `kItem3ZDelta` -40 (`vk_viewmodel_pose.cpp:25-47`) | closed | S |
-| Hand: shaped block, item sprite, arm skin | `viewmodel_item.cpp:240,258`, `viewmodel_arm.cpp:130` | **re-checked 14 December**: the item is an extruded sprite from the item layers (`vk_viewmodel.cpp:157-160, 335-342`), and the arm wears the player's skin atlas per pixel (`Viewmodel::set_skin`, `vk_viewmodel_setup.cpp:343`, `src/ui/arm_sleeve_uv.hpp`), so both of those are closed. A block in hand is its own collision boxes (`tools/vk/vk_viewmodel.cpp` asks `get_collision_boxes`), so that is closed too | closed | S |
-| Pose clone tool | `pose_clone_debug.hpp:17-19` | done, 14 December: `tools/vk/vk_pose_clone.*` is the body a clone needs -- a frozen copy of `ThirdPersonBody`'s pose with a bright cube at every rig joint (`render/pose_marker.hpp`) -- and the rules and rows are `ui/pose_clone_page.hpp`'s [present] | closed | M |
+| Hand: shaped block, item sprite, arm skin | `viewmodel_item.cpp:240,258`, `viewmodel_arm.cpp:130` | **re-checked 14 December**: the item is an extruded sprite from the item layers (`vk_viewmodel.cpp:157-160, 335-342`), and the arm wears the player's skin atlas per pixel (`Viewmodel::set_skin`, `vk_viewmodel_setup.cpp:343`, `src/ui/arm_sleeve_uv.hpp`), so both of those are closed. A block in hand is its own collision boxes (`src/client/player/vk_viewmodel.cpp` asks `get_collision_boxes`), so that is closed too | closed | S |
+| Pose clone tool | `pose_clone_debug.hpp:17-19` | done, 14 December: `src/client/player/vk_pose_clone.*` is the body a clone needs -- a frozen copy of `ThirdPersonBody`'s pose with a bright cube at every rig joint (`render/pose_marker.hpp`) -- and the rules and rows are `ui/pose_clone_page.hpp`'s [present] | closed | M |
 
 ## D. Editors
 
@@ -161,7 +161,7 @@ interaction, lighting/sky, meshing, inventory and crafting, mobs, audio/settings
 worldgen/streaming/save, then four more over the HUD's vitals and overlays, the window and the
 settings pages row by row, the boot/pause/death flow and the long tail of small systems -- each
 compared file by file past the shared-core shortcuts the first pass leaned on. A closing sweep
-enumerated every engine-free module in `src/` against `tools/vk` references and every `data/*.json`
+enumerated every engine-free module in `src/` against `src/client` references and every `data/*.json`
 against its loader on both sides. Most of the engine-free core is genuinely shared
 (`PlayerSim`, `mining.hpp`, `mining_progress.hpp`, `block_placement.cpp`, `item_drop_life.hpp`,
 `block_editor_raycast.cpp`, `DayNightCycle`, `fog_math.hpp`, `CloudLayerDetail`, the chunk generator,
@@ -245,7 +245,7 @@ favourite-page rows, the pause menu, the boot phases, the texture pack reader an
 ## How this was made, and what it does not prove
 
 Six read-only readers, one area each, each told to keep only rows with a file and line on both sides
-or an explicit "nothing does this in `tools/vk`" with its search; section F is four more readers on
+or an explicit "nothing does this in `src/client`" with its search; section F is four more readers on
 15 December, every row re-checked against the code before it was written (the caret, the ghost pulse,
 the hover highlight and the crosshair all looked like gaps to a reader and are not); section G is
 twelve readers on 15 December in two waves, one area each, also read-only -- and two of their

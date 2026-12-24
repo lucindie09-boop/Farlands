@@ -549,7 +549,7 @@ nearest twin for `anime` and `grain`, and every sampler prints its own line at s
 | 122 | `bin/vulkan_v1_release.exe --stream --chunks 8 --cam 0,-85,0,0,251.5 --novsync --novalidation --user <dir> --clock 1 --frames 120 --shot <bmp>` on the build before and after the change | 0 | `[v1] sampler: blocks mag=nearest min=nearest`, `[v1] sampler: ui mag=nearest min=nearest`, `[v1] sampler: post mag=linear min=linear`, `[v1] sampler: post_nearest mag=nearest min=nearest`. Distinct colours in one 80x80 face region: **1183 before, 12 after**, against the 221 colours in `assets/textures/blocks/grass_top.png`. The crop at 4x is `docs/v1-shots/grass-face-linear.png` and `grass-face-nearest.png` |
 | 123 | The same four fixed-camera shots from the same script, one fresh `--user` dir per scene, both builds: `grass` (`--cam 0,-85,0,0,251.5`), `water` (`--pond 2 --cam 0,-45,0,0,252`), `lod` (`--far --cam 0,-10,0,0,300`), `title` (`--launcher --cam 0,700,0`) | 0 | Pixels that changed: grass 685,457 of 746,496 (91.8%), water 642,124 (86.0%), LOD 333,644 (44.7%), title 134,504 (18.0%). The title's change is its see-through world: the rail's cards changed 29 pixels and the sky 0. `tools/v1_gallery.py --check` still matches the checklist; the gallery page lists pictures, it does not render scenes, so this diff is the shot set above |
 | 124 | `scons test`, `bin/run_tests.exe`, `py -3 tools/quick_check.py` | 0 | Suite `1344 of 1344 passed, 412,327 assertions`. `quick_check: 198 passed, 3 failed`: `test_mining`, `test_terrain_cache_writer` and `test_worldgen_loader` fail alone and pass in the suite, which is the state dependency the tool's own note names |
-| 125 | `grep -rin glfw tools/vk src SConstruct` | 0 | No match: nothing V1 builds or links mentions GLFW. The only `glfw` in the tree is `tools/check_headers.py`'s include path for the Godot extension's headers |
+| 125 | `grep -rin glfw src/client src SConstruct` | 0 | No match: nothing V1 builds or links mentions GLFW. The only `glfw` in the tree is `tools/check_headers.py`'s include path for the Godot extension's headers |
 
 ## The title's chat line and the hand
 
@@ -600,7 +600,7 @@ keeps that in its "rules with no caller" table, and the tool is P4's work.
 
 | # | Check | Exit | Result |
 |---|---|---|---|
-| 133 | `scons v1 v1release`, `scons gates`, `bin/run_tests.exe`, `scons docscheck` | 0 | `scons gates` was red on a file that arrived at 501 lines (`tools/vk/vk_ui_device.cpp`); one `std::printf` was re-wrapped and it is 500. Then the size, portability, engine-free, res-path and docs checks pass, and the suite passes |
+| 133 | `scons v1 v1release`, `scons gates`, `bin/run_tests.exe`, `scons docscheck` | 0 | `scons gates` was red on a file that arrived at 501 lines (`src/client/ui/vk_ui_device.cpp`); one `std::printf` was re-wrapped and it is 500. Then the size, portability, engine-free, res-path and docs checks pass, and the suite passes |
 
 ## P2: one model pipeline
 
@@ -611,7 +611,7 @@ bakes `player.glb` into a table at build time and draws the body from it.
 |---|---|---|---|
 | 134 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --mob goblin --cam 90,40,0,0,70 --frames 60 --user <dir> --shot <png>` | 0 | `[v1] mob: Goblin.obj -- 11 parts, 180 triangles ...` then `[v1] mob: Goblin.png 64x64, 180 of 180 triangles take its texel`: every triangle's uvs resolved and its colour is the PNG texel under the triangle's centre. The crop at 4x shows the goblin's greens, olive and brown together, where the old draw was one flat tint a part. One texel a triangle, not per-pixel sampling: the overlay's triangle path takes one colour |
 | 135 | `py -3 tools/bake_player_model.py` twice, then `bin/vulkan_v1_release.exe --stream --novsync --novalidation --player --third-person --cam 0,-5,0,9,2 --frames 60 --user <dir> --shot <png>` | 0 | The tool writes `src/render/player_model.hpp` from `assets/models/player.glb` and prints one line a part; two runs gave the same file (`md5 73502fd8...`). The run prints `[v1] body: player.glb's 6 parts, walk 0.00, phase 0.00, punch 0.00, held 1, at 0.00,0.00,0.00`, and the picture shows head, torso, two arms and two legs at the model's own boxes -- 2.0 blocks tall, head 0.5, torso 0.5 wide, arms and legs 0.25 -- instead of the hand-typed 1.8-block rig |
-| 136 | `scons v1 v1release`, `scons test`, `bin/run_tests.exe`, `scons gates` | 0 | The build links the new `tools/vk/vk_mobs_skin.cpp` and the generated header with no new warning. Suite `1354 of 1354 passed, 412,327 assertions` -- three more cases, the OBJ's `vt` ones. The gates pass |
+| 136 | `scons v1 v1release`, `scons test`, `bin/run_tests.exe`, `scons gates` | 0 | The build links the new `src/client/mobs/vk_mobs_skin.cpp` and the generated header with no new warning. Suite `1354 of 1354 passed, 412,327 assertions` -- three more cases, the OBJ's `vt` ones. The gates pass |
 
 What P2 does not close: the two clips. `Idle.anim` and `Run.anim` are Godot binary resources, so the
 pose is still `mob_rig`'s cosine and `walk_swing`'s blend, not a sample of the clips' keys; the
@@ -640,11 +640,11 @@ trace that was the tree's one `not started` row.
 | # | Command | Exit | Proves |
 |---|---|---|---|
 | 140 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --far-hole --far --cam 0,-20,0,0,70 --frames 60 --user <dir> --shot <png>` | 0 | `[v1] far hole: 493 px band filled, far plane 2304.00, fog 0.15 0.32 0.65`; a run without the flag prints `[v1] far hole: off`. The fill is one world quad at 0.9 of the far plane, hinged at the eye's height from the horizon down, drawn into the overlay's world batch after the sky. The same camera without it reads as sky continuing under the terrain strip; with it the band is a darker slab, so the pass is asked for by `--far-hole` alone and the row stays open on its colour |
-| 141 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --player --press W --cam 270,0,0,0,0 --mob goblin --frames 60000 --user <dir>` | 0 | `[v1] route: goblin gave up after 3.0 s, 7.6 blocks gained, reason 'no progress in 3 s' (1 this run)`: the give-up clock is `RouteGiveup` in `tools/vk/vk_mob_route.cpp`, three seconds without closing the gap drops the route and refuses the same head for two. No give-up in a 400-frame run: the clock counts 20 Hz ticks |
+| 141 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --player --press W --cam 270,0,0,0,0 --mob goblin --frames 60000 --user <dir>` | 0 | `[v1] route: goblin gave up after 3.0 s, 7.6 blocks gained, reason 'no progress in 3 s' (1 this run)`: the give-up clock is `RouteGiveup` in `src/client/mobs/vk_mob_route.cpp`, three seconds without closing the gap drops the route and refuses the same head for two. No give-up in a 400-frame run: the clock counts 20 Hz ticks |
 | 142 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --player --mob goblin --mob-kill --mob-spawn --frames 90000 --user <dir>` | 0 | `[v1] mob: goblin died at 3.50,245.02,0.50 -- 2 loot drops`; `[v1] loot: goblin walks 1.00 blocks by its route to the pile at 3.84,245.59,0.48`; `[v1] loot: goblin walked 0.66 blocks to the pile and took 4 item(s)`; `[v1] mob: goblin looted 4 pebble`; `[v1] mob: goblin throws the pebble back`. The walk is a route from the shared field, and the take still goes through `core/mob_loot`'s two reaches. A pile more than 2.0 blocks away is ignored (`goblin_config.hpp`'s `kLootIgnoreReach`), so a drop beside the body is the case a run shows |
 | 143 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --player --press W --cam 270,0,0,0,0 --mob goblin --frames 40000 --user <dir>` | 0 | `[v1] audio: 1 steps, 0 sounds played, clop at 0.35 of full`: the footfall clock fires on each leg's plant, and `sounds played` is 0 only because no run opens the device (`--audio`). The sound goes out through `play_at` from the feet, and the edit path's own sounds now do the same from the cell they changed. This run is also what found the body's walk: `body->velocity()` reads 0 while the sim walks, so the pose and the footfall read the ground the feet cover over a quarter second |
 | 144 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --frames 60 --debug-screen --user <dir> --shot <png>` | 0 | `[v1] locks: 139 waits, 7244 us worst` in the run log, and the P page's `Locks:` row reads `128 waits, 8121 us worst` in the picture instead of `-`. `[v1] monitors: Proc and Mem print a dash -- debug/system_stats* is not in V1's link (SConstruct shared_sources); the page says so` is the other two rows' reason |
-| 145 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --mob goblin --chunk-borders --frames 120 --user <dir> --shot <png>` | 0 | `[v1] nav trace: goblin mode 'wandering', 0 cells left, head 0,0,0, still 0.1 s in 3,245,0`: the trace is `tools/vk/vk_nav_trace.*`, a breadcrumb a frame off the crowd's own feet plus the route's cells left and its head. The amber wire boxes draw through the marks path, capped at 64 cells |
+| 145 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --mob goblin --chunk-borders --frames 120 --user <dir> --shot <png>` | 0 | `[v1] nav trace: goblin mode 'wandering', 0 cells left, head 0,0,0, still 0.1 s in 3,245,0`: the trace is `src/client/mobs/vk_nav_trace.*`, a breadcrumb a frame off the crowd's own feet plus the route's cells left and its head. The amber wire boxes draw through the marks path, capped at 64 cells |
 | 146 | `scons v1 v1release`, `scons gates`, `scons test`, `bin/run_tests.exe` | 0 | One build for the whole batch, after five agents wrote to disjoint files; the five gates pass; the suite is `1355 of 1355 passed, 412,327 assertions` |
 
 What P4 does not close: the far-hole fill's colour (the slab of run 140), the `Proc` and `Mem` rows
@@ -866,7 +866,7 @@ Three things the body got wrong, all in the boxes rather than in the numbers the
 ## Synthetic input (18 December)
 
 `--input seconds,Name[,hold]` and `--pointer seconds,x,y` inject timed key, mouse-button and pointer
-state through `Window` (`tools/vk/vk_input_script.*`); the backends OR it with the device's own
+state through `Window` (`src/client/platform/vk_input_script.*`); the backends OR it with the device's own
 state, so every reader sees it, including the HUD and menus, not only `ActionMap`. The script runs
 on the raw platform clock, so it also fires under a pinned `--clock`.
 
@@ -939,7 +939,7 @@ the summon itself landing in one frame, not steady state.
 
 The chunk and water passes no longer issue one `vkCmdDrawIndexed` and one 16-byte push per
 surface: each visible surface becomes a `VkDrawIndirectCommand` plus a 64-byte parameter entry
-(`tools/vk/vk_indirect.hpp`), and one `vkCmdDrawIndirect` per pass draws them all. The vertex
+(`src/client/render/vk_indirect.hpp`), and one `vkCmdDrawIndirect` per pass draws them all. The vertex
 shader has no vertex input state at all -- it reads the surface's slab buffer through the
 `slabs[]` descriptor array (set 2 binding 1) and decodes the four streams itself
 (`vertex_fetch.glslinc`), which is also the groundwork for GPU-driven culling. The far field
@@ -1598,7 +1598,7 @@ this tier on this terrain is low-single-digit percent of the frame.
 
 `flush()`'s drawable walk (~0.5-1.5 ms of the ~1-2 ms cull+emit, the largest
 single main-thread item from run 256's breakdown) was split into 32 index
-slices walked by a small persistent pool (`tools/vk/vk_walk_pool.hpp`,
+slices walked by a small persistent pool (`src/client/render/vk_walk_pool.hpp`,
 mutex+cv+atomics, the caller participates too). The split is safe because
 every decision is per drawable: params/command regions are append-only with
 atomic cursors whose reserved slots each owner writes before the join,
@@ -1910,7 +1910,7 @@ is not a measurable cost at this frame rate on this machine, so
 independent flip buys nothing here.
 
 **Presenter thread shipped.** `vkQueuePresentKHR` now runs on a worker
-(`tools/vk/vk_presenter.*`): `end_frame` posts (swapchain, semaphore,
+(`src/client/render/vk_presenter.*`): `end_frame` posts (swapchain, semaphore,
 image) and the VkResult is polled one frame later in `begin_frame`,
 where OUT_OF_DATE/SUBOPTIMAL still set the rebuild flag before that
 frame's acquire. Every swapchain-touching call is serialized on one
@@ -2315,7 +2315,7 @@ V1's mob routes moved off the frame thread onto the engine-free
 smoothed waypoints) on `vk_stream`'s `ThreadPool`, a `NavFieldService`
 shared crowd field tried first on every ask, and a per-frame drain of
 finished jobs into each body's `route_job` mailbox
-(`tools/vk/vk_mob_paths.cpp`). `kRoutesPerFrame`/`route_budget_left()`
+(`src/client/mobs/vk_mob_paths.cpp`). `kRoutesPerFrame`/`route_budget_left()`
 are gone; the chase/stroll/loot asks submit and the body keeps its old
 route until the answer lands.
 
@@ -2404,7 +2404,7 @@ scripted probes produced the lines.
 Auditing the two remaining "mob" substitutes in `docs/v1-open.md`
 turned up that both rows described a client that no longer exists:
 
-- **Draw path.** `Mobs::draw_parts` (`tools/vk/vk_mobs_draw.cpp`) feeds
+- **Draw path.** `Mobs::draw_parts` (`src/client/mobs/vk_mobs_draw.cpp`) feeds
   `SkinPass::add_mob_instance` one instance record per body (per-part
   pose matrices plus light/layer) and the instanced vertex stage
   (`shaders/skin_instanced.vert`) transforms and shades every vertex
@@ -2413,7 +2413,7 @@ turned up that both rows described a client that no longer exists:
   (`vk_scene_setup.hpp:47`), never null, so every mob with a loaded
   skin takes this path; only a model whose PNG fails to load falls
   back to the flat overlay.
-- **Skin `.mtl`.** `load_mob_skin` (`tools/vk/vk_mobs_skin.hpp`) reads
+- **Skin `.mtl`.** `load_mob_skin` (`src/client/mobs/vk_mobs_skin.hpp`) reads
   the PNG beside the OBJ -- which is also all the game reads, since
   neither `Goblin2.mtl` nor `zombie_atlas.mtl` ships in the tree
   (the OBJs' `mtllib` lines point at files that do not exist; Godot's
@@ -2530,7 +2530,7 @@ rows remain.
 
 ### The SDL3 window backend builds and runs (run 278)
 
-`VK_WINDOW=sdl scons v1release` now compiles `tools/vk/vk_window_sdl.cpp`
+`VK_WINDOW=sdl scons v1release` now compiles `src/client/platform/vk_window_sdl.cpp`
 against SDL 3.4.22 (`C:/SDL3-devel-3.4.22-VC/SDL3-3.4.22`, overridable with
 `SDL3_DIR`). The file had been written against an older SDL3 surface and
 failed on four names: `SDL_SetMainReady` is gone (`SDL_MAIN_HANDLED`

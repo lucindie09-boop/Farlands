@@ -177,7 +177,7 @@ Most of what it needs already exists:
 - **Build pattern.** The `tools/*` programs link `shared_objects` with no Godot; V1 follows them.
 
 **The trap, as a constraint:** `SConstruct` globs `src/*/*.cpp` into the extension, so a Vulkan backend
-under `src/` would break the Godot build. V1 lives under `tools/vk/` and is named only in its own
+under `src/` would break the Godot build. V1 lives under `src/client/` and is named only in its own
 `Program()`.
 
 **The split**, done only after the orchestrator writes the shared interface header first:
@@ -200,7 +200,7 @@ scene tree.
 
 ## Wave 3, V1 done (2026-12-08)
 
-`tools/vk/` builds `bin/vulkan_v1.exe` against the installed Vulkan SDK (1.4.363.1: headers,
+`src/client/` builds `bin/vulkan_v1.exe` against the installed Vulkan SDK (1.4.363.1: headers,
 `vulkan-1.lib`, `glslc`) and **GLFW 3.5.1's own sources** -- the source tree is what is installed, there is
 no prebuilt library and no CMake in this toolchain, so `SConstruct` compiles its Win32 backend and the
 platform-neutral files directly. Both dependencies are external, so the target is skipped with a notice

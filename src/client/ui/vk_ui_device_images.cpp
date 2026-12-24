@@ -7,8 +7,8 @@
 #include "src/client/ui/vk_ui_atlas.hpp"
 #include "src/client/ui/vk_ui_device_internal.hpp"
 
-#include "tools/vk/vk_context.hpp"
-#include "tools/vk/vk_texture_sources.hpp"
+#include "src/client/render/vk_context.hpp"
+#include "src/client/render/vk_texture_sources.hpp"
 #include "src/client/ui/vk_ui_font.hpp"
 
 #include "ui/colour_wheel.hpp"

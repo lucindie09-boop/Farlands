@@ -5,7 +5,7 @@ colored lighting, day/night cycle, distance LOD, fluids, mobs, inventory and cra
 
 ![Farlands — the standalone Vulkan client](docs/v1-shots/world-sea.png)
 
-The game is a **standalone Vulkan client** (`tools/vk/`, built to
+The game is a **standalone Vulkan client** (`src/client/`, built to
 `bin/vulkan_v1.exe`) — no engine, no GDScript, just the window and the GPU. The original
 Godot 4 + C++ GDExtension implementation was removed once the port was finished;
 [docs/v1-open.md](docs/v1-open.md) lists what still differs from it.
@@ -37,7 +37,7 @@ liquid/mob rules are in [GAME.md](GAME.md) and [docs/](docs/README.md).
 
 ## Layout
 
-- `tools/vk/` — the Vulkan client (window, renderer, HUD, input)
+- `src/client/` — the Vulkan client (window, renderer, HUD, input)
 - `src/` — the engine-free core the client and the tests link: worldgen, chunk world,
   meshing, lighting, fluids, pathfinding, inventory, mobs
 - `data/` — every tunable: blocks, items, recipes, mobs, biomes, terrain, shaders

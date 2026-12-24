@@ -18,7 +18,7 @@
 #include "core/mob_swim.hpp"
 #include "engine/collision_resolver.hpp"
 #include "engine/player_damage.hpp"
-#include "tools/vk/vk_items.hpp"
+#include "src/client/render/vk_items.hpp"
 #include "src/client/player/vk_player.hpp"
 
 #include <algorithm>

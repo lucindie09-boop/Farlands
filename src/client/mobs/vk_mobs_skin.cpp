@@ -1,6 +1,6 @@
 #include "src/client/mobs/vk_mobs_skin.hpp"
 
-#include "tools/vk/vk_texture_sources.hpp"
+#include "src/client/render/vk_texture_sources.hpp"
 
 #include <cmath>
 #include <cstdio>

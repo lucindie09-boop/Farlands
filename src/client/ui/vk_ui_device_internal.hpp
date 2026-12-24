@@ -5,7 +5,7 @@
 // loader lives in vk_skin_pass_internal.hpp already, so this header holds what only the
 // UI pass uploads -- the staging-buffer image upload and the queue-family pick it needs.
 
-#include "tools/vk/vk_context.hpp"
+#include "src/client/render/vk_context.hpp"
 
 #include <vulkan/vulkan.h>
 

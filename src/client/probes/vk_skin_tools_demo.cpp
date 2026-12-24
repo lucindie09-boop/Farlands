@@ -4,7 +4,7 @@
 // `render/skin_paint.hpp` (the pass); the draw half, `draw_skin_grid`, stays in
 // vk_skin_tools.cpp.
 
-#include "tools/vk/probes/probes.hpp"
+#include "src/client/probes/probes.hpp"
 
 #include "render/skin_uv_overlay.hpp"
 #include "src/client/makers/vk_skin.hpp"

@@ -2,7 +2,7 @@
 // responsibility: vk_menu.cpp owns the rows and the keys, vk_menu_page.cpp owns the geometry,
 // and this file draws.
 //
-// The rows go through `tools/vk/vk_widgets.*`: the same widget look every screen that takes a
+// The rows go through `src/client/ui/vk_widgets.*`: the same widget look every screen that takes a
 // pointer will use. Hover, the toggle's switch and the slider's track are one implementation
 // rather than a fourth copy in this file, and the Chinese-box text placement is the settings
 // screens' own (shadow first, then the line).

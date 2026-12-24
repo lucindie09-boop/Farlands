@@ -13,7 +13,7 @@
 #include "src/client/player/vk_viewmodel_rig.hpp"
 
 #include "core/item_registry.hpp"
-#include "tools/vk/vk_texture_sources.hpp"
+#include "src/client/render/vk_texture_sources.hpp"
 
 #include <cstdio>
 #include <string>

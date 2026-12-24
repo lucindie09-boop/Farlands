@@ -3,16 +3,16 @@
 // window is created here; a flag that reaches the end of the chain is not a probe, and the
 // run says so and exits nonzero rather than silently doing nothing.
 
-#include "tools/vk/probes/probes.hpp"
-#include "tools/vk/probes/vk_seam_probe.hpp"
+#include "src/client/probes/probes.hpp"
+#include "src/client/probes/vk_seam_probe.hpp"
 
 #include "src/client/makers/vk_block_maker.hpp"
 #include "src/client/makers/vk_block_tools.hpp"
-#include "tools/vk/vk_blocks.hpp"
+#include "src/client/render/vk_blocks.hpp"
 #include "src/client/mobs/vk_crowd.hpp"
 #include "src/client/mobs/vk_dummy.hpp"
 #include "src/client/player/vk_edit.hpp"
-#include "tools/vk/vk_far_hole_camera.hpp"
+#include "src/client/render/vk_far_hole_camera.hpp"
 #include "src/client/ui/vk_hud.hpp"
 #include "src/client/platform/vk_launch_dir.hpp"
 #include "src/client/ui/vk_launcher.hpp"
@@ -29,9 +29,9 @@
 #include "src/client/platform/vk_options.hpp"
 #include "src/client/player/vk_paste.hpp"
 #include "src/client/player/vk_pose_tools.hpp"
-#include "tools/vk/vk_post_shaders.hpp"
-#include "tools/vk/vk_scene.hpp"
-#include "tools/vk/vk_scene_session.hpp"
+#include "src/client/render/vk_post_shaders.hpp"
+#include "src/client/render/vk_scene.hpp"
+#include "src/client/render/vk_scene_session.hpp"
 #include "src/client/makers/vk_skin.hpp"
 #include "src/client/makers/vk_skin_maker.hpp"
 #include "src/client/makers/vk_skin_tools.hpp"

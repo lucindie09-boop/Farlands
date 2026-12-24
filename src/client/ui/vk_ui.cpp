@@ -3,8 +3,8 @@
 
 #include "src/client/ui/vk_ui.hpp"
 
-#include "tools/vk/vk_context.hpp"
-#include "tools/vk/vk_texture_sources.hpp"
+#include "src/client/render/vk_context.hpp"
+#include "src/client/render/vk_texture_sources.hpp"
 
 #include "ui/inventory_effects.hpp"
 

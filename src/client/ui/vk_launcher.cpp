@@ -9,7 +9,7 @@
 #include "src/client/makers/vk_maker_rows.hpp"
 #include "src/client/ui/vk_menu_shaders.hpp"
 #include "src/client/platform/vk_options.hpp"
-#include "tools/vk/vk_scene.hpp"
+#include "src/client/render/vk_scene.hpp"
 #include "src/client/ui/vk_widgets.hpp"
 #include "src/client/platform/vk_window.hpp"
 

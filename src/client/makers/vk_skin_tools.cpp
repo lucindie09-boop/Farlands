@@ -2,7 +2,7 @@
 // `render/skin_uv_overlay.hpp` (the grid) and `ui/skin_maker_page.hpp` (the page's rows,
 // swatches and gallery); this file only draws the grid. The print half -- the page's rows,
 // swatches and one stroke with each paint tool -- is `--skin-tools-demo`, a probe in
-// tools/vk/probes/vk_skin_tools_demo.cpp, with no window and no GPU.
+// src/client/probes/vk_skin_tools_demo.cpp, with no window and no GPU.
 
 #include "src/client/makers/vk_skin_tools.hpp"
 

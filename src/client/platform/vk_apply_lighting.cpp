@@ -6,8 +6,8 @@
 
 #include "src/client/platform/vk_apply.hpp"
 
-#include "tools/vk/vk_clouds.hpp"
-#include "tools/vk/vk_environment.hpp"
+#include "src/client/render/vk_clouds.hpp"
+#include "src/client/render/vk_environment.hpp"
 
 #include <cstddef>
 #include <cstdio>

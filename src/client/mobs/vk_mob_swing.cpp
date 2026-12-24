@@ -6,7 +6,7 @@
 
 #include "core/mob_behavior.hpp"
 #include "engine/player_damage.hpp"
-#include "tools/vk/vk_scene.hpp"
+#include "src/client/render/vk_scene.hpp"
 
 #include <cmath>
 #include <cstdio>

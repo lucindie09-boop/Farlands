@@ -4,7 +4,7 @@
 // `settings_categories.hpp`, `shaders_page.hpp`); this file is what a screen needs around them --
 // the page's rows read through one place, the filter's cached answer, the rail's entries and the
 // jump that moves the body. The headless demo that prints the same answers is a probe now:
-// `tools/vk/probes/vk_brief41_demo.cpp`.
+// `src/client/probes/vk_brief41_demo.cpp`.
 //
 // The Shaders page is the one page the static table cannot hold: its rows are the file's strings,
 // so they live in the menu and are appended after the last static page. Every reader of a page's

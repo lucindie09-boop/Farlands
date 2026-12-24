@@ -6,7 +6,7 @@
 // meant to have.
 //
 // It lives in `src/render` because two programs run it and neither is a node: the game's
-// `CloudLayer` calls it on its generation thread, and V1 (`tools/vk/vk_clouds.cpp`) links
+// `CloudLayer` calls it on its generation thread, and V1 (`src/client/render/vk_clouds.cpp`) links
 // this file rather than writing a second noise field, so the clouds V1 draws are the ones
 // the game draws. Nothing here includes a Godot header: the hash the original took from
 // `HashMapHasherDefault` is copied into the `.cpp` beside this file, arithmetic and all.

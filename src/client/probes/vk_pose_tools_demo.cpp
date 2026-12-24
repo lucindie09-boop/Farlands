@@ -2,7 +2,7 @@
 // rules, printed -- with no window and no device. The draw half (the marker boxes and the
 // trace's small boxes) stays in vk_pose_tools.cpp.
 
-#include "tools/vk/probes/probes.hpp"
+#include "src/client/probes/probes.hpp"
 
 #include "engine/dummy_knockback.hpp"
 #include "src/client/player/vk_pose_clone.hpp"

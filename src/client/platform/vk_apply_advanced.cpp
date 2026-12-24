@@ -25,8 +25,8 @@
 
 #include "src/client/platform/vk_apply.hpp"
 
-#include "tools/vk/vk_environment.hpp"
-#include "tools/vk/vk_stream.hpp"
+#include "src/client/render/vk_environment.hpp"
+#include "src/client/render/vk_stream.hpp"
 
 #include <cstddef>
 #include <cstdio>

@@ -2,17 +2,17 @@
 // and their defaults, the sheen band and the section shadow, the world bend, and the chat's
 // own answers to `/squish` and `/testicons` (the second of which writes real PNGs into
 // `user/icons`). This used to be `run_brief42_demo` and its file-local printers in
-// `tools/vk/vk_post_shaders.cpp`; as a probe they live in the probes binary, so the game
+// `src/client/render/vk_post_shaders.cpp`; as a probe they live in the probes binary, so the game
 // carries no demo code.
 
-#include "tools/vk/probes/probes.hpp"
+#include "src/client/probes/probes.hpp"
 
-#include "tools/vk/vk_post_shaders.hpp"
+#include "src/client/render/vk_post_shaders.hpp"
 
 #include "core/block_types.hpp"
 #include "core/inventory.hpp"
 #include "render/screen_effect_passes.hpp"
-#include "tools/vk/vk_blocks.hpp"
+#include "src/client/render/vk_blocks.hpp"
 #include "src/client/ui/vk_chat.hpp"
 #include "src/client/ui/vk_chat_world.hpp"
 #include "ui/sheen_math.hpp"

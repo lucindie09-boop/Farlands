@@ -2,14 +2,14 @@
 
 #include "src/client/player/vk_paste.hpp"
 
-#include "tools/vk/vk_ghost.hpp"
+#include "src/client/render/vk_ghost.hpp"
 
 #include "core/platform.hpp"
 #include "schematic/mc_palette.hpp"
-#include "tools/vk/vk_blocks.hpp"
+#include "src/client/render/vk_blocks.hpp"
 #include "src/client/player/vk_edit.hpp"
 #include "src/client/platform/vk_options.hpp"
-#include "tools/vk/vk_scene.hpp"
+#include "src/client/render/vk_scene.hpp"
 #include "world/block_editor.hpp"
 
 #include <cstdio>

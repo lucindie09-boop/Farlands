@@ -3,8 +3,8 @@
 
 #include "src/client/player/vk_viewmodel.hpp"
 
-#include "tools/vk/vk_context.hpp"
-#include "tools/vk/vk_pipeline.hpp"
+#include "src/client/render/vk_context.hpp"
+#include "src/client/render/vk_pipeline.hpp"
 #include "src/client/player/vk_viewmodel_internal.hpp"
 #include "src/client/player/vk_viewmodel_rig.hpp"
 

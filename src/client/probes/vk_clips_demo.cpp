@@ -2,7 +2,7 @@
 // at five speeds, printed -- with no window and no world. This is vk_crowd.cpp whole: the
 // demo was all it held, helpers and all.
 
-#include "tools/vk/probes/probes.hpp"
+#include "src/client/probes/probes.hpp"
 
 #include "src/client/mobs/vk_crowd.hpp"
 

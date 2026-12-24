@@ -3,7 +3,7 @@
 #include "src/client/ui/vk_overlay_internal.hpp"
 
 #include "core/mining_progress.hpp"
-#include "tools/vk/vk_texture_sources.hpp"
+#include "src/client/render/vk_texture_sources.hpp"
 
 #include <cstdio>
 #include <string>

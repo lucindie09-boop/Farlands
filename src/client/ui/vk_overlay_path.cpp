@@ -4,7 +4,7 @@
 
 #include "src/client/ui/vk_overlay.hpp"
 
-#include "tools/vk/vk_context.hpp"
+#include "src/client/render/vk_context.hpp"
 #include "src/client/ui/vk_overlay_internal.hpp"
 
 #include <cstdio>

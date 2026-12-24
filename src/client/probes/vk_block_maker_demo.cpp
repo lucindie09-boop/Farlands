@@ -9,7 +9,7 @@
 
 #include "src/client/makers/vk_png_write.hpp"
 #include "src/client/makers/vk_skin_maker_internal.hpp"
-#include "tools/vk/vk_texture_sources.hpp"
+#include "src/client/render/vk_texture_sources.hpp"
 
 #include <array>
 #include <cstdint>

@@ -5,10 +5,10 @@
 #include "core/chunk_map.hpp"
 #include "core/light_packing.hpp"
 #include "mesh/mesh_builder_types.hpp"
-#include "tools/vk/vk_context.hpp"
-#include "tools/vk/vk_pipeline.hpp"
+#include "src/client/render/vk_context.hpp"
+#include "src/client/render/vk_pipeline.hpp"
 #include "src/client/makers/vk_skin_pass_internal.hpp"
-#include "tools/vk/vk_texture_mips.hpp"
+#include "src/client/render/vk_texture_mips.hpp"
 
 #include <algorithm>
 #include <cmath>

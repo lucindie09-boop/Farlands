@@ -1,6 +1,6 @@
 // The GLFW backend of the window seam (vk_window.hpp).
 //
-// This is the only file in tools/vk that includes a GLFW header. Everything else
+// This is the only file in src/client that includes a GLFW header. Everything else
 // asks `vk1::Window` and never learns which library is underneath; an SDL3
 // backend would be the second file of this shape.
 

@@ -1,6 +1,6 @@
 // Brief 44's pose adapters: the clone's pivot markers and the path debug's trace. See
 // vk_pose_tools.hpp. The demo that prints the rules is `--pose-tools-demo`, a probe in
-// tools/vk/probes/vk_pose_tools_demo.cpp.
+// src/client/probes/vk_pose_tools_demo.cpp.
 
 #include "src/client/player/vk_pose_tools.hpp"
 

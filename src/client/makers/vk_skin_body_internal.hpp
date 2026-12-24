@@ -6,7 +6,7 @@
 // vk_skin.cpp's anonymous namespace when the pick needed the same geometry; the text
 // is the same, `inline` because a header cannot hold an anonymous namespace's copy.
 
-#include "tools/vk/vk_ui.hpp"
+#include "src/client/ui/vk_ui.hpp"
 
 #include "core/skin_pixels.hpp"
 

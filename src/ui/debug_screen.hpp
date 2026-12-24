@@ -13,7 +13,7 @@
 // the right column ending at the right margin with its rows mirrored
 // (`debug_screen_report.cpp`). This header is that shape and nothing else: the section
 // order, the rows each one holds, the columns' x positions and the line pitch at 1x. The
-// drawing and the numbers are `tools/vk/vk_hud_debug.cpp`'s.
+// drawing and the numbers are `src/client/ui/vk_hud_debug.cpp`'s.
 //
 // Engine-free on purpose, so a test can pin the order a reader sees -- a section that moved is
 // a reading that now says something else.

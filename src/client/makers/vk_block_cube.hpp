@@ -17,7 +17,7 @@
 // is affine in its position.
 // -----------------------------------------------------------------------------
 
-#include "tools/vk/vk_ui.hpp"
+#include "src/client/ui/vk_ui.hpp"
 
 #include "core/skin_pixels.hpp"
 

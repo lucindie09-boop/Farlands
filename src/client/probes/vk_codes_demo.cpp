@@ -1,12 +1,12 @@
 // `--export-codes`: the crosshair's (`FC-`) and the block outline's (`FO-`) share codes, each
 // exported from the menu's own tables and imported back, printed with no window and no world.
-// This used to be `run_codes_demo` in `tools/vk/vk_menu_codes.cpp`; as a probe it lives in
+// This used to be `run_codes_demo` in `src/client/ui/vk_menu_codes.cpp`; as a probe it lives in
 // the probes binary, so the game carries no demo code.
 
 #include "tools/vk/probes/probes.hpp"
 
-#include "tools/vk/vk_menu.hpp"
-#include "tools/vk/vk_menu_codes.hpp"
+#include "src/client/ui/vk_menu.hpp"
+#include "src/client/ui/vk_menu_codes.hpp"
 
 #include <cstddef>
 #include <cstdio>

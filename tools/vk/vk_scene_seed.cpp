@@ -2,8 +2,8 @@
 
 #include "tools/vk/vk_scene_seed.hpp"
 
-#include "tools/vk/vk_hud.hpp"
-#include "tools/vk/vk_menu.hpp"
+#include "src/client/ui/vk_hud.hpp"
+#include "src/client/ui/vk_menu.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_scene_session.hpp"
 

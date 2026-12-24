@@ -4,7 +4,7 @@
 
 #include "tools/vk/vk_pose_tools.hpp"
 
-#include "tools/vk/vk_overlay.hpp"
+#include "src/client/ui/vk_overlay.hpp"
 
 #include <cstdint>
 #include <vector>

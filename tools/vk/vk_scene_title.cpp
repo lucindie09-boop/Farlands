@@ -3,7 +3,7 @@
 #include "tools/vk/vk_scene_title.hpp"
 
 #include "tools/vk/vk_items.hpp"
-#include "tools/vk/vk_launcher.hpp"
+#include "src/client/ui/vk_launcher.hpp"
 #include "tools/vk/vk_scene.hpp"
 #include "tools/vk/vk_stream.hpp"
 

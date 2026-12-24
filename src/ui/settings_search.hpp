@@ -18,7 +18,7 @@
 //     about the same walk, so they are computed here rather than by the caller.
 //
 // What V1 does not have: the search field's own widget, the deferred re-sort of the pane and the
-// re-fit of the section plates. Those are the adapter's, and `tools/vk/vk_menu_search.cpp` keeps
+// re-fit of the section plates. Those are the adapter's, and `src/client/ui/vk_menu_search.cpp` keeps
 // them.
 // -----------------------------------------------------------------------------
 

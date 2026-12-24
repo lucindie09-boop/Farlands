@@ -6,7 +6,7 @@
 #include "core/item_pose_table.hpp"
 #include "core/viewmodel_meshes.hpp"
 #include "render/player_grip.hpp"
-#include "tools/vk/vk_item_art.hpp"
+#include "src/client/ui/vk_item_art.hpp"
 
 #include <algorithm>
 #include <cmath>

@@ -1,12 +1,12 @@
 // `--brief41-demo`: the settings filter, the section rail and the Shaders page, printed with
-// no window and no GPU. This used to be `run_brief41_demo` in `tools/vk/vk_menu_search.cpp`;
+// no window and no GPU. This used to be `run_brief41_demo` in `src/client/ui/vk_menu_search.cpp`;
 // as a probe it lives in the probes binary, so the game carries no demo code.
 
 #include "tools/vk/probes/probes.hpp"
 
-#include "tools/vk/vk_menu.hpp"
-#include "tools/vk/vk_menu_internal.hpp"
-#include "tools/vk/vk_menu_search.hpp"
+#include "src/client/ui/vk_menu.hpp"
+#include "src/client/ui/vk_menu_internal.hpp"
+#include "src/client/ui/vk_menu_search.hpp"
 
 #include "core/json_file.hpp"
 #include "ui/settings_categories.hpp"

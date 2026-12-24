@@ -2,7 +2,7 @@
 
 #include "src/client/makers/vk_skin_body_internal.hpp"
 #include "tools/vk/vk_texture_sources.hpp"
-#include "tools/vk/vk_ui.hpp"
+#include "src/client/ui/vk_ui.hpp"
 #include "ui/inventory_layout.hpp"
 
 #include <algorithm>

@@ -22,7 +22,7 @@
 
 #include "src/client/makers/vk_block_cube.hpp"
 #include "src/client/makers/vk_colour_picker.hpp"
-#include "tools/vk/vk_ui.hpp"
+#include "src/client/ui/vk_ui.hpp"
 #include "src/client/makers/vk_skin_paint.hpp"
 
 #include "ui/widgets.hpp"

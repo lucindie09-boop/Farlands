@@ -9,7 +9,7 @@
 // sweeping along an axis at about 42 degrees) and `section_shadow.gdshader` (the inventory's
 // drop shadow, measured in the section's own pixels inside a scrolling rect). Both are
 // fragment shaders over a node's rect; V1 has no node tree, so the marks are quads pushed
-// into the overlay (`tools/vk/vk_overlay_marks.cpp`) and this header is what decides where
+// into the overlay (`src/client/ui/vk_overlay_marks.cpp`) and this header is what decides where
 // they go and how strong they are.
 //
 // What V1's version does not carry: the game's band is two octaves of value noise on its

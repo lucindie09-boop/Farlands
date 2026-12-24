@@ -15,7 +15,7 @@
 // instead of keeping a third copy of the rig.
 // -----------------------------------------------------------------------------
 
-#include "tools/vk/vk_ui.hpp"
+#include "src/client/ui/vk_ui.hpp"
 
 #include "core/block_types.hpp"
 

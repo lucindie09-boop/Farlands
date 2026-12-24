@@ -9,7 +9,7 @@
 // Engine-free by construction: the input is `farlands::ui::Input` from
 // `widgets.hpp`, the same struct the pause menu and the settings rows take, so a
 // test, `--launcher-demo` and the frame loop drive one code path. Drawing lives in
-// `tools/vk/vk_launcher.cpp`; this file has no colour and no pixel.
+// `src/client/ui/vk_launcher.cpp`; this file has no colour and no pixel.
 //
 // Two facts decide the shape:
 //
@@ -19,7 +19,7 @@
 //     and Delete are deliberately absent: a wipe races the exit flush, so the owner
 //     decides what those mean (see the report).
 //   * Settings are the game's own screen (`src/godot_bindings/settings_menu.cpp` in
-//     the game, `tools/vk/vk_menu.cpp` here), so pressing SETTINGS reports that it
+//     the game, `src/client/ui/vk_menu.cpp` here), so pressing SETTINGS reports that it
 //     was asked for and this file does not draw a second settings list.
 //
 // The rows are the five docs/main-menu.md allows, in its order: the primary action

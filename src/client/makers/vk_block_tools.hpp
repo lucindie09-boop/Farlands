@@ -18,7 +18,7 @@
 
 #include "render/wand_ghost.hpp"
 #include "schematic/paste_plan.hpp"
-#include "tools/vk/vk_ui.hpp"
+#include "src/client/ui/vk_ui.hpp"
 
 #include <cstdint>
 #include <string>

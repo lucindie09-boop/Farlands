@@ -7,7 +7,7 @@
 
 #include "tools/vk/vk_apply.hpp"
 
-#include "tools/vk/vk_overlay.hpp"
+#include "src/client/ui/vk_overlay.hpp"
 
 #include <cstddef>
 #include <cstdio>

@@ -7,10 +7,10 @@
 // painters both halves use. Split out at the line cap.
 // -----------------------------------------------------------------------------
 
-#include "tools/vk/vk_hud_internal.hpp"
-#include "tools/vk/vk_ui.hpp"
-#include "tools/vk/vk_ui_font.hpp"
-#include "tools/vk/vk_widgets.hpp"
+#include "src/client/ui/vk_hud_internal.hpp"
+#include "src/client/ui/vk_ui.hpp"
+#include "src/client/ui/vk_ui_font.hpp"
+#include "src/client/ui/vk_widgets.hpp"
 
 #include "ui/liquid_lab_panel.hpp"
 #include "ui/widgets.hpp"

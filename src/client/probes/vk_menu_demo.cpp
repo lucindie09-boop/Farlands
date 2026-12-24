@@ -14,9 +14,9 @@
 // Tools, the page walk's clamp, a shader's own page, a binding's armed capture, the footer's
 // focus order and the menu's frame-cap floor.
 
-#include "tools/vk/vk_menu.hpp"
+#include "src/client/ui/vk_menu.hpp"
 
-#include "tools/vk/vk_menu_internal.hpp"
+#include "src/client/ui/vk_menu_internal.hpp"
 #include "ui/ui_scale.hpp"
 
 #include <cstdio>

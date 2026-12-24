@@ -7,7 +7,7 @@
 #include "src/client/makers/vk_skin_tools.hpp"
 
 #include "render/skin_uv_overlay.hpp"
-#include "tools/vk/vk_ui.hpp"
+#include "src/client/ui/vk_ui.hpp"
 
 #include <cstdint>
 

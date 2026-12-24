@@ -13,8 +13,8 @@
 #include "core/inventory.hpp"
 #include "render/screen_effect_passes.hpp"
 #include "tools/vk/vk_blocks.hpp"
-#include "tools/vk/vk_chat.hpp"
-#include "tools/vk/vk_chat_world.hpp"
+#include "src/client/ui/vk_chat.hpp"
+#include "src/client/ui/vk_chat_world.hpp"
 #include "ui/sheen_math.hpp"
 
 #include <cstdint>

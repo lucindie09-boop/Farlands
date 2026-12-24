@@ -16,7 +16,7 @@
 // -----------------------------------------------------------------------------
 
 #include "tools/vk/vk_clouds.hpp"
-#include "tools/vk/vk_hud.hpp"
+#include "src/client/ui/vk_hud.hpp"
 #include "tools/vk/vk_water.hpp"
 
 #include <string>

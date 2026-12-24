@@ -1,7 +1,7 @@
 // `--launcher-demo`: see vk_launcher.hpp. The title's pointer and key script through
 // `Launcher::update`, printed step by step; no window and no GPU.
 
-#include "tools/vk/vk_launcher.hpp"
+#include "src/client/ui/vk_launcher.hpp"
 #include "tools/vk/vk_scene_title.hpp"
 
 #include <cstdio>

@@ -8,7 +8,7 @@
 
 #include "src/client/makers/vk_skin_maker_internal.hpp"
 
-#include "tools/vk/vk_hud_internal.hpp"
+#include "src/client/ui/vk_hud_internal.hpp"
 #include "src/client/makers/vk_maker_rows.hpp"
 #include "src/client/makers/vk_png_write.hpp"
 #include "src/client/makers/vk_skin.hpp"

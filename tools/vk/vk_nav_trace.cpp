@@ -6,7 +6,7 @@
 #include "tools/vk/vk_ghost.hpp"
 #include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_nav_trace_internal.hpp"
-#include "tools/vk/vk_overlay.hpp"
+#include "src/client/ui/vk_overlay.hpp"
 
 #include <algorithm>
 #include <chrono>

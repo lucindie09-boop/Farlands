@@ -22,7 +22,7 @@
 // again, once per section and with the fill left on (`section_shadow.gdshader`: alpha 0.3375, a
 // 10-unit blur, a 2-unit drop, a 6-unit corner, and the rows stand on the plate).
 //
-// V1 has no shaders on the HUD's batch, so `tools/vk/vk_hud_inventory_effects.cpp` tessellates
+// V1 has no shaders on the HUD's batch, so `src/client/ui/vk_hud_inventory_effects.cpp` tessellates
 // these two falloffs into rings: the alpha here is what each ring is coloured with, and this
 // header is what a test or a demo can hold without a frame.
 // -----------------------------------------------------------------------------

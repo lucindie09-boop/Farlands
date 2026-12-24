@@ -7,7 +7,7 @@
 // work out from the table -- three rows moved, and every one of them has a hook now that
 // the General, Gui and Lighting pages are wired.
 
-#include "tools/vk/vk_menu_apply.hpp"
+#include "src/client/ui/vk_menu_apply.hpp"
 
 #include "tools/vk/vk_apply.hpp"
 #include "tools/vk/vk_platform.hpp"

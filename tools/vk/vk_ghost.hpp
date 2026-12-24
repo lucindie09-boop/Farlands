@@ -14,7 +14,7 @@
 // -----------------------------------------------------------------------------
 
 #include "core/base_types.hpp"
-#include "tools/vk/vk_overlay.hpp"
+#include "src/client/ui/vk_overlay.hpp"
 
 #include <cstdint>
 

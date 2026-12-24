@@ -6,7 +6,7 @@
 #include "tools/vk/probes/probes.hpp"
 
 #include "tools/vk/vk_blocks.hpp"
-#include "tools/vk/vk_hud.hpp"
+#include "src/client/ui/vk_hud.hpp"
 
 #include "core/block_types.hpp"
 #include "ui/inventory_layout.hpp"

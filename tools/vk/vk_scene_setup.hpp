@@ -11,7 +11,7 @@
 #include "tools/vk/vk_hiz.hpp"
 #include "tools/vk/vk_indirect.hpp"
 #include "tools/vk/vk_options.hpp"
-#include "tools/vk/vk_overlay.hpp"
+#include "src/client/ui/vk_overlay.hpp"
 #include "tools/vk/vk_player_body.hpp"
 #include "tools/vk/vk_viewmodel.hpp"
 #include "tools/vk/vk_pipeline.hpp"

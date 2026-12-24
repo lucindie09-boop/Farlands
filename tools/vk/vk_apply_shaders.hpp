@@ -21,7 +21,7 @@
 // the sliders show, not at the file's defaults.
 // -----------------------------------------------------------------------------
 
-#include "tools/vk/vk_menu_apply.hpp"
+#include "src/client/ui/vk_menu_apply.hpp"
 
 #include <cstdint>
 #include <string_view>

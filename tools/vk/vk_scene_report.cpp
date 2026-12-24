@@ -3,7 +3,7 @@
 
 #include "tools/vk/vk_scene_report.hpp"
 
-#include "tools/vk/vk_chat_world.hpp"
+#include "src/client/ui/vk_chat_world.hpp"
 #include "tools/vk/vk_context.hpp"
 
 #include "core/inventory.hpp"

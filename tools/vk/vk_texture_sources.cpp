@@ -4,7 +4,7 @@
 
 #include "tools/vk/vk_texture_sources.hpp"
 
-#include "tools/vk/vk_item_art.hpp"
+#include "src/client/ui/vk_item_art.hpp"
 
 #include "core/block_types.hpp"
 #include "core/json_file.hpp"

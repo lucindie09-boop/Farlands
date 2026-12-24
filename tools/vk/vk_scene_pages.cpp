@@ -2,7 +2,7 @@
 
 #include "tools/vk/vk_scene_pages.hpp"
 
-#include "tools/vk/vk_hud.hpp"
+#include "src/client/ui/vk_hud.hpp"
 #include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_monitor.hpp"
 #include "tools/vk/vk_stream.hpp"

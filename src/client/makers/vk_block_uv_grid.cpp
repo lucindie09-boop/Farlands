@@ -9,7 +9,7 @@
 #include "src/client/makers/vk_block_tools.hpp"
 
 #include "render/block_uv_overlay.hpp"
-#include "tools/vk/vk_ui.hpp"
+#include "src/client/ui/vk_ui.hpp"
 
 #include <cstdint>
 

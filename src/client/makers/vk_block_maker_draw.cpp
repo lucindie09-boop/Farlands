@@ -7,12 +7,12 @@
 #include "src/client/makers/vk_block_maker.hpp"
 
 #include "src/client/makers/vk_block_maker_internal.hpp"
-#include "tools/vk/vk_hud_internal.hpp"
-#include "tools/vk/vk_menu_widgets.hpp"
+#include "src/client/ui/vk_hud_internal.hpp"
+#include "src/client/ui/vk_menu_widgets.hpp"
 #include "src/client/makers/vk_skin_maker.hpp"
-#include "tools/vk/vk_ui.hpp"
-#include "tools/vk/vk_ui_font.hpp"
-#include "tools/vk/vk_widgets.hpp"
+#include "src/client/ui/vk_ui.hpp"
+#include "src/client/ui/vk_ui_font.hpp"
+#include "src/client/ui/vk_widgets.hpp"
 
 #include <algorithm>
 #include <chrono>

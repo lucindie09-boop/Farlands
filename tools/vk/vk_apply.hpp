@@ -25,7 +25,7 @@
 // stay in vk_menu_apply.cpp.
 // -----------------------------------------------------------------------------
 
-#include "tools/vk/vk_menu_apply.hpp"
+#include "src/client/ui/vk_menu_apply.hpp"
 
 #include "ui/settings_schema.hpp"
 #include "ui/v1_settings_table.hpp"

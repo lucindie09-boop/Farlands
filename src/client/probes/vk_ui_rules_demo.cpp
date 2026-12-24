@@ -4,7 +4,7 @@
 // `curtain_math.hpp`, `shatter_motion.hpp`, `title_wind.hpp` and
 // `render/crosshair_preview.hpp`; this file only feeds them.
 
-#include "tools/vk/vk_hud.hpp"
+#include "src/client/ui/vk_hud.hpp"
 
 #include "render/crosshair_preview.hpp"
 #include "ui/compass_math.hpp"

@@ -8,7 +8,7 @@
 #include "src/client/makers/vk_liquid_screen.hpp"
 
 #include "core/platform.hpp"
-#include "tools/vk/vk_hud_internal.hpp"
+#include "src/client/ui/vk_hud_internal.hpp"
 #include "src/client/makers/vk_liquid_screen_internal.hpp"
 #include "tools/vk/vk_window.hpp"
 

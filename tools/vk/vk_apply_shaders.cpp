@@ -4,7 +4,7 @@
 
 #include "core/platform.hpp"
 #include "tools/vk/vk_environment.hpp"
-#include "tools/vk/vk_menu.hpp"
+#include "src/client/ui/vk_menu.hpp"
 #include "tools/vk/vk_post.hpp"
 #include "ui/shaders_page.hpp"
 

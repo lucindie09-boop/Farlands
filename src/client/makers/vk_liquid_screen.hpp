@@ -28,7 +28,7 @@
 #include "render/liquid_lab_state.hpp"
 #include "render/liquid_texture.hpp"
 #include "src/client/makers/vk_colour_picker.hpp"
-#include "tools/vk/vk_ui.hpp"
+#include "src/client/ui/vk_ui.hpp"
 #include "ui/liquid_lab_panel.hpp"
 #include "ui/widgets.hpp"
 

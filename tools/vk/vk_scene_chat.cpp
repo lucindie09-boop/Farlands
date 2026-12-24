@@ -5,10 +5,10 @@
 #include "tools/vk/vk_scene_session.hpp"
 
 #include "core/platform.hpp"
-#include "tools/vk/vk_chat.hpp"
-#include "tools/vk/vk_chat_world.hpp"
+#include "src/client/ui/vk_chat.hpp"
+#include "src/client/ui/vk_chat_world.hpp"
 #include "tools/vk/vk_environment.hpp"
-#include "tools/vk/vk_hud.hpp"
+#include "src/client/ui/vk_hud.hpp"
 #include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_paste.hpp"
 #include "tools/vk/vk_player.hpp"
@@ -16,7 +16,7 @@
 #include "tools/vk/vk_scene_report.hpp"
 #include "tools/vk/vk_stream.hpp"
 #include "tools/vk/vk_texture_sources.hpp"
-#include "tools/vk/vk_tools_screen.hpp"
+#include "src/client/ui/vk_tools_screen.hpp"
 #include "tools/vk/vk_worldgen.hpp"
 
 #include "world/block_editor.hpp"

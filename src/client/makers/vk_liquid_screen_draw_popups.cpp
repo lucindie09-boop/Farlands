@@ -4,11 +4,11 @@
 
 #include "src/client/makers/vk_liquid_screen.hpp"
 
-#include "tools/vk/vk_hud_internal.hpp"
+#include "src/client/ui/vk_hud_internal.hpp"
 #include "src/client/makers/vk_liquid_screen_draw_internal.hpp"
 #include "src/client/makers/vk_liquid_screen_internal.hpp"
-#include "tools/vk/vk_ui_font.hpp"
-#include "tools/vk/vk_widgets.hpp"
+#include "src/client/ui/vk_ui_font.hpp"
+#include "src/client/ui/vk_widgets.hpp"
 
 #include <algorithm>
 #include <cstdint>

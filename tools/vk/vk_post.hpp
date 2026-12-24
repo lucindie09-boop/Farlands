@@ -25,7 +25,7 @@
 #include "tools/vk/vk_context.hpp"
 // The menu's panel blur, declared beside the chain it rebuilds: `vk_scene.cpp` calls it and
 // does not have to grow a second include line for the one call.
-#include "tools/vk/vk_panel_blur.hpp"
+#include "src/client/ui/vk_panel_blur.hpp"
 
 #include <cstdio>
 #include <string>

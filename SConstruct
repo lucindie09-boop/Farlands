@@ -747,7 +747,7 @@ else:
 
     # `bin/v1_probes`: the headless demos and probes, out of the game binary. It links the
     # same game code -- the demos call the HUD's, the mobs' and the menu's own entry points
-    # -- minus `tools/vk/main.cpp`, whose dispatch lives in `tools/vk/probes/main.cpp`
+    # -- minus `src/client/probes/main.cpp`, whose dispatch lives in `tools/vk/probes/main.cpp`
     # instead. The `tools/vk/*.cpp` glob does not recurse, so the probe sources under
     # `tools/vk/probes/` are this target's alone and never reach `bin/vulkan_v1`.
     vk_probe_tool_sources = [s for s in _vk_tool_sources()
@@ -779,7 +779,7 @@ else:
         vk_rel.Append(CCFLAGS=["-O2", "-DNDEBUG"])
 
     def _vk_rel_object(source):
-        # The flattened relative path, not the basename: `tools/vk/main.cpp` and
+        # The flattened relative path, not the basename: `src/client/probes/main.cpp` and
         # `tools/vk/probes/main.cpp` are two files and must not share one object.
         # `relpath` raises when a source sits on another drive -- an absolute
         # GLFW_DIR on a CI runner, say -- and the absolute path is just as unique.

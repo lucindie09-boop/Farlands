@@ -1,0 +1,13 @@
+[v1] skin overlay: 64 cells a side, 65 lines, 1.50 px thick, colour 0,0,0,0.90
+[v1] skin overlay: uv 0.12,0.12 is cell 8,8 'head'; 0.50,0.50 is cell 32,32 'unpainted'
+[v1] skin overlay: on a line 0.00 (alpha 1.00); mid-texel 0.50 (alpha 0.26 at 0.75 texels wide)
+[v1] skin overlay: the head's front runs 0.12,0.12 to 0.25,0.25
+[v1] skin page: 7 rows -- Colour, Show grid, Dark mode, Undo, Save, Load, Done
+[v1] skin page: 8 swatches, first 'white' 255,255,255; 'skin' is 188,152,120
+[v1] skin page: gallery 11 columns of 24-unit tiles; 'skin' loads, 'nope' is missing
+[v1] skin paint: canvas head front 8x8 at 8,8 of a 64x64 image, tools draw, fill and box
+[v1] skin paint: draw radius 0 painted 2 texels in 1 stroke, undo depth 1
+[v1] skin paint: box 3x2 painted 6 texels, undo depth 2
+[v1] skin paint: fill painted 62 texels of the face, corner now 188,152,120,255, undo depth 3
+[v1] skin paint: undo restored the fill, corner back to 135,182,16,255, undo depth 2
+[v1] skin paint: palette head 135,156,47 after the edits, 2 strokes held

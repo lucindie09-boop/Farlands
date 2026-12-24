@@ -1,0 +1,2 @@
+[v1] block maker demo: painted 1 texel(s), 1 stroke(s), tool 'draw'
+[v1] block maker demo: wrote user/blocks/v1_maker_demo.png, read back 16x16, texel 4,4 255,255,255,255 against 255,255,255,255

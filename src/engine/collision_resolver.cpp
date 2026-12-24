@@ -336,11 +336,12 @@ bool CollisionResolver::is_aabb_solid_fast(const farlands::Aabb& aabb) const {
     int32_t min_x = static_cast<int32_t>(std::floor(aabb.position.x));
     int32_t min_y = static_cast<int32_t>(std::floor(aabb.position.y));
     int32_t min_z = static_cast<int32_t>(std::floor(aabb.position.z));
-    // The max edge is taken a hair INSIDE the box: `floor(hi)` counts a cell the
+    // Each max edge is taken a hair INSIDE the box: `floor(hi)` counts a cell the
     // box only TOUCHES, and the low edge already excludes its mirror image, so
     // without this a body exactly as tall as the gap it enters reads the
-    // ceiling's cell as solid -- a 2.0 zombie can never fit a 2-block gap. The
-    // pad is a centimetre, not float dust: a jump's tick moves up to 0.42 blocks
+    // ceiling's cell as solid -- a 2.0 zombie can never fit a 2-block gap -- and
+    // a body flush against a step's face cannot move while it jumps. The pad is
+    // a centimetre, not float dust: a jump's tick moves up to 0.42 blocks
     // vertically and the vertical sweep runs before the horizontal one, so the
     // tick that reaches the lip of a 2-block gap overshoots the ceiling boundary
     // by the sweep's remainder (a few millimetres) and the horizontal sweep then

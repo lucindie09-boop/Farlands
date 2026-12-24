@@ -59,12 +59,15 @@ bool clears_gap(float mult, float lead) {
 TEST_CASE("A mob's own pace clears a one-cell gap, with the jump timed at the lip") {
     // The measurement behind `scripts/goblin.gd`'s hop (HOP_LEAD_TICKS / HOP_MIN_SPEED). A
     // goblin wanders at 0.6 of the player's pace, and the arc has to be launched from the lip:
-    // pressed two or three ticks of travel out it lands on the far side, pressed half a block
-    // out the arc falls short and the body drops into the gap. That is why the walker's window is
-    // in ticks of the body's own travel rather than in blocks.
+    // pressed two and a half ticks of travel out (`mob_jump::kHopLeadTicks`) it lands on the far
+    // side, pressed three and a half ticks out the arc falls short and the body drops into the
+    // gap. That is why the walker's window is in ticks of the body's own travel, not in blocks.
+    // The collision box's max faces sit 1 cm inside the body (`is_aabb_solid_fast`), so
+    // the body must overlap the far lip by 1 cm before it is held there: the old edge
+    // at 0.30 blocks passed only because touching the lip counted as standing on it.
     const float idle = 0.30f * 9.52f * 0.6f / 4.317f;
     CHECK(clears_gap(idle, 0.20f));
-    CHECK(clears_gap(idle, 0.30f));
+    CHECK_FALSE(clears_gap(idle, 0.30f));
     CHECK_FALSE(clears_gap(idle, 0.45f));
     // ...and a chase's pace has room for a longer lead, which is what the tick window buys.
     const float chase = 0.30f * 9.52f * 1.0f / 4.317f;

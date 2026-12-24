@@ -1,0 +1,19 @@
+[v1] changelog: 5 entries, v0.10
+[v1] launcher: title over the live world, one save, seed 12345, 2 h ago
+[v1] launcher: hover-worlds   screen=title focus=1 rows=5 primary=CONTINUE action=none
+[v1] launcher: press-worlds   screen=title focus=1 rows=5 primary=CONTINUE action=none
+[v1] launcher: click-worlds   screen=worlds focus=0 rows=2 primary=CONTINUE action=open-worlds
+[v1] launcher: press-world    screen=worlds focus=0 rows=2 primary=CONTINUE action=none
+[v1] launcher: click-world    screen=title focus=0 rows=5 primary=CONTINUE action=start
+[v1] launcher: press-multi    screen=title focus=2 rows=5 primary=CONTINUE action=none
+[v1] launcher: click-multi    screen=title focus=2 rows=5 primary=CONTINUE action=notice
+[v1] launcher: focus-down     screen=title focus=3 rows=5 primary=CONTINUE action=none
+[v1] launcher: enter-settings screen=settings focus=3 rows=0 primary=CONTINUE action=open-settings
+[v1] launcher: escape-settings screen=title focus=0 rows=5 primary=CONTINUE action=none
+[v1] launcher: press-quit     screen=title focus=4 rows=5 primary=CONTINUE action=none
+[v1] launcher: click-quit     screen=title focus=4 rows=5 primary=CONTINUE action=none
+[v1] launcher: press-quit-again screen=title focus=4 rows=5 primary=CONTINUE action=none
+[v1] launcher: click-quit-again screen=title focus=4 rows=5 primary=CONTINUE action=quit
+[v1] launcher: escape-title   screen=title focus=4 rows=5 primary=CONTINUE action=none
+[v1] launcher: reveal 1.00 0.50 0.00
+[v1] launcher-demo: done, 5 rows on the title

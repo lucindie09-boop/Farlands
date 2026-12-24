@@ -1,0 +1,7 @@
+[v1] shapes: read data/block_shapes.json
+[v1] blocks: 177 from data/block_definitions.json, 136 with their own shape
+[v1] shift-move: stone x64 slot 0 -> pack, 0 left
+[v1] shift-move: dirt x32 slot 1 -> pack, 0 left
+[v1] shift-move: grass x12 slot 2 -> pack, 0 left
+[v1] shift-move: sand x6 slot 3 -> pack, 0 left
+[v1] shift-drag: 3 slot(s)

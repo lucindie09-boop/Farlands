@@ -1,0 +1,1 @@
+[v1] look-demo: dx=37 dy=-12 sensitivity=0.00 -> yaw 0.11 rad (6.36 deg), pitch 0.04 rad (2.06 deg), clamped at 90.00 deg

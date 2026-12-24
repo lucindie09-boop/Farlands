@@ -1,0 +1,5 @@
+[v1] platform: user:// -> user, res:// -> .
+[v1] shapes: read data/block_shapes.json
+[v1] blocks: 177 from data/block_definitions.json, 136 with their own shape
+[v1] schematics/church.schematic: classic schematic (numeric ids) 28x36x32, gzip, 61 states, 3478 non-air; 3189 cells planned (2500 exact, 689 stand-in, 0 stilled, 289 skipped, 0 unknown), 28778 air ignored, box (0,0,0)-(25,25,29)
+[v1] schematic: plan only, no world to write into

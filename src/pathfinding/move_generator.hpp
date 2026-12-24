@@ -108,6 +108,20 @@ public:
         // do: the bank at the water line, a way round, or no route at all.
         if (from_col.wade && !to_col->wade && dh > c.epsilon) return false;
 
+        // Headroom in the column being LEFT. The destination's `body_fits` only
+        // says the body ends up standing; on the way up its head is higher than
+        // either floor while the box still overlaps `from` -- a step tops out at
+        // the arrival level, a jump apexes `jump_apex` over the takeoff. A rise
+        // out of a pocket (floor at 253, ceiling at 255 for a 2.0 body) fits at
+        // both ends and is still impossible: every leap bonks the ceiling, which
+        // is the stuck zombie pressing a climb `climbable` refuses forever.
+        if (dh > c.epsilon) {
+            const float head_level =
+                dh > c.step_height ? from_col.surface_top + c.jump_apex
+                                   : to_col->surface_top;
+            if (!view_.body_fits(from.x, from.z, head_level)) return false;
+        }
+
         float cost = diagonal ? c.diagonal : c.walk;
         if (dh > 0.0f) cost += c.step_up * dh;
         else if (dh < 0.0f) cost += c.fall * (-dh);

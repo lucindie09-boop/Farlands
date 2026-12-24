@@ -71,7 +71,23 @@ std::vector<NavNode> NavFieldService::route(ThreadPool& pool, const NavNode& fro
             std::abs(goal.x - state_->built_goal.x) <= kGoalMoveBlocks &&
             std::abs(goal.y - state_->built_goal.y) <= kGoalMoveBlocks &&
             std::abs(goal.z - state_->built_goal.z) <= kGoalMoveBlocks;
-        field = (other_body || !goal_matches) ? nullptr : state_->field;
+        // The built goal is the ASK's cell; the field's gradient ends at the RESOLVED one, which
+        // `resolve_goal` may anchor on a neighbouring column's surface several blocks below the
+        // aim (an ask caught mid-jump over a pillar resolves to the ground beside it). Serving
+        // that field to an ask now aimed at the pillar tops walks a crowd to the phantom goal
+        // forever, so the resolved goal must sit by the ask too — not only by the old ask.
+        const bool resolved_matches =
+            goal_matches &&
+            std::abs(goal.x - state_->field->goal().x) <= kGoalMoveBlocks &&
+            std::abs(goal.y - state_->field->goal().y) <= kGoalMoveBlocks &&
+            std::abs(goal.z - state_->field->goal().z) <= kGoalMoveBlocks;
+        // A field past its rebuild age is a snapshot: it cannot see a block placed since
+        // the build, and the wants gate means a sparse crowd may never earn a rebuild.
+        // Serving it anyway hands those few bodies routes through the new wall forever,
+        // so past the rebuild age only a crowd rate keeps the field -- anyone else gets
+        // the worker's live search, which is always current.
+        const bool stale_field = stale && state_->wants < static_cast<size_t>(kMinWants);
+        field = (other_body || !resolved_matches || stale_field) ? nullptr : state_->field;
     }
 
     if (start) start_build(pool, goal, body_height);

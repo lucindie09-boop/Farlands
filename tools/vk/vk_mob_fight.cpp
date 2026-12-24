@@ -49,9 +49,10 @@ farlands::Vec3 body_eye(const farlands::Vec3& feet, float height) {
     return farlands::Vec3{feet.x, feet.y + height * 0.9f, feet.z};
 }
 
-// Is the straight line between two points clear of blocks? The game's own sight question is a
-// ray through its world once a tick; this samples the same line at a quarter block, which is
-// below the size of the cell and near enough for a body that is one block wide.
+// Is the straight line between two points clear of blocks? The game's own sight question is the
+// picking ray, which hits collision shapes -- tall grass and torch flames do not block it. This
+// samples the same line at a quarter block and asks the block table's own `stops_bodies`, the
+// predicate a body cannot occupy, which is what the ray's shapes amount to.
 bool clear_line(const VoxelEngine::ChunkMap& map, const farlands::Vec3& from,
                 const farlands::Vec3& to) {
     const farlands::Vec3 span = sub(to, from);
@@ -63,8 +64,9 @@ bool clear_line(const VoxelEngine::ChunkMap& map, const farlands::Vec3& from,
         const int32_t y = static_cast<int32_t>(std::floor(from.y + span.y * t));
         const int32_t z = static_cast<int32_t>(std::floor(from.z + span.z * t));
         if (y < 0 || y >= VoxelEngine::WORLD_HEIGHT_Y) continue;
-        if (static_cast<VoxelEngine::BlockID>(map.get_block_world(x, y, z)) !=
-            VoxelEngine::BlockIDs::AIR) {
+        const VoxelEngine::BlockID id =
+            static_cast<VoxelEngine::BlockID>(map.get_block_world(x, y, z));
+        if (VoxelEngine::BlockRegistry::get_instance().get_block(id).stops_bodies()) {
             return false;
         }
     }
@@ -122,6 +124,7 @@ void MobSim::route_clocks(MobBody& body, const VoxelEngine::ChunkMap& map,
             body.replan_pending = true;
             body.giveup.replans += 1;
             body.giveup.last_reason = "not getting closer (stuck)";
+            steer::stuck_report(body, map, feet);
             std::printf("[v1] route: %s not getting closer, re-planning (gap %.1f)\n",
                         body.name.c_str(), static_cast<double>(body.giveup.best_gap));
             std::fflush(stdout);
@@ -188,6 +191,11 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     }
 
     const farlands::Vec3 feet = body.sim.get_position();
+    // The target is the player's FEET -- the game's `enemy_at` is the node's global
+    // position, which is the feet. The route goal, the gap, `dy`, the flee and the
+    // moved-check all measure from it; only the sight ray ends at the eye, which
+    // `sees` lifts to `enemy_at + kPlayerEyeHeight` on its own.
+    const farlands::Vec3 target = player != nullptr ? player->position() : eye;
     // Water first: the stroke is the jump control (`goblin_move.cpp:76-79`), and every walking
     // clock is reset there because a swimmer is never on the ground. The heading is left to the
     // route below.
@@ -208,7 +216,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
         body.swim_reported = false;
     }
     const farlands::Vec3 head = body_eye(feet, attributes.height);
-    const farlands::Vec3 span = sub(eye, head);
+    const farlands::Vec3 span = sub(target, feet);
     const float gap = std::sqrt(span.x * span.x + span.y * span.y + span.z * span.z);
     // `sees` only feeds decisions inside the profile's own sight ranges -- the
     // reach, the close-press gap, the aggro ring -- so past the widest of them
@@ -252,22 +260,22 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
         const bool route_empty = body.route_at >= body.route.size();
         double moved = 1e30;
         if (body.has_planned_goal) {
-            const double dx = static_cast<double>(eye.x) - body.planned_goal.x;
-            const double dy = static_cast<double>(eye.y) - body.planned_goal.y;
-            const double dz = static_cast<double>(eye.z) - body.planned_goal.z;
+            const double dx = static_cast<double>(target.x) - body.planned_goal.x;
+            const double dy = static_cast<double>(target.y) - body.planned_goal.y;
+            const double dz = static_cast<double>(target.z) - body.planned_goal.z;
             moved = std::sqrt(dx * dx + dy * dy + dz * dz);
         }
         if ((route_empty || moved >= 1.0) && body.repath_ticks <= 0 &&
             body.route_job == 0 && !(mob_wet || target_wet)) {
             std::uniform_int_distribution<int32_t> repath(kChaseRepathMin, kChaseRepathMax);
             body.repath_ticks = repath(rng_);
-            body.planned_goal = eye;
+            body.planned_goal = target;
             body.has_planned_goal = true;
             // The escalating budget (`_take_route`'s chase_ms_): expansions and milliseconds
             // climb together on chase_search_scale, 1x up to the game's 8x cap, and the
             // answer spends it back down (`route_answered`).
             const int32_t scale = body.chase_search_scale;
-            if (ask_route(body, map, feet, eye, "chase", kChaseExpansions * scale,
+            if (ask_route(body, map, feet, target, "chase", kChaseExpansions * scale,
                           kChasePlanMs * scale, scale)) {
                 body.giveup.replans += 1;
                 body.giveup.last_reason = "target moved";
@@ -287,8 +295,8 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     state.has_target = body.has_target;
     state.sees = sees;
     state.gap = gap;
-    state.away = std::hypot(eye.x - feet.x, eye.z - feet.z);
-    state.dy = std::fabs(eye.y - feet.y);
+    state.away = std::hypot(target.x - feet.x, target.z - feet.z);
+    state.dy = target.y - feet.y;
     state.anger_ticks = body.anger_ticks;
     state.was_in_reach = body.fight.was_in_reach;
     state.wet = swim.stroke;
@@ -301,10 +309,21 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     // The sight ray costs, so a body with no target asks every kHuntScanTicks (half a second),
     // not every tick (`goblin_think.cpp`'s hunt_scan_ticks_).
     if (!body.has_target && profile->hunts) {
+        if (body.hunt_sight_ticks > 0) --body.hunt_sight_ticks;
         if (body.hunt_scan_ticks > 0) {
             --body.hunt_scan_ticks;
         } else {
             body.hunt_scan_ticks = kHuntScanTicks;
+            if (gap <= profile->aggro_range && !sees && body.hunt_sight_ticks <= 0) {
+                body.hunt_sight_ticks = 240;
+                char buf[192];
+                std::snprintf(buf, sizeof(buf),
+                              "HUNT %s in range gap=%.1f but no sight at %.2f,%.2f,%.2f",
+                              body.name.c_str(), static_cast<double>(gap),
+                              static_cast<double>(feet.x), static_cast<double>(feet.y),
+                              static_cast<double>(feet.z));
+                nav_trace::say(buf);
+            }
             if (sees && gap <= profile->aggro_range) {
                 body.has_target = true;
                 state.has_target = true;
@@ -312,11 +331,22 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
                 // any item still being looked at.
                 cancel_loot(body, drops);
                 body.strolling = false;
+                state.has_route = body.route_at < body.route.size();
                 std::uniform_int_distribution<int32_t> anger(attributes.anger_min_ticks,
                                                              attributes.anger_max_ticks);
                 body.anger_ticks = anger(rng_);
+                // `state` was snapshotted before the roll: without this the policy reads the
+                // stale zero and gives the fight up on the tick it was taken (`anger_ticks <= 0`).
+                state.anger_ticks = body.anger_ticks;
                 std::printf("[v1] mob: %s noticed the player at %.2f blocks, anger %d ticks\n",
                             body.name.c_str(), static_cast<double>(gap), body.anger_ticks);
+                char buf[192];
+                std::snprintf(buf, sizeof(buf),
+                              "HUNT %s noticed the player gap=%.1f at %.2f,%.2f,%.2f",
+                              body.name.c_str(), static_cast<double>(gap),
+                              static_cast<double>(feet.x), static_cast<double>(feet.y),
+                              static_cast<double>(feet.z));
+                nav_trace::say(buf);
                 std::fflush(stdout);
             }
         }
@@ -419,7 +449,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     // stroll V1 has always walked. Flat, because the sim owns falling and climbing.
     body.wish = wish;
     body.state = "wandering";
-    const float flat = std::hypot(eye.x - feet.x, eye.z - feet.z);
+    const float flat = std::hypot(target.x - feet.x, target.z - feet.z);
     // The wet chase (`_update_enemy`'s liquid branch): a target standing in liquid is a cell a
     // route cannot answer -- the goal anchors on dry ground -- so on dry land the route is
     // dropped; in the water itself the swim below walks or swims at it.
@@ -438,15 +468,16 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
         // `_steer`: water swims its route or the shore; dry land walks it -- the hop,
         // the corner press, the climb and the give-ups all live in vk_mob_steer.
         SteerContext ctx;
-        ctx.enemy_at = body.has_target ? &eye : nullptr;
+        ctx.enemy_at = body.has_target ? &target : nullptr;
         ctx.wet_target = target_wet;
         ctx.closing = step.press;
         steer_route(body, map, feet, &ctx);
     } else if (step.flee) {
-        flee_wish(body, map, feet, eye, flat, mob_wet, was_fleeing);
+        flee_wish(body, map, feet, target, flat, mob_wet, was_fleeing);
     } else if ((step.chase || step.press) && flat > 1e-4f) {
         // In reach, or no route to walk: straight at the player.
-        body.wish = farlands::Vec3{(eye.x - feet.x) / flat, 0.0f, (eye.z - feet.z) / flat};
+        body.wish = farlands::Vec3{(target.x - feet.x) / flat, 0.0f,
+                                   (target.z - feet.z) / flat};
     }
     if (step.flee) body.state = "fleeing";
     if (step.chase) body.state = routed ? "routed" : "chasing";

@@ -472,3 +472,29 @@ TEST_CASE("CollisionResolver step within height") {
     CHECK(result.position.x > 2.0f);          // cleared the wall
     CHECK(result.position.y >= 1.99f);        // settled on the step top (y=2.0)
 }
+
+// A 2.0-tall zombie jumps a 1-block step whose top leaves a 2-block gap under a ceiling.
+// A jump tick moves vertically before horizontally, so the tick that reaches the step top
+// sits a little into the ceiling and must still enter the gap.
+TEST_CASE("a 2.0-tall body jumps a 1-block step under a 2-block ceiling") {
+    BlockRegistry::get_instance().initialize_default_blocks();
+    ChunkMap cm;
+    {
+        auto d = std::make_unique<ChunkData>();
+        for (int z = 0; z < 2; ++z) d->set_block(0, 0, z, BlockIDs::STONE);
+        d->set_block(0, 1, 1, BlockIDs::STONE);  // step, top y=2
+        d->set_block(0, 4, 1, BlockIDs::STONE);  // ceiling, bottom y=4
+        cm.insert(cm.get_chunk_key(0, 0, 0), make_test_chunk(std::move(d)));
+    }
+    CollisionResolver cr(&cm);
+    farlands::Vec3 pos(0.5f, 1.0f, 0.7f);
+    float vy = 0.42f;
+    for (int i = 0; i < 12; ++i) {
+        auto r = cr.resolve(pos, farlands::Vec3{0.0f, vy, 0.04f}, farlands::Vec3{0.6f, 2.0f, 0.6f});
+        pos = r.position;
+        if (r.collided_y) vy = 0.0f;
+        vy = (vy - 0.08f) * 0.98f;
+    }
+    CHECK(pos.z > 1.0f);
+    CHECK(pos.y > 1.99f);
+}

@@ -93,6 +93,7 @@ bool MobSim::spawn_at(const std::string& name, const farlands::Vec3& feet) {
         return false;
     }
     auto body = std::make_unique<MobBody>();
+    body->uid = static_cast<int32_t>(bodies_.size());
     body->name = name;
     body->attributes = attributes;
     body->spawn = feet;

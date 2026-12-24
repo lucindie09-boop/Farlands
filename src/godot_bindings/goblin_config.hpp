@@ -123,6 +123,9 @@ inline constexpr double kStepProbe = 0.45;
 inline constexpr double kFallProbe = 3.0;
 inline constexpr double kClimbRise = 0.5;
 inline constexpr double kRouteLevelSlack = 3.5;
+// A route's move climbs at most one block (`max_rise`), while a drop may be `max_drop` (three).
+// The level test is not symmetric: a waypoint blocks above the feet is never a legal next cell.
+inline constexpr double kRouteRiseSlack = 1.5;
 inline constexpr double kCornerPress = 0.6;
 inline constexpr double kCornerJumpLead = 0.4;
 inline constexpr int kReplanAfterBlockedTicks = 4;

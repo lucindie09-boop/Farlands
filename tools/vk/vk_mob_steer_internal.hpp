@@ -28,8 +28,12 @@ using VoxelEngine::ChunkMap;
     return CollisionResolver(const_cast<ChunkMap*>(&map));
 }
 
-[[nodiscard]] inline Vec3 probe_box() {
-    return Vec3{kProbeBodyWidth, kProbeBodyHeight, kProbeBodyWidth};
+// The probe is the BODY's own box, not a fixed player's: a zombie stands 2.0
+// tall and a 1.8 probe is blind to whatever its head clips -- the sim resolves
+// with `body_size()`, so the probes must ask with the same height or a wall at
+// head level reads as open air and the body presses it forever.
+[[nodiscard]] inline Vec3 probe_box(float body_h) {
+    return Vec3{kProbeBodyWidth, body_h, kProbeBodyWidth};
 }
 
 // A route waypoint is a FEET position (cells_to_waypoints): x/z the support
@@ -97,41 +101,70 @@ using VoxelEngine::ChunkMap;
     return static_cast<double>(w.y) < static_cast<double>(feet.y) - 0.5;
 }
 
+// Whether the next route cell is a HOP: two columns over on one axis and level
+// on the other, and not a fall (`_hop_ahead`).
+[[nodiscard]] inline bool hop_ahead(const Vec3& w, const Vec3& feet) {
+    if (static_cast<double>(w.y) < static_cast<double>(feet.y) - 1.0) return false;
+    const int32_t dx =
+        std::abs(cell_x(w) - static_cast<int32_t>(std::floor(feet.x)));
+    const int32_t dz =
+        std::abs(cell_z(w) - static_cast<int32_t>(std::floor(feet.z)));
+    return (dx == 2 && dz == 0) || (dx == 0 && dz == 2);
+}
+
 // The route's next cell is at this body's level (`_route_level_ok`): a plan
-// whose next waypoint is not cannot be walked.
+// whose next waypoint is not cannot be walked. A DROP up to the slack is a move
+// the planner makes (`max_drop`); a RISE is at most one block (`max_rise`), so the
+// test is not symmetric -- a waypoint blocks above the feet is never a legal next
+// cell, and reading it as level is how a body that fell off its route stood under
+// the waypoint it could not reach, still walking at it.
 [[nodiscard]] inline bool level_ok(const Vec3& w, const Vec3& feet) {
-    return std::fabs(static_cast<double>(w.y) - static_cast<double>(feet.y)) <=
-           kRouteLevelSlack;
+    const double rise = static_cast<double>(w.y) - static_cast<double>(feet.y);
+    return rise <= kRouteRiseSlack && rise >= -kRouteLevelSlack;
+}
+
+// The body's own box no longer fits at the waypoint: a block was placed on the route
+// after the plan was made. Such a route cannot be walked, and sliding round the new
+// block is how a body walks off the ledge it stood on instead of asking again.
+[[nodiscard]] inline bool waypoint_occupied(const Vec3& w, const Vec3& body_size,
+                                            const CollisionResolver& r) {
+    const farlands::Aabb box{
+        Vec3{w.x - body_size.x * 0.5f, w.y, w.z - body_size.z * 0.5f},
+        Vec3{body_size.x, body_size.y, body_size.z}};
+    return r.is_aabb_solid(box);
 }
 
 // A half pace with something solid in it (`blocked`): the probe box is the
 // player's, not the goblin's shorter one.
 [[nodiscard]] inline bool blocked(const Vec3& dir, const Vec3& feet, double reach,
-                                  const CollisionResolver& r) {
+                                  float body_h, const CollisionResolver& r) {
     const Vec3 motion{dir.x * static_cast<float>(reach), 0.0f,
                       dir.z * static_cast<float>(reach)};
-    const CollisionResolver::CollisionResult res = r.resolve(feet, motion, probe_box());
+    const CollisionResolver::CollisionResult res =
+        r.resolve(feet, motion, probe_box(body_h));
     return res.collided_x || res.collided_z;
 }
 
 // Can it step up onto whatever is in front? The same box asked one block up.
-[[nodiscard]] inline bool climbable(const Vec3& dir, const Vec3& feet,
+[[nodiscard]] inline bool climbable(const Vec3& dir, const Vec3& feet, float body_h,
                                     const CollisionResolver& r) {
     const Vec3 up{feet.x, feet.y + 1.0f, feet.z};
     const Vec3 motion{dir.x * static_cast<float>(kStepProbe), 0.0f,
                       dir.z * static_cast<float>(kStepProbe)};
-    const CollisionResolver::CollisionResult res = r.resolve(up, motion, probe_box());
+    const CollisionResolver::CollisionResult res =
+        r.resolve(up, motion, probe_box(body_h));
     return !(res.collided_x || res.collided_z);
 }
 
 // Would the body still be STANDING a reach that way? A slide walks along ground,
 // so a reach that walks off a drop is a fall, not a way round the corner.
 [[nodiscard]] inline bool stands_after(const Vec3& dir, const Vec3& feet, double reach,
-                                       const CollisionResolver& r) {
+                                       float body_h, const CollisionResolver& r) {
     const Vec3 ahead{feet.x + dir.x * static_cast<float>(reach), feet.y,
                      feet.z + dir.z * static_cast<float>(reach)};
     const CollisionResolver::CollisionResult res =
-        r.resolve(ahead, Vec3{0.0f, -static_cast<float>(kFallProbe), 0.0f}, probe_box());
+        r.resolve(ahead, Vec3{0.0f, -static_cast<float>(kFallProbe), 0.0f},
+                  probe_box(body_h));
     return res.on_floor;
 }
 
@@ -155,6 +188,12 @@ using VoxelEngine::ChunkMap;
 // The swim's half, in vk_mob_steer_swim.cpp.
 void swim_route(MobBody& body, const Vec3& feet, const CollisionResolver& r,
                 const SteerContext* ctx);
+
+// The stuck clock's own report (`route_clocks` calls it once per re-plan): the
+// head the gap will not close on, the wish and speed the walk is producing, and
+// the probes it asks -- so "not getting closer" says whether the body is pressing
+// a wall, sliding a pocket or barely creeping. No-op with no route cell left.
+void stuck_report(const MobBody& body, const ChunkMap& map, const Vec3& feet);
 
 } // namespace steer
 } // namespace detail

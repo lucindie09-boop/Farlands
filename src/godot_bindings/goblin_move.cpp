@@ -209,6 +209,22 @@ void Goblin::_walk() {
                   String::num(static_cast<double>(feet.z), 2) + ")");
         leap_target_ = goblin::inf();
     }
+    // The route's next cell has become solid since the plan was made (a block was placed on the
+    // cell the body must stand in): hold still and re-plan instead of sliding round it, which is
+    // how a body walks off the ledge it stands on.
+    if (next_ < static_cast<int32_t>(route_.size())) {
+        const Vector3& head = route_[static_cast<size_t>(next_)];
+        if (sim_.is_solid_at(goblin::floori(head.x), goblin::floori(head.y) + 1,
+                             goblin::floori(head.z))) {
+            wish_ = Vector3(0, 0, 0);
+            blocked_ticks_ += 1;
+            if (blocked_ticks_ >= kReplanAfterBlockedTicks) {
+                replan_reason_ = "the route's next cell is blocked";
+                needs_replan_ = true;
+            }
+            return;
+        }
+    }
     const int32_t was = next_;
     // Reached means horizontally there AND at its level, and STANDING on it. A hop's far cell is
     // under half a block away horizontally from the middle of the arc, with the gap still under the

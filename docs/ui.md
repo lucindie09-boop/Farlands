@@ -835,8 +835,10 @@ being resampled by a different fraction at each scale.
   `(-2.24, 249.0, -2.0)` from 37 s to 52 s, its `next` flipping between `(-3, 245, -3)` and
   `(-2, 244, -2)` every second, `wish` `(-1.00, 0.00)` and `(0.84, 0.54)` turn and turn about,
   `blocked=0`. The test is `_route_level_ok` now — the height a body STANDING on the cell
-  would have, `cell.y + 1.0`, against `ROUTE_LEVEL_SLACK` — so a legal drop is walked and only
-  a fourth block down is "the ground moved". And an idle goblin whose plan comes back off its
+  would have, `cell.y + 1.0`, against `ROUTE_LEVEL_SLACK` below and `ROUTE_RISE_SLACK`
+  above — so a legal drop is walked, only a fourth block down is "the ground moved", and a
+  waypoint blocks above the feet (a rise the planner never makes) is refused too, instead of
+  being walked at from underneath. And an idle goblin whose plan comes back off its
   level DROPS the goal there instead of asking the same unanswerable question again: the body
   stands until the stroll roll picks another one, which is the walk refusing rather than
   shuffling. A chase keeps its re-plan, because its goal is the player and a slip means it

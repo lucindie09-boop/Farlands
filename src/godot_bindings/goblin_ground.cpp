@@ -65,8 +65,12 @@ bool Goblin::_steps_down(const Vector3& cell, const Vector3& feet) const {
 }
 
 bool Goblin::_route_level_ok(const Vector3& cell, const Vector3& feet) const {
-    return std::fabs((static_cast<double>(cell.y) + 1.0) - static_cast<double>(feet.y)) <=
-           kRouteLevelSlack;
+    // A drop up to `max_drop` is a move the planner makes; a rise is at most one block
+    // (`max_rise`), so the test is not symmetric. A waypoint blocks above the feet is never
+    // a legal next cell, and reading it as level is how a body that fell off its route kept
+    // walking at a waypoint it could not reach.
+    const double rise = (static_cast<double>(cell.y) + 1.0) - static_cast<double>(feet.y);
+    return rise <= kRouteRiseSlack && rise >= -kRouteLevelSlack;
 }
 
 bool Goblin::blocked(const Vector3& dir, const Vector3& feet, double reach) const {

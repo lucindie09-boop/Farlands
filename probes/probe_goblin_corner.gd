@@ -582,15 +582,18 @@ func _run() -> void:
 	# walked; only the fourth block down is "the ground moved". Measured against the block's own y, a
 	# three-block drop read as four away and was refused: 195 of the 330 level-slip drops in
 	# `nav_trace` 2026-11-27 13:03 were exactly that, and the goblin re-asking them stood in one cell
-	# for fifteen seconds.
+	# for fifteen seconds. The two sides are NOT symmetric: a route move climbs at most one block
+	# (`max_rise`), so a waypoint blocks above the feet -- here a cell two above, standing height three
+	# above -- is never a legal next cell. Reading it as the body's level is how a zombie that fell off
+	# the platform stood under the player, walking at a waypoint it could not reach.
 	var level_feet := Vector3(10.5, 64.0, 14.6)
 	var at_level: bool = bool(body.call("_route_level_ok", Vector3(10, 63, 14), level_feet))
 	var three_down: bool = bool(body.call("_route_level_ok", Vector3(10, 60, 14), level_feet))
 	var four_down: bool = bool(body.call("_route_level_ok", Vector3(10, 59, 14), level_feet))
 	var two_up: bool = bool(body.call("_route_level_ok", Vector3(10, 66, 14), level_feet))
-	print("PROBE route level: level=%s three_down=%s four_down=%s two_up=%s (needs T, T, F, T)"
+	print("PROBE route level: level=%s three_down=%s four_down=%s two_up=%s (needs T, T, F, F)"
 		% [at_level, three_down, four_down, two_up])
-	if not at_level or not three_down or four_down or not two_up:
+	if not at_level or not three_down or four_down or two_up:
 		_fail("the route's level test disagrees with the block cells it is given")
 
 	# A route that steps DOWN is walked, not hopped and not pressed: `_steps_down` used to ask for more

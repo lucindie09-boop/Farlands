@@ -85,6 +85,7 @@ void MobSim::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResol
             return;
         }
         auto body = std::make_unique<MobBody>();
+        body->uid = static_cast<int32_t>(bodies_.size());
         body->name = name;
         body->attributes = attributes;
         // On the ground beside the player, the way the player's own body is placed: the feet go

@@ -288,8 +288,17 @@ void sample(Recorder& r, const MobSim& mobs, const farlands::Vec3* player_feet) 
         if (!mobs.body_label(order[static_cast<size_t>(i)].second, &name, &state)) continue;
         line += " | ";
         line += name != nullptr ? name : "?";
+        char uid[12];
+        std::snprintf(uid, sizeof(uid), "#%d", order[static_cast<size_t>(i)].second);
+        line += uid;
         line += " ";
         line += state != nullptr ? state : "?";
+        const farlands::Vec3 feet = mobs.body_feet(order[static_cast<size_t>(i)].second);
+        line += " at=" + cell_text(feet);
+        char dist[24];
+        std::snprintf(dist, sizeof(dist), " d=%.1f",
+                      std::sqrt(order[static_cast<size_t>(i)].first));
+        line += dist;
         ++written;
     }
     if (alive > written) {
@@ -376,6 +385,19 @@ void plan_answered(const char* role, const std::vector<farlands::Vec3>& route,
     std::snprintf(tail, sizeof(tail), " ms=%.1f exp=%lld error=\"%s\"", search_ms,
                   static_cast<long long>(expansions), error != nullptr ? error : "");
     line += tail;
+    append_capped(r.events, line, kMaxLines);
+}
+
+void route_taken(const char* name, int32_t uid, const std::vector<farlands::Vec3>& route,
+                 bool replaced) {
+    Recorder& r = rec();
+    if (!r.enabled || route.empty()) return;
+    char who[64];
+    std::snprintf(who, sizeof(who), "%s#%d", name != nullptr ? name : "?", uid);
+    std::string line = stamp(r) + "TAKE " + who +
+                       (replaced ? " replaced" : "        ") + " n=" +
+                       std::to_string(route.size()) + " head=" + cell_text(route.front()) +
+                       " tail=" + cell_text(route.back());
     append_capped(r.events, line, kMaxLines);
 }
 

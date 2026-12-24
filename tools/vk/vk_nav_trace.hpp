@@ -113,6 +113,12 @@ void plan_answered(const char* role, const std::vector<farlands::Vec3>& route, b
 // as an event, the game's `trace_route_dropped` pair.
 void route_dropped(const char* reason, const farlands::Vec3& at, int32_t route_left);
 
+// A chase route accepted onto a body -- from the shared field OR the worker, so the silent
+// field answers show here too. `replaced` says a live route was thrown away for it: a body
+// whose head cell flip-flops between answers is a mob that cannot decide which way to go.
+void route_taken(const char* name, int32_t uid, const std::vector<farlands::Vec3>& route,
+                 bool replaced);
+
 // An event line of the trace's own, timestamped like the game's `add_line`.
 void say(const char* text);
 

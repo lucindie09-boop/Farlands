@@ -77,6 +77,12 @@ struct NavCosts {
     // player sees. A collision thinner than this is treated as decoration.
     float min_stand_top = 0.0625f;
     float body_height = 1.8f;      // agent height used for clearance checks
+    // The body's own locomotion limits, for the headroom a RISE needs in the
+    // column it leaves: a ledge at or under `step_height` is walked up (the feet
+    // top out at the arrival level), anything higher is jumped (the feet apex
+    // `jump_apex` blocks above the takeoff). Both are PlayerSim's numbers.
+    float step_height = 0.6f;
+    float jump_apex = 1.1f;
     float epsilon = 1e-4f;
 };
 

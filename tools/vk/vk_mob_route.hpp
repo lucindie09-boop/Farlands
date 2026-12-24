@@ -71,11 +71,22 @@ inline constexpr double kStepProbe = 0.45;
 inline constexpr double kFallProbe = 3.0;
 inline constexpr double kClimbRise = 0.5;
 inline constexpr double kRouteLevelSlack = 3.5;
+// A route's move climbs at most one block (`NavCosts::max_rise`), while a drop may be
+// `max_drop` (three, inside the slack above). The level test's two sides are therefore not
+// symmetric: a waypoint blocks above the feet is never a legal next cell, and reading it as
+// the body's level is how a body that fell off the route walks under the waypoint it cannot
+// reach. Half a block of tolerance, the same as `kClimbRise`.
+inline constexpr double kRouteRiseSlack = 1.5;
 inline constexpr double kCornerPress = 0.6;
 inline constexpr double kCornerJumpLead = 0.4;
 inline constexpr int32_t kReplanAfterBlockedTicks = 4;
 inline constexpr double kHopLeadTicks = 2.5;
 inline constexpr double kHopMinSpeed = 0.078;
+// The climb press's own window (`vk_mob_steer.cpp`'s climb_rise, the run-up the
+// game does not have): the jump fires once the wall's face is this many ticks of
+// travel away, so the arc peaks over the lip instead of at the foot. Six ticks is
+// most of the probe's reach -- the press jumps near the edge of it.
+inline constexpr double kClimbJumpLead = 6.0;
 inline constexpr int32_t kRunupTicks = 8;
 inline constexpr int32_t kHopRunupLimit = 3;
 inline constexpr double kArriveDistance = 0.45;

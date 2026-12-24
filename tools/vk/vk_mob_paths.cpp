@@ -173,10 +173,10 @@ void MobSim::accept_route(MobBody& body, const char* role,
                         bool truncated, bool traced,
                         const VoxelEngine::nav::PathResult* result,
                         const VoxelEngine::ChunkMap& map) {
-    body.runup_ticks = 0;
     // The cells already stood in are skipped by COLUMN, not by a radius to their
     // middles: the body's own and the cell the plan was anchored on (`_take_route`).
     const farlands::Vec3 feet = body.sim.get_position();
+    const bool replaced = body.route_at < body.route.size();
     const int32_t own_x = static_cast<int32_t>(std::floor(feet.x));
     const int32_t own_z = static_cast<int32_t>(std::floor(feet.z));
     const int32_t stand_x =
@@ -254,6 +254,11 @@ void MobSim::accept_route(MobBody& body, const char* role,
     if (body.route.empty()) {
         body.idle_ticks = kFailedRetryTicks;
         return;
+    }
+    // Every accepted chase route is traced -- the field's silent answers included -- so a
+    // body whose head flip-flops between answers shows as TAKE lines with `replaced`.
+    if (std::strcmp(role, "chase") == 0) {
+        nav_trace::route_taken(body.name.c_str(), body.uid, body.route, replaced);
     }
     body.giveup.best_gap = 0.0f;
     body.giveup.stalled_ticks = 0;

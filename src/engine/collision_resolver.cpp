@@ -336,9 +336,23 @@ bool CollisionResolver::is_aabb_solid_fast(const farlands::Aabb& aabb) const {
     int32_t min_x = static_cast<int32_t>(std::floor(aabb.position.x));
     int32_t min_y = static_cast<int32_t>(std::floor(aabb.position.y));
     int32_t min_z = static_cast<int32_t>(std::floor(aabb.position.z));
-    int32_t max_x = static_cast<int32_t>(std::floor(aabb.position.x + aabb.size.x));
-    int32_t max_y = static_cast<int32_t>(std::floor(aabb.position.y + aabb.size.y));
-    int32_t max_z = static_cast<int32_t>(std::floor(aabb.position.z + aabb.size.z));
+    // The max edge is taken a hair INSIDE the box: `floor(hi)` counts a cell the
+    // box only TOUCHES, and the low edge already excludes its mirror image, so
+    // without this a body exactly as tall as the gap it enters reads the
+    // ceiling's cell as solid -- a 2.0 zombie can never fit a 2-block gap. The
+    // pad is a centimetre, not float dust: a jump's tick moves up to 0.42 blocks
+    // vertically and the vertical sweep runs before the horizontal one, so the
+    // tick that reaches the lip of a 2-block gap overshoots the ceiling boundary
+    // by the sweep's remainder (a few millimetres) and the horizontal sweep then
+    // reads the ceiling as solid. One centimetre clears that remainder; it is
+    // still far below anything visible.
+    constexpr float kFaceEps = 0.01f;
+    int32_t max_x = static_cast<int32_t>(
+        std::floor(aabb.position.x + aabb.size.x - kFaceEps));
+    int32_t max_y = static_cast<int32_t>(
+        std::floor(aabb.position.y + aabb.size.y - kFaceEps));
+    int32_t max_z = static_cast<int32_t>(
+        std::floor(aabb.position.z + aabb.size.z - kFaceEps));
 
     for (int32_t y = min_y; y <= max_y; ++y) {
         for (int32_t z = min_z; z <= max_z; ++z) {

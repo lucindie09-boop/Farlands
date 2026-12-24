@@ -28,6 +28,9 @@ namespace detail {
 
 struct MobBody {
     std::string name;
+    // The body's own number for the trace: its `bodies_` index at birth, which never moves
+    // (a body is never removed mid-run), so TAKE/HUNT lines can tell two of a kind apart.
+    int32_t uid = 0;
     VoxelEngine::PlayerSim sim;
     const VoxelEngine::MobAttributes* attributes = nullptr;
     // The loop's own memory: the health, the blow's clock (core/mob_loop), the anger
@@ -100,6 +103,9 @@ struct MobBody {
     int32_t chase_search_scale = 1;
     // The notice scan's own clock: a hunting body asks every kHuntScanTicks, not every tick.
     int32_t hunt_scan_ticks = 0;
+    // The blocked-sight report's own clock: a body in aggro range that cannot see the player
+    // says so once per stretch, not every scan.
+    int32_t hunt_sight_ticks = 0;
     // The loot run (`goblin_loot.cpp`): whether the body is walking to a pile, WHICH pile
     // (the id `DroppedItems` gives it, so a merge cannot lose the errand), and the clocks
     // the errand keeps -- the scan's five-tick rest, the ten-second deadline, the

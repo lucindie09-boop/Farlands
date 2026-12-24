@@ -917,7 +917,7 @@ The following code remains in the codebase but is disabled or unused:
   coordinates, with a counter for every cell (including `stilled`, the liquids placed as their
   still form) and a one-level undo record
 - `tools/schematic_report.cpp` + `schematic_report_format.cpp` / `.hpp` —
-  `scons schematic_report`: decodes a block file off disk and prints its format, layout,
+  `cmake --build --preset debug --target schematic_report`: decodes a block file off disk and prints its format, layout,
   dimensions, fill, bounding box, the full block-state palette with counts and per-state
   targets, and the coverage summary with the gaps left; `--plan` builds the real paste plan and
   times it, which is how a file's paste cost is measured without launching the game
@@ -1217,9 +1217,9 @@ See [docs/gui-notes.md](docs/gui-notes.md) for the inventory, crafting and viewm
 - `tools/fuzz_*.cpp` — libFuzzer harnesses (`fuzz_palette`, `fuzz_chunk_load`,
   `fuzz_chunk_recovery`, `fuzz_light_propagation`, `fuzz_mesh_builder`,
   `fuzz_gzip_inflate`, `fuzz_nbt_reader`)
-- `tools/check_file_sizes.py` — the 500-line guard (`scons sizecheck` + the CI step): fails with
+- `tools/check_file_sizes.py` — the 500-line guard (`cmake --build --preset debug --target sizecheck` + the CI step): fails with
   the offender list, warns at 480
-- `tools/check_portability.py` — the `_WIN32` guard (`scons portability` + the CI step): fails
+- `tools/check_portability.py` — the `_WIN32` guard (`cmake --build --preset debug --target portability` + the CI step): fails
   on a Windows-only include, `#pragma`, intrinsic or Win32 type outside an `#ifdef _WIN32`
   region, and on a standard attribute placed after a decl-specifier. Both compile on MSVC and
   are fatal on GCC/clang, which is exactly why the tree is compiled by something other than MSVC

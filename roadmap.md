@@ -59,7 +59,7 @@ seam kept costing more than the horizon picture was worth
 ([docs/lod-modes.md](docs/lod-modes.md) is the tombstone; the record is in git history)
 
 GDScript is the remaining long-file problem: the C++ side is now capped at 500 lines
-(`scons sizecheck`, CI-gated). The lab's 1,193-line script was the last of the debug tools to
+(`cmake --build --preset debug --target sizecheck`, CI-gated). The lab's 1,193-line script was the last of the debug tools to
 go and is native now; `inventory.cpp`, `chat.cpp` and `crafting_table_menu.cpp` are each near or
 past 900. The first-person hand has been ported end to end since this list was written
 (`Viewmodel`, 1,214 lines of GDScript to native; 18.9 -> 10.2-11.8 us a step, 1.6-1.9x), and

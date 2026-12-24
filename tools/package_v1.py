@@ -40,7 +40,7 @@ def main() -> int:
 
     exe = ROOT / args.exe
     if not exe.is_file():
-        print(f"[v1] package: no executable at {args.exe}; build it with `scons v1release`")
+        print(f"[v1] package: no executable at {args.exe}; build it with `cmake --build --preset release`")
         return 1
 
     out = ROOT / args.out

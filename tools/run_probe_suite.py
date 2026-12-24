@@ -126,7 +126,7 @@ def main():
             return 2
 
     if not os.path.exists(EXE):
-        print(f"missing {EXE} -- build it first (scons v1)", file=sys.stderr)
+        print(f"missing {EXE} -- build it first (cmake --build --preset debug)", file=sys.stderr)
         return 2
 
     os.makedirs(GOLDEN_DIR, exist_ok=True)

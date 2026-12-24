@@ -65,23 +65,23 @@ and performance that apply everywhere) and a summary of what was built.
 ## The seven gates
 
 Every push runs seven checks that exist because each one caught something a
-normal build cannot see. All seven are aliases, so they are one command each:
+normal build cannot see. Run any of the first six with `cmake --build --preset debug --target <name>`:
 
 | Gate | Catches |
 |---|---|
-| `scons sizecheck` | a `.cpp`/`.hpp` over 500 lines ([tools/check_file_sizes.py](../tools/check_file_sizes.py)) |
-| `scons funcsize` | a single function over 350 lines — the file cap cannot see a 480-line file that is one function ([tools/check_function_lengths.py](../tools/check_function_lengths.py)) |
-| `scons portability` | a Windows-only shape outside `#ifdef _WIN32`, or a standard attribute after a decl-specifier ([tools/check_portability.py](../tools/check_portability.py)) |
-| `scons enginefree` | a `godot::` name or a `godot_cpp` include in one of the six directories the test binary and the fuzz harnesses build with no engine ([tools/check_engine_free.py](../tools/check_engine_free.py)) |
-| `scons docscheck` | a cited path that does not exist, a link into a heading that does not exist, a count that no longer matches the tree, a doc line nobody can diff ([tools/check_docs.py](../tools/check_docs.py)) |
-| `scons rescheck` | a `res://` literal whose case does not match the file on disk, so a path that only resolves on Windows fails ([tools/check_res_paths.py](../tools/check_res_paths.py)) |
+| `sizecheck` | a `.cpp`/`.hpp` over 500 lines ([tools/check_file_sizes.py](../tools/check_file_sizes.py)) |
+| `funcsize` | a single function over 350 lines — the file cap cannot see a 480-line file that is one function ([tools/check_function_lengths.py](../tools/check_function_lengths.py)) |
+| `portability` | a Windows-only shape outside `#ifdef _WIN32`, or a standard attribute after a decl-specifier ([tools/check_portability.py](../tools/check_portability.py)) |
+| `enginefree` | a `godot::` name or a `godot_cpp` include in one of the six directories the test binary and the fuzz harnesses build with no engine ([tools/check_engine_free.py](../tools/check_engine_free.py)) |
+| `docscheck` | a cited path that does not exist, a link into a heading that does not exist, a count that no longer matches the tree, a doc line nobody can diff ([tools/check_docs.py](../tools/check_docs.py)) |
+| `rescheck` | a `res://` literal whose case does not match the file on disk, so a path that only resolves on Windows fails ([tools/check_res_paths.py](../tools/check_res_paths.py)) |
 | clang-tidy | a `bugprone-*`, `concurrency-*` or `performance-*` finding in `src/` — locally `python tools/check_tidy.py` |
 
 The first six run in CI directly; the seventh is the static-analysis job. The
 common thread is that all six are Linux-only in CI, so each one also exists as a
 local command that reproduces it.
 
-An eighth alias is local-only: `scons timings`
+An eighth local-only gate was `timings` (removed with SCons);
 ([tools/check_timings.py](../tools/check_timings.py)) reruns the boot, world-fill
 and fps-settle probes and compares them with `timings_baseline.txt`. The gate itself
 needs a window and a GPU, so it cannot run in CI -- but a `timing-gate` job runs
@@ -91,15 +91,15 @@ can and cannot catch are in [testing.md](testing.md).
 
 `docscheck` is the only one that reads outside the tree: once `bin/run_tests`
 exists it runs it (once, cached) so that an assertion count in prose is compared
-against the real number rather than only noted as unverified. `scons test` first
+against the real number rather than only noted as unverified. `cmake --build --preset debug --target run_tests` first
 if you want that comparison; `CHECK_DOCS_NO_SUITE=1` to skip it.
 
 ## Adding to this directory
 
 Write in the same voice as the rest: say what a thing does and why it is that way
 rather than what it is called, wrap prose at ~96 columns, wrap code spans and
-links as atoms, and run `scons docscheck` (plus `scons reflow` if a line got
-long). Keep a section under the gate's word budget: if one grows past it, give it
+links as atoms, and run `cmake --build --preset debug --target docscheck` (plus
+`cmake --build --preset debug --target reflow` if a line got long). Keep a section under the gate's word budget: if one grows past it, give it
 subheadings or promote it to its own file rather than letting it become a wall.
 The gate checks paths, anchors, counts and budgets; it cannot check that what you
 wrote is true.

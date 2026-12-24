@@ -417,7 +417,7 @@ still answers the shared profile.
 
 ## Where the numbers are
 
-Nothing here is validated against the code by hand — `scons docscheck`
+Nothing here is validated against the code by hand — `cmake --build --preset debug --target docscheck`
 (`tools/check_docs.py`) recounts the block registry, the biome-independent
 counts and the test totals, and fails when this page or any other disagrees with
 the tree.

@@ -19,7 +19,7 @@ The residue this gate was written around is gone: the two worldgen JSON loaders
  therefore empty, which is the state to keep it in.
 
 Usage:
-    python tools/check_engine_free.py            # or: scons enginefree
+    python tools/check_engine_free.py            # or: cmake --build --preset debug --target enginefree
     python tools/check_engine_free.py --selftest
 """
 

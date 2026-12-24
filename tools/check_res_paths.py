@@ -20,7 +20,7 @@ placeholder (`%s`, `<name>`), and `.gdextension`, whose library entries name
 artifacts for every platform rather than files this checkout has.
 
 Usage:
-    python tools/check_res_paths.py            # or: scons rescheck
+    python tools/check_res_paths.py            # or: cmake --build --preset debug --target rescheck
     python tools/check_res_paths.py --selftest
 """
 

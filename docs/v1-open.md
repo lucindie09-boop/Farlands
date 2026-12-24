@@ -29,7 +29,7 @@ exists, no run or picture shows it), **structural** (the engine gave it for free
 
 ## Structural
 
-- **A second window backend**: `VK_WINDOW=sdl scons v1release` builds and runs
+- **A second window backend**: with `VK_WINDOW=sdl` set, `cmake --preset release && cmake --build --preset release` builds and runs
   `src/client/platform/vk_window_sdl.cpp` against SDL3 (run 278; `SDL3.dll` beside the exe at run
   time). Android has not been built by any machine here.
 - **A tree with no Godot in it** (P5): done. `src/godot_bindings`, `project.godot` and the Godot

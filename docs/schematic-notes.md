@@ -43,7 +43,7 @@ table, the planning/writing split, the in-game wand, and the probes that pin it.
   engine runtime and the build links no compression library — the same code path runs in-game
   and out. Godot *can* inflate gzip through `FileAccess`, so a caller that already has the bytes
   may hand them over decompressed; `load_schematic_bytes` sniffs the container itself either way
-- **Report tool**: `scons schematic_report` →
+- **Report tool**: `cmake --build --preset debug --target schematic_report` →
   `bin/schematic_report <file> [--top N | --all] [--table PATH] [--plan] [--repeat N]` prints
   the format it detected (and the container and both array layouts, including any padded array),
   size/fill/bbox plus the full palette of states with cell counts, most-used first, and beside

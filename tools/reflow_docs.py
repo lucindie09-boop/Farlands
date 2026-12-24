@@ -8,7 +8,7 @@ lines, which markdown renders identically.
 Three rules keep it honest:
 
   * A code span or a link is an ATOM - spaces inside it are temporarily replaced
-    with a sentinel, so wrapping can never break `scons -j14` or a long URL across
+    with a sentinel, so wrapping can never break the build or a long URL across
     lines.
   * Fenced code blocks, table rows, headings and already-short lines are left
     alone. (A table row cannot be wrapped at all, which is why the gate treats
@@ -17,7 +17,7 @@ Three rules keep it honest:
     space gives the SAME string before and after: the change is whitespace only,
     or it does not happen.
 
-    python tools/reflow_docs.py [width] FILE...   # or: scons reflow
+    python tools/reflow_docs.py [width] FILE...   # or: cmake --build --preset debug --target reflow
 """
 
 import os
@@ -110,7 +110,7 @@ def main(argv):
     width = int(argv[1]) if len(argv) > 1 and argv[1].isdigit() else 96
     paths = argv[2:] if len(argv) > 2 and argv[1].isdigit() else argv[1:]
     if not paths:
-        # `scons reflow`: every markdown file the docs gate scans, plus the plan.
+        # `cmake --build --preset debug --target reflow`: every markdown file the docs gate scans, plus the plan.
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         from check_docs import doc_files
 

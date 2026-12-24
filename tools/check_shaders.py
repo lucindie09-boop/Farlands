@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compile every V1 shader, or list the ones the build compiles.
 
-`scons v1` compiles `src/client/render/shaders/*.vert`, `*.frag` and `*.comp` through
+`cmake --build --preset debug` compiles `src/client/render/shaders/*.vert`, `*.frag` and `*.comp` through
 glslc with the flags below. That only runs on a machine that can build V1 (the
 Vulkan SDK, MSVC, GLFW), so a shader typo otherwise leaves CI green and fails
 on the next local build. This runs the same glob and the same flags without a
@@ -17,14 +17,14 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import vulkan_sdk  # noqa: E402  (beside this file; same search as SConstruct)
+import vulkan_sdk  # noqa: E402  (beside this file; same search as the build)
 
 SHADER_DIR = os.path.join("src", "client", "render", "shaders")
 FLAGS = ["-O", "--target-env=vulkan1.1", "-I", SHADER_DIR]
 
 
 def shaders():
-    """The files `scons v1` compiles: the same `.vert`/`.frag`/`.comp` glob, in name order."""
+    """The files the client build compiles: the same `.vert`/`.frag`/`.comp` glob, in name order."""
     return sorted(name for name in os.listdir(SHADER_DIR)
                   if name.endswith((".vert", ".frag", ".comp")))
 
@@ -66,7 +66,7 @@ def main(argv):
         return 1
     with tempfile.TemporaryDirectory(prefix="farlands-shaders-") as out_dir:
         failed = compile_all(compiler, names, out_dir)
-        # hiz_depth.comp builds twice in scons (the -D HIZ_MSAA variant reads
+        # hiz_depth.comp builds twice in CMake (the -D HIZ_MSAA variant reads
         # the multisampled depth); check that branch too.
         msaa_source = os.path.join(SHADER_DIR, "hiz_depth.comp")
         if os.path.exists(msaa_source):

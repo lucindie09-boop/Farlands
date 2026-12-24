@@ -18,7 +18,7 @@ in [data-schemas.md](data-schemas.md); the "why" is in
 4. Decide what mining it yields: `drops` (a block *or* an item name),
    `crush_result` for a hammer, `hardness` / `preferred_tool` / `min_tier` for
    the break time.
-5. Run `scons docscheck` — the schema page states the entry count, and the gate
+5. Run `cmake --build --preset debug --target docscheck` — the schema page states the entry count, and the gate
    will tell you if you need to update it.
 
 For the flat shape batch (fence, torch, ladder, chain, carpet, glass) the art is
@@ -74,7 +74,7 @@ Four places, and the enum is the identity, so the JSON key must match it:
    tune `climate` thresholds if the new biome is a new band.
 4. `src/worldgen/chunk_generator.hpp` — `kLandBiomeGrid` is the 3×3
    temperature×humidity table a land column is placed by.
-5. `scons test` — `tests/test_biome_amplification.cpp` and
+5. `cmake --build --preset debug && ./bin/run_tests.exe` — `tests/test_biome_amplification.cpp` and
    `tests/test_climate_noise.cpp` are the ones that will notice.
 
 ## Add a crafting recipe
@@ -96,21 +96,18 @@ parse arm there, the matching switch arm, the help line, and the entry in
 
 ## Add a C++ file
 
-`SConstruct` builds the library from `Glob("src/*.cpp") + Glob("src/*/*.cpp")`, so a
-new file needs **no build edit** — unless something else has to link it, and there are exactly
-five lists
-that name files explicitly: `shared_sources` (shared by the library, the tests
-and the tools), the fuzz source lists, `terrain_tool_objects`,
-`schem_tool_objects`, and a tool's own `Program()`. `SConstruct` raises on a
-duplicate basename, so two files may not share a name.
+`CMakeLists.txt` lists the core library sources explicitly in `FARLANDS_CORE_SOURCES`;
+add a new core file there. The client, world and test sources are picked up by CMake globs
+with no build edit unless they belong to a specific tool target or one of the fuzz source
+lists.
 
-If a `shared_sources` file is listed in a **fuzz** list too, remember those
+If a core file is listed in a **fuzz** list too, remember those
 targets are engine-free by construction: a file in one may not reach a loader or a
 registry behind `FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION`. Such a target links
 on no machine but the CI runner, so you cannot check it locally by accident.
 
-Keep the file under 500 lines (`scons sizecheck`) and wrap prose at 96 columns in
-any doc you touch (`scons docscheck`).
+Keep the file under 500 lines (`cmake --build --preset debug --target sizecheck`) and wrap
+prose at 96 columns in any doc you touch (`cmake --build --preset debug --target docscheck`).
 
 ## Add a test
 
@@ -124,7 +121,7 @@ the main subject and add `_<topic>` peers, with shared fixtures in
 ## Add a shader effect
 
 1. Write the shader in `src/client/render/shaders/<name>.frag` (or `.vert` or
-   `.comp`). SCons compiles every shader in that folder.
+   `.comp`). CMake compiles every shader in that folder.
 2. Add an entry to `data/shaders.json` with `id`, `name`, `kind`, `shader` and
    `params`. The menu builds its page from the registry, so no menu code changes.
 3. Screen effects are passes in the post chain (`src/client/render/vk_post.hpp`).
@@ -151,8 +148,9 @@ that the tests share live in `src/core/edit_map.hpp` and
 ## Check that any of it still works
 
 ```bash
-scons -j14 && scons test -j14 && ./bin/run_tests.exe
-scons sizecheck && scons portability && scons docscheck
+cmake --preset debug && cmake --build --preset debug
+./bin/run_tests.exe
+cmake --build --preset debug --target gates
 ./bin/benchmark.exe --check benchmark_baseline.txt
 ```
 

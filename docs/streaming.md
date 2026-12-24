@@ -1470,7 +1470,7 @@ seed-grid far mode that once sat beside it was removed ([lod-modes.md](lod-modes
   the entry file to 429 lines and leaving the new TU at 105. They read only the density
   buffer, the dense buffer and the columns, so the split needed no context struct or lambda
   surgery; `cleanup_generated_columns()` takes the buffers, the world-Y origin, the solid
-  ceiling and the public `ChunkGenerator::ChunkColumn` array. `scons docscheck` caught the new
+  ceiling and the public `ChunkGenerator::ChunkColumn` array. the docs gate caught the new
   file the only way it can -- the file counts in `AGENTS.md` and `ARCHITECTURE.md` now read
   135.
 - **`chunk_generator.hpp` was at the cap too, and a class-scope `using` is not a safe way out.**

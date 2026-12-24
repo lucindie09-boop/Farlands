@@ -42,7 +42,7 @@ WINDOWS = sys.platform == "win32"
 
 
 def newest_vulkan_sdk():
-    """The Vulkan SDK directory SConstruct would pick."""
+    """The Vulkan SDK directory the build would pick."""
     return vulkan_sdk.find_sdk()
 
 

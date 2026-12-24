@@ -43,7 +43,7 @@ are records of what happened, not claims about today, and the plan is excluded
 from the count checks by name.
 
 Usage:
-    python tools/check_docs.py            # or: scons docscheck
+    python tools/check_docs.py            # or: cmake --build --preset debug --target docscheck
     python tools/check_docs.py --selftest
 
 Assertion counts are the one claim that needs a real run, so if `bin/run_tests`
@@ -92,13 +92,26 @@ ALLOWED_MISSING = {
     "v1_settings.cfg": "written by V1 at user://v1_settings.cfg (now imported once)",
     "v1_controls.cfg": "written by V1 at user://v1_controls.cfg (now imported once)",
     "version.txt": "written by tools/package_v1.py into dist/v1/version.txt",
-    ".sconsign.dblite": "SCons' own database, generated at build time",
+    
     "vc140.pdb": "an MSVC artifact",
     # Toolchain headers, not ours to have.
     "windows.h": "Windows SDK",
     "dbghelp.h": "Windows SDK",
     "tlhelp32.h": "Windows SDK",
     "intrin.h": "MSVC intrinsic header",
+    # Removed with the SCons build migration.
+    "SConstruct": "removed after the CMake migration",
+    "tools/terrain_debug.cpp": "dropped with the SCons build migration",
+    "tools/heightmap_voxel.cpp": "dropped with the SCons build migration",
+    "tools/blend_measure.cpp": "dropped with the SCons build migration",
+    "tools/time_column_cost.cpp": "dropped with the SCons build migration",
+    "tools/elevation_warp_sweep.cpp": "dropped with the SCons build migration",
+    "tools/coarse_lattice_sweep.cpp": "dropped with the SCons build migration",
+    "tools/greedy_measure.cpp": "dropped with the SCons build migration",
+    "tools/memory_estimate.cpp": "dropped with the SCons build migration",
+    "tools/repro_stride2.cpp": "dropped with the SCons build migration",
+    "tools/quick_check.py": "dropped with the SCons build migration",
+    "tools/analyze_biome_bmp.py": "dropped with the SCons build migration",
     # Named as things that no longer exist, which is the point of the sentence.
     "block_textures.gd": "deleted; blockatlas generation is the C++ BlockTextures binding now",
     "block_outline.gd": "deleted; the outline is the native C++ BlockOutline node now",

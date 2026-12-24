@@ -15,13 +15,15 @@ Godot 4 + C++ GDExtension implementation was removed once the port was finished;
 
 ## Build and play
 
-Requires Python 3 + SCons, a C++17 compiler, and for V1 a Vulkan SDK, `glslc` and GLFW
-3.5.1 (`VULKAN_SDK`, `GLSLC`, `GLFW_DIR`; defaults `C:/glfw-3.5.1`).
+Requires Python 3 + CMake 3.25+ with Ninja, a C++17 compiler, and for V1 a Vulkan SDK,
+`glslc` and GLFW 3.5.1 (`VULKAN_SDK`, `GLSLC`, `GLFW_DIR`; defaults `C:/glfw-3.5.1`).
 
 ```bash
-scons v1release   # the game: bin/vulkan_v1_release.exe
+cmake --preset debug && cmake --build --preset debug   # tests, tools, client and probes
+./bin/run_tests.exe                    # the test suite
+./bin/vulkan_v1.exe                    # the client (debug build)
+cmake --preset release && cmake --build --preset release  # release client
 ./bin/vulkan_v1_release.exe            # plays directly (launcher + player + edit)
-scons test        # the test suite: bin/run_tests.exe
 ```
 
 `bin/vulkan_v1.exe --help`-style flags (`--stream`, `--fly`, `--shot`, `--set`, …) are the
@@ -43,12 +45,12 @@ liquid/mob rules are in [GAME.md](GAME.md) and [docs/](docs/README.md).
 - `data/` — every tunable: blocks, items, recipes, mobs, biomes, terrain, shaders
 - `docs/` — per-system pages and their engineering notes; `docs/archive/` holds the
   closed reviews and the run log
-- `tests/` — 1,347 doctest cases; `scons test` builds the suite
+- `tests/` — 1,361 doctest cases; the debug preset builds the suite
 
 ## Gates
 
-`scons gates` runs the five text checks (file sizes, portability, engine-free, res
-paths, docs); `scons timings` is the local wall-clock gate; CI adds the test suite,
+`cmake --build --preset debug --target gates` runs the six text checks (file sizes,
+function sizes, portability, engine-free, res paths, docs); CI adds the test suite,
 benchmarks, fuzzers and clang-tidy. Details in
 [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/testing.md](docs/testing.md).
 

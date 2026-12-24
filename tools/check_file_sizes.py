@@ -8,7 +8,7 @@ a new file, so it is enforced rather than merely intended:
     python tools/check_file_sizes.py          # check, exit 1 on a violation
     python tools/check_file_sizes.py --list   # list the largest files and exit 0
 
-`scons sizecheck` runs the first form, and CI runs it as well.
+`cmake --build --preset debug --target sizecheck` runs the first form, and CI runs it as well.
 """
 
 import argparse

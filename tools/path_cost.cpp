@@ -7,7 +7,7 @@
 // smoothed waypoints. It also counts how much of each route wades through
 // liquid, which is the usual reason a route "looks wrong" on inspection.
 //
-// Build: scons path_cost
+// Build: cmake --build --preset debug --target path_cost
 // Run:   bin/path_cost [seed] [max_distance]
 
 #include "core/block_types.hpp"

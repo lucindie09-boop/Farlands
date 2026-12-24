@@ -1,7 +1,7 @@
 # Probes: proving claims a unit test cannot make
 
 The V1 client probes and headless demos live in `src/client/probes/` and link
-into `bin/v1_probes` (`scons probes`, or `scons v1` for both the game and the
+into `bin/v1_probes` (`cmake --build --preset debug --target v1_probes`, or the full preset for both the game and the
 probes). Their output is pinned against `tools/probe_golden/` by
 `tools/run_probe_suite.py`.
 
@@ -12,7 +12,7 @@ points, a real loaded registry, a real world, or a frame draw.
 ## Run the suite
 
 ```bash
-scons probes
+cmake --build --preset debug --target v1_probes
 python tools/run_probe_suite.py              # every pinned probe
 python tools/run_probe_suite.py --probe mob-demo
 python tools/run_probe_suite.py --update     # regenerate goldens, only for an intended change

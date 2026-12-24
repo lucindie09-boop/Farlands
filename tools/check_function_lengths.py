@@ -9,7 +9,7 @@ for function bodies over MAX_LINES.
     python tools/check_function_lengths.py          # check, exit 1 on a violation
     python tools/check_function_lengths.py --list   # list the longest functions and exit 0
 
-`scons funcsize` runs the first form, and CI runs it as well.
+`cmake --build --preset debug --target funcsize` runs the first form, and CI runs it as well.
 
 How a function is found, without a C++ parser: comments and string literals are blanked,
 then every `{` is checked. The header is the text back to the nearest `;`, `{` or `}`; a

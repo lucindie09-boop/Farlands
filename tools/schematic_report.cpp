@@ -22,7 +22,7 @@
 // is the floor on what a paste costs. `--repeat N` repeats it and reports the
 // best of N, which is what a per-file budget should be set from.
 //
-// Build: scons schematic_report
+// Build: cmake --build --preset debug --target schematic_report
 // Run:   bin/schematic_report <file> [--top N | --all]
 //                                   [--table data/minecraft_blocks.json]
 //                                   [--plan] [--repeat N]

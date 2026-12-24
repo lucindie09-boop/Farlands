@@ -13,7 +13,7 @@ actually shipped that way, green on MSVC and fatal on GCC:
 
 Both are mechanical, so they are checked mechanically here rather than by
 remembering.  Anything this reports is a build break on Linux or macOS; it is
-not a style opinion.  Run it with `scons portability`, or directly:
+not a style opinion.  Run it with `cmake --build --preset debug --target portability`, or directly:
 
     python tools/check_portability.py
     python tools/check_portability.py --selftest     # prove the checks fire

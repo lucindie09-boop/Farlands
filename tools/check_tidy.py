@@ -6,8 +6,8 @@ The static-analysis job (`.github/workflows/build.yml`) runs clang-tidy over
 sources fails the job. That gate is Linux-only, so the two ways a local run
 disagrees with it are worth knowing:
 
-  * CI dedupes `compile_commands.json` by `.file` first, because SCons emits one
-    entry per build target. This does the same.
+  * CI reads `build/debug/compile_commands.json` directly. Locally the database
+    is picked from the newest built preset here.
   * CI never sees `clang-diagnostic-*` noise, because a Linux `compile_commands`
     carries GCC/clang flags. A database generated on Windows carries MSVC-only
     ones (`/c`, `/external:anglebrackets`), and clang then reports
@@ -37,6 +37,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.abspath(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DB_DIR = os.path.join(ROOT, "build", "tidy_cc")
+DB_CANDIDATES = ("build/debug", "build/release", "build/asan", "build/tsan", "build/coverage")
 CHECKS = (
     "bugprone-*,concurrency-*,performance-*,"
     "-bugprone-easily-swappable-parameters,"
@@ -64,9 +65,15 @@ def find_clang_tidy():
 
 def dedup_db():
     """CI's `jq 'unique_by(.file)'`: one entry per file, in a private copy."""
-    path = os.path.join(ROOT, "compile_commands.json")
-    if not os.path.exists(path):
-        sys.exit("check_tidy: no compile_commands.json - run `scons` first")
+    env_dir = os.environ.get("FARLANDS_BUILD_DIR")
+    candidates = [env_dir] if env_dir else [os.path.join(ROOT, d) for d in DB_CANDIDATES]
+    path = None
+    for base in candidates:
+        if base and os.path.exists(os.path.join(base, "compile_commands.json")):
+            path = os.path.join(base, "compile_commands.json")
+            break
+    if not path:
+        sys.exit("check_tidy: no compile_commands.json - run `cmake --preset debug` first")
     with open(path, encoding="utf-8") as fh:
         entries = json.load(fh)
     seen, unique = set(), []

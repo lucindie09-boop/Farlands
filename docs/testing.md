@@ -8,7 +8,7 @@ jobs that run on every push.
 - **1,361 test cases / 412,327 assertions**, declared across 202 of the 204 `.cpp` files in
   `tests/`
   (`test_main.cpp` is the doctest entry point, `mesh_manager_stub.cpp` supplies link stubs, and
-  both are picked up by the same `Glob("tests/*.cpp")`)
+  both are picked up by the same `tests/*.cpp` glob in `CMakeLists.txt`)
 - **`test_mesh_resource_release.cpp` pins the free itself**: the three branches that drop a
   chunk's geometry take an injected callback, so the test asserts both handles are freed and
   cleared without a RenderingServer. `test_mesh_builder.cpp` still pins the all-air state that
@@ -97,9 +97,9 @@ jobs that run on every push.
   `*.frag` with glslc (`tools/check_shaders.py --compile`), proves the golden picture
   comparison fires (`tools/bmp_diff.py --self-test`, synthetic BMPs, no GPU) and checks
   the gallery. `v1-build` (windows) installs the Vulkan SDK and GLFW 3.5.1 and builds
-  `scons v1`, so a V1 compile or shader error fails on push. `v1-linux` (ubuntu) installs
+  the debug preset, so a V1 compile or shader error fails on push. `v1-linux` (ubuntu) installs
   the Vulkan and X11 development packages, GLFW 3.5.1 sources and Mesa's lavapipe software
-  driver, builds `scons v1`, then runs the headless probe suite
+  driver, builds the debug preset, then runs the headless probe suite
   (`tools/run_probe_suite.py`: every windowless `v1_probes` flag's stdout pinned to a
   golden in `tools/probe_golden/`, regenerated with `--update` only for an intended
   output change) and four checks through `xvfb-run` with
@@ -130,7 +130,7 @@ jobs that run on every push.
   run on any surface skipped past the slab limit or command dropped past a
   region's capacity -- the corruption paths that used to stay silent until
   stretched vertices or missing chunks showed up.
-- **`scons timings`** (`tools/check_timings.py`) reruns the three measurements a
+- **the local timing gate** (`tools/check_timings.py`) reruns the three measurements a
   player feels and compares them with `timings_baseline.txt`, the benchmark's own
   `metric max_value` format: the engine/title/world marks from `probe_launch`, the
   fill settle from `probe_start_fill` and `settle_1s` from `probe_fps_settle`,
@@ -144,7 +144,7 @@ jobs that run on every push.
 - **The gate is local, its comparison is not**: running it needs a window and a
   GPU, and the number is the machine's own, so CI runs only `--selftest` (in the
   `timing-gate` job: no Godot binary, no launch) while a person runs
-  `scons timings`. Ceilings are 1.5x the 2026-11-13 desktop run (boot
+  the local timing gate. Ceilings are 1.5x the 2026-11-13 desktop run (boot
   1032/1200/2174 ms, fill 2.15 s, settle 5.0 s), because two consecutive launches
   here already differ by tens of milliseconds; the C++ benchmark can afford 4x
   because its metrics are CPU arithmetic on hosted runners. What this catches is
@@ -155,7 +155,7 @@ jobs that run on every push.
   **`--selftest`** proves the comparison fires (pass, fail and missing-entry
   paths) without launching a game.
 - **`python tools/v1_bench.py`** is V1's own frame-distribution benchmark, the
-  mean-plus-tail counterpart to `scons timings`: three scenarios on the streamed
+  mean-plus-tail counterpart to the local timing gate: three scenarios on the streamed
   world at rd 32 and a pinned window -- `still` (a body standing settled), `fly`
   (the 20 s scripted flight through terrain still streaming) and `crowd` (the
   standing frame with 500 goblins on the `--mob-crowd` summon ring). Each gates
@@ -165,4 +165,4 @@ jobs that run on every push.
   passes `--no-mouse-capture` so the window never takes the pointer, and skips
   the first 1200 settled frames (`--measure-delay`) so each window is steady
   state, not the spawn area's tail; local-only
-  like `scons timings`, and the `timing-gate` job runs its `--selftest` too.
+  like the local timing gate, and the `timing-gate` job runs its `--selftest` too.

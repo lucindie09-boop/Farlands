@@ -133,12 +133,12 @@ chunk but nothing can resize one).
 The knob is the define behind those constants:
 
 ```
-scons CHUNK=16    # a test build with 16×16×16 chunks and 64 slices
-scons CHUNK=64    # 64×64×64 chunks and 16 slices
-scons             # rebuild at 32 (the default) when the test is over
+cmake --preset debug -DFARLANDS_CHUNK_SIZE=16 && cmake --build --preset debug
+cmake --preset debug -DFARLANDS_CHUNK_SIZE=64 && cmake --build --preset debug
+cmake --preset debug -DFARLANDS_CHUNK_SIZE=32 && cmake --build --preset debug
 ```
 
-`scons CHUNK=<n>` passes `-DFARLANDS_CHUNK_SIZE=<n>`; editing the `#define` default does
+`-DFARLANDS_CHUNK_SIZE=<n>` passes the define; editing the `#define` default does
 the same. Four `static_assert`s are the contract: the three dims are one number (both
 indices assume a cube), the size is a multiple of 16 (whole palette sections), it divides
 `WORLD_HEIGHT_Y` (whole slices), and it is at most 64 (a saved edit packs a local coord in
@@ -325,13 +325,13 @@ chunk manager can plan.
 | A pasted build is partly placed | The writer handed cells back because their chunk was not resident. The controller retries them; request/pin is the mechanism |
 | Placing an item does nothing | The item has no `place` object. That is the only bridge into block space |
 | The world is darker/different after a terrain change | `weirdness_scale` / `shape_strength_*` in `data/terrain_config.json`, then the biome amplification knobs, which blend across borders |
-| A doc claim no longer holds | `scons docscheck` recounts the tree instead of you |
+| A doc claim no longer holds | `cmake --build --preset debug --target docscheck` recounts the tree instead of you |
 
 ## Before you believe a change is good
 
 ```bash
-scons -j14 && scons test -j14 && ./bin/run_tests.exe   # 599 cases today
-scons sizecheck && scons portability && scons docscheck
+cmake --preset debug && cmake --build --preset debug && ./bin/run_tests.exe
+cmake --build --preset debug --target gates
 ./bin/benchmark.exe --check benchmark_baseline.txt
 ```
 

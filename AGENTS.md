@@ -34,12 +34,12 @@ the port was finished. Use the seams that exist rather than adding another:
 - **Parallel edits, one build.** Subagents go in parallel across **disjoint files**; the *build*
 is the only thing that has to be serial, so it happens **once, after every agent has finished**.
 Do not shrink a batch or serialise the agents because "they would fight over the build" — forbid
-mid-way builds instead. Instruction to give every agent, verbatim: **no `scons`, no
+mid-way builds instead. Instruction to give every agent, verbatim: **no configure or build, no
 `bin/run_tests`, no game run, no git command**; write the edits for a single build that the
 parent runs afterwards. The one exception is a probe that needs no build: one agent may run
-it, and only while no `scons` is running.
+it, and only while no build is running.
 - **Give each agent its files and its exclusions by name.** A disjoint set plus "do not touch
-X, Y, Z, `SConstruct`, `base_types.hpp`, `assets/`, `prototypes/`, `.freebuff/`". If the work
+X, Y, Z, `CMakeLists.txt`, `CMakePresets.json`, `base_types.hpp`, `assets/`, `prototypes/`, `.freebuff/`". If the work
 needs a file outside its set, it **reports that** rather than editing it — a signature change
 that ripples into a sibling's file is how a green tree becomes a broken one at merge time.
 - **Verify the footprint before believing the report.** A batch of four reported two agents
@@ -53,15 +53,16 @@ record; the summary is a claim.
 ## Constraints
 
 ### Gates and builds
-- **Seven gates run in CI on every push**: `scons sizecheck`, `funcsize`, `portability`,
-  `enginefree`, `rescheck` and `docscheck` (`scons gates` runs these six together -- do it
-  before a batch's commit), and
+- **Seven gates run in CI on every push**: `sizecheck`, `funcsize`, `portability`,
+  `enginefree`, `rescheck` and `docscheck` (`cmake --build --preset debug --target gates`
+  runs these six together -- do it before a batch's commit), and
   clang-tidy, which only CI runs: a finding it reports there is the one to fix. They are text
-  checks; none of them compiles anything. `python tools/check_docs.py --fix` rewrites the counts a
-  file-adding change invalidates -- never hand-edit a count.
+  checks; none of them compiles anything. Run one gate with
+  `cmake --build --preset debug --target <gate>`. `python tools/check_docs.py --fix` rewrites
+  the counts a file-adding change invalidates -- never hand-edit a count.
 - **What stays local on every change**: the build, the test suite, and the probes (CI cannot run
-  them; they need a window and a frame to hash). `scons` builds the tests by default; `scons v1`
-  builds the Vulkan client and its headless probes.
+  them; they need a window and a frame to hash). `cmake --preset debug && cmake --build --preset debug` builds the tests, the tools and the
+  Vulkan client with its headless probes when its dependencies are found.
 - **Tests** use `CHECK` / `CHECK_FALSE` only: exceptions are off, so `REQUIRE` is a compile error
   and the `*_MESSAGE` forms are silent no-ops ([docs/testing.md](docs/testing.md)). A probe that
   runs for more than a few frames is a benchmark; a probe that edits the world snapshots it
@@ -69,26 +70,26 @@ record; the summary is a claim.
 - Bias toward minimal, high-impact changes that reuse existing infrastructure.
 
 ### C++ rules the gates enforce
-- **No `.cpp` or `.hpp` above 500 lines** in `src/`, `tests/` or `tools/` (`scons sizecheck`, warns
-  at 480), and **no function above 350 lines** (`scons funcsize`, warns at 320; the few that
+- **No `.cpp` or `.hpp` above 500 lines** in `src/`, `tests/` or `tools/` (`cmake --build --preset debug --target sizecheck`, warns
+  at 480), and **no function above 350 lines** (`cmake --build --preset debug --target funcsize`, warns at 320; the few that
   predate it are grandfathered in `tools/check_function_lengths.py`). Split along
   responsibilities, not size: the original filename stays the entry point,
   pieces are `<name>_<topic>.cpp`, what two files share goes in `<name>_internal.hpp`, fixtures
   in `tests/<name>_test_support.hpp`, and a split moves text verbatim before it changes any. A
   helper that was `static` or in an anonymous namespace becomes `inline` in a named namespace once
   two files share it, and a header does not inherit the includer's `using namespace`. A new `.cpp`
-  is globbed by `SConstruct` unless it is named in `shared_sources`, a fuzz source list or a
-  tool's `Program()`. The recipe and the traps: [docs/file_size_plan.md](docs/file_size_plan.md).
+  in the core must be added to `FARLANDS_CORE_SOURCES` in `CMakeLists.txt`; client and test
+  sources are globbed, unless they belong to a fuzz source list or a specific tool target. The recipe and the traps: [docs/file_size_plan.md](docs/file_size_plan.md).
 - **Fuzz source lists are engine-free by construction.** The harnesses link a pure core under
   `FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION`, so a source in one may not reach a registry or loader
   behind that define: it links on no machine but the CI runner. A file is in a list because a
   harness needs it, not because it is nearby.
 - **Engine-free directories** -- `src/ui`, `src/fluids`, `src/pathfinding`, `src/schematic`,
   `src/worldgen`, `src/lighting` -- build into the test binary and the fuzz harnesses
-  with no engine in the link (`scons enginefree`).
+  with no engine in the link (`cmake --build --preset debug --target enginefree`).
 - **`_WIN32` is the only gate for Windows-only code, and standard attributes come first**
   (`[[nodiscard]] inline bool f()`). MSVC accepts the other order and finds `dbghelp.h`; GCC and
-  clang reject both, and the Linux jobs run only in CI. `scons portability` catches these. A strict
+  clang reject both, and the Linux jobs run only in CI. `cmake --build --preset debug --target portability` catches these. A strict
   second opinion is `clang-cl -fsyntax-only` with the flags from `compile_commands.json`. A helper
   local to one `.cpp` goes in an anonymous namespace (or `static`), or its external linkage can
   collide with a sibling's name at link time.
@@ -100,8 +101,8 @@ record; the summary is a claim.
   [the record](docs/engineering-record.md#constraints-and-preferences-in-full).
 
 ### Data and formats
-- Chunk size is 32 by default but a build knob (`scons CHUNK=...`, `FARLANDS_CHUNK_SIZE`, see
-  `src/core/chunk_coords.hpp`): never hard-code 32. World height is 1024 blocks (`WORLD_HEIGHT_Y`).
+- Chunk size is 32 by default but a build knob (`cmake --preset debug -DFARLANDS_CHUNK_SIZE=...`,
+  see `src/core/chunk_coords.hpp`): never hard-code 32. World height is 1024 blocks (`WORLD_HEIGHT_Y`).
 - `data/block_definitions.json` is the single source of truth for block properties. **IDs are
   positional (entry order is the save-format ID): always append a block, never insert** -- an insert
   shifts every later ID and corrupts existing worlds.

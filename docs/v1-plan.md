@@ -627,5 +627,5 @@ Three files are at the 500-line cap and must be split before they grow: `src/cli
 `src/client/render/vk_stream.cpp` and `src/client/render/scene_chunks.cpp`.
 
 A change here is measured or it is not made: same-session numbers, one significant figure on
-frames, and a diff for anything that claims "the picture is unchanged". `scons v1release` is the
-only build that compiles `src/client`; `scons` and `scons test` do not.
+frames, and a diff for anything that claims "the picture is unchanged". `cmake --build --preset release` is the
+release build of `src/client`; the debug preset builds it too when its dependencies are found.

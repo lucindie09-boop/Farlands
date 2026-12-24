@@ -13,7 +13,7 @@
 //     are asserted to all fall inside the NEW rigorous-range window,
 //   - and reports how many of them the OLD center-sample window dropped.
 //
-// Build: scons sched_window_check
+// Build: cmake --build --preset debug --target sched_window_check
 // Run:   bin/sched_window_check [radius_nodes] [seed]
 #include "worldgen/chunk_generator.hpp"
 #include "core/chunk_data.hpp"

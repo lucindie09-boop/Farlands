@@ -129,7 +129,7 @@ def self_test(args, chosen, work_dir):
     print("v1_cull_sweep: SELF-TEST FAILED -- %d pose(s) run with --cull-fault and none"
           " reported a pixel difference." % len(chosen))
     print("  The sweep cannot detect a fault in the cull test, so a passing sweep says"
-          " nothing. Check that the binary knows --cull-fault (`scons v1release`) and that"
+          " nothing. Check that the binary knows --cull-fault (`cmake --build --preset release`) and that"
           " these poses cull anything at all.")
     for fault in faults:
         print("  " + fault)
@@ -156,7 +156,7 @@ def main(argv):
     args = parser.parse_args(argv[1:])
 
     if not os.path.exists(args.binary):
-        print("v1_cull_sweep: no %s (build with `scons v1release`)" % args.binary,
+        print("v1_cull_sweep: no %s (build with `cmake --build --preset release`)" % args.binary,
               file=sys.stderr)
         return 1
 

@@ -2,31 +2,25 @@
 
 ## Building
 
-Requires Python 3 + SCons, a C++17 compiler, and the `godot-cpp` submodule
-(`git submodule update --init --recursive`). The submodule is pinned; check it with
-`git submodule status` — the commit this tree is pinned to is
-`e83fd0904c13356ed1d4c3d09f8bb9132bdc6b77` (`godot-3.3.3-stable-1237-ge83fd09`,
-2025-09-15, synced with upstream `876b2903` / 4.5-stable). Moving it changes the generated
-bindings, so rebuild the extension afterwards. The game itself builds with
-`scons v1release` (the Vulkan client) — it needs a Vulkan SDK, `glslc` and GLFW 3.5.1,
-see the root README.
+Requires Python 3 + CMake 3.25+ with Ninja, a C++17 compiler, and for the Vulkan client a
+Vulkan SDK, `glslc` and GLFW 3.5.1, see the root README. `CMakeLists.txt` reproduces the
+old SCons compiler flags.
 
 ```bash
-# Standard build (debug)
-scons -j8
+# Standard build (debug preset; tests, tools and the client when deps are found)
+cmake --preset debug
+cmake --build --preset debug
 
 # Run tests (1,361 test cases / 412,327 assertions across the 204 `.cpp` files in `tests/`)
-scons test -j8
 ./bin/run_tests.exe
 
 # Benchmark with regression check
-scons bench -j8
 ./bin/benchmark.exe --check benchmark_baseline.txt
 
 # The structural guards (all also run in CI)
-scons sizecheck     # no .cpp/.hpp above 500 lines
-scons funcsize      # no function above 350 lines
-scons portability   # no Windows-only shape outside #ifdef _WIN32
+cmake --build --preset debug --target sizecheck     # no .cpp/.hpp above 500 lines
+cmake --build --preset debug --target funcsize      # no function above 350 lines
+cmake --build --preset debug --target portability   # no Windows-only shape outside #ifdef _WIN32
 ```
 
 ## Code Conventions
@@ -45,31 +39,33 @@ scons portability   # no Windows-only shape outside #ifdef _WIN32
 
 ### Source Files
 
-- **No `.cpp` or `.hpp` file above 500 lines** (`src/`, `tests/`, `tools/`). `scons sizecheck`
-  fails with the offender list and warns at 480. Split along responsibilities, never by size:
+- **No `.cpp` or `.hpp` file above 500 lines** (`src/`, `tests/`, `tools/`).
+  `cmake --build --preset debug --target sizecheck` fails with the offender list and warns at 480. Split along responsibilities, never by size:
   the original file stays the entry point for its subject, new pieces are `<name>_<topic>.cpp`
   beside it, a helper that two files need goes in `<name>_internal.hpp` (test fixtures in
   `tests/<name>_test_support.hpp`, in a named namespace with `inline` helpers, since a header
   does not inherit the includer's `using namespace`). Move the text verbatim first, then change
   it. The history and the traps are in `docs/file_size_plan.md`.
-- A new `.cpp` is picked up by `SConstruct`'s glob with no edit — unless its file is named in
-  `shared_sources`, the fuzz source lists or a tool's `Program()`.
+- A new `.cpp` in the core is listed in `FARLANDS_CORE_SOURCES` in `CMakeLists.txt`; client and
+  test files are globbed, unless they belong to a fuzz source list or a specific tool target.
 
 - **Seven static gates run on every push, and each catches a different class of mistake:**
-  - `scons sizecheck` — the 500-line cap above.
-  - `scons funcsize` — the 350-line function cap (`tools/check_function_lengths.py`); the
+  - `cmake --build --preset debug --target sizecheck` — the 500-line cap above.
+  - `... --target funcsize` — the 350-line function cap (`tools/check_function_lengths.py`); the
     few functions that predate it are grandfathered there at their measured sizes.
-  - `scons portability` — a Windows-only include, `#pragma`, intrinsic or Win32 type outside
+  - `... --target portability` — a Windows-only include, `#pragma`, intrinsic or Win32 type outside
     an `#ifdef _WIN32` region, or `[[...]]` written after a decl-specifier. MSVC accepts both
     shapes and GCC/clang reject them, and the Linux jobs run only in CI, so such a mistake
     otherwise sits in the tree looking green.
-  - `scons docscheck` — a path the markdown cites that does not exist, a link into a heading
+  - `... --target docscheck` — a path the markdown cites that does not exist, a link into a heading
     that does not exist, a heading with no blank line above it, a stated count that no longer
     matches the tree, or a doc line/section too big to review. It scans `docs/` and the root
     `*.md`, so a new page is checked without registering it anywhere.
-  - `scons enginefree` — a `godot::` name or `godot_cpp` include in a directory the test
+  - `... --target enginefree` — a `godot::` name or `godot_cpp` include in a directory the test
     binary and fuzz harnesses build with no engine, which breaks those legs on Linux only.
-  - `scons rescheck` — a `res://` literal whose case does not match the file on disk.
+  - `... --target rescheck` — a `res://` literal whose case does not match the file on disk.
+
+  Here `...` is `cmake --build --preset debug`.
   - clang-tidy over all of `src/` (`bugprone-*`, `concurrency-*`, `performance-*`), where any
     finding in project sources fails the job. It runs on Linux, so Windows-only code is outside
     its reach by construction; reproduce it locally with `python tools/check_tidy.py`.
@@ -93,8 +89,8 @@ Where a fact belongs, so it does not get written four times and drift:
   [docs/](docs/README.md), or [the engineering record](docs/engineering-record.md) for anything that cuts across systems.
 
 The index that says which is [docs/README.md](docs/README.md). Wrap prose at ~96 columns and run
-`scons docscheck`; `scons reflow` rewraps a long line mechanically (and refuses if the text
-would change). Prefer a number with a command that reproduces it over a number stated in prose —
+`cmake --build --preset debug --target docscheck`; `cmake --build --preset debug --target reflow`
+rewraps a long line mechanically (and refuses if the text would change). Prefer a number with a command that reproduces it over a number stated in prose —
 the gate can only recount what it can see.
 
 ### Locking Rules
@@ -161,7 +157,7 @@ and emissive maps. Do not hardcode block properties in C++. To add a block:
 
 ### Testing
 
-- Tests use `doctest` v2.5.0, auto-discovered via `Glob("tests/*.cpp")` in SConstruct.
+- Tests use `doctest` v2.5.0, auto-discovered via the `tests/*.cpp` glob in `CMakeLists.txt`.
 - New test files go in `tests/` — no registration needed.
 - `TestShardMap` in `test_concurrency.cpp` mirrors `ChunkMap`'s 64-shard locking without Godot
   dependencies. Reuse this pattern for standalone concurrent tests.
@@ -194,9 +190,9 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the full system design. Key invariant
 
 ## Pull Requests
 
-- All tests must pass (`scons test -j8 && ./bin/run_tests.exe`)- The static gates must be clean:
-  `scons sizecheck`, `scons portability`, `scons docscheck`, and no new clang-tidy findings in
-  `src/`
+- All tests must pass (`cmake --build --preset debug && ./bin/run_tests.exe`).
+- The static gates must be clean: `cmake --build --preset debug --target gates`, and no new
+  clang-tidy findings in `src/`.
 - New features should include tests in `tests/`
 - Benchmark regression check should pass for performance-sensitive changes
 - Lock ordering: always ascending shard order, never hold exclusive lock across auto-locking

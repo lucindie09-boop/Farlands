@@ -22,7 +22,7 @@
 // machines, or from two writers that order their entries differently, prints the same
 // bytes. A path is printed only in a `#` comment, which a comparison drops.
 //
-// `chunk_width` is the build knob the world was written with (32 by default, `scons
+// `chunk_width` is the build knob the world was written with (32 by default, CMake
 // CHUNK=`). It is printed because it is what turns the edit lines' local coordinates
 // into world cells, and a caller that assumes 32 on a 64-wide save would compare the
 // wrong cells.

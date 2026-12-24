@@ -12,7 +12,7 @@ how it is wired into the game and to the tests.
   `tests/test_nav_view|test_move_generator|test_pathfinder|test_path_smoother.cpp`, and the
   chunk-map half by `tests/test_chunk_nav_source.cpp` (ranged read vs per-cell equivalence,
   Unknown-not-air, frozen residency, lock scaling, a whole plan over a real `ChunkMap`; fixture
-  is `tests/chunk_map_fixture.hpp`); timing probe is `scons path_cost` (real generated terrain),
+  is `tests/chunk_map_fixture.hpp`); timing probe is `cmake --build --preset debug --target path_cost` (real generated terrain),
   which also prints what a 0.5 ms deadline does to a 192-block query. The results-only headers
   stay Godot-free; `block_class.hpp` / `chunk_nav_source.hpp` / `path_service.hpp/cpp` are the
   Godot-side half

@@ -12,7 +12,7 @@ at a pinned render distance and window so two runs price the same load:
   crowd  -- the same standing frame with 500 goblins on the summon ring
            (`--mob-crowd`, the game's own `spawn_many` pattern)
 
-Each scenario runs the RELEASE binary (`scons v1release`), uncapped (`--novsync
+Each scenario runs the RELEASE binary (`cmake --build --preset release`), uncapped (`--novsync
 --novalidation`), in an isolated `--user` directory so no run reads the player's
 save. The metrics gated are the wall-clock mean and p99 per scenario -- p99 is the
 worst-1% boundary the mean hides; the worst frame and the GPU p99 are printed for
@@ -25,7 +25,7 @@ is a distribution.
     python tools/v1_bench.py --binary PATH   # measure a different build
     python tools/v1_bench.py --selftest      # prove the parse/compare fires, no game
 
-Local-only like `scons timings`: it needs a window and a GPU, so CI runs only the
+Local-only like the timing gate: it needs a window and a GPU, so CI runs only the
 self-test (the timing-gate job does both scripts' self-tests).
 """
 
@@ -87,7 +87,7 @@ def find_binary(explicit):
         return V1_DEFAULT
     sys.exit(
         "v1_bench: %s is missing; frame times from the debug build are not a "
-        "baseline.\n  Build it with: scons v1release\n"
+        "baseline.\n  Build it with: cmake --build --preset release\n"
         "  Or pass --binary to measure a specific build on purpose." % V1_DEFAULT)
 
 

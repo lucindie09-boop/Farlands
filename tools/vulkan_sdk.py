@@ -1,4 +1,4 @@
-"""Find the Vulkan SDK and glslc, for SConstruct and the shader check.
+"""Find the Vulkan SDK and glslc, for the CMake build and the shader check.
 
 Two questions, answered separately because they come from different installs:
 the SDK root supplies the headers and the loader library V1 compiles and links

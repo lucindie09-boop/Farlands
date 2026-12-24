@@ -11,26 +11,25 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
+            preset: tsan
             test_bin: ./bin/run_tests
             bench_bin: ./bin/benchmark
-            tsan: 1
           - os: ubuntu-latest
+            preset: debug
             test_bin: ./bin/run_tests
             bench_bin: ./bin/benchmark
-            tsan: 0
           - os: ubuntu-latest
+            preset: asan
             test_bin: ./bin/run_tests
             bench_bin: ./bin/benchmark
-            tsan: 0
-            asan: 1
           - os: macos-latest
+            preset: debug
             test_bin: ./bin/run_tests
             bench_bin: ./bin/benchmark
-            tsan: 0
           - os: windows-latest
+            preset: debug
             test_bin: .\bin\run_tests.exe
             bench_bin: .\bin\benchmark.exe
-            tsan: 0
 
     runs-on: ${{ matrix.os }}
 
@@ -41,8 +40,15 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: Install SCons
-        run: pip install scons
+      - name: Install CMake and Ninja
+        run: python -m pip install cmake ninja
+
+      - name: Add the Python scripts directory to PATH
+        shell: bash
+        run: echo "$(python -c 'import sysconfig; print(sysconfig.get_path("scripts"))')" >> "$GITHUB_PATH"
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
 
       - name: Check C++ file sizes
         run: python tools/check_file_sizes.py
@@ -61,8 +67,9 @@ jobs:
       - name: Check documentation
         # Every path the markdown cites must exist, the counts it states must match
         # the tree, and no doc line may exceed the review budget. The assertion count
-        # is verified only once the test binary exists, so run `scons docscheck`
-        # locally after `scons test` to cover that half too.
+        # is verified only once the test binary exists, so run
+        # `cmake --build --preset debug --target docscheck` locally after building
+        # the tests to cover that half too.
         run: python tools/check_docs.py
 
       - name: Check res:// path case
@@ -70,59 +77,46 @@ jobs:
         # disk; Windows resolves a drifted path anyway, an export does not.
         run: python tools/check_res_paths.py
 
-      - name: Cache SCons build artifacts
+      - name: Cache CMake build artifacts
         uses: actions/cache@v4
         with:
-          path: |
-            .sconsign.dblite
-            src/**/*.obj
-            src/**/*.o
-            tests/**/*.obj
-            tests/**/*.o
-            tools/**/*.obj
-            tools/**/*.o
-          key: scons-${{ matrix.os }}-tsan${{ matrix.tsan }}-asan${{ matrix.asan || 0 }}
+          path: build/${{ matrix.preset }}
+          key: cmake-${{ matrix.os }}-${{ matrix.preset }}
           restore-keys: |
-            scons-${{ matrix.os }}-tsan${{ matrix.tsan }}-asan${{ matrix.asan || 0 }}-
+            cmake-${{ matrix.os }}-${{ matrix.preset }}-
+
+      - name: Configure
+        shell: bash
+        timeout-minutes: 5
+        run: cmake --preset ${{ matrix.preset }}
 
       - name: Build
         shell: bash
         timeout-minutes: 15
-        run: scons -j$(nproc || echo 4) TSAN=${{ matrix.tsan }} ASAN=${{ matrix.asan || 0 }}
-
-      - name: Build tests
-        shell: bash
-        timeout-minutes: 15
-        run: scons test -j$(nproc || echo 4) TSAN=${{ matrix.tsan }} ASAN=${{ matrix.asan || 0 }}
+        run: cmake --build --preset ${{ matrix.preset }} --parallel
 
       - name: Run tests
-        if: matrix.tsan != 1
+        if: matrix.preset != 'tsan'
         timeout-minutes: 5
         run: ${{ matrix.test_bin }}
 
       - name: Run tests (TSan)
-        if: matrix.tsan == 1
+        if: matrix.preset == 'tsan'
         timeout-minutes: 10
         env:
           TSAN_OPTIONS: suppressions=tsan_suppressions.txt halt_on_error=1 second_deadlock_stack=1
         run: ${{ matrix.test_bin }}
 
       - name: Run tests (ASan+UBSan)
-        if: matrix.asan == 1
+        if: matrix.preset == 'asan'
         timeout-minutes: 10
         env:
           ASAN_OPTIONS: detect_leaks=1 abort_on_error=1 print_stacktrace=1
           UBSAN_OPTIONS: print_stacktrace=1 halt_on_error=1
         run: ${{ matrix.test_bin }}
 
-      - name: Build benchmark
-        if: matrix.tsan != 1 && matrix.asan != 1
-        shell: bash
-        timeout-minutes: 10
-        run: scons bench -j$(nproc || echo 4)
-
       - name: Run benchmark
-        if: matrix.tsan != 1 && matrix.asan != 1
+        if: matrix.preset == 'debug'
         timeout-minutes: 2
         run: ${{ matrix.bench_bin }} --check benchmark_baseline.txt
 
@@ -135,8 +129,12 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: Install SCons
-        run: pip install scons
+      - name: Install CMake and Ninja
+        run: python -m pip install cmake ninja
+
+      - name: Add the Python scripts directory to PATH
+        shell: bash
+        run: echo "$(python -c 'import sysconfig; print(sysconfig.get_path("scripts"))')" >> "$GITHUB_PATH"
 
       - name: Check C++ file sizes
         run: python tools/check_file_sizes.py
@@ -147,19 +145,19 @@ jobs:
       - name: Install clang
         run: sudo apt-get install -y clang
 
-      - name: Cache SCons build artifacts
+      - name: Cache CMake build artifacts
         uses: actions/cache@v4
         with:
-          path: |
-            .sconsign.dblite
-            src/**/*.o
-            tools/**/*.o
-            bin
-          key: scons-fuzz
+          path: build/fuzz
+          key: cmake-fuzz
+
+      - name: Configure fuzz targets
+        timeout-minutes: 5
+        run: cmake --preset fuzz
 
       - name: Build fuzz targets
         timeout-minutes: 10
-        run: CC=clang CXX=clang++ scons fuzz -j$(nproc)
+        run: cmake --build --preset fuzz --parallel
 
       - name: Run fuzz_chunk_load
         timeout-minutes: 2
@@ -202,7 +200,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y glslc
 
       - name: Compile every V1 shader
-        # scons v1 compiles the same glob with the same flags, but needs the
+        # the CMake client build compiles the same glob with the same flags, but
         # Vulkan SDK, MSVC and GLFW; glslc alone catches a shader error here on
         # every push.
         run: python tools/check_shaders.py --compile
@@ -224,11 +222,17 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: Install SCons
-        run: pip install scons
+      - name: Install CMake and Ninja
+        run: python -m pip install cmake ninja
+
+      - name: Add the Python scripts directory to PATH
+        shell: bash
+        run: echo "$(python -c 'import sysconfig; print(sysconfig.get_path("scripts"))')" >> "$GITHUB_PATH"
+
+      - uses: ilammy/msvc-dev-cmd@v1
 
       - name: Install the Vulkan SDK
-        # The runner has no SDK. SConstruct skips V1 when it cannot find one,
+        # The runner has no SDK. CMake skips the client when it cannot find one,
         # which is why the build step checks bin/vulkan_v1.exe exists.
         shell: pwsh
         run: |
@@ -257,7 +261,9 @@ jobs:
         # is not run here; the V1 runs stay local like the probes.
         shell: bash
         timeout-minutes: 35
-        run: scons v1 -j$(nproc || echo 4)
+        run: |
+          cmake --preset debug
+          cmake --build --preset debug --target vulkan_v1 v1_probes --parallel
 
       - name: Check V1 was built, not skipped
         shell: bash
@@ -272,8 +278,12 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: Install SCons
-        run: pip install scons
+      - name: Install CMake and Ninja
+        run: python -m pip install cmake ninja
+
+      - name: Add the Python scripts directory to PATH
+        shell: bash
+        run: echo "$(python -c 'import sysconfig; print(sysconfig.get_path("scripts"))')" >> "$GITHUB_PATH"
 
       - name: Install V1 build and software Vulkan packages
         run: |
@@ -291,7 +301,9 @@ jobs:
         env:
           GLFW_DIR: ${{ runner.temp }}/glfw-3.5.1
         timeout-minutes: 35
-        run: scons v1 -j$(nproc)
+        run: |
+          cmake --preset debug
+          cmake --build --preset debug --target vulkan_v1 v1_probes --parallel
 
       - name: Check V1 was built, not skipped
         run: |
@@ -399,42 +411,35 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: Install SCons
-        run: pip install scons
+      - name: Install CMake and Ninja
+        run: python -m pip install cmake ninja
+
+      - name: Add the Python scripts directory to PATH
+        shell: bash
+        run: echo "$(python -c 'import sysconfig; print(sysconfig.get_path("scripts"))')" >> "$GITHUB_PATH"
 
       - name: Install clang-tidy
         run: sudo apt-get install -y clang-tidy
 
-      - name: Cache SCons build artifacts
+      - name: Cache CMake build artifacts
         uses: actions/cache@v4
         with:
-          path: |
-            .sconsign.dblite
-            src/**/*.obj
-            src/**/*.o
-            tests/**/*.obj
-            tests/**/*.o
-            tools/**/*.obj
-            tools/**/*.o
-          key: scons-ubuntu-latest-tsan0-asan0
+          path: build/debug
+          key: cmake-static-analysis-ubuntu
           restore-keys: |
-            scons-ubuntu-latest-tsan0-asan0-
+            cmake-static-analysis-ubuntu-
 
-      - name: Run scons to generate compile_commands.json
+      - name: Configure to generate compile_commands.json
         timeout-minutes: 10
-        run: scons -j$(nproc)
+        run: cmake --preset debug
 
       - name: Run clang-tidy
         run: |
-          # Deduplicate compile_commands.json — SCons may emit multiple entries per file (per build target),
-          # which causes clang-tidy to process each file multiple times.
-          jq 'unique_by(.file)' compile_commands.json > compile_commands_dedup.json
-          mv compile_commands_dedup.json compile_commands.json
           files=$(find src/ -name '*.cpp' -type f | sort -u)
           echo "Checking $(echo "$files" | wc -l) source files"
           echo "$files"
           # Run clang-tidy and capture output.
-          clang-tidy $files -p . --header-filter='src/' -quiet \
+          clang-tidy $files -p build/debug --header-filter='src/' -quiet \
             -checks=bugprone-*,concurrency-*,performance-*,-bugprone-easily-swappable-parameters,-bugprone-narrowing-conversions,-clang-analyzer-optin.core.EnumCastOutOfRange,-performance-move-const-arg \
             > clang-tidy-output.txt 2>&1 || true
           # Only gate on actual findings in our source code (lines with check annotations).
@@ -453,8 +458,12 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: Install SCons
-        run: pip install scons
+      - name: Install CMake and Ninja
+        run: python -m pip install cmake ninja
+
+      - name: Add the Python scripts directory to PATH
+        shell: bash
+        run: echo "$(python -c 'import sysconfig; print(sysconfig.get_path("scripts"))')" >> "$GITHUB_PATH"
 
       - name: Install lcov
         run: sudo apt-get install -y lcov
@@ -463,23 +472,22 @@ jobs:
       # .gcda (runtime data would merge stale counts into fresh runs and
       # mismatch new checksums). Kept separate from the plain ubuntu cache so a
       # COVERAGE build never restores non-instrumented objects.
-      - name: Cache SCons build artifacts (coverage)
+      - name: Cache CMake build artifacts (coverage)
         uses: actions/cache@v4
         with:
           path: |
-            .sconsign.dblite
-            src/**/*.o
-            src/**/*.gcno
-            tests/**/*.o
-            tests/**/*.gcno
-          key: scons-coverage-ubuntu-latest
+            build/coverage
+            !build/coverage/**/*.gcda
+          key: cmake-coverage-ubuntu-latest
           restore-keys: |
-            scons-coverage-ubuntu-latest-
+            cmake-coverage-ubuntu-latest-
 
       - name: Build tests with coverage
         shell: bash
         timeout-minutes: 15
-        run: scons test -j$(nproc) COVERAGE=1
+        run: |
+          cmake --preset coverage
+          cmake --build --preset coverage --parallel
 
       - name: Run tests
         timeout-minutes: 5
@@ -498,7 +506,7 @@ jobs:
           #                  error. The record is in /usr and stripped below, so
           #                  there is nothing here we could act on.
           IGNORE='--ignore-errors negative,negative,inconsistent,inconsistent'
-          lcov --capture --directory src --directory tests --output-file coverage.info $IGNORE
+          lcov --capture --directory build/coverage --output-file coverage.info $IGNORE
           lcov --remove coverage.info '/usr/*' --output-file coverage.info $IGNORE
           lcov --list coverage.info
 

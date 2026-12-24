@@ -150,6 +150,9 @@ public:
     [[nodiscard]] std::string device_description() const {
         return device_.device_description();
     }
+    // The adapter's own name and vendor for the F3 SPECS section.
+    [[nodiscard]] std::string device_name() const { return device_.device_name(); }
+    [[nodiscard]] std::string device_vendor() const { return device_.device_vendor(); }
     // `--occlusion`: an occlusion query wraps every indirect draw, so a run can say
     // how much of the frame's geometry produces no samples at all -- the draws a
     // Hi-Z pyramid would cull. The pool exists only when asked for; slots are

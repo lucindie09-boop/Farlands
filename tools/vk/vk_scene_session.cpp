@@ -25,8 +25,10 @@
 
 #include "tools/vk/vk_stream.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <thread>
 
 #include "ui/debug_readout.hpp"
 #include "tools/vk/vk_mobs.hpp"
@@ -206,49 +208,152 @@ void frame_debug(Hud& hud, Window* window, double dt) {
     hud.frame_tick(dt);
 }
 
-void feed_debug(Hud& hud, const Camera& camera, int32_t chunks, int32_t surfaces,
-                int32_t render_distance, double frame_ms, double gpu_ms, int32_t draws,
-                StreamedWorld* streamed, double day_time) {
-    // The device's counters are zeroed at the start of the frame this panel is drawn
-    // inside, so it shows the frame before this one -- one frame late, as the game's does.
-    static int32_t last_surfaces = 0;
-    static int32_t last_draws = 0;
+namespace {
+
+// Godot's F3 cadence (`debug_screen_internal.hpp`): the readout is recomposed 20 times a
+// second and every row is published in one snapshot, so no two rows change at different
+// intervals. The frame rate, frame time and GPU time are one-second averages (`kFpsWindow`),
+// and the first frame after opening seeds them so the panel is never blank.
+struct DebugReadoutPace {
+    bool open_before = false;
+    double readout_timer = 0.0;
+    double window_seconds = 0.0;
+    int32_t window_frames = 0;
+    double window_frame_ms = 0.0;
+    double window_gpu_ms = 0.0;
+    int32_t window_gpu_samples = 0;
+    double fps = 0.0;
+    double frame_ms = 0.0;
+    double gpu_ms = 0.0;
+    // Speed: the last published position and the wall clock of that publish.
+    farlands::Vec3 speed_from{};
+    std::chrono::steady_clock::time_point speed_at{};
+    bool speed_seeded = false;
+    double speed_bps = -1.0;
+    // Biome: resampled only when the published position crosses into another column.
+    int32_t biome_x = 0x7FFFFFFF;
+    int32_t biome_z = 0x7FFFFFFF;
+    std::string biome_name;
+};
+
+constexpr double kDebugReadoutInterval = 1.0 / 20.0;
+constexpr double kDebugFpsWindow = 1.0;
+
+} // namespace
+
+void feed_debug(Hud& hud, const Camera& camera, const Context* context, int32_t render_distance,
+                double frame_ms, double gpu_ms, int32_t entities, StreamedWorld* streamed,
+                double day_time) {
+    // The machine and adapter facts: read once, because none can change while the run lasts
+    // (`debug_screen_sections.cpp::build_specs_lines`).
+    static const std::string cpu_name = [] {
+        std::string name;
+        return farlands::platform_cpu_name(name) ? name : std::string("unknown");
+    }();
+    static const int32_t cpu_cores = static_cast<int32_t>(std::thread::hardware_concurrency());
+    static const std::string gpu_name = context != nullptr ? context->device_name() : std::string();
+    static const std::string gpu_vendor =
+        context != nullptr ? context->device_vendor() : std::string();
+    static const double ram_total_mb = [] {
+        std::uint64_t bytes = 0;
+        if (!farlands::platform_physical_memory_bytes(bytes) || bytes == 0) {
+            return 0.0;
+        }
+        return static_cast<double>(bytes) / (1024.0 * 1024.0);
+    }();
+    static const std::string ram_spec = [] {
+        farlands::RamSummary ram;
+        if (!farlands::platform_memory_spec(ram)) {
+            return std::string();
+        }
+        return farlands::format_memory_spec(ram);
+    }();
+
+    // Only while the panel is up: the game's screen runs `_process` only while open, and the
+    // Windows GPU counters open a PDH query a run with F3 closed should not pay.
+    static DebugReadoutPace pace;
+    if (!hud.debug_open()) {
+        pace = DebugReadoutPace{};
+        return;
+    }
+
+    const double dt = frame_ms > 0.0 ? frame_ms / 1000.0 : 0.0;
+    if (!pace.open_before) {
+        // Opening: seed from the corner counter and this frame, the way the game opens on the
+        // engine's rolling average; the first one-second window replaces them.
+        pace.open_before = true;
+        const int32_t corner = hud.fps();
+        pace.fps = corner > 0 ? static_cast<double>(corner)
+                              : (frame_ms > 0.0 ? 1000.0 / frame_ms : 0.0);
+        pace.frame_ms = frame_ms;
+        pace.gpu_ms = gpu_ms > 0.0 ? gpu_ms : 0.0;
+        pace.readout_timer = kDebugReadoutInterval;
+    }
+
+    // The one-second window the frame rate and the two frame times are averaged over.
+    if (dt > 0.0) {
+        pace.window_seconds += dt;
+        ++pace.window_frames;
+        pace.window_frame_ms += frame_ms;
+        if (gpu_ms > 0.0) {
+            pace.window_gpu_ms += gpu_ms;
+            ++pace.window_gpu_samples;
+        }
+        if (pace.window_seconds >= kDebugFpsWindow) {
+            pace.fps = static_cast<double>(pace.window_frames) / pace.window_seconds;
+            pace.frame_ms = pace.window_frame_ms / static_cast<double>(pace.window_frames);
+            pace.gpu_ms = pace.window_gpu_samples > 0
+                              ? pace.window_gpu_ms / static_cast<double>(pace.window_gpu_samples)
+                              : 0.0;
+            pace.window_seconds = 0.0;
+            pace.window_frames = 0;
+            pace.window_frame_ms = 0.0;
+            pace.window_gpu_ms = 0.0;
+            pace.window_gpu_samples = 0;
+        }
+        pace.readout_timer += dt;
+    }
+    if (pace.readout_timer < kDebugReadoutInterval) {
+        return;  // Hold the last snapshot: every row changes in the same frame.
+    }
+    pace.readout_timer = std::max(pace.readout_timer - kDebugReadoutInterval, 0.0);
+
     Hud::DebugReadings readings;
-    readings.fps = hud.fps();
-    readings.frame_ms = frame_ms;
-    readings.gpu_ms = gpu_ms;
-    readings.chunks = chunks;
-    readings.surfaces = last_surfaces;
-    readings.draws = last_draws;
-    last_surfaces = surfaces;
-    last_draws = draws;
+    readings.fps = static_cast<int32_t>(std::llround(pace.fps));
+    readings.frame_ms = pace.frame_ms;
+    readings.gpu_ms = pace.gpu_ms;
     readings.x = camera.x;
     readings.y = camera.y;
     readings.z = camera.z;
     readings.render_distance = render_distance;
-    readings.version = "v0.1";
+    readings.entities = entities;
+    readings.version = "0.1";
+    readings.cpu_name = cpu_name;
+    readings.cpu_cores = cpu_cores;
+    readings.gpu_name = gpu_name;
+    readings.gpu_vendor = gpu_vendor;
+    readings.ram_total_mb = ram_total_mb;
+    readings.ram_spec = ram_spec;
 
-    // The rows the game feeds and V1's did not (`debug_screen_readings.cpp`): the body's
-    // speed is the camera's own travel over the wall clock, two samples a reading; the
-    // clock is the cycle's `day_time` as HH:MM; the biome is resampled only when the
+    // The body's speed is the camera's own travel over the wall clock between two publishes;
+    // the clock is the cycle's `day_time` as HH:MM; the biome is resampled only when the
     // column changes, because one sample is a whole column's climate work.
-    static farlands::Vec3 speed_from{};
-    static std::chrono::steady_clock::time_point speed_from_t{};
-    static bool speed_seeded = false;
     const auto now_t = std::chrono::steady_clock::now();
-    const double elapsed =
-        std::chrono::duration<double>(now_t - speed_from_t).count();
     const farlands::Vec3 at{camera.x, camera.y, camera.z};
-    if (speed_seeded && elapsed > 0.0) {
-        const float dx = at.x - speed_from.x;
-        const float dy = at.y - speed_from.y;
-        const float dz = at.z - speed_from.z;
-        readings.speed_bps =
-            std::sqrt(dx * dx + dy * dy + dz * dz) / elapsed;
+    if (pace.speed_seeded) {
+        const double elapsed =
+            std::chrono::duration<double>(now_t - pace.speed_at).count();
+        if (elapsed > 0.0) {
+            const float dx = at.x - pace.speed_from.x;
+            const float dy = at.y - pace.speed_from.y;
+            const float dz = at.z - pace.speed_from.z;
+            pace.speed_bps = std::sqrt(dx * dx + dy * dy + dz * dz) / elapsed;
+        }
     }
-    speed_from = at;
-    speed_from_t = now_t;
-    speed_seeded = true;
+    pace.speed_from = at;
+    pace.speed_at = now_t;
+    pace.speed_seeded = true;
+    readings.speed_bps = pace.speed_bps;
 
     const int32_t minutes = farlands::ui::debug_readout::minutes_of_day(day_time);
     if (minutes >= 0) {
@@ -257,25 +362,32 @@ void feed_debug(Hud& hud, const Camera& camera, int32_t chunks, int32_t surfaces
         readings.time = clock;
     }
     if (streamed != nullptr) {
-        static int32_t biome_x = 0x7FFFFFFF;
-        static int32_t biome_z = 0x7FFFFFFF;
-        static std::string biome_name;
         const int32_t bx = static_cast<int32_t>(std::floor(at.x));
         const int32_t bz = static_cast<int32_t>(std::floor(at.z));
-        if (bx != biome_x || bz != biome_z) {
-            biome_x = bx;
-            biome_z = bz;
-            biome_name = streamed->biome_name_at(bx, bz);
+        if (bx != pace.biome_x || bz != pace.biome_z) {
+            pace.biome_x = bx;
+            pace.biome_z = bz;
+            pace.biome_name = streamed->biome_name_at(bx, bz);
         }
-        readings.biome = biome_name;
-        readings.seed = streamed->world_seed();
-        readings.workers = streamed->worker_count();
+        readings.biome = pace.biome_name;
     }
     double proc_percent = -1.0;
     double mem_mb = -1.0;
     shared_process_monitor().read(proc_percent, mem_mb);
     readings.cpu_percent = proc_percent;
     readings.mem_mb = mem_mb;
+    readings.mem_total_mb = ram_total_mb;
+    double gpu_percent = -1.0;
+    shared_process_monitor().read_gpu(gpu_percent);
+    readings.gpu_percent = gpu_percent;
+    if (context != nullptr) {
+        double used_mb = -1.0;
+        double budget_mb = -1.0;
+        if (context->device_memory_budget_mb(used_mb, budget_mb)) {
+            readings.vram_used_mb = used_mb;
+            readings.vram_total_mb = budget_mb;
+        }
+    }
     hud.set_debug_readings(readings);
 }
 

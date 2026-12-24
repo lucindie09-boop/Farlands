@@ -76,14 +76,15 @@ public:
     void set_debug_screen(bool open) { debug_open_ = open; }
     [[nodiscard]] bool debug_open() const { return debug_open_; }
     void set_debug_readings(const DebugReadings& readings) { debug_ = readings; }
-    // The F3 screen's mob page and the P page: the crowd's numbers and the engine's report. Both
-    // are drawn as their own columns beside the three the screen already has.
+    // The P page's own sections: the report and the crowd's rows. P replaces the whole F3
+    // readout with them (`debug_screen_report.cpp`).
     void set_debug_mobs(const farlands::ui::debug_mobs::Readings& readings) {
         debug_mobs_ = readings;
         debug_mobs_on_ = true;
     }
-    // The report's readings, fed every frame; the page is the P key's own toggle
-    // (`handle_debug_key`, `debug_screen.cpp:81-90`). Feeding must not turn it on.
+    // The report's readings, fed once every 2 s while the P page is up; the page is the P
+    // key's own toggle (`handle_debug_key`, `debug_screen.cpp:81-90`). Feeding must not turn
+    // it on.
     void set_debug_report(const farlands::ui::debug_report::Readings& readings) {
         debug_report_ = readings;
     }

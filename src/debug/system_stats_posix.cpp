@@ -102,6 +102,51 @@ bool platform_working_set_bytes(std::uint64_t& out) {
     return true;
 }
 
+bool platform_cpu_name(std::string& out) {
+    // /proc/cpuinfo's `model name` is what lscpu and the desktop's settings show; ARM
+    // kernels sometimes name the part under `Hardware` instead.
+    std::ifstream info("/proc/cpuinfo");
+    if (!info.is_open()) {
+        return false;
+    }
+    std::string line;
+    while (std::getline(info, line)) {
+        const std::size_t cut = line.find(':');
+        if (cut == std::string::npos) {
+            continue;
+        }
+        std::string key = line.substr(0, cut);
+        while (!key.empty() && (key.back() == ' ' || key.back() == '\t')) {
+            key.pop_back();
+        }
+        if (key != "model name" && key != "Hardware") {
+            continue;
+        }
+        std::size_t start = cut + 1;
+        while (start < line.size() && (line[start] == ' ' || line[start] == '\t')) {
+            ++start;
+        }
+        out = line.substr(start);
+        while (!out.empty() && (out.back() == ' ' || out.back() == '\r' || out.back() == '\t')) {
+            out.pop_back();
+        }
+        if (!out.empty()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool platform_physical_memory_bytes(std::uint64_t& out) {
+    const long pages = sysconf(_SC_PHYS_PAGES);
+    const long page_size = sysconf(_SC_PAGESIZE);
+    if (pages <= 0 || page_size <= 0) {
+        return false;
+    }
+    out = static_cast<std::uint64_t>(pages) * static_cast<std::uint64_t>(page_size);
+    return true;
+}
+
 bool platform_memory_spec(RamSummary& out) {
     // The same table Windows exposes, with no header in front of it -- and
     // root-only (mode 0400) on most distributions, so this usually reports

@@ -127,6 +127,11 @@ struct RamSummary {
 // Fill `out` from the firmware's SMBIOS table. False where the table cannot be
 // read (on Linux it is usually root-only) or holds no populated module.
 [[nodiscard]] bool platform_memory_spec(RamSummary& out);
+// The processor's own name as the OS reports it (the registry's ProcessorNameString on
+// Windows, `model name` in /proc/cpuinfo on Linux). False when it cannot be read.
+[[nodiscard]] bool platform_cpu_name(std::string& out);
+// The machine's total physical memory in bytes. False when the OS cannot say.
+[[nodiscard]] bool platform_physical_memory_bytes(std::uint64_t& out);
 
 }  // namespace farlands
 

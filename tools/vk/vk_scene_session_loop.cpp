@@ -396,10 +396,10 @@ void GameSession::draw() {
     ++presented_frames;
     shot_burst_frame(*context, presented_frames);
     const int32_t drawn = static_cast<int32_t>(device->drawn_surfaces());
-    detail::feed_debug(resources->passes.hud(), camera,
-                       streamed ? streamed->render_distance() * 2 + 1 : 0, drawn, stream_rd,
-                       frame.delta_ms, frame.gpu_ms, drawn, streamed.get(),
-                       env->cycle().get_time());
+    const int32_t entities = mobs.alive_count() + drops.count();
+    detail::feed_debug(resources->passes.hud(), camera, context,
+                       streamed ? streamed->render_distance() * 2 + 1 : 0, frame.delta_ms,
+                       frame.gpu_ms, entities, streamed.get(), env->cycle().get_time());
     detail::feed_pages(resources->passes.hud(), mobs, camera, frame.delta_ms, frame.gpu_ms,
                        drawn, streamed.get(), now, *env,
                        static_cast<int32_t>(inventory.get_selected_block()));

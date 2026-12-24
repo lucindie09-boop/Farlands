@@ -17,6 +17,26 @@ namespace detail {
 
 void fill_debug_pages(Hud& hud, const MobSim& mobs, const Camera& camera, double frame_ms,
                       double gpu_ms, int32_t draws, StreamedWorld* streamed) {
+    // The P page is the game's report page (`debug_screen_internal.hpp` kReportInterval): it is
+    // refreshed every 2 s while it is up, never while it is hidden, and at once when it opens.
+    // Every row comes from one refresh, so no two rows change at different intervals.
+    constexpr double kReportInterval = 2.0;
+    static double timer = 0.0;
+    static bool open_before = false;
+    if (!hud.debug_open() || !hud.debug_report_page()) {
+        open_before = false;
+        timer = 0.0;
+        return;
+    }
+    if (open_before) {
+        timer += frame_ms > 0.0 ? frame_ms / 1000.0 : 0.0;
+        if (timer < kReportInterval) {
+            return;
+        }
+    }
+    open_before = true;
+    timer = 0.0;
+
     // The F3 mob page: the crowd's own numbers, from the crowd.
     farlands::ui::debug_mobs::Readings readings;
     readings.bodies = mobs.alive_count();

@@ -162,6 +162,36 @@ bool platform_working_set_bytes(std::uint64_t& out) {
     return true;
 }
 
+bool platform_cpu_name(std::string& out) {
+    // The name Windows shows in System properties: the first processor key's
+    // ProcessorNameString, a REG_SZ the firmware fills in.
+    char buffer[256] = {};
+    DWORD size = sizeof buffer;
+    if (RegGetValueA(HKEY_LOCAL_MACHINE,
+                     "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
+                     "ProcessorNameString", RRF_RT_REG_SZ, nullptr, buffer,
+                     &size) != ERROR_SUCCESS ||
+        buffer[0] == '\0') {
+        return false;
+    }
+    out = buffer;
+    // Some boards pad the name with trailing spaces.
+    while (!out.empty() && (out.back() == ' ' || out.back() == '\t')) {
+        out.pop_back();
+    }
+    return !out.empty();
+}
+
+bool platform_physical_memory_bytes(std::uint64_t& out) {
+    MEMORYSTATUSEX status{};
+    status.dwLength = sizeof status;
+    if (GlobalMemoryStatusEx(&status) == 0 || status.ullTotalPhys == 0) {
+        return false;
+    }
+    out = static_cast<std::uint64_t>(status.ullTotalPhys);
+    return true;
+}
+
 bool platform_memory_spec(RamSummary& out) {
     // 'RSMB' is the raw SMBIOS provider; the first call reports the size it needs.
     const UINT needed = GetSystemFirmwareTable('RSMB', 0, nullptr, 0);

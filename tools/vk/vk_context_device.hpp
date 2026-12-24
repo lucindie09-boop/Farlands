@@ -76,6 +76,10 @@ public:
 
     // "name (driver version)" of the chosen device, for the run record.
     [[nodiscard]] std::string device_description() const;
+    // The chosen adapter's own name and vendor, as the F3 SPECS section prints them: the
+    // standard Vulkan device properties, and the PCI vendor id's name (empty when unknown).
+    [[nodiscard]] std::string device_name() const;
+    [[nodiscard]] std::string device_vendor() const;
     // The device-local heaps' budget and this process's usage on them, in MiB,
     // from VK_EXT_memory_budget. False when the extension is absent or reports
     // no budget -- the stats line then says nothing rather than printing a zero.

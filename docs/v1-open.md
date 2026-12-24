@@ -44,7 +44,8 @@ exists, no run or picture shows it), **structural** (the engine gave it for free
 - Break chips: the game pins `item_light` to the break cell; the pass lights each chip where it
   is.
 - Mob idle `run_away` steers straight; the game paths to `flee_radius`.
-- F3's VRAM row is a dash -- no counter on this side.
+- F3's CPU time row is a dash -- no per-frame CPU clock on this side. Its VRAM row is the device's used
+  memory against its driver budget, not the card's total capacity.
 
 ## Order
 

@@ -205,28 +205,41 @@ struct TooltipLine {
 
 // The F3 screen's numbers, as the driver reads them. The panel's labels and order are
 // `ui/debug_screen.hpp`'s; this is only what a run has to put in them.
+// The F3 screen's readings (`src/ui/debug_screen.hpp` pins the rows these fill). A negative
+// number is one the run does not have and prints as a dash.
 struct HudDebugReadings {
     int32_t fps = 0;
     double frame_ms = 0.0;
+    // The frame's measured GPU time (timestamp queries), and its CPU cost when measured.
     double gpu_ms = 0.0;
-    int32_t chunks = 0;
-    int32_t surfaces = 0;
-    int32_t draws = 0;
+    double cpu_time_ms = -1.0;
     float x = 0.0f;
     float y = 0.0f;
     float z = 0.0f;
-    int64_t seed = 0;
     int32_t render_distance = 0;
-    int32_t workers = 0;
+    // Bodies plus dropped piles: the game's `Entities` row (`goblin` + `dropped_item`).
+    int32_t entities = -1;
     std::string biome;
     std::string time;
     std::string version;
-    // The rows the game's screen has and V1's did not feed: the body's speed in
-    // blocks per second (negative until two samples exist), the process's CPU share
-    // and working set. VRAM has no counter on this side, so its row stays a dash.
+    // The body's speed in blocks per second (negative until two samples exist).
     double speed_bps = -1.0;
+    // This process's own CPU and GPU share, its working set and the machine's RAM; VRAM is the
+    // device's used figure against its memory budget.
     double cpu_percent = -1.0;
+    double gpu_percent = -1.0;
+    double vram_used_mb = -1.0;
+    double vram_total_mb = -1.0;
     double mem_mb = -1.0;
+    double mem_total_mb = -1.0;
+    // The machine's facts for SPECS: CPU name and core count, GPU adapter and vendor, RAM
+    // capacity in MB and the modules' own description (SMBIOS).
+    std::string cpu_name;
+    int32_t cpu_cores = 0;
+    std::string gpu_name;
+    std::string gpu_vendor;
+    double ram_total_mb = -1.0;
+    std::string ram_spec;
 };
 
 // One dropped stack, as the frame loop needs it: which block, how many, and the slot

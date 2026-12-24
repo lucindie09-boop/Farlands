@@ -54,6 +54,26 @@ public:
         sample_cpu(proc_percent);
     }
 
+    // This process's own GPU share, 0..100, sampled at the same 500 ms interval. Only called
+    // while the F3 panel is up: the first Windows PDH collection opens the query (hundreds of
+    // ms), and a run with the panel closed should not pay it. Leaves `gpu_percent` at -1 when
+    // the platform has no per-process counter (Linux) or the first collection only seeded the
+    // counters.
+    void read_gpu(double& gpu_percent) {
+        const std::uint64_t now = monitor_now_usec();
+        if (gpu_seeded_ && now - gpu_last_usec_ < kMonitorIntervalUsec) {
+            gpu_percent = gpu_percent_;
+            return;
+        }
+        gpu_seeded_ = true;
+        gpu_last_usec_ = now;
+        double value = -1.0;
+        if (farlands::platform_gpu_percent(value)) {
+            gpu_percent_ = value;
+        }
+        gpu_percent = gpu_percent_;
+    }
+
 private:
     void read_memory(double& mem_mb) {
         std::uint64_t bytes = 0;
@@ -77,6 +97,9 @@ private:
     farlands::CpuSample previous_{};
     std::uint64_t last_usec_ = 0;
     bool seeded_ = false;
+    double gpu_percent_ = -1.0;
+    std::uint64_t gpu_last_usec_ = 0;
+    bool gpu_seeded_ = false;
 };
 
 // One monitor for the whole process: the P page and the F3 panel ask in the same frame, and

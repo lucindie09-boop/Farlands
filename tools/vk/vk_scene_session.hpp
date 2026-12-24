@@ -134,12 +134,15 @@ void feed_hurt(Hud& hud, const PlayerBody* body);
 // The debug screen's key edge and the FPS window, once a frame, before the HUD draws.
 void frame_debug(Hud& hud, Window* window, double dt);
 
-// This frame's numbers for the F3 panel: the camera, the ring, the frame's own clock and
-// the device's draw count. `streamed` may be null (a run without a world), and `day_time`
-// is the cycle's own fraction -- the rows it cannot answer print a dash.
-void feed_debug(Hud& hud, const Camera& camera, int32_t chunks, int32_t surfaces,
-                int32_t render_distance, double frame_ms, double gpu_ms, int32_t draws,
-                StreamedWorld* streamed, double day_time);
+// This frame's numbers for the F3 panel: the camera, the ring, the frame's own clock, the live
+// entity count (bodies plus dropped piles) and the device's adapter and memory budget.
+// Called every frame, but it publishes a whole snapshot 20 times a second (the game's F3
+// cadence, with one-second frame averages) and only while the panel is open, so every row
+// changes in the same frame. `streamed` may be null (a run without a world), `context` may be
+// null in a probe, and the rows they cannot answer print a dash.
+void feed_debug(Hud& hud, const Camera& camera, const Context* context, int32_t render_distance,
+                double frame_ms, double gpu_ms, int32_t entities, StreamedWorld* streamed,
+                double day_time);
 
 // The F3 mob page, the P page and the spike logger's frame sample: the crowd's numbers, the
 // engine's report and the frame time, handed over once a frame. `streamed` is null in a run

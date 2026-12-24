@@ -23,8 +23,106 @@ namespace {
 
 using namespace hud_detail;
 
-// The game's own two colours for the screen: a warm heading over cooler rows.
+// The game's own two colours for the screen: a warm heading over cooler rows. V1 keeps its
+// warm heading where Godot uses its own grey; the rows stay white and shadowed.
 constexpr UiColour kHeadingColour{255, 220, 90, 255};
+
+// The panel's text at one scale: a shadow under every glyph, left-aligned at x or right-aligned
+// to an edge, as the column asks.
+struct DebugText {
+    UiRenderer* ui = nullptr;
+    float scale = 0.0f;
+
+    void left(float x, float y, const std::string& text, UiColour colour) const {
+        ui->add_text(x + scale, y + scale, text, kShadowColour, scale);
+        ui->add_text(x, y, text, colour, scale);
+    }
+    void right(float right_x, float y, const std::string& text, UiColour colour) const {
+        const float width = static_cast<float>(text_width(ui->font(), text.c_str())) * scale;
+        left(right_x - width, y, text, colour);
+    }
+};
+
+// One section: its heading, then one row a line, the way the game stacks them (a VBox with 0
+// separation). `x` is the left edge, or the right edge when `right_aligned`. Returns the y just
+// past the last line.
+float draw_section(const DebugText& text, float x, float y, float pitch, bool right_aligned,
+                   farlands::ui::debug_screen::Section section, const std::string* values) {
+    namespace ds = farlands::ui::debug_screen;
+    const auto put = [&](float at, const std::string& line, UiColour colour) {
+        if (right_aligned) {
+            text.right(x, at, line, colour);
+        } else {
+            text.left(x, at, line, colour);
+        }
+    };
+    put(y, ds::section_name(section), kHeadingColour);
+    y += pitch;
+    for (int32_t row = 0; row < ds::row_count(section); ++row) {
+        put(y, ds::format_row(ds::row_label(section, row), values[row]), kNameColour);
+        y += pitch;
+    }
+    return y;
+}
+
+// `512 / 8192 MB (6%)`, or the used figure alone when the total is unknown (the game's
+// `format_memory` / `vram_reading` rule).
+void format_pair(double used_mb, double total_mb, int32_t used_whole, char* out, std::size_t size) {
+    if (total_mb > 0.0) {
+        const int32_t total_whole = static_cast<int32_t>(std::llround(total_mb));
+        const int32_t percent =
+            total_whole > 0 ? static_cast<int32_t>(std::llround(100.0 * used_mb / total_mb)) : 0;
+        std::snprintf(out, size, "%d / %d MB (%d%%)", used_whole, total_whole, percent);
+    } else {
+        std::snprintf(out, size, "%d MB", used_whole);
+    }
+}
+
+// The P page: the report replaces the whole readout (`debug_screen_report.cpp`). Its columns are
+// the game's two fixed halves: the report left-aligned from the left margin, and the crowd's
+// rows mirrored at the right wall.
+void draw_report_page(const DebugText& text, const farlands::ui::debug_screen::ReportPlacement& place,
+                      const farlands::ui::debug_report::Readings& report,
+                      const farlands::ui::debug_mobs::Readings& mobs, bool mobs_on) {
+    namespace ds = farlands::ui::debug_screen;
+    const float pitch = place.line_pitch;
+    float y = place.top_y;
+    text.left(place.left_x, y, "REPORT", kHeadingColour);
+    y += pitch;
+    for (int32_t row = 0; row < farlands::ui::debug_report::kRowCount; ++row) {
+        text.left(place.left_x, y,
+                  ds::format_row(farlands::ui::debug_report::row_label(row),
+                                 farlands::ui::debug_report::row_value(row, report)),
+                  kNameColour);
+        y += pitch;
+    }
+    if (!mobs_on) {
+        return;
+    }
+    float right_y = place.top_y;
+    text.right(place.right_x, right_y, "MOBS", kHeadingColour);
+    right_y += pitch;
+    for (int32_t row = 0; row < farlands::ui::debug_mobs::kRowCount; ++row) {
+        text.right(place.right_x, right_y,
+                   ds::format_row_mirrored(farlands::ui::debug_mobs::row_label(row),
+                                           farlands::ui::debug_mobs::row_value(row, mobs)),
+                   kNameColour);
+        right_y += pitch;
+    }
+    // One row a body under the totals, in spawn order, up to the page's own eight: the crowd
+    // past that prints its totals only, so the column never reaches the hotbar. A row the run
+    // did not fill is skipped rather than drawn as a dash.
+    for (int32_t i = 0; i < mobs.body_rows && i < farlands::ui::debug_mobs::kMaxBodyRows; ++i) {
+        const std::string value = farlands::ui::debug_mobs::body_row_value(i, mobs);
+        if (value.empty()) {
+            continue;
+        }
+        text.right(place.right_x, right_y,
+                   ds::format_row_mirrored(farlands::ui::debug_mobs::body_row_label(i), value),
+                   kNameColour);
+        right_y += pitch;
+    }
+}
 
 } // namespace
 
@@ -137,128 +235,11 @@ void HudEffects::draw_debug_panel(VkExtent2D extent) {
     // 7.16 units, a tenth smaller than the game's 8.
     const float text_scale = hud_->scale_ * hud_detail::font_scale(hud_detail::kDebugFontUnits);
     const float line_height = static_cast<float>(hud_->ui_.font().line_height) * text_scale;
-    const ds::Placement place = ds::place(static_cast<float>(extent.width), hud_->scale_, line_height);
+    const float width = static_cast<float>(extent.width);
+    const DebugText text{&hud_->ui_, text_scale};
 
-    const auto draw = [&](float x, float y, const std::string& text, UiColour colour) {
-        hud_->ui_.add_text(x + text_scale, y + text_scale, text, kShadowColour, text_scale);
-        hud_->ui_.add_text(x, y, text, colour, text_scale);
-    };
-    const auto draw_right = [&](float right, float y, const std::string& text, UiColour colour) {
-        const float width = static_cast<float>(text_width(hud_->ui_.font(), text.c_str())) * text_scale;
-        draw(right - width, y, text, colour);
-    };
-
-    // One row per label, in the order `ui/debug_screen.hpp` pins. A reading the run does not
-    // have is an empty string, which the formatter prints as a dash.
-    std::string values[ds::kSectionCount][ds::kMaxRows];
-    char buffer[96];
-
-    values[static_cast<int32_t>(ds::Section::kGeneral)][0] = std::to_string(debug_.fps);
-    std::snprintf(buffer, sizeof buffer, "%.3f / %.3f / %.3f", static_cast<double>(debug_.x),
-                  static_cast<double>(debug_.y), static_cast<double>(debug_.z));
-    values[static_cast<int32_t>(ds::Section::kGeneral)][1] = buffer;
-    if (debug_.speed_bps >= 0.0) {
-        std::snprintf(buffer, sizeof buffer, "%.2f blocks/s", debug_.speed_bps);
-        values[static_cast<int32_t>(ds::Section::kGeneral)][2] = buffer;
-    }
-    values[static_cast<int32_t>(ds::Section::kGeneral)][3] = debug_.time;
-    values[static_cast<int32_t>(ds::Section::kGeneral)][4] = debug_.biome;
-    if (debug_.render_distance > 0) {
-        std::snprintf(buffer, sizeof buffer, "%d chunks (%d blocks)", debug_.render_distance,
-                      debug_.render_distance * VoxelEngine::CHUNK_WIDTH);
-        values[static_cast<int32_t>(ds::Section::kGeneral)][5] = buffer;
-    }
-    std::snprintf(buffer, sizeof buffer, "%d chunks, %d surfaces", debug_.chunks, debug_.surfaces);
-    values[static_cast<int32_t>(ds::Section::kGeneral)][6] = buffer;
-
-    std::snprintf(buffer, sizeof buffer, "%.2f ms", debug_.frame_ms);
-    values[static_cast<int32_t>(ds::Section::kPerformance)][0] = buffer;
-    std::snprintf(buffer, sizeof buffer, "%.2f ms", debug_.gpu_ms);
-    values[static_cast<int32_t>(ds::Section::kPerformance)][1] = buffer;
-    if (debug_.cpu_percent >= 0.0) {
-        std::snprintf(buffer, sizeof buffer, "%.0f%%", debug_.cpu_percent);
-        values[static_cast<int32_t>(ds::Section::kPerformance)][2] = buffer;
-    }
-    // VRAM stays empty: the platform reader has no card-memory counter, and an unmeasured
-    // row prints a dash rather than a zero nobody took (`usage_line`'s own rule).
-    if (debug_.mem_mb >= 0.0) {
-        std::snprintf(buffer, sizeof buffer, "%.0f MB", debug_.mem_mb);
-        values[static_cast<int32_t>(ds::Section::kPerformance)][4] = buffer;
-    }
-    values[static_cast<int32_t>(ds::Section::kPerformance)][5] =
-        std::to_string(debug_.draws);
-    values[static_cast<int32_t>(ds::Section::kPerformance)][6] =
-        std::to_string(debug_.surfaces);
-
-    values[static_cast<int32_t>(ds::Section::kSpecs)][0] =
-        debug_.version.empty() ? std::string("Farlands V1 (Vulkan)") : debug_.version;
-    values[static_cast<int32_t>(ds::Section::kSpecs)][1] = std::to_string(debug_.workers);
-    values[static_cast<int32_t>(ds::Section::kSpecs)][2] = std::to_string(debug_.seed);
-
-    // The left column: GENERAL, then one gap, then PERFORMANCE.
-    float y = place.top_y;
-    const auto section = ds::Section::kGeneral;
-    draw(place.left_x, y, ds::section_name(section), kHeadingColour);
-    y += place.line_pitch;
-    for (int32_t row = 0; row < ds::row_count(section); ++row) {
-        draw(place.left_x, y,
-             ds::format_row(ds::row_label(section, row),
-                            values[static_cast<int32_t>(section)][row]),
-             kNameColour);
-        y += place.line_pitch;
-    }
-    y += ds::kSectionGapUnits * hud_->scale_;
-    const auto performance = ds::Section::kPerformance;
-    draw(place.left_x, y, ds::section_name(performance), kHeadingColour);
-    y += place.line_pitch;
-    for (int32_t row = 0; row < ds::row_count(performance); ++row) {
-        draw(place.left_x, y,
-             ds::format_row(ds::row_label(performance, row),
-                            values[static_cast<int32_t>(performance)][row]),
-             kNameColour);
-        y += place.line_pitch;
-    }
-
-    // The mob page, under PERFORMANCE: the crowd's own column, when the run has a crowd.
-    if (debug_mobs_on_) {
-        float mob_y = y + ds::kSectionGapUnits * hud_->scale_;
-        draw(place.left_x, mob_y, "MOBS", kHeadingColour);
-        mob_y += place.line_pitch;
-        for (int32_t row = 0; row < farlands::ui::debug_mobs::kRowCount; ++row) {
-            draw(place.left_x, mob_y,
-                 ds::format_row(farlands::ui::debug_mobs::row_label(row),
-                                farlands::ui::debug_mobs::row_value(row, debug_mobs_)),
-                 kNameColour);
-            mob_y += place.line_pitch;
-        }
-        // One row a body under the totals, in spawn order, up to the page's own eight: the crowd
-        // past that prints its totals only, so the column never reaches the hotbar. A row the run
-        // did not fill is skipped rather than drawn as a dash.
-        for (int32_t i = 0; i < debug_mobs_.body_rows &&
-                            i < farlands::ui::debug_mobs::kMaxBodyRows;
-             ++i) {
-            const std::string value = farlands::ui::debug_mobs::body_row_value(i, debug_mobs_);
-            if (value.empty()) continue;
-            draw(place.left_x, mob_y,
-                 ds::format_row(farlands::ui::debug_mobs::body_row_label(i), value), kNameColour);
-            mob_y += place.line_pitch;
-        }
-    }
-
-    // The right column: SPECS, right-aligned to the window's margin.
-    float right_y = place.top_y;
-    const auto specs = ds::Section::kSpecs;
-    draw_right(place.right_x, right_y, ds::section_name(specs), kHeadingColour);
-    right_y += place.line_pitch;
-    for (int32_t row = 0; row < ds::row_count(specs); ++row) {
-        draw_right(place.right_x, right_y,
-                   ds::format_row(ds::row_label(specs, row),
-                                  values[static_cast<int32_t>(specs)][row]),
-                   kNameColour);
-        right_y += place.line_pitch;
-    }
-
-    // The P page, under SPECS: the engine's report, in the same right-aligned column.
+    // The P page replaces the whole readout: GENERAL, PERFORMANCE and SPECS step aside
+    // (`debug_screen.cpp:157-165`).
     if (debug_report_on_) {
         // The lock row is read here as well as when the page is fed: a panel opened between two
         // feeds still moves, and the tally is two relaxed atomics, not a copy of the streamer's
@@ -272,17 +253,113 @@ void HudEffects::draw_debug_panel(VkExtent2D extent) {
             report.lock_worst_us = static_cast<double>(worst_ns) / 1000.0;
             report.locks_measured = true;
         }
-        float report_y = right_y + ds::kSectionGapUnits * hud_->scale_;
-        draw_right(place.right_x, report_y, "REPORT", kHeadingColour);
-        report_y += place.line_pitch;
-        for (int32_t row = 0; row < farlands::ui::debug_report::kRowCount; ++row) {
-            draw_right(place.right_x, report_y,
-                       ds::format_row(farlands::ui::debug_report::row_label(row),
-                                      farlands::ui::debug_report::row_value(row, report)),
-                       kNameColour);
-            report_y += place.line_pitch;
+        draw_report_page(text, ds::place_report(width, hud_->scale_, line_height), report,
+                         debug_mobs_, debug_mobs_on_);
+        return;
+    }
+
+    const ds::Placement place = ds::place(width, hud_->scale_, line_height);
+
+    // One row per label, in the order `ui/debug_screen.hpp` pins. A reading the run does not
+    // have is an empty string, which the formatter prints as a dash.
+    std::string values[ds::kSectionCount][ds::kMaxRows];
+    char buffer[96];
+    std::string* general = values[static_cast<int32_t>(ds::Section::kGeneral)];
+    std::string* performance = values[static_cast<int32_t>(ds::Section::kPerformance)];
+    std::string* specs = values[static_cast<int32_t>(ds::Section::kSpecs)];
+
+    general[0] = std::to_string(debug_.fps);
+    std::snprintf(buffer, sizeof buffer, "%.3f / %.3f / %.3f", static_cast<double>(debug_.x),
+                  static_cast<double>(debug_.y), static_cast<double>(debug_.z));
+    general[1] = buffer;
+    if (debug_.speed_bps >= 0.0) {
+        std::snprintf(buffer, sizeof buffer, "%.2f blocks/s", debug_.speed_bps);
+        general[2] = buffer;
+    }
+    general[3] = debug_.time;
+    general[4] = debug_.biome;
+    if (debug_.entities >= 0) {
+        general[5] = std::to_string(debug_.entities);
+    }
+    if (debug_.render_distance > 0) {
+        std::snprintf(buffer, sizeof buffer, "%d chunks (%d blocks)", debug_.render_distance,
+                      debug_.render_distance * VoxelEngine::CHUNK_WIDTH);
+        general[6] = buffer;
+    }
+
+    std::snprintf(buffer, sizeof buffer, "%.2f ms", debug_.frame_ms);
+    performance[0] = buffer;
+    // CPU time has no process clock on this side yet: it stays a dash, not a zero nobody took.
+    if (debug_.cpu_time_ms >= 0.0) {
+        std::snprintf(buffer, sizeof buffer, "%.3f ms", debug_.cpu_time_ms);
+        performance[1] = buffer;
+    }
+    // GPU time is the measured timestamp value; a device without timestamp queries leaves it 0,
+    // which is not a frame that cost nothing, so the row is a dash instead.
+    if (debug_.gpu_ms > 0.0) {
+        std::snprintf(buffer, sizeof buffer, "%.3f ms", debug_.gpu_ms);
+        performance[2] = buffer;
+    }
+    if (debug_.cpu_percent >= 0.0) {
+        std::snprintf(buffer, sizeof buffer, "%d%%",
+                      static_cast<int32_t>(std::llround(debug_.cpu_percent)));
+        performance[3] = buffer;
+    }
+    if (debug_.gpu_percent >= 0.0) {
+        std::snprintf(buffer, sizeof buffer, "%d%%",
+                      static_cast<int32_t>(std::llround(debug_.gpu_percent)));
+        performance[4] = buffer;
+    }
+    if (debug_.vram_used_mb > 0.0) {
+        format_pair(debug_.vram_used_mb, debug_.vram_total_mb,
+                    static_cast<int32_t>(std::llround(debug_.vram_used_mb)), buffer,
+                    sizeof buffer);
+        performance[5] = buffer;
+    }
+    if (debug_.mem_mb >= 0.0) {
+        format_pair(debug_.mem_mb, debug_.mem_total_mb,
+                    static_cast<int32_t>(std::llround(debug_.mem_mb)), buffer, sizeof buffer);
+        performance[6] = buffer;
+    }
+
+    if (debug_.cpu_cores > 0) {
+        std::snprintf(buffer, sizeof buffer, "%dx %s", debug_.cpu_cores,
+                      debug_.cpu_name.empty() ? "unknown" : debug_.cpu_name.c_str());
+        specs[0] = buffer;
+    }
+    if (!debug_.gpu_name.empty()) {
+        if (debug_.gpu_vendor.empty() ||
+            debug_.gpu_name.find(debug_.gpu_vendor) != std::string::npos) {
+            // Some drivers already put the vendor in the adapter name; showing it twice reads as
+            // two cards (`debug_screen_sections.cpp`).
+            specs[1] = debug_.gpu_name;
+        } else {
+            std::snprintf(buffer, sizeof buffer, "%s (%s)", debug_.gpu_name.c_str(),
+                          debug_.gpu_vendor.c_str());
+            specs[1] = buffer;
         }
     }
+    if (debug_.ram_total_mb > 0.0) {
+        std::snprintf(buffer, sizeof buffer, "%d GB",
+                      static_cast<int32_t>(std::llround(debug_.ram_total_mb / 1024.0)));
+        specs[2] = buffer;
+        if (!debug_.ram_spec.empty()) {
+            specs[2] += " " + debug_.ram_spec;
+        }
+    }
+    specs[3] =
+        "Farlands " + (debug_.version.empty() ? std::string("dev") : debug_.version) + " (Vulkan)";
+
+    // The left column: GENERAL, then one gap, then PERFORMANCE.
+    float y = draw_section(text, place.left_x, place.top_y, place.line_pitch, false,
+                           ds::Section::kGeneral, general);
+    y += ds::kSectionGapUnits * hud_->scale_;
+    draw_section(text, place.left_x, y, place.line_pitch, false, ds::Section::kPerformance,
+                 performance);
+
+    // The right column: SPECS, right-aligned to the window's margin.
+    draw_section(text, place.right_x, place.top_y, place.line_pitch, true, ds::Section::kSpecs,
+                 specs);
 }
 
 } // namespace detail

@@ -2,15 +2,14 @@
 #define FARLANDS_UI_DEBUG_MOBS_PAGE_HPP
 
 // -----------------------------------------------------------------------------
-// The F3 screen's mob page: the crowd's frame, its split, the torch gather, the sleep policy and
-// one row a body.
+// The P page's mob section: how many bodies there are, how many are awake, how many the sleep
+// policy parked, how many carry a torch, how many route plans the frame drained and how far the
+// nearest body is, then one row a body.
 //
-// The game's page (`src/godot_bindings/debug_screen_mobs.cpp`) is a column of rows under the
-// general ones: how many bodies there are, how many are awake, how many the sleep policy parked,
-// how many carry a torch, how many route plans the frame drained and how far the nearest body is.
-// The game then prints a line a body from the crowd's own inspection. This header is the page's
-// shape -- the row order, the labels and the one-line format -- so a test can pin what a reader
-// sees. The numbers are the caller's.
+// The game appends a `--- Mobs ---` block to its report page (`src/godot_bindings/debug_screen_mobs.cpp`);
+// V1's report page draws these rows in its right column, mirrored like the game's right column.
+// This header is the section's shape -- the row order, the labels and the one-line format -- so a
+// test can pin what a reader sees. The numbers are the caller's.
 //
 // The per-body rows are bounded by `kMaxBodyRows`: eight rows under the totals, which is the crowd
 // the timed spawn can reach (four) with room to spare, and the page's text then ends well above the

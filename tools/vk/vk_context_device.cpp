@@ -321,6 +321,30 @@ std::string ContextDevice::device_description() const {
     return text;
 }
 
+std::string ContextDevice::device_name() const {
+    if (physical_device_ == VK_NULL_HANDLE) return std::string();
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(physical_device_, &properties);
+    return properties.deviceName;
+}
+
+std::string ContextDevice::device_vendor() const {
+    if (physical_device_ == VK_NULL_HANDLE) return std::string();
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(physical_device_, &properties);
+    switch (properties.vendorID) {
+        case 0x10DE: return "NVIDIA";
+        case 0x1002: case 0x1022: return "AMD";
+        case 0x8086: return "Intel";
+        case 0x13B5: return "ARM";
+        case 0x5143: return "Qualcomm";
+        case 0x1010: return "Imagination Technologies";
+        case 0x144D: return "Samsung";
+        case 0x1AE0: return "Google";
+        default: return std::string();
+    }
+}
+
 bool ContextDevice::device_memory_budget_mb(double& used_mb, double& budget_mb) const {
     used_mb = -1.0;
     budget_mb = -1.0;

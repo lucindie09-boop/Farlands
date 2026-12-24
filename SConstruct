@@ -70,7 +70,8 @@ if sys.platform == "win32":
     # dbghelp: minidump symbolisation (debug/crash_dump*); pdh: the GPU Engine
     # counters (debug/system_stats_windows.cpp); dxgi: the adapter's VRAM total.
     # psapi: this process's working set, the P page's `Mem` row (debug/system_stats_windows.cpp).
-    env.Append(LIBS=["dbghelp", "pdh", "dxgi", "psapi"])
+    # advapi32: the CPU's registry name for the F3 SPECS row (debug/system_stats_windows.cpp).
+    env.Append(LIBS=["dbghelp", "pdh", "dxgi", "psapi", "advapi32"])
     env.Append(LINKFLAGS=["/DEBUG:FULL"])
 
 library = env.SharedLibrary("bin/libgdextension{}{}".format(env["suffix"], env["SHLIBSUFFIX"]), source=lib_sources)

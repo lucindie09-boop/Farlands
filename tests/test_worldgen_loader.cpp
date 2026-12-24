@@ -12,7 +12,7 @@
 // BIT PATTERN: a loader that reads 0.43 as 0.4300001 is a different loader and
 // this has to say so.
 //
-// The goldens are the ones measured after the refactor (tests/worldgen_config_baseline.md).
+// The goldens are the ones measured after the engine-free loader refactor.
 // Two of them are deliberate divergences from the old Godot loader and are
 // recorded rather than hidden: `duplicate_name` and `duplicate_key_root` now
 // reject the whole file where Godot kept the last entry, and `wrong_type_number`

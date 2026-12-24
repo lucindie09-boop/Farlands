@@ -23,7 +23,7 @@ documents are the map; the substance of a system is here.
 | Why is the tree split the way it is? | [file_size_plan.md](file_size_plan.md) |
 | How should the main menu look, and what is the evidence for it? | [main-menu.md](main-menu.md) |
 | How should the settings screen be organised, and what is the evidence? | [settings-menu.md](settings-menu.md) |
-| Which features still have to move from the Godot game to V1, and in what order? | [migration-checklist.md](migration-checklist.md) |
+| Which feature of the Godot game maps to which V1 file? | [migration-checklist.md](migration-checklist.md) |
 | What still differs from the Godot game? | [v1-open.md](v1-open.md) -- the one open-gaps list; closed items leave it |
 
 Closed reviews, finished plans, one-off verification records and the run log are
@@ -50,7 +50,6 @@ description of how the system works today.
 | Sky light, block light, what a shadow looks like | [light.md](light.md) | — |
 | Rendering, liquids, the shader stack | — | [rendering-notes.md](rendering-notes.md) |
 | Inventory, crafting, editors, viewmodel | — | [gui-notes.md](gui-notes.md) |
-| GDScript UI scripts | [ui.md](ui.md) | — |
 | Build files from other tools | — | [schematic-notes.md](schematic-notes.md) |
 | Terrain generation and the worldgen data | [ARCHITECTURE.md](../ARCHITECTURE.md) | [terrain-notes.md](terrain-notes.md) |
 | Pathfinding | — | [pathfinding.md](pathfinding.md) |

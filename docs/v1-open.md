@@ -32,9 +32,8 @@ exists, no run or picture shows it), **structural** (the engine gave it for free
 - **A second window backend**: `VK_WINDOW=sdl scons v1release` builds and runs
   `src/client/platform/vk_window_sdl.cpp` against SDL3 (run 278; `SDL3.dll` beside the exe at run
   time). Android has not been built by any machine here.
-- **A tree with no Godot in it** (P5): `src/godot_bindings` and `project.godot` are still in the
-  tree and still build. No file in `src/client` includes a Godot header any more; what remains is
-  the extension itself, retired only after the rows above close.
+- **A tree with no Godot in it** (P5): done. `src/godot_bindings`, `project.godot` and the Godot
+  shaders and scenes are gone; the client builds as a standalone executable.
 
 ## Minor residuals (named so they are not lost)
 
@@ -49,4 +48,4 @@ exists, no run or picture shows it), **structural** (the engine gave it for free
 
 ## Order
 
-1. P5: retire the extension, last, after the rows above close.
+The Godot extension is retired.

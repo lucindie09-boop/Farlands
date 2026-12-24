@@ -1159,7 +1159,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   is what a player sees move, and against the direction the arm RESTS in — not straight down: the
   held pose has already turned it 18 degrees forward.
 - **The offhand holder** (`hold_offhand` / `_seat`): a goblin's torch (a quarter of them spawn
-  with one, [ui.md](ui.md), and a torch it picks up goes into that hand while it is free —
+  with one, and a torch it picks up goes into that hand while it is free —
   [mob-plan.md](mob-plan.md) item 16) hangs from the arm the caller names — `arm`, its LEFT, because the
   mesh looks down its own -Z — as a second `MeshInstance3D` with its own item material. The
   grip maths is `_seat`, the same function the main hand uses, so the size, the turn, the seat

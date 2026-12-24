@@ -32,7 +32,7 @@ making a feature due; it is never a new decision.
 | `assets/scenes` | 6 scenes | `menu_layer.tscn`, `tool_loader.tscn`, `tooltips.tscn`, `ui_scale.tscn`, `liquid_animator.tscn` and `block_icon_renderer.tscn`, named in their features' rows |
 | `data/*.json` | 13 files | named in the rows that read them: `block_definitions`, `block_shapes`, `recipes`, `items`, `mobs`, `behaviors`, `loot_tables`, `biomes`, `vegetation`, `terrain_config`, `shaders`, `changelog`, `minecraft_blocks` |
 | `GAME.md` | the tour | walked feature by feature; the features it does not mention are in the rows and in the notes at the end of each area |
-| `docs/settings-menu.md`, `main-menu.md`, `ui.md`, `mob-plan.md` | the pages, the screens, the mob plan | every settings page and every chat command has its own row |
+| `docs/settings-menu.md`, `main-menu.md`, `mob-plan.md` | the pages, the mob plan | every settings page and every chat command has its own row |
 
 Areas, in this file's order: **Input** · **Entry and flow** · **World** · **Rendering** (with the
 world and entity shaders) · **Post effects** (with the effect shaders) · **Mining** · **Liquids** ·

@@ -1,8 +1,8 @@
 # Settings: the evidence, and a shape for ours
 
-The settings screen lives in the native `SettingsMenu` node (`src/godot_bindings/settings_menu.cpp`) — the pause column, the
-settings page, Controls, Shaders, the two editors and the tool launcher. This page is
-the research for the settings screen's own shape: how deep it should be, how long a
+The settings screen lives in the V1 client (`src/client/ui/`) — the pause column, the
+settings page, Controls, Shaders, the two editors and the tool launcher. This page is the
+research for the settings screen's own shape: how deep it should be, how long a
 page may be, what a label costs, whether search earns its place, and what the pad, the
 defaults and the apply model each demand. It is the sibling of
 [main-menu.md](main-menu.md) and keeps its three-way grading: **measured**, **craft

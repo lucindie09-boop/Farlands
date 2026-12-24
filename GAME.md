@@ -254,7 +254,7 @@ Tests, benchmarks and in-game probes cover the systems; the engineering record i
 - **Play, build or rebind controls:** the [Controls](#controls) section above.
 - **How the engine works and why:** [ARCHITECTURE.md](ARCHITECTURE.md).
 - **Every system and schema:** [docs/README.md](docs/README.md).
-- **Goblin details:** [docs/ui.md](docs/ui.md), [docs/pathfinding.md](docs/pathfinding.md) and
+- **Goblin details:** [docs/pathfinding.md](docs/pathfinding.md) and
   [docs/mob-plan.md](docs/mob-plan.md).
 - **Goblin numbers:** [data/mobs.json](data/mobs.json) and
   [data/loot_tables.json](data/loot_tables.json).

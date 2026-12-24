@@ -20,8 +20,8 @@ the port was finished. Use the seams that exist rather than adding another:
   Conventions: [CONTRIBUTING.md](CONTRIBUTING.md). Plan: [roadmap.md](roadmap.md).
 - Per system, in [docs/](docs/README.md): shapes ([shapes](docs/shapes.md),
   [notes](docs/shapes-notes.md)), [streaming](docs/streaming.md),
-  [rendering](docs/rendering-notes.md), inventory and GUI ([gui-notes](docs/gui-notes.md),
-  [ui](docs/ui.md)), build files ([schematic](docs/schematic-notes.md)),
+  [rendering](docs/rendering-notes.md), inventory and GUI ([gui-notes](docs/gui-notes.md)),
+  build files ([schematic](docs/schematic-notes.md)),
   [terrain](docs/terrain-notes.md), [pathfinding](docs/pathfinding.md), [light](docs/light.md),
   [fluids](docs/fluids.md), [tests and CI](docs/testing.md).
 - What was built and what it measured, subsystem by subsystem, plus the long form of every

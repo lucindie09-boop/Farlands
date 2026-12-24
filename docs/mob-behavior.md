@@ -277,5 +277,5 @@ Two things this table is not. It is not a claim about the drawing path -- nothin
 headless run -- and it is not a variance study: run-to-run spread on this box is around 10% (the
 four-profile fight arm read 0.64 ms in an earlier single run and 0.70 ms here).
 
-See [probes.md](probes.md#probe_mob_behavior_swarmgd) for how to run one arm and what each column
-is measured by.
+See [probes.md](probes.md) for the probe suite, and [archive/v1-missing.md](archive/v1-missing.md)
+for the old Godot swarm probe notes.

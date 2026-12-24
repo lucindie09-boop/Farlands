@@ -243,7 +243,7 @@ Full notes: [docs/light.md](light.md).
   `swung` signal, and the overlay tools around it. The third-person body holds the selected
   block too, parented to the rig's right arm so the walk carries it; a goblin's own body hangs
   an offhand torch from its left arm with the same grip maths, lights the world with it and
-  always drops it on death ([docs/gui-notes.md](gui-notes.md), [docs/ui.md](ui.md)).
+  always drops it on death ([docs/gui-notes.md](gui-notes.md)).
 - The player's own body plays **two poses and a rest**: `assets/animations/Idle.anim` standing
   and
   `assets/animations/Run.anim` walking, both blended onto a still `rest` clip with the idle

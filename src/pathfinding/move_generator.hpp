@@ -86,7 +86,7 @@ public:
             // column` with 4,338 nodes expanded, from a body ONE CELL from the player, over and
             // over, while the player watched it stand there (`nav_trace` 2026-11-25 23:43).
             // Footing is the walker's question, not the planner's: it slides along the open side
-            // and refuses a foot it cannot stand on (`_slide_around`, `docs/ui.md`).
+            // and refuses a foot it cannot stand on (`_slide_around`).
             if (!passes_beside(from, from_col, dx, 0) && !passes_beside(from, from_col, 0, dz)) {
                 return false;
             }

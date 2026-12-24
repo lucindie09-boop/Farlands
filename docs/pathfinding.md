@@ -212,7 +212,7 @@ how it is wired into the game and to the tests.
   behind a route to somewhere near the target). The roofed case used to be refused on the spot,
   so the ring was never asked: a fleeing goblin whose run-away point landed uphill answered "goal
   column has no navigable surface" to every ask and stood still while the player killed it
-  (`tests/test_pathfinder_limits.cpp`, and `docs/ui.md` has the aim that avoids the case too)
+  (`tests/test_pathfinder_limits.cpp`)
 - **A truncated answer is re-asked with twice the budget** — `truncated` means the clock ran out
   before the search reached the goal's level, so the same question under the same clock gets the
   same cut-off answer. `CHASE_BUDGET_LIMIT_MS` in `src/godot_bindings/goblin.cpp` is the ladder (24 → 48 →
@@ -283,7 +283,7 @@ how it is wired into the game and to the tests.
   body ONE CELL from the player, over and over, while the player watched it stand there
   (`nav_trace` 2026-11-25 23:43). Footing is the walker's question, not the planner's: it slides
   along the open side, refuses a half that walks off a drop, and takes a step down within the
-  planner's own `max_drop` (`_slide_around`, `docs/ui.md`). `tests/test_move_generator.cpp` pins the
+  planner's own `max_drop` (`_slide_around`). `tests/test_move_generator.cpp` pins the
   squeeze, the wall-beside-a-hole, the lava corner and the same water corner staying a crossing
 
 ## Findings from the abandoned causeway (2026-11-25)

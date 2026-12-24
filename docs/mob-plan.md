@@ -887,7 +887,7 @@ What was: `TIME_PHYSICS_PROCESS` over-reports. The probe now brackets a tick wit
 the monitor it reads 689 us where the monitor reads 1.68 ms; with no goblins 3 us against 0.03 ms.
 The bodies' own counter and the wall clock agree with each other (618 of 689 us, 16 us an awake
 body), and the monitor is 2.4x both. So the 43 us a body a real game appeared to pay was the
-monitor's inflation, not the goblins' cost, and `docs/ui.md` says so beside the row. The row's
+monitor's inflation, not the goblins' cost. The row's
 shape is still worth having -- a step that is large is a step that is large -- but nothing should
 be priced off its absolute value.
 

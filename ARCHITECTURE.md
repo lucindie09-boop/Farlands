@@ -6,8 +6,8 @@ context, progress tracking, and resolved issues, see
 are big enough to have their full description beside this file — block shapes
 ([docs/shapes.md](docs/shapes.md)), streaming and LOD priority
 ([docs/streaming.md](docs/streaming.md)),
-the GDScript UI ([docs/ui.md](docs/ui.md)) — and where that is the case the section here is the
-summary and it links out.
+inventory and GUI ([docs/gui-notes.md](docs/gui-notes.md)) — and where that is the case the
+section here is the summary and it links out.
 
 **Contents** — [Core constants](#core-constants) · [Threading model](#threading-model) ·
 [Chunk lifecycle](#chunk-lifecycle) · [Memory layout](#memory-layout) ·
@@ -998,16 +998,16 @@ The following code remains in the codebase but is disabled or unused:
 - `src/worldgen/vegetation_config.hpp` — Vegetation config loaded from `data/vegetation.json`
 - `src/core/terrain_params.cpp` — Terrain parameters loaded from `data/terrain_config.json`
 
-### UI (GDScript)
-- HUD: chat, hotbar, healthbar, airbar, death screen, inventory, crafting, the F3 debug
-  screen and the settings menu - one file per screen, with the settings layout driven by
-  a size table rather than raw pixels.
-- `ShaderOverlay` (`src/godot_bindings/shader_overlay*.cpp`) is the effect stack: kinds, parameters and ordering all come
-  from `data/shaders.json`, so a new effect is an entry rather than menu code.
-- The model and preview scripts (Skin Maker, Block Maker, `player.glb`, the viewmodel)
-  and the headless baking tools.
+### UI
+- `src/client/ui/` holds the HUD, chat, hotbar, health bar, air bar, death screen,
+  inventory, crafting, the F3 debug screen, the title launcher and the settings menu.
+- The Shaders settings page is built from `data/shaders.json`
+  (`src/ui/shaders_page.hpp`), and `src/client/platform/vk_apply_shaders.cpp` applies
+  its rows.
+- The Skin Maker, Block Maker, Liquid Texture Lab and viewmodel previews live in
+  `src/client/makers/` and `src/client/player/`.
 
-Every file, with what it owns: [docs/ui.md](docs/ui.md).
+See [docs/gui-notes.md](docs/gui-notes.md) for the inventory, crafting and viewmodel notes.
 
 ### Engine
 - `src/engine/collision_resolver.hpp/cpp` — Binary-search collision, step-up

@@ -76,34 +76,12 @@ jobs that run on every push.
   an A/B possible without a rebuild between arms, and leaving it in a header called from
   everywhere is not an option
 - **A probe that lasts more than a few frames should be a benchmark, not a pass/fail
-  assertion**: `probes/probe_stream_bench.gd` measures the two things a player feels — time
-  from a 2048-block teleport until the 3x3 columns around you have ground (~200 ms), and columns
-  still without ground in a 5x5 square while flying at 100 blocks/s for 40 s (0 holes) — at a
-  fixed 60 fps so the engine's time budgets mean what they mean in the game, and what a STANDING
-  STILL world costs (three phases: cold starts, a 40 s flight, then 10 s of nothing). Run it
-  before and after any change to generation, streaming or the sweep; the numbers it prints
-  (`fly_gen_chunks_per_s`, `sweep_split_ms`, `fly_frustum_checks`, `walk_refused`) are what
-  ARCHITECTURE.md's sweep bullets quote. Two ways it lies if written carelessly: a hop shorter
-  than the render distance lands inside the already-generated disc and measures nothing, and a
-  column cached as "empty" must be re-scanned or a cold region reads as empty forever
-- **A probe that edits the world is writing persisted edits — snapshot the world first**:
-  `BlockEditor::add_block_edit` writes the edit map, which autosaves into `user://chunks/*.edit`
-  (every 5 s), so a probe that places blocks changes the world the user plays even if the probe
-  fails or is killed. Run those through `probes/run_probe.sh <probe.gd>`, which copies that
-  directory aside, runs the probe, and restores it afterwards (and refuses to run while a GAME
-  process is up, since it would save over the restore; the editor is fine). The first
-  `probe_flow.gd` runs did not, and left stone shelves and a creep of poured water in the real
-  world — `probes/clean_flow_probe_litter.gd` is the one-shot repair, written to remove only
-  dynamic fluid and floating stone
-- **A probe that edits the world must verify the write**: `BlockEditor::place_block` only
-  APPLIES an edit when the target chunk has render data (`get_chunk_render_data_fast`);
-  otherwise it queues a pending placement and returns, so the block never changes and a later
-  read shows the terrain that was already there — which reads exactly like a wrong drop/mining
-  rule. An all-rock chunk can sit in that state thanks to underground mesh culling, so a probe
-  that spawned inside rock silently aims at the wrong block. Move the player to open ground and
-  read the edit back before trusting it, and do NOT call `generate_chunk()` on an already-loaded
-  chunk as a shortcut: that leaves it without render data and queues every later write to it
-  (`_wait_for_applied_writes` in `probes/probe_hammer.gd` is the pattern)
+  assertion**: use `tools/v1_bench.py` for frame timing, and let the headless probe suite
+  (`tools/run_probe_suite.py`) pin only checks that do not depend on the machine's speed.
+- **A probe that edits the world must read the edit back before it trusts it**: a write
+  only applies to a chunk that has render data; otherwise it is queued and a later read
+  sees the terrain that was already there. Use a scratch world and check the result.
+  See [probes.md](probes.md) for how to run a probe.
 
 ## The CI jobs
 

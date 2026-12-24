@@ -30,8 +30,8 @@ is not free: `python tools/make_block_textures.py`.
 1. If the shape already exists, set `"shape": "<name>"` on the block (or
    `/<variant>`, e.g. `slab/bottom`). An unresolvable name is not an error: the
    block quietly draws as a **full cube** ([data-schemas.md](data-schemas.md)), so read
-   `get_selection_boxes(id)` back rather than trusting the log — `probes/probe_crucible.gd` is the
-   pattern.
+   `get_selection_boxes(id)` back rather than trusting the log; add a test that checks the
+   resolved boxes.
 2. If it is new, add `data/block_shapes.json` entry `<shape>/<variant>` with
    `selection_boxes` (a list of `[min_x, min_y, min_z, max_x, max_y, max_z]` in
    0..1 cell units). Add `collision_boxes` **only** when the visible model is not
@@ -43,7 +43,7 @@ is not free: `python tools/make_block_textures.py`.
 4. If it is a **family** (several ids that merge or place into one another), the
    family tables are built in `src/core/block_types_families.cpp` and referenced
    by `slab_family` / `stair_family` / `wall_family` in the block definitions.
-5. Covered by `probes/probe_shapes.gd` — run it, and add your case.
+5. Covered by the shape tests in `tests/` — add your case there.
 
 ## Add an item
 
@@ -87,17 +87,12 @@ tool is one wood type throughout rather than a mix.
 
 ## Add a chat command
 
-Two places in `chat.cpp`, plus the help text:
-
-1. `COMMANDS` — the autocomplete list.
-2. The dispatch `match cmd:` blocks. There are two of them: one for execution and
-   one for autocomplete argument hints, and a command added to only one works
-   silently in the wrong half.
-3. The `/help` output.
-4. If the command needs engine state, add the binding in
-   `src/godot_bindings/chunk_manager*.cpp` or
-   `src/godot_bindings/player_controller_*.cpp` rather than reaching into the
-   scene tree from the chat script.
+The command list, `/help` text and dispatch are in
+`src/client/ui/vk_chat_command.cpp` (`kCommands` and `ChatBox::run_command`).
+The parser's command kinds live in `src/ui/chat_command.hpp`; add a `Kind`, its
+parse arm there, the matching switch arm, the help line, and the entry in
+`kCommands`. If the command needs world state, add the hook in
+`src/client/ui/vk_chat_world.cpp` rather than reaching into client internals.
 
 ## Add a C++ file
 
@@ -110,7 +105,7 @@ and the tools), the fuzz source lists, `terrain_tool_objects`,
 duplicate basename, so two files may not share a name.
 
 If a `shared_sources` file is listed in a **fuzz** list too, remember those
-targets are godot-free by construction: a file in one may not reach a loader or a
+targets are engine-free by construction: a file in one may not reach a loader or a
 registry behind `FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION`. Such a target links
 on no machine but the CI runner, so you cannot check it locally by accident.
 

@@ -255,10 +255,14 @@ void assign_value(Options& options, const Spec& spec, const char* value) {
         *field<double>(options, spec.offset) = std::strtod(value, nullptr);
         break;
     case Kind::Str:
-        *field<std::string>(options, spec.offset) = value;
-        break;
     case Kind::StrVec:
-        field<std::vector<std::string>>(options, spec.offset)->emplace_back(value);
+        if (spec.kind == Kind::Str) {
+            *field<std::string>(options, spec.offset) = value;
+        } else {
+            std::vector<std::string>* list =
+                field<std::vector<std::string>>(options, spec.offset);
+            list->emplace_back(value);
+        }
         break;
     case Kind::CStr:
         *field<const char*>(options, spec.offset) = value;

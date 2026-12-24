@@ -8,8 +8,7 @@ previous compiler flags.
 
 ```bash
 # Standard build (debug preset; tests, tools and the client when deps are found)
-cmake --preset debug
-cmake --build --preset debug
+cmake --workflow --preset debug
 
 # Run tests (1,361 test cases / 412,327 assertions across the 204 `.cpp` files in `tests/`)
 ./bin/run_tests.exe

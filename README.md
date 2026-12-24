@@ -19,7 +19,7 @@ Requires Python 3 + CMake 3.25+ with Ninja, a C++17 compiler, and for V1 a Vulka
 `glslc` and GLFW 3.5.1 (`VULKAN_SDK`, `GLSLC`, `GLFW_DIR`; defaults `C:/glfw-3.5.1`).
 
 ```bash
-cmake --preset debug && cmake --build --preset debug   # tests, tools, client and probes
+cmake --workflow --preset debug   # configure and build tests, tools, client and probes
 ./bin/run_tests.exe                    # the test suite
 ./bin/vulkan_v1.exe                    # the client (debug build)
 cmake --preset release && cmake --build --preset release  # release client

@@ -77,5 +77,15 @@
     { "name": "tsan", "configurePreset": "tsan" },
     { "name": "coverage", "configurePreset": "coverage" },
     { "name": "fuzz", "configurePreset": "fuzz" }
+  ],
+  "workflowPresets": [
+    {
+      "name": "debug",
+      "displayName": "Configure and build debug",
+      "steps": [
+        { "type": "configure", "name": "debug" },
+        { "type": "build", "name": "debug" }
+      ]
+    }
   ]
 }

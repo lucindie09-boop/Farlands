@@ -61,7 +61,7 @@ record; the summary is a claim.
   `cmake --build --preset debug --target <gate>`. `python tools/check_docs.py --fix` rewrites
   the counts a file-adding change invalidates -- never hand-edit a count.
 - **What stays local on every change**: the build, the test suite, and the probes (CI cannot run
-  them; they need a window and a frame to hash). `cmake --preset debug && cmake --build --preset debug` builds the tests, the tools and the
+  them; they need a window and a frame to hash). `cmake --workflow --preset debug` configures and builds the tests, the tools and the
   Vulkan client with its headless probes when its dependencies are found.
 - **Tests** use `CHECK` / `CHECK_FALSE` only: exceptions are off, so `REQUIRE` is a compile error
   and the `*_MESSAGE` forms are silent no-ops ([docs/testing.md](docs/testing.md)). A probe that

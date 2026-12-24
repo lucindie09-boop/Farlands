@@ -1,21 +1,9 @@
-# SCons build artifacts
+# SCons metadata in the root. Compiler outputs live under `build/` and `bin/`,
+# which are ignored as whole directories below. Do not ignore compiler artifact
+# extensions globally, or stray .obj/.pdb files left in source folders stay hidden.
 .sconsign.dblite
 .sconf_temp
 config.log
-*.obj
-*.o
-*.lib
-*.exp
-*.ilk
-*.pdb
-*.idb
-*.dll
-*.exe
-~*.dll
-
-# `*.obj` above is a compiler object; a MODEL's `.obj` is an asset this project loads (boot_scene,
-# goblin_spawn), so the ones under assets/models stay.
-!assets/models/*.obj
 
 # Build output directories
 bin/

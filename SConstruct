@@ -471,10 +471,14 @@ Alias("reflow", reflow)
 # LibFuzzer harnesses (Clang-only, Linux/macOS)
 # Build with: scons fuzz  (requires clang++)
 if sys.platform != "win32":
-    # A fresh environment for Clang's fuzzer flags.
-    fuzz_env = Environment()
+    # A fresh environment for Clang's fuzzer flags. Its objects get their own
+    # suffix: without one, on POSIX this env and the main env both claim
+    # `src/core/block_types.o` with different actions and SCons stops with
+    # "Two environments with different actions were specified for the same target".
+    fuzz_env = Environment(tools=["default"])
     fuzz_env["CC"] = "clang"
     fuzz_env["CXX"] = "clang++"
+    fuzz_env["OBJSUFFIX"] = ".fuzz.o"
     fuzz_env.Append(CPPPATH=["src/"])
     fuzz_env.Append(CPPDEFINES=["FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION"])
     fuzz_env.Append(CCFLAGS=["-std=c++17", "-fsanitize=fuzzer,address,undefined", "-fno-omit-frame-pointer", "-g", "-O1"])

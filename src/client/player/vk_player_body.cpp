@@ -1,4 +1,4 @@
-#include "tools/vk/vk_player_body.hpp"
+#include "src/client/player/vk_player_body.hpp"
 
 #include "core/block_types.hpp"
 #include "engine/body_yaw.hpp"
@@ -10,9 +10,9 @@
 #include "render/player_grip.hpp"
 #include "render/walk_swing.hpp"
 #include "src/client/ui/vk_crosshair_target.hpp"
-#include "tools/vk/vk_player_body_geometry.hpp"
-#include "tools/vk/vk_player_body_strike.hpp"
-#include "tools/vk/vk_player_body_skin.hpp"
+#include "src/client/player/vk_player_body_geometry.hpp"
+#include "src/client/player/vk_player_body_strike.hpp"
+#include "src/client/player/vk_player_body_skin.hpp"
 #include "src/client/makers/vk_skin.hpp"
 
 #include <algorithm>

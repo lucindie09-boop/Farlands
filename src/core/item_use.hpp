@@ -12,7 +12,7 @@
 // `use_is_supported` answers for a WRITE into the world, so only `pour` is true: that is
 // the one kind whose whole effect is `BlockEditor::place_block`.
 //
-// V1's edit path acts on more than that rule names (`tools/vk/vk_edit_use.cpp`): `fill`
+// V1's edit path acts on more than that rule names (`src/client/player/vk_edit_use.cpp`): `fill`
 // empties a source through `core/bucket_fill.hpp`, a `swap` (a rod and its thrown form)
 // puts the partner item in the held slot, and `wand` is its own tool over the paste plan
 // (`src/client/makers/vk_block_tools.cpp`'s `WandTool`). The two eggs are refused: no call in

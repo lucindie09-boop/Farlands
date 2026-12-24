@@ -15,7 +15,7 @@
 // V1 draws the ghost as one wire box through `Overlay::add_box_outline`
 // (`src/client/makers/vk_block_tools.cpp`) and does not draw the cells: a translucent cube a cell is a
 // second pipeline, and the box is what answers "where, and how big". The plan is the schematic
-// preview's (`tools/vk/vk_paste.cpp`), which is the same plan `/paste` writes.
+// preview's (`src/client/player/vk_paste.cpp`), which is the same plan `/paste` writes.
 // -----------------------------------------------------------------------------
 
 #include <cstdint>

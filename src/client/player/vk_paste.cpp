@@ -1,13 +1,13 @@
 // Block files in V1. See vk_paste.hpp.
 
-#include "tools/vk/vk_paste.hpp"
+#include "src/client/player/vk_paste.hpp"
 
 #include "tools/vk/vk_ghost.hpp"
 
 #include "core/platform.hpp"
 #include "schematic/mc_palette.hpp"
 #include "tools/vk/vk_blocks.hpp"
-#include "tools/vk/vk_edit.hpp"
+#include "src/client/player/vk_edit.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_scene.hpp"
 #include "world/block_editor.hpp"

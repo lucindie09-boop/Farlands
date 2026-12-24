@@ -1,6 +1,6 @@
 // The third-person body's motion rules. See the header for what each one is and why.
 
-#include "tools/vk/vk_player_body_motion.hpp"
+#include "src/client/player/vk_player_body_motion.hpp"
 
 #include "engine/player_damage.hpp"
 

@@ -6,18 +6,18 @@
 // `PlayerController::use_item` (`src/godot_bindings/player_controller_interact.cpp`), which
 // raises a signal for the three that are not world edits.
 
-#include "tools/vk/vk_edit_internal.hpp"
+#include "src/client/player/vk_edit_internal.hpp"
 
 #include "core/item_use.hpp"
 #include "core/mob_loop.hpp"
 #include "core/mining_progress.hpp"
-#include "tools/vk/vk_actions.hpp"
+#include "src/client/player/vk_actions.hpp"
 #include "src/client/makers/vk_block_tools.hpp"
 #include "src/client/mobs/vk_dummy.hpp"
 #include "src/client/mobs/vk_mobs.hpp"
 // The egg's feet are the body's own when a body drives the run, so the player's definition is
 // needed here and not only in the file that declares the pointer.
-#include "tools/vk/vk_player.hpp"
+#include "src/client/player/vk_player.hpp"
 
 #include <algorithm>
 #include <cmath>

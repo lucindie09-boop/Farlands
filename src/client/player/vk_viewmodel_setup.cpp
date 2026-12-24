@@ -1,12 +1,12 @@
 // The first-person hand's GPU setup: its buffer, its two-binding descriptor set and its layout.
 // Split out of vk_viewmodel.cpp at the 500-line cap; the draw and the pose stay there.
 
-#include "tools/vk/vk_viewmodel.hpp"
+#include "src/client/player/vk_viewmodel.hpp"
 
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_pipeline.hpp"
-#include "tools/vk/vk_viewmodel_internal.hpp"
-#include "tools/vk/vk_viewmodel_rig.hpp"
+#include "src/client/player/vk_viewmodel_internal.hpp"
+#include "src/client/player/vk_viewmodel_rig.hpp"
 
 #include "core/skin_pixels.hpp"
 

@@ -2,7 +2,7 @@
 // printed; no window and no GPU.
 
 #include "tools/vk/vk_options.hpp"
-#include "tools/vk/vk_paste.hpp"
+#include "src/client/player/vk_paste.hpp"
 #include "tools/vk/vk_platform.hpp"
 
 #include <cstdio>

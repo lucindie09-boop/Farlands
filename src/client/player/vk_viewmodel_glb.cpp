@@ -12,7 +12,7 @@
 // the hand's frame is `arm_model_matrix`'s, exactly as the game's arm_node scale
 // does it.
 
-#include "tools/vk/vk_viewmodel_rig.hpp"
+#include "src/client/player/vk_viewmodel_rig.hpp"
 
 #include "core/json_file.hpp"
 #include "schematic/minimal_json.hpp"

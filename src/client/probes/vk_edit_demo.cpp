@@ -3,7 +3,7 @@
 // aims and edits, and this one prints what a block or an item is with no window, no GPU and no
 // frame.
 
-#include "tools/vk/vk_edit.hpp"
+#include "src/client/player/vk_edit.hpp"
 
 #include "core/block_types.hpp"
 #include "core/item_pose_table.hpp"

@@ -9,7 +9,7 @@
 
 #include "src/client/ui/vk_menu.hpp"
 
-#include "tools/vk/vk_actions.hpp"
+#include "src/client/player/vk_actions.hpp"
 #include "src/client/ui/vk_menu_codes.hpp"
 #include "src/client/ui/vk_menu_internal.hpp"
 

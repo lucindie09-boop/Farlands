@@ -1,6 +1,6 @@
 // The capture policy and the mouse look. See vk_look.hpp.
 
-#include "tools/vk/vk_look.hpp"
+#include "src/client/player/vk_look.hpp"
 
 #include "core/look.hpp"
 #include "tools/vk/vk_scene.hpp"

@@ -2,7 +2,7 @@
 
 V1 has no glTF reader, and the player's body is the one model the game owns that is not an OBJ.
 This tool reads the file once, at build time, and writes the six parts the model is made of --
-name, node pivot and the box around each mesh -- into a header `tools/vk/vk_player_body.cpp`
+name, node pivot and the box around each mesh -- into a header `src/client/player/vk_player_body.cpp`
 draws from. A model change means running this again; nothing is parsed at run time.
 
 What the file is, measured from `player.glb` itself: an engine-neutral glTF binary, a 12-byte

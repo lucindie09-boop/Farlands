@@ -5,9 +5,9 @@
 // in the game's own event text (`vk_actions_cfg.hpp`), so a key the player sets in the game is the
 // key V1 starts with and a key V1 sets is the key the game reads back.
 
-#include "tools/vk/vk_actions.hpp"
+#include "src/client/player/vk_actions.hpp"
 
-#include "tools/vk/vk_actions_cfg.hpp"
+#include "src/client/player/vk_actions_cfg.hpp"
 
 #include "core/platform.hpp"
 #include "tools/vk/vk_window.hpp"

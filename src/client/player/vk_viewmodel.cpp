@@ -1,7 +1,7 @@
-#include "tools/vk/vk_viewmodel.hpp"
+#include "src/client/player/vk_viewmodel.hpp"
 
-#include "tools/vk/vk_viewmodel_internal.hpp"
-#include "tools/vk/vk_viewmodel_rig.hpp"
+#include "src/client/player/vk_viewmodel_internal.hpp"
+#include "src/client/player/vk_viewmodel_rig.hpp"
 
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"

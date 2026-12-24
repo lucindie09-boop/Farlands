@@ -8,7 +8,7 @@
 // texture cell its box covers. Results are cached per remapped shape key, the way
 // the game's `shaped_block_meshes_` dictionary caches them.
 
-#include "tools/vk/vk_viewmodel_rig.hpp"
+#include "src/client/player/vk_viewmodel_rig.hpp"
 
 #include "core/block_types.hpp"
 #include "core/json_file.hpp"

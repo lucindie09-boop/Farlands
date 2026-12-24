@@ -12,7 +12,7 @@
 #include "src/client/ui/vk_hud.hpp"
 
 #include "src/client/ui/vk_hud_internal.hpp"
-#include "tools/vk/vk_paste.hpp"
+#include "src/client/player/vk_paste.hpp"
 #include "src/client/ui/vk_ui_font.hpp"
 
 #include <algorithm>

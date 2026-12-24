@@ -1,6 +1,6 @@
 // The third-person body's skin atlas. See the header for the layout and why a face is one colour.
 
-#include "tools/vk/vk_player_body_skin.hpp"
+#include "src/client/player/vk_player_body_skin.hpp"
 
 namespace vk1 {
 namespace detail {

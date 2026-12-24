@@ -12,7 +12,7 @@
 #include "src/client/ui/vk_hud.hpp"
 
 #include "src/client/ui/vk_hud_internal.hpp"
-#include "tools/vk/vk_viewmodel.hpp"
+#include "src/client/player/vk_viewmodel.hpp"
 #include "tools/vk/vk_window.hpp"
 
 #include <cstdio>

@@ -19,7 +19,7 @@
 #include "engine/collision_resolver.hpp"
 #include "engine/player_damage.hpp"
 #include "tools/vk/vk_items.hpp"
-#include "tools/vk/vk_player.hpp"
+#include "src/client/player/vk_player.hpp"
 
 #include <algorithm>
 #include <cmath>

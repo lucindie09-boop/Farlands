@@ -1,9 +1,9 @@
 // The third-person body's strike: its clock, its five angles and the pose a re-punch keeps.
 // See `vk_player_body_strike.hpp` for why it is a file of its own.
 
-#include "tools/vk/vk_player_body.hpp"
+#include "src/client/player/vk_player_body.hpp"
 
-#include "tools/vk/vk_player_body_strike.hpp"
+#include "src/client/player/vk_player_body_strike.hpp"
 
 #include <algorithm>
 #include <cmath>

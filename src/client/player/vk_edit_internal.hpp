@@ -9,8 +9,8 @@
 // decides anything the other does, so the split changes no rule, only where it is written.
 
 #include "core/item_registry.hpp"
-#include "tools/vk/vk_actions.hpp"
-#include "tools/vk/vk_edit.hpp"
+#include "src/client/player/vk_actions.hpp"
+#include "src/client/player/vk_edit.hpp"
 
 namespace VoxelEngine {
 class Inventory;

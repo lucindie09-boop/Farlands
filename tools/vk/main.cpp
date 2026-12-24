@@ -10,7 +10,7 @@
 // checks a result and exits.
 
 #include "tools/vk/vk_blocks.hpp"
-#include "tools/vk/vk_edit.hpp"
+#include "src/client/player/vk_edit.hpp"
 #include "tools/vk/vk_launch_dir.hpp"
 #include "tools/vk/vk_log_sink.hpp"
 #include "tools/vk/vk_options.hpp"

@@ -1,6 +1,6 @@
 // The body's boxes: see vk_player_body_geometry.hpp. Split out at the 500-line cap.
 
-#include "tools/vk/vk_player_body_geometry.hpp"
+#include "src/client/player/vk_player_body_geometry.hpp"
 
 #include "src/client/mobs/vk_mobs_shade.hpp"
 

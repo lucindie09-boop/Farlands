@@ -14,7 +14,7 @@
 #include "engine/tick_bracket.hpp"
 #include "tools/vk/vk_items.hpp"
 #include "src/client/mobs/vk_nav_trace.hpp"
-#include "tools/vk/vk_player.hpp"
+#include "src/client/player/vk_player.hpp"
 
 #include <algorithm>
 #include <chrono>

@@ -13,7 +13,7 @@
 
 #include "src/client/ui/vk_hud.hpp"
 
-#include "tools/vk/vk_actions.hpp"
+#include "src/client/player/vk_actions.hpp"
 #include "src/client/ui/vk_hud_internal.hpp"
 #include "tools/vk/vk_window.hpp"
 

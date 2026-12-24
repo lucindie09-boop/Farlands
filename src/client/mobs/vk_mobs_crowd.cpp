@@ -14,7 +14,7 @@
 #include "engine/player_damage.hpp"
 // The player is a body in the push solve, so this file needs its whole type and not the
 // forward declaration `vk_mobs.hpp` carries.
-#include "tools/vk/vk_player.hpp"
+#include "src/client/player/vk_player.hpp"
 #include "engine/entity_push.hpp"
 #include "engine/sleep_policy.hpp"
 

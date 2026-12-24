@@ -56,7 +56,7 @@ struct Rect {
 // body's boxes, so the front of each part is the one it can use.
 //
 // The arm is the SLIM one, 3 texels wide, because the body's arms are 3 wide where a leg is 4
-// (`player.glb`, and `tools/vk/vk_player_body_skin.cpp` for the rest of the islands).
+// (`player.glb`, and `src/client/player/vk_player_body_skin.cpp` for the rest of the islands).
 inline constexpr Rect kHeadFront{8, 8, 8, 8};
 inline constexpr Rect kHeadTop{8, 0, 8, 8};
 inline constexpr Rect kBodyFront{20, 20, 8, 12};

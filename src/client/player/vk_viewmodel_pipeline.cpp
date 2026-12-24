@@ -3,8 +3,8 @@
 // frame window -- they live here because `vk_viewmodel_setup.cpp` and
 // `vk_viewmodel.cpp` are both at the cap.
 
-#include "tools/vk/vk_viewmodel.hpp"
-#include "tools/vk/vk_viewmodel_internal.hpp"
+#include "src/client/player/vk_viewmodel.hpp"
+#include "src/client/player/vk_viewmodel_internal.hpp"
 
 #include <cstdio>
 #include <cstring>

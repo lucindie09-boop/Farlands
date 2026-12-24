@@ -5,7 +5,7 @@
 // the file that emits it (`vk_player_body_geometry.cpp`, split out at the 500-line cap).
 
 #include "core/base_types.hpp"
-#include "tools/vk/vk_player_body_skin.hpp"
+#include "src/client/player/vk_player_body_skin.hpp"
 
 #include <cstdint>
 #include <vector>

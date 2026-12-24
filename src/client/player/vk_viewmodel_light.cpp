@@ -8,7 +8,7 @@
 // lit by its own light level, which the caller folds into `Push::light` (`glow_` in
 // `vk_viewmodel.cpp`) -- so V1 adds neither.
 
-#include "tools/vk/vk_viewmodel.hpp"
+#include "src/client/player/vk_viewmodel.hpp"
 
 #include "core/light_packing.hpp"
 #include "mesh/mesh_builder_types.hpp"

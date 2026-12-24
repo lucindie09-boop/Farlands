@@ -6,7 +6,7 @@
 
 #include "src/client/ui/vk_hud.hpp"
 
-#include "tools/vk/vk_actions.hpp"
+#include "src/client/player/vk_actions.hpp"
 
 #include "tools/vk/vk_blocks.hpp"
 #include "src/client/ui/vk_hud_internal.hpp"

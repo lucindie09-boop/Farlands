@@ -1,6 +1,6 @@
 // The hand's cube, moved verbatim out of `vk_viewmodel.cpp` at the 500-line cap.
 
-#include "tools/vk/vk_viewmodel_internal.hpp"
+#include "src/client/player/vk_viewmodel_internal.hpp"
 
 #include "ui/arm_sleeve_uv.hpp"
 

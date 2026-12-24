@@ -1,6 +1,6 @@
 // The pose clone's body and its markers. See vk_pose_clone.hpp for why a copy is the freeze.
 
-#include "tools/vk/vk_pose_clone.hpp"
+#include "src/client/player/vk_pose_clone.hpp"
 
 #include "pathfinding/chunk_nav_source.hpp"
 #include "pathfinding/nav_view.hpp"
@@ -8,7 +8,7 @@
 #include "pathfinding/pathfinder.hpp"
 #include "render/player_model.hpp"
 #include "src/client/ui/vk_overlay.hpp"
-#include "tools/vk/vk_pose_tools.hpp"
+#include "src/client/player/vk_pose_tools.hpp"
 
 #include <algorithm>
 #include <chrono>

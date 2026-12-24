@@ -6,7 +6,7 @@
 // and the key map the frame loop owns. V1 keeps the values live and prints the readout; the keys
 // are `vk_hud_input.cpp`'s to read, and it calls the three functions below.
 
-#include "tools/vk/vk_viewmodel.hpp"
+#include "src/client/player/vk_viewmodel.hpp"
 
 #include "core/viewmodel_math.hpp"
 

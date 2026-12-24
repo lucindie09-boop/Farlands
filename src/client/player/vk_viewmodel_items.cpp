@@ -10,7 +10,7 @@
 // `vk_item_art` fit-nearest the same PNG into its layer, so a sprite UV lands on the
 // same texel it would in the game.
 
-#include "tools/vk/vk_viewmodel_rig.hpp"
+#include "src/client/player/vk_viewmodel_rig.hpp"
 
 #include "core/item_registry.hpp"
 #include "tools/vk/vk_texture_sources.hpp"

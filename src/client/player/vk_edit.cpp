@@ -3,7 +3,7 @@
 // See vk_edit.hpp for the rule this follows. The short version: this file supplies a
 // ray and a "is the player in the way" test, and nothing else.
 
-#include "tools/vk/vk_edit.hpp"
+#include "src/client/player/vk_edit.hpp"
 
 #include <cstring>
 
@@ -21,12 +21,12 @@
 #include "core/item_use.hpp"
 #include "core/mining.hpp"
 #include "core/mining_progress.hpp"
-#include "tools/vk/vk_actions.hpp"
+#include "src/client/player/vk_actions.hpp"
 #include "tools/vk/vk_blocks.hpp"
 #include "src/client/mobs/vk_dummy.hpp"
-#include "tools/vk/vk_edit_internal.hpp"
+#include "src/client/player/vk_edit_internal.hpp"
 #include "engine/player_controller.hpp"
-#include "tools/vk/vk_player.hpp"
+#include "src/client/player/vk_player.hpp"
 #include "world/block_editor.hpp"
 #include "world/block_placement.hpp"
 

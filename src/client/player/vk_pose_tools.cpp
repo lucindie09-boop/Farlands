@@ -2,7 +2,7 @@
 // vk_pose_tools.hpp. The demo that prints the rules is `--pose-tools-demo`, a probe in
 // tools/vk/probes/vk_pose_tools_demo.cpp.
 
-#include "tools/vk/vk_pose_tools.hpp"
+#include "src/client/player/vk_pose_tools.hpp"
 
 #include "src/client/ui/vk_overlay.hpp"
 

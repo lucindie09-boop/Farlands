@@ -21,7 +21,7 @@
 // -----------------------------------------------------------------------------
 
 #include "core/base_types.hpp"
-#include "tools/vk/vk_player_body.hpp"
+#include "src/client/player/vk_player_body.hpp"
 
 #include <cstdint>
 #include <optional>

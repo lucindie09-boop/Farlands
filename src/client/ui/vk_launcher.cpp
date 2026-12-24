@@ -4,7 +4,7 @@
 
 #include "src/client/ui/vk_hud_internal.hpp"
 #include "src/client/ui/vk_launcher_internal.hpp"
-#include "tools/vk/vk_look.hpp"
+#include "src/client/player/vk_look.hpp"
 #include "src/client/ui/vk_menu.hpp"
 #include "src/client/makers/vk_maker_rows.hpp"
 #include "src/client/ui/vk_menu_shaders.hpp"

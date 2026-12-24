@@ -5,8 +5,8 @@
 #include "tools/vk/probes/probes.hpp"
 
 #include "engine/dummy_knockback.hpp"
-#include "tools/vk/vk_pose_clone.hpp"
-#include "tools/vk/vk_pose_tools.hpp"
+#include "src/client/player/vk_pose_clone.hpp"
+#include "src/client/player/vk_pose_tools.hpp"
 #include "ui/pose_clone_page.hpp"
 
 #include <cstdio>

@@ -11,7 +11,7 @@
 #include "render/wand_ghost.hpp"
 #include "tools/vk/vk_ghost.hpp"
 #include "src/client/ui/vk_overlay.hpp"
-#include "tools/vk/vk_paste.hpp"
+#include "src/client/player/vk_paste.hpp"
 
 #include <cstdio>
 #include <cstring>

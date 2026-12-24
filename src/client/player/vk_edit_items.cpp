@@ -1,7 +1,7 @@
 // The two item-table helpers of the edit path, out of vk_edit.cpp at the 500-line cap.
 // See vk_edit.hpp: the bucket's fill and the item table the frame loop's `use` needs.
 
-#include "tools/vk/vk_edit.hpp"
+#include "src/client/player/vk_edit.hpp"
 
 #include "core/block_properties.hpp"
 #include "core/inventory.hpp"

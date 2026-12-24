@@ -1,7 +1,7 @@
 // The hand's node chain as matrices, and the MeshGeometry -> packed-vertex walk.
 // See vk_viewmodel_rig.hpp for what is being reproduced and why.
 
-#include "tools/vk/vk_viewmodel_rig.hpp"
+#include "src/client/player/vk_viewmodel_rig.hpp"
 
 #include <cmath>
 #include <cstring>

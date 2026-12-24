@@ -2,9 +2,9 @@
 //
 // See vk_player.hpp for why this is not a second implementation of the movement.
 
-#include "tools/vk/vk_player.hpp"
+#include "src/client/player/vk_player.hpp"
 
-#include "tools/vk/vk_actions.hpp"
+#include "src/client/player/vk_actions.hpp"
 
 #include "core/block_types.hpp"
 #include "engine/collision_resolver.hpp"

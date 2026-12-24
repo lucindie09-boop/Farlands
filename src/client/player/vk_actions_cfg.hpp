@@ -19,7 +19,7 @@
 // nothing a GPU or a file is needed for.
 // -----------------------------------------------------------------------------
 
-#include "tools/vk/vk_actions.hpp"
+#include "src/client/player/vk_actions.hpp"
 
 #include <cstdint>
 #include <string>

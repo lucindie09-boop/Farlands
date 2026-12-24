@@ -25,7 +25,7 @@
 #include "src/client/mobs/vk_mob_steer_internal.hpp"
 #include "src/client/mobs/vk_nav_trace.hpp"
 #include "tools/vk/vk_items.hpp"
-#include "tools/vk/vk_player.hpp"
+#include "src/client/player/vk_player.hpp"
 #include "tools/vk/vk_scene.hpp"
 
 #include <algorithm>

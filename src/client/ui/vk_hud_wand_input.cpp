@@ -11,7 +11,7 @@
 
 #include "src/client/makers/vk_block_tools.hpp"
 #include "src/client/ui/vk_hud_internal.hpp"
-#include "tools/vk/vk_paste.hpp"
+#include "src/client/player/vk_paste.hpp"
 
 #include "schematic/paste_plan.hpp"
 #include "schematic/schematic_reader.hpp"

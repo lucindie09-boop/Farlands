@@ -12,7 +12,7 @@
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_environment.hpp"
 #include "src/client/ui/vk_hud.hpp"
-#include "tools/vk/vk_look.hpp"
+#include "src/client/player/vk_look.hpp"
 #include "src/client/ui/vk_menu_apply.hpp"
 #include "tools/vk/vk_monitor.hpp"
 #include "tools/vk/vk_options.hpp"

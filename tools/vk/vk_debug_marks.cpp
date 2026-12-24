@@ -9,8 +9,8 @@
 #include "src/client/mobs/vk_mobs.hpp"
 #include "src/client/mobs/vk_nav_trace.hpp"
 #include "src/client/ui/vk_overlay.hpp"
-#include "tools/vk/vk_paste.hpp"
-#include "tools/vk/vk_pose_tools.hpp"
+#include "src/client/player/vk_paste.hpp"
+#include "src/client/player/vk_pose_tools.hpp"
 #include "tools/vk/vk_scene.hpp"
 
 #include <cstdio>

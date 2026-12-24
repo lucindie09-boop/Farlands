@@ -11,7 +11,7 @@
 // Engine-free: only `core/base_types.hpp`, so the test binary and the fuzz harnesses
 // link it without Godot. Angles are the engine's convention (yaw 0 looks down -Z and
 // grows toward +X); V1's camera convention is the mirror of that, so its caller negates
-// both the angles it passes in and the answer it gets back (`tools/vk/vk_player_body.cpp`).
+// both the angles it passes in and the answer it gets back (`src/client/player/vk_player_body.cpp`).
 //
 // `wish_direction` is the world-space XZ movement wish, already normalised. The travel
 // angle is `atan2(-x, -z)`, which is the engine's forward from that wish.

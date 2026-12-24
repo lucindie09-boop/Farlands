@@ -367,7 +367,7 @@ struct Options {
     bool mob_demo = false;
     // Where `user://` points: the directory the save is read from and written to. The game's
     // own is its user data directory; pointing this at it opens the game's world here.
-    std::string user_dir = "user";
+    std::string user_dir = "userdata";
     // A world cell to print when the run ends (`--block x,y,z`), for checking that a save is
     // the world the next run opens.
     int32_t block_at[3] = {-1, -1, -1};

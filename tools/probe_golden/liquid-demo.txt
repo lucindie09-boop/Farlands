@@ -1,4 +1,4 @@
-[v1] platform: user:// -> user, res:// -> .
+[v1] platform: user:// -> userdata, res:// -> .
 [v1] liquid water: 16x16, 32 frames, looped, hold 2 ticks, seed 5eed1234
 [v1] liquid water: strip 32768 bytes, digest 9aa749ea72cf2b6a
 [v1] liquid water: frames over 128 ticks: 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,1 (63 changes)

@@ -324,7 +324,8 @@ if(FARLANDS_BUILD_CLIENT)
                     posix_thread.c posix_time.c x11_init.c x11_monitor.c x11_window.c
                     xkb_unicode.c)
                 set(_glfw_defs _GLFW_X11)
-                set(_window_libs "${VULKAN_LIBRARY}" dl m)
+                set(_window_libs "${VULKAN_LIBRARY}" dl m
+                    X11 Xrandr Xinerama Xcursor Xi Xext)
             endif()
             set(_glfw_sources "")
             foreach(_name ${_glfw_common} ${_glfw_platform})

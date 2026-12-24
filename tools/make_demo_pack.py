@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Generate a small Farlands texture pack with visibly tinted built-in textures.
 
-Used as a repo test fixture (examples/texture_pack/demo/) and for the in-game
-sanity check: activating it must visibly recolor grass/water/wood/leaves/dirt.
+Used for the in-game sanity check: activating it must visibly recolor
+grass/water/wood/leaves/dirt.
 
 Usage:
   python tools/make_demo_pack.py <output_dir>
-  e.g. python tools/make_demo_pack.py user_packs   (then copy into user://packs)
+  e.g. python tools/make_demo_pack.py user/packs   (writes user/packs/demo)
 
 The generator is dependency-free: a ~60 line PNG reader/writer (zlib + struct)
 decodes the built-in res://assets/textures/blocks PNGs, scales each channel, and

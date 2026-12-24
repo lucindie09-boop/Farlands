@@ -5,7 +5,7 @@
 
 #include "src/client/ui/vk_hud.hpp"
 #include "tools/vk/vk_post.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 
 #include <algorithm>
 #include <cstdio>

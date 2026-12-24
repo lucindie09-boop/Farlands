@@ -11,7 +11,7 @@
 #include "src/client/player/vk_edit.hpp"
 #include "src/client/ui/vk_hud.hpp"
 #include "src/client/makers/vk_liquid.hpp"
-#include "tools/vk/vk_monitor.hpp"
+#include "src/client/platform/vk_monitor.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 #include "src/client/player/vk_paste.hpp"
 #include "tools/vk/vk_scene_pages.hpp"
@@ -33,10 +33,10 @@
 #include "ui/debug_readout.hpp"
 #include "src/client/mobs/vk_mobs.hpp"
 #include "src/client/player/vk_player.hpp"
-#include "tools/vk/vk_options.hpp"
+#include "src/client/platform/vk_options.hpp"
 #include "src/client/player/vk_paste.hpp"
 #include "tools/vk/vk_scene.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 #include "world/block_editor.hpp"
 
 #include <cstdio>

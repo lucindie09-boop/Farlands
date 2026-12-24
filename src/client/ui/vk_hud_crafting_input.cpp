@@ -15,7 +15,7 @@
 
 #include "src/client/player/vk_actions.hpp"
 #include "src/client/ui/vk_hud_internal.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 
 #include "ui/craft_cells.hpp"
 #include "ui/crafting_table_layout.hpp"

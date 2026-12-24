@@ -5,7 +5,7 @@
 // The two contrast rows are the shader's own rule, applied to the frame's pixel behind the
 // mark: the overlay draws `abs(background - the row's colour)` and no edge, as the game does.
 
-#include "tools/vk/vk_apply.hpp"
+#include "src/client/platform/vk_apply.hpp"
 
 #include "src/client/ui/vk_overlay.hpp"
 

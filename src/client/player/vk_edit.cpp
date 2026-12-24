@@ -12,7 +12,7 @@
 #include "core/mob_loop.hpp"
 #include "src/client/mobs/vk_mobs.hpp"
 
-#include "tools/vk/vk_audio.hpp"
+#include "src/client/platform/vk_audio.hpp"
 
 #include "core/block_types.hpp"
 #include "core/inventory.hpp"
@@ -30,7 +30,7 @@
 #include "world/block_editor.hpp"
 #include "world/block_placement.hpp"
 
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 
 #include <algorithm>
 #include <cmath>

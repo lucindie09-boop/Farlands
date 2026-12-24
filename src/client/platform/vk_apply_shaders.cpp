@@ -1,6 +1,6 @@
 // The Shaders page's rows, applied. See vk_apply_shaders.hpp.
 
-#include "tools/vk/vk_apply_shaders.hpp"
+#include "src/client/platform/vk_apply_shaders.hpp"
 
 #include "core/platform.hpp"
 #include "tools/vk/vk_environment.hpp"

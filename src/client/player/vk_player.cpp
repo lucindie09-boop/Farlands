@@ -9,7 +9,7 @@
 #include "core/block_types.hpp"
 #include "engine/collision_resolver.hpp"
 
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 
 #include <algorithm>
 #include <cmath>

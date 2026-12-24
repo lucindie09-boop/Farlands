@@ -8,10 +8,10 @@
 #include "src/client/ui/vk_menu.hpp"
 #include "src/client/makers/vk_maker_rows.hpp"
 #include "src/client/ui/vk_menu_shaders.hpp"
-#include "tools/vk/vk_options.hpp"
+#include "src/client/platform/vk_options.hpp"
 #include "tools/vk/vk_scene.hpp"
 #include "src/client/ui/vk_widgets.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 
 #include "core/platform.hpp"
 #include "ui/title_wind.hpp"

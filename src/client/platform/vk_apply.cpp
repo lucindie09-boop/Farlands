@@ -1,6 +1,6 @@
 // The apply-hook table's one lookup and its report. See vk_apply.hpp.
 
-#include "tools/vk/vk_apply.hpp"
+#include "src/client/platform/vk_apply.hpp"
 
 #include <cstdio>
 #include <string>

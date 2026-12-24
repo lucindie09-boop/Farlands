@@ -8,7 +8,7 @@
 //   fps_counter_interval  -> the HUD's readout period, kept here for the F3 counter Brief 22
 //                            draws; the value is applied to the object that will read it.
 
-#include "tools/vk/vk_apply.hpp"
+#include "src/client/platform/vk_apply.hpp"
 
 #include "tools/vk/vk_environment.hpp"
 #include "src/client/ui/vk_hud.hpp"

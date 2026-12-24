@@ -10,7 +10,7 @@
 #include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_hiz.hpp"
 #include "tools/vk/vk_indirect.hpp"
-#include "tools/vk/vk_options.hpp"
+#include "src/client/platform/vk_options.hpp"
 #include "src/client/ui/vk_overlay.hpp"
 #include "src/client/player/vk_player_body.hpp"
 #include "src/client/player/vk_viewmodel.hpp"

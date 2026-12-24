@@ -17,7 +17,7 @@
 #include "src/client/ui/vk_menu_widgets.hpp"
 #include "src/client/makers/vk_skin_maker.hpp"
 #include "src/client/ui/vk_widgets.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 
 #include "ui/tools_page.hpp"
 

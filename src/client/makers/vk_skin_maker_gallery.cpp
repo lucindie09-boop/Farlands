@@ -9,7 +9,7 @@
 
 #include "src/client/makers/vk_maker_rows.hpp"
 #include "src/client/makers/vk_skin.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 
 #include <algorithm>
 #include <cstdio>

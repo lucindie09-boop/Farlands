@@ -546,9 +546,9 @@ if sys.platform != "win32":
 # compiled into the GDExtension and break it -- this Program() is the whole
 # reason that directory exists.
 #
-# The window and the input are behind tools/vk/vk_window.hpp, and its glob below
+# The window and the input are behind src/client/platform/vk_window.hpp, and its glob below
 # picks up both the seam and its one backend, so GLFW is reached from
-# tools/vk/vk_window_glfw.cpp alone. A second backend is a file beside it, not a
+# src/client/platform/vk_window_glfw.cpp alone. A second backend is a file beside it, not a
 # second link.
 #
 # Both dependencies are external to the tree, so the target is skipped (with a
@@ -570,7 +570,7 @@ vk_glfw = os.environ.get("GLFW_DIR", _vk_default_glfw)
 vk_glfw_include = os.path.join(vk_glfw, "include", "GLFW", "glfw3.h")
 vk_glfw_src = os.path.join(vk_glfw, "src", "init.c")
 # The window backend: GLFW by default, SDL3 when VK_WINDOW=sdl. The two files answer the same
-# seam (`tools/vk/vk_window.hpp`) and the build compiles exactly one of them.
+# seam (`src/client/platform/vk_window.hpp`) and the build compiles exactly one of them.
 vk_window = os.environ.get("VK_WINDOW", "glfw").strip().lower()
 vk_use_sdl = vk_window == "sdl"
 _vk_default_sdl = ("C:/SDL3-devel-3.4.22-VC/SDL3-3.4.22" if _vk_windows

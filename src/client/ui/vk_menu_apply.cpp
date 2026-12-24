@@ -5,14 +5,14 @@
 
 #include "core/look.hpp"
 #include "core/platform.hpp"
-#include "tools/vk/vk_apply.hpp"
-#include "tools/vk/vk_apply_shaders.hpp"
+#include "src/client/platform/vk_apply.hpp"
+#include "src/client/platform/vk_apply_shaders.hpp"
 #include "src/client/ui/vk_menu_shaders.hpp"
 #include "src/client/player/vk_actions.hpp"
 #include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_stream.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 #include "ui/v1_settings_file.hpp"
 
 #include <algorithm>

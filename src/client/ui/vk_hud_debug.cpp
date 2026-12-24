@@ -4,7 +4,7 @@
 #include "src/client/ui/vk_hud.hpp"
 
 #include "src/client/ui/vk_hud_internal.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 
 #include "core/chunk_coords.hpp"
 #include "core/shard_lock.hpp"

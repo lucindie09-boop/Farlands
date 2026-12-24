@@ -23,7 +23,7 @@
 //   far_lod_distance      -> StreamedWorld::set_far_lod_distance
 //   far_lod_detail_level  -> StreamedWorld::set_far_lod_detail_level
 
-#include "tools/vk/vk_apply.hpp"
+#include "src/client/platform/vk_apply.hpp"
 
 #include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_stream.hpp"

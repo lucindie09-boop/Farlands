@@ -4,7 +4,7 @@
 
 #include "src/client/ui/vk_hud.hpp"
 #include "src/client/mobs/vk_mobs.hpp"
-#include "tools/vk/vk_monitor.hpp"
+#include "src/client/platform/vk_monitor.hpp"
 #include "tools/vk/vk_stream.hpp"
 
 #include "core/shard_lock.hpp"

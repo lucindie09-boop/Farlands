@@ -11,7 +11,7 @@
 // The rest of the page's rows -- the sky and cloud colours, the two cloud numbers -- are in
 // vk_apply_lighting.cpp, which is where the environment and the cloud pass live.
 
-#include "tools/vk/vk_apply.hpp"
+#include "src/client/platform/vk_apply.hpp"
 
 #include "tools/vk/vk_post.hpp"
 

@@ -22,7 +22,7 @@
 // The one row V1 does honour on this page's subject -- frustum culling -- is
 // V1's own key (`frustum_culling`), not the table's, and stays in vk_menu_apply.cpp.
 
-#include "tools/vk/vk_apply.hpp"
+#include "src/client/platform/vk_apply.hpp"
 
 #include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_pipeline.hpp"

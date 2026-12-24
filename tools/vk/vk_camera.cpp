@@ -12,7 +12,7 @@
 #include "render/camera_jitter.hpp"
 #include "tools/vk/vk_post.hpp"
 #include "src/client/player/vk_actions.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 #include "world/block_editor.hpp"
 
 #include <algorithm>

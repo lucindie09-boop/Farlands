@@ -11,7 +11,7 @@
 #include "src/client/player/vk_pose_clone.hpp"
 #include "core/sound_events.hpp"
 #include "render/player_model.hpp"
-#include "tools/vk/vk_audio.hpp"
+#include "src/client/platform/vk_audio.hpp"
 #include "src/client/makers/vk_block_tools.hpp"
 #include "tools/vk/vk_break_chips.hpp"
 #include "tools/vk/vk_clouds.hpp"
@@ -25,7 +25,7 @@
 #include "tools/vk/vk_items.hpp"
 #include "src/client/ui/vk_launcher.hpp"
 #include "src/client/mobs/vk_mobs.hpp"
-#include "tools/vk/vk_options.hpp"
+#include "src/client/platform/vk_options.hpp"
 #include "src/client/ui/vk_overlay.hpp"
 #include "src/client/player/vk_player.hpp"
 #include "src/client/player/vk_player_body.hpp"
@@ -36,7 +36,7 @@
 #include "tools/vk/vk_scene_title.hpp"
 #include "tools/vk/vk_stream.hpp"
 #include "src/client/player/vk_viewmodel.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 
 #include <algorithm>
 #include <cmath>

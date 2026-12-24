@@ -15,10 +15,10 @@
 // -----------------------------------------------------------------------------
 
 #include "core/inventory.hpp"
-#include "tools/vk/vk_clock.hpp"
+#include "src/client/platform/vk_clock.hpp"
 #include "src/client/player/vk_edit.hpp"
 #include "tools/vk/vk_frame_passes.hpp"
-#include "tools/vk/vk_input_script.hpp"
+#include "src/client/platform/vk_input_script.hpp"
 #include "tools/vk/vk_items.hpp"
 #include "src/client/ui/vk_launcher.hpp"
 #include "src/client/mobs/vk_mobs.hpp"

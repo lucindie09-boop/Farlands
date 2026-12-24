@@ -7,7 +7,7 @@
 
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_render_device.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 
 #include <chrono>
 #include <cstdio>

@@ -11,20 +11,20 @@
 #include "core/item_registry.hpp"
 #include "core/shard_lock.hpp"
 #include "tools/vk/vk_capture.hpp"
-#include "tools/vk/vk_clock.hpp"
+#include "src/client/platform/vk_clock.hpp"
 #include "tools/vk/vk_frame_passes.hpp"
 #include "src/client/ui/vk_menu_apply.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "src/client/player/vk_edit.hpp"
 #include "src/client/ui/vk_launcher.hpp"
 #include "src/client/player/vk_actions.hpp"
-#include "tools/vk/vk_audio.hpp"
-#include "tools/vk/vk_input_script.hpp"
+#include "src/client/platform/vk_audio.hpp"
+#include "src/client/platform/vk_input_script.hpp"
 #include "tools/vk/vk_items.hpp"
 #include "src/client/makers/vk_liquid.hpp"
 #include "src/client/player/vk_look.hpp"
 #include "tools/vk/vk_environment.hpp"
-#include "tools/vk/vk_options.hpp"
+#include "src/client/platform/vk_options.hpp"
 #include "src/client/ui/vk_overlay.hpp"
 #include "src/client/player/vk_paste.hpp"
 #include "tools/vk/vk_pipeline.hpp"
@@ -32,7 +32,7 @@
 #include "src/client/player/vk_pose_clone.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_sky.hpp"
-#include "tools/vk/vk_platform.hpp"
+#include "src/client/platform/vk_platform.hpp"
 #include "src/client/mobs/vk_mobs.hpp"
 #include "tools/vk/vk_pond.hpp"
 #include "tools/vk/vk_scene_hand.hpp"
@@ -51,7 +51,7 @@
 #include "ui/boot_phase.hpp"
 #include "tools/vk/vk_stream.hpp"
 
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -120,7 +120,7 @@ int run(Window* window, int argc, char** argv) {
     if (options.edit && !options.stream) {
         std::fprintf(stderr, "vulkan_v1: --edit needs --stream: the editor writes into the map\n");
     }
-    // `user://` means this directory (tools/vk/vk_platform.hpp); the save lives under it.
+    // `user://` means this directory (src/client/platform/vk_platform.hpp); the save lives under it.
     detail::install(options.user_dir);
 
     int code = 0;

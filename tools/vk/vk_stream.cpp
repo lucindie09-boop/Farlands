@@ -18,7 +18,7 @@
 #include "tools/vk/vk_blocks.hpp"
 
 #include "tools/vk/vk_render_device.hpp"
-#include "tools/vk/vk_platform.hpp"
+#include "src/client/platform/vk_platform.hpp"
 #include "tools/vk/vk_stream_view.hpp"
 #include "tools/vk/vk_stream_workers.hpp"
 #include "tools/vk/vk_worldgen.hpp"

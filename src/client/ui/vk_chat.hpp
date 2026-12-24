@@ -2,7 +2,7 @@
 #define FARLANDS_VK_CHAT_HPP
 
 #include "core/inventory.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 #include "ui/chat_command.hpp"
 #include "ui/chat_line.hpp"
 

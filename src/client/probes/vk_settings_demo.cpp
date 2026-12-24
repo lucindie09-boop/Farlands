@@ -9,8 +9,8 @@
 
 #include "src/client/ui/vk_menu_apply.hpp"
 
-#include "tools/vk/vk_apply.hpp"
-#include "tools/vk/vk_platform.hpp"
+#include "src/client/platform/vk_apply.hpp"
+#include "src/client/platform/vk_platform.hpp"
 #include "ui/settings_cfg.hpp"
 #include "ui/v1_settings_table.hpp"
 

@@ -4,7 +4,7 @@
 // go to the environment (sky and horizon) and to the cloud pass (day and night tint); the
 // two numbers decide how many cloud sheets are drawn and how far apart they sit.
 
-#include "tools/vk/vk_apply.hpp"
+#include "src/client/platform/vk_apply.hpp"
 
 #include "tools/vk/vk_clouds.hpp"
 #include "tools/vk/vk_environment.hpp"

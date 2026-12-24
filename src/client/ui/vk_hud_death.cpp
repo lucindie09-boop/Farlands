@@ -10,7 +10,7 @@
 
 #include "src/client/ui/vk_hud_internal.hpp"
 #include "src/client/ui/vk_widgets.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 
 #include <cmath>
 #include <cstdio>

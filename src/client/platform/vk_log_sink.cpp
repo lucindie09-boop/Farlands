@@ -1,4 +1,4 @@
-#include "tools/vk/vk_log_sink.hpp"
+#include "src/client/platform/vk_log_sink.hpp"
 
 #include "core/base_types.hpp"
 

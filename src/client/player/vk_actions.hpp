@@ -26,7 +26,7 @@
 // `save_file` (vk_actions.cpp) touch the window or the disk.
 // -----------------------------------------------------------------------------
 
-#include "tools/vk/vk_keys.hpp"
+#include "src/client/platform/vk_keys.hpp"
 
 #include <array>
 #include <cstdint>

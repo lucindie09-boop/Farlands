@@ -11,7 +11,7 @@
 #define MA_NO_WAV
 #include "third_party/miniaudio/miniaudio.h"
 
-#include "tools/vk/vk_audio.hpp"
+#include "src/client/platform/vk_audio.hpp"
 
 #include <cmath>
 #include <cstdio>

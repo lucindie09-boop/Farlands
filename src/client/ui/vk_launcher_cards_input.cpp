@@ -7,8 +7,8 @@
 
 #include "src/client/ui/vk_launcher.hpp"
 
-#include "tools/vk/vk_keys.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_keys.hpp"
+#include "src/client/platform/vk_window.hpp"
 
 #include "ui/launcher_cards.hpp"
 #include "ui/title_wind.hpp"

@@ -3,7 +3,7 @@
 // The window seam comes second: it names the instance extensions the surface needs
 // and creates the surface, so this file builds the instance around them without
 // knowing which library made the window.
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 
 #include <chrono>
 #include <cstdio>

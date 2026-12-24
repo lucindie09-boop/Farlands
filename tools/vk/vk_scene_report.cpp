@@ -9,7 +9,7 @@
 #include "core/inventory.hpp"
 #include "core/platform.hpp"
 #include "core/shard_lock.hpp"
-#include "tools/vk/vk_monitor.hpp"
+#include "src/client/platform/vk_monitor.hpp"
 #include "tools/vk/vk_stream.hpp"
 #include "ui/debug_report_page.hpp"
 #include "ui/spike_log.hpp"

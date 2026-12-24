@@ -19,7 +19,7 @@
 
 #include <vulkan/vulkan.h>
 
-#include "tools/vk/vk_keys.hpp"
+#include "src/client/platform/vk_keys.hpp"
 
 #include <array>
 #include <cstddef>

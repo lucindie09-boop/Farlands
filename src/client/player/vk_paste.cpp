@@ -8,7 +8,7 @@
 #include "schematic/mc_palette.hpp"
 #include "tools/vk/vk_blocks.hpp"
 #include "src/client/player/vk_edit.hpp"
-#include "tools/vk/vk_options.hpp"
+#include "src/client/platform/vk_options.hpp"
 #include "tools/vk/vk_scene.hpp"
 #include "world/block_editor.hpp"
 

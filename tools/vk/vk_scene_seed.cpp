@@ -4,7 +4,7 @@
 
 #include "src/client/ui/vk_hud.hpp"
 #include "src/client/ui/vk_menu.hpp"
-#include "tools/vk/vk_options.hpp"
+#include "src/client/platform/vk_options.hpp"
 #include "tools/vk/vk_scene_session.hpp"
 
 #include "ui/settings_table.hpp"

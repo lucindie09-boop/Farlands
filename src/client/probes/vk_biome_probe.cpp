@@ -1,7 +1,7 @@
 // `--biome x,z` and `--nearest-biome <name>`: see vk_scene_session.hpp. The generator's
 // own answers, printed; no window and no world.
 
-#include "tools/vk/vk_options.hpp"
+#include "src/client/platform/vk_options.hpp"
 #include "tools/vk/vk_scene_session.hpp"
 #include "tools/vk/vk_worldgen.hpp"
 

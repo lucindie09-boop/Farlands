@@ -7,7 +7,7 @@
 // Moved out of vk_scene.cpp, which is at its line cap, and moving it here is also the
 // right home: nothing in the frame loop reads a report line.
 
-#include "tools/vk/vk_options.hpp"
+#include "src/client/platform/vk_options.hpp"
 #include "tools/vk/vk_scene.hpp"
 #include "tools/vk/vk_scene_stats.hpp"
 

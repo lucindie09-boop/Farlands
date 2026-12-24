@@ -3,7 +3,7 @@
 
 #include "src/client/makers/vk_png_write.hpp"
 
-#include "tools/vk/vk_platform.hpp"
+#include "src/client/platform/vk_platform.hpp"
 
 #include <algorithm>
 #include <array>

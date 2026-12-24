@@ -10,7 +10,7 @@
 #include "src/client/player/vk_actions_cfg.hpp"
 
 #include "core/platform.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 
 #include <cstdio>
 #include <string>

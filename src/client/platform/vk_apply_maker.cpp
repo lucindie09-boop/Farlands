@@ -4,7 +4,7 @@
 // the file's value goes straight into the screen before anything is opened: the Skin Maker's
 // dark mode and noise, and the block maker's noise.
 
-#include "tools/vk/vk_apply.hpp"
+#include "src/client/platform/vk_apply.hpp"
 
 #include "src/client/makers/vk_block_maker.hpp"
 #include "src/client/makers/vk_skin_maker.hpp"

@@ -15,7 +15,7 @@
 #include "src/client/ui/vk_hud_inventory_effects.hpp"
 #include "src/client/ui/vk_widgets.hpp"
 
-#include "tools/vk/vk_apply.hpp"
+#include "src/client/platform/vk_apply.hpp"
 
 #include "ui/settings_dim.hpp"
 #include "ui/settings_schema.hpp"

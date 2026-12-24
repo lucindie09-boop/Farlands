@@ -11,11 +11,11 @@
 
 #include "tools/vk/vk_blocks.hpp"
 #include "src/client/player/vk_edit.hpp"
-#include "tools/vk/vk_launch_dir.hpp"
-#include "tools/vk/vk_log_sink.hpp"
-#include "tools/vk/vk_options.hpp"
+#include "src/client/platform/vk_launch_dir.hpp"
+#include "src/client/platform/vk_log_sink.hpp"
+#include "src/client/platform/vk_options.hpp"
 #include "tools/vk/vk_scene.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 
 #include <cstdio>
 

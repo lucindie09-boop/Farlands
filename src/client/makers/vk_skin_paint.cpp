@@ -4,7 +4,7 @@
 
 #include "src/client/makers/vk_skin_tools.hpp"
 #include "src/client/ui/vk_ui.hpp"
-#include "tools/vk/vk_window.hpp"
+#include "src/client/platform/vk_window.hpp"
 
 #include <algorithm>
 #include <cstdint>

@@ -106,10 +106,12 @@ ALLOWED_MISSING = {
     "chunk_persistence.hpp": "deleted in 68a725b; whole-chunk snapshots became sparse edit maps",
     "patch_slim.py": "a one-off script from an earlier session, never in the repo",
     "look_seam.py": "a one-off probe classifier, written into the gitignored .freebuff/ playground",
+    "wood_top.png": "documented as ABSENT by assets/textures/README.md",
     "light_block_emit.png": "documented as ABSENT by assets/textures/README.md",
     "light_red_emit.png": "documented as ABSENT by assets/textures/README.md",
     "light_green_emit.png": "documented as ABSENT by assets/textures/README.md",
     "light_blue_emit.png": "documented as ABSENT by assets/textures/README.md",
+    "pack.json": "written at run time by tools/make_demo_pack.py or a texture pack folder",
     # The seed-grid far field, removed whole (docs/lod-modes.md is the tombstone);
     # the records that cite these are history.
     "src/lod/lod_presenter.hpp": "deleted with the far field",

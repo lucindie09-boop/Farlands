@@ -13,10 +13,8 @@ in [data-schemas.md](data-schemas.md); the "why" is in
    spending are on the schema page ([data-schemas.md](data-schemas.md)); it sits near the cap.
 2. Give it `properties`, `visible_faces`, `textures`, `emissive_textures` (see
    the schema page). The minimal working entry is `name` plus those.
-3. Put the texture in `assets/textures/blocks/<name>.png` (16×16). **A new PNG needs
-   Godot to import it** before the game can load it: `godot --headless --path .
-   --import`. An open editor makes that pass fail on the extension copy while
-   still writing the `.import` files.
+3. Put the texture in `assets/textures/blocks/<name>.png` (16×16). The client loads
+   PNG files directly; no import step is needed.
 4. Decide what mining it yields: `drops` (a block *or* an item name),
    `crush_result` for a hammer, `hardness` / `preferred_tool` / `min_tier` for
    the break time.
@@ -130,14 +128,12 @@ the main subject and add `_<topic>` peers, with shared fixtures in
 
 ## Add a shader effect
 
-1. Write `assets/shaders/<name>.gdshader`.
+1. Write the shader in `src/client/render/shaders/<name>.frag` (or `.vert` or
+   `.comp`). SCons compiles every shader in that folder.
 2. Add an entry to `data/shaders.json` with `id`, `name`, `kind`, `shader` and
    `params`. The menu builds its page from the registry, so no menu code changes.
-3. If the effect needs the previous frame, declare a `previous_frame` uniform —
-   that name is the contract and the overlay builds the history for you.
-4. If it must sample the screen at its own place in the stack, it needs its own
-   `BackBufferCopy`; the overlay does that for screen and world passes, and a
-   pass without one reads a frame that is missing the passes under it.
+3. Screen effects are passes in the post chain (`src/client/render/vk_post.hpp`).
+   Each pass samples the frame as drawn up to its place in the stack.
 
 An effect that is the world rather than a picture of it names no `shader` and
 gets no layer: it lists the `materials` the world is drawn with and the

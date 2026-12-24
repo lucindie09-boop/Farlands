@@ -737,9 +737,8 @@ Two layers mirroring the ChunkManager/VoxelEngineController pattern:
 - **Block drops** — a block's optional `drops` names what it yields when broken, whatever the
   tool; it is separate from `crush_result` (a crush wins) and both resolve in the same
   post-pass. Stone → cobblestone, so stone blocks themselves are no longer obtainable by mining.
-- **Hurt overlay** — the native `HurtOverlay` (`src/godot_bindings/hurt_overlay.cpp`, the
-  `HUD/HurtOverlay` full-rect `ColorRect` with `assets/shaders/hurt_vignette.gdshader`; its beat
-  and flash arithmetic is the pure `src/ui/hurt_beat.hpp`) is the screen's half of taking
+- **Hurt overlay** — `src/client/ui/vk_hud_hurt.cpp` draws the red edge; its beat
+  and flash arithmetic is the pure `src/ui/hurt_beat.hpp`. This is the screen's half of taking
   damage: the
   `damaged`
   signal flashes a red edge that fades over `FLASH_SECONDS`, and health at or below
@@ -749,7 +748,7 @@ Two layers mirroring the ChunkManager/VoxelEngineController pattern:
 - **Break debris** — `break_block()` emits `block_broken(block_id, position)` after the edit,
   where `block_id` is the block that was there rather than the drop it yielded. The scene's
   native `BlockBreakParticles` answers it with one one-shot `CPUParticles3D` burst of 16
-  chips at the cell, drawn with the item shader (`assets/shaders/item_shader.gdshader`) and the
+  chips at the cell, drawn with the item pass (`src/client/render/vk_items.cpp`) and the
   cell's
   own light as the burst's `item_light` instance uniform, so debris in a dark cave is dark. A
   burst frees itself on `finished`; at most 16 are alive and the oldest is dropped past that.
@@ -941,9 +940,8 @@ The following code remains in the codebase but is disabled or unused:
   and the Horizon Curve)
 - `src/core/world_cull.hpp` — The vertex effects' culling maths: how far each of them can move a
   point of a box, so the engine's own culling can be given a box that still contains it, and the
-  pair of them applied to one box. Mirrors `assets/shaders/world_bend.gdshaderinc` and
-  `assets/shaders/world_horizon.gdshaderinc`, which are the authorities on the effects
-  themselves
+  pair of them applied to one box. Mirrors `src/client/render/shaders/environment.glslinc`,
+  which is the authority on the effects themselves
 - `src/mesh/mesh_builder.cpp` / `mesh_builder_solid.cpp` / `mesh_builder_greedy.cpp` /
   `mesh_builder_faces.cpp` / `mesh_builder_fluid.cpp` + `mesh_builder.hpp`'s types in
   `mesh_builder_types.hpp`, the AABB-face half of `mesh_builder_faces.cpp` in

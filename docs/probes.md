@@ -9,16 +9,9 @@ the resolver, the fluid rules, the planner and the save formats. A probe is for
 what is left: the real loaded registry, the real texture array, the real world,
 and what actually reaches the screen.
 
-They live in `probes/` (143 `.gd` scripts). **The scripts are repository
-content; what they produce is not.** `.gitignore` ignores `probes/*` except
-`*.gd`, `*.sh`, `*.tscn` and `*.gdshader*`, so screenshots, crash reports and
-generated sheets (hundreds of megabytes) stay scratch while the probes
-themselves are cited by path from ARCHITECTURE.md, AGENTS.md and source comments.
-If a fresh clone reports those paths as missing, they simply have not been added:
-
-```bash
-git add probes/*.gd probes/*.sh probes/*.tscn probes/*.gdshader
-```
+The GDScript probes described below were removed with the Godot version. Their
+names stay on this page as history. The V1 probes are the C++ programs in
+`src/client/probes/` described at the top.
 
 ## `probe_goblin_swarm.gd -- --support`
 

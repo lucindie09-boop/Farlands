@@ -299,8 +299,8 @@ approximate.
 
 ## data/shaders.json
 
-Read by the native `ShaderOverlay`, which builds one effect per entry, and by
-`src/godot_bindings/settings_menu.cpp`, which persists each param. The file declares both the kinds
+Read by the Shaders settings page (`src/ui/shaders_page.hpp`) and the V1 client
+(`src/client/platform/vk_apply_shaders.cpp`). The file declares both the kinds
 that exist and what the menu calls each one, so a new kind is a registry entry
 rather than a page of menu code.
 
@@ -317,7 +317,7 @@ Each effect:
 | `name` | string | What the menu calls it |
 | `enabled` | bool | Default state |
 | `kind` | string | One of `kinds` |
-| `shader` | string | Path to the `.gdshader`, for the kinds that draw (`screen`, `world`, `filter`) |
+| `shader` | string | Path to the shader source under `src/client/render/shaders/`, for the kinds that draw (`screen`, `world`, `filter`) |
 | `materials` / `enable_key` | list / string | Vertex and texture effects: the world materials the effect drives, and the uniform its switch is pushed to (a vertex effect also hands its knobs to the culling code; a texture effect has nothing to hand over) |
 | `params` | list of objects | `key` (the shader uniform's name), `label`, `type` (`float`/`bool`), `default`, and for a float `min`, `max`, `step`, optional `suffix` |
 

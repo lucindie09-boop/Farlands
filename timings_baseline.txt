@@ -1,7 +1,7 @@
 # Farlands wall-clock baseline — update after intentional changes, like
 # benchmark_baseline.txt.
 # Format: metric_name max_value
-# If a timing exceeds max_value, `scons timings` fails.
+# If a timing exceeds max_value, the timing gate fails.
 #
 # Ceilings are 1.5x the 2026-12-08 run on the RTX 5060 Ti desktop, measured with an
 # isolated APPDATA: boot engine 931 ms, title 1035 ms, world 1648 ms, fill 1.91 s,

@@ -280,7 +280,7 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
                     static_cast<unsigned long long>(report.lock_waits), report.lock_worst_us);
         // The two engine monitors as a line of their own, because the page's rows print when it is
         // opened and this is the run's one reading of both. `debug/system_stats*` is in V1's link
-        // now (`SConstruct`'s `shared_sources`), so the rows read a number or a dash that means
+        // now (`CMakeLists.txt`'s core sources), so the rows read a number or a dash that means
         // the platform could not answer.
         char proc_text[32] = "-";
         char mem_text[32] = "-";

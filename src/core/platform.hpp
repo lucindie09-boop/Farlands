@@ -12,7 +12,7 @@
 // takes OS paths, the Godot one also understands res:// and user://, and a core
 // file passes whatever it was given rather than knowing which is which.
 //
-// Header-only by necessity: the test binary links a fixed source list (SConstruct
+// Header-only by necessity: the test binary links a fixed source list (CMakeLists.txt
 // is not this package's to edit), so the std implementation is `inline` here. The
 // Godot implementation lives in src/godot_bindings/platform_godot.cpp and is
 // installed from the bindings, exactly like install_godot_log_sink().

@@ -6,7 +6,7 @@
 // `LightPropagator` knows when light moved and which chunks it moved in; it does not
 // need to know what a mesh is, how one is built, or that the thing building it owns a
 // Godot node. Before this header it took a `MeshManager*`, which made `src/lighting`
-// -- one of the directories `scons enginefree` holds -- include the one component that
+// -- one of the directories `cmake --build --preset debug --target enginefree` holds -- include the one component that
 // cannot be built without the engine, and so a second renderer could not link the
 // light pass at all.
 //

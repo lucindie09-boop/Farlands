@@ -11,7 +11,7 @@
 //
 // This header is that arithmetic, so a test can pin the count and the corners. The drawing is
 // the adapter's (`src/client/render/vk_debug_marks.cpp`), and the chunk width is a parameter rather than
-// a constant because the build knob changes it (`scons CHUNK=...`).
+// a constant because the build knob changes it (`-DFARLANDS_CHUNK_SIZE=...`).
 // -----------------------------------------------------------------------------
 
 #include "core/base_types.hpp"

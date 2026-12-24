@@ -5,7 +5,7 @@
 // is. Everything here is a function of the art's own numbers and the UI scale.
 //
 // It lives in src/ui because that directory is held Godot-free by
-// `scons enginefree`, the node keeps the Rect2s and the drawing, and the numbers
+// `cmake --build --preset debug --target enginefree`, the node keeps the Rect2s and the drawing, and the numbers
 // were measured from inventory.png -- the node's header (inventory_internal.hpp)
 // now takes its geometry from this file rather than repeating it, so there is one
 // copy of what the atlas says.

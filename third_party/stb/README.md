@@ -16,6 +16,6 @@ thing that removes that: header-only, no build system, no link library, and no e
 Each is compiled in exactly one translation unit, the `.cpp` named above, which defines the
 implementation macro before including it. Do not include either anywhere else.
 
-Nothing under `third_party/` is project code: `scons sizecheck` and clang-tidy look at `src/`,
+Nothing under `third_party/` is project code: `cmake --build --preset debug --target sizecheck` and clang-tidy look at `src/`,
 `tests/` and `tools/` only, and these files are not edited here. To update, replace the file and the
 version in this table.

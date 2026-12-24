@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(Farlands LANGUAGES C CXX)
 
-# Reproduce the SCons build's compiler flags exactly. The tree was always built at
+# Match the original build's compiler flags exactly. The tree was always built at
 # optimization level 2 with both DEBUG_ENABLED and NDEBUG; the benchmark baselines
 # and the probe outputs assume that.
 set(CMAKE_CXX_STANDARD 17)
@@ -32,10 +32,10 @@ foreach(cfg DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
 endforeach()
 
 if(MSVC)
-    # SCons leaves MSVC's default static runtime (/MT) and /fp:precise in place.
+    # Keep MSVC's default static runtime (/MT) and /fp:precise.
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
 endif()
-# Drop CMake's per-config flags: SCons used one flag set for debug and release.
+# Drop CMake's per-config flags: one flag set is used for debug and release.
 foreach(lang C CXX)
     foreach(cfg DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
         set(CMAKE_${lang}_FLAGS_${cfg} "")

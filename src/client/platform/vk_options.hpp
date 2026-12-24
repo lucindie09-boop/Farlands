@@ -28,7 +28,7 @@ struct Options {
     int32_t frames = 0;     // 0 = until the window closes
     bool vsync = false;
     // Validation code is compiled into both build kinds, but the default follows the build:
-    // off in a release build (`NDEBUG`, what `scons v1` compiles) so a measurement run does not
+    // off in a release build (`NDEBUG`, as the release preset sets) so a measurement run does not
     // pay the layer's wall-time cost, on in a debug build where it names mistakes.
 #ifdef NDEBUG
     bool validation = false;

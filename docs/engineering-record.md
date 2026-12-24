@@ -47,13 +47,13 @@ the 500-line recipe, the godot-cpp static rule and the `as_variant()` story.
   delta so world placement stays byte-identical. After re-baking, delete
   `.godot/imported/player.glb-*` so Godot reimports
 - **No C++ source file above 500 lines** (`.cpp` or `.hpp`, in `src/`, `tests/` and `tools/`).
-  `scons sizecheck` (and the CI step that runs it) fails with the offender list and warns at
+  `cmake --build --preset debug --target sizecheck` (and the CI step that runs it) fails with the offender list and warns at
   480. Split along responsibilities rather than by size: the original filename stays the entry
   point, new pieces are `<name>_<topic>.cpp` beside it, helpers two files need go in
   `<name>_internal.hpp` (and test fixtures in `tests/<name>_test_support.hpp`), and a split
   moves text verbatim before it changes any. The recipe, the per-phase history and the traps are
   in `docs/file_size_plan.md`. Two constraints that are easy to miss: a new `.cpp` is globbed by
-  `SConstruct` (no edit needed) unless its file is named in `shared_sources`, the fuzz source
+  `CMakeLists.txt` (no edit needed) unless its file is named in `shared_sources`, the fuzz source
   lists or a tool's `Program()`, and a helper that was `static` (or in an anonymous namespace)
   has to become `inline` in a named namespace once two translation units share it — a header
   does not inherit the includer's `using namespace` either. Those fuzz source lists are also
@@ -64,10 +64,11 @@ the 500-line recipe, the godot-cpp static rule and the `as_variant()` story.
 - **`_WIN32` is the only gate for Windows-only code, and standard attributes come first.** MSVC
   accepts `inline [[nodiscard]] bool f()` and finds `dbghelp.h`; GCC and clang reject both, and
   the Linux jobs run only in CI, so such a mistake sits in the tree looking green.
-  `scons portability` (and the CI step) fails when a Windows-only include,
+  `cmake --build --preset debug --target portability` (and the CI step) fails when a Windows-only include,
   `#pragma comment`/`#pragma warning`, an MSVC intrinsic or a Win32 type sits outside an
   `#ifdef _WIN32` region, or when `[[...]]` is written after a decl-specifier.
-  `python tools/check_portability.py --selftest` proves the checks fire. `scons enginefree` holds
+  `python tools/check_portability.py --selftest` proves the checks fire.
+  `cmake --build --preset debug --target enginefree` holds
   the neighbouring line for the seven directories the test binary and the fuzz harnesses build with
   no Godot in the link (`src/ui`, `src/fluids`, `src/pathfinding`, `src/schematic`, `src/worldgen`,
   `src/lighting`, `src/lod`): a `godot::` name or a `godot_cpp` include there compiles on this
@@ -98,7 +99,8 @@ the 500-line recipe, the godot-cpp static rule and the `as_variant()` story.
   `// NOLINTNEXTLINE(check) - reason` in the house form rather than being restructured
 - **The five structural gates are CI's, and the counts are `--fix`'s.** `build.yml` runs the
   file-size, portability, engine-free, `res://`-case, documentation and clang-tidy checks on
-  every push and pull request, so a change does not need them after every file: `scons gates`
+  every push and pull request, so a change does not need them after every file:
+  `cmake --build --preset debug --target gates`
   runs the five cheap scripts in one invocation before a batch's commit, and clang-tidy waits for CI (minutes
   locally, the same checks on `ubuntu-latest`; a finding it reports there is the one to fix).
   `python tools/check_docs.py --fix` rewrites the numbers every file-adding change invalidates —
@@ -197,7 +199,8 @@ Full notes: [docs/shapes-notes.md](shapes-notes.md).
   `src/godot_bindings/` implements it over the node and the material. The two probe readouts
   return `src/lod/lod_debug_types.hpp` structs whose field names are the old Dictionary keys, and
   `engine/voxel_engine_lod_grid.cpp` converts them to the same Dictionaries the probes already
-  read. That is what puts `src/lod` in the engine-free set `scons enginefree` holds; what stays
+  read. That is what puts `src/lod` in the engine-free set
+  `cmake --build --preset debug --target enginefree` holds; what stays
   engine-side is the presenter and that conversion, and nothing else in the grid.
   **The mode was removed whole** — `src/lod/`, the presenter, the settings rows, the
   shader and material, the V1 pipeline and the probes — after the seam costs (level
@@ -502,7 +505,7 @@ Full notes: [docs/testing.md](testing.md).
   handler returns `EXCEPTION_CONTINUE_SEARCH` so the engine's own handler still runs. It exists
   because the process dies before the engine can print anything, so its log just stops
   mid-initialization
-- **`dbghelp` and `/DEBUG:FULL` are linked on Windows** (`SConstruct`): a minidump of an
+- **`dbghelp` and `/DEBUG:FULL` are linked on Windows** (`CMakeLists.txt`): a minidump of an
   optimized DLL with no symbols is a column of numbers
 - **The proof fault is debug-build and env-armed only**: `ChunkManager::debug_crash_for_test()`
   exists under `DEBUG_ENABLED` and `crash_for_test()` answers false without
@@ -589,7 +592,7 @@ Full notes: [docs/testing.md](testing.md).
   a static `std::deque<std::string>` (was `std::vector`, which dangled every previously-stored
   name on reallocation — late lookups like recipe resolution read freed memory and
   intermittently failed)
-- **A 500-line cap now holds across the whole tree** (`scons sizecheck` + a CI step, warning at
+- **A 500-line cap now holds across the whole tree** (`cmake --build --preset debug --target sizecheck` + a CI step, warning at
   480): 36 files were over it — the largest `chunk_generator.hpp` at 888 — and each was split
   along responsibilities rather than by size, the original name keeping its subject while
   `<name>_<topic>.cpp` takes a piece, `<name>_internal.hpp` holds what two translation units

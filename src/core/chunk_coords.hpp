@@ -11,7 +11,7 @@ namespace VoxelEngine {
 // both assume a cube and the palette sections are 16³ of it. 32 is what every world, save
 // and measurement in the tree is built at, and another size is a BUILD of the engine rather
 // than a setting: the storage, the mesh loops and the save layout are all sized from these
-// constants. `scons CHUNK=16` (or defining FARLANDS_CHUNK_SIZE) makes that build; see
+// constants. `cmake --preset debug -DFARLANDS_CHUNK_SIZE=16` makes that build; see
 // docs/debugging.md §2c.
 #ifndef FARLANDS_CHUNK_SIZE
 #define FARLANDS_CHUNK_SIZE 32

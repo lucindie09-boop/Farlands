@@ -103,7 +103,7 @@ bool ContextDevice::create_instance(const char* const* required, uint32_t requir
         return vkCreateInstance(&info, nullptr, &instance_) == VK_SUCCESS;
     };
 
-    // Validation is compiled in both build kinds (`NDEBUG` is what `scons v1` sets). Only the
+    // Validation is compiled in both build kinds (`NDEBUG` is set by the release preset). Only the
     // default differs, and it lives in `validation_enabled_`: a measurement
     // run in a release build stays without the layer unless `--validate-strict` asks for it.
     // With the extension out of the list, `try_create(false)` is the path below and no messenger

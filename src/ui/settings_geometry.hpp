@@ -3,7 +3,7 @@
 // The settings page's measurements, in the game's interface units: one unit is `ui_scale()`
 // screen pixels, and these are the numbers `src/godot_bindings/settings_menu.hpp` carries as
 // `SettingsMenu::kUnit*`. They live here, engine-free, so the game's page and V1's page are laid
-// out from one list: `src/ui` is held Godot-free by `scons enginefree`, so nothing below names
+// out from one list: `src/ui` is held Godot-free by `cmake --build --preset debug --target enginefree`, so nothing below names
 // the engine.
 //
 // The game's own constants must agree with these: `settings_menu.hpp` declares kUnitButtonH,

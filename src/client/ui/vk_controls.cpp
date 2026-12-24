@@ -1,7 +1,7 @@
 // The controls page's own half: reading the saved bindings and the command line, arming a row,
 // catching the next key or button, and writing the result back to `user://v1_controls.cfg`.
 //
-// Split out of vk_hud.cpp when that file reached the line cap (SConstruct globs it like any
+// Split out of vk_hud.cpp when that file reached the line cap (CMake globs it like any
 // other src/client source). The text moved as it was; what lives here is the capture, and what
 // stays in vk_hud.cpp is the frame's key handling that calls it.
 

@@ -12,7 +12,7 @@
 // one place the difference between them is written down.
 //
 // Header-only because the test binary links a fixed source list: a new `.cpp`
-// here would compile into the extension and not into `scons test`.
+// here would compile into the extension and not into the test binary.
 //
 //    cfg::format_value(row, value)   -> "true", "16", "2", "0.060000,..."
 //    cfg::parse_value(row, "true", v) -> true, with v clamped to the row

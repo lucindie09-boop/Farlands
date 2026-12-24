@@ -4,9 +4,9 @@
 // allowed to be, and the byte layout every stored share code was written against.
 //
 // This lives in src/ui because that directory is held Godot-free by
-// `scons enginefree`, and it is header-only because the test binary links a fixed
+// `cmake --build --preset debug --target enginefree`, and it is header-only because the test binary links a fixed
 // source list -- a new .cpp would compile into the extension and not into
-// `scons test`, so nothing here would ever be covered.
+// the test binary, so nothing here would ever be covered.
 //
 // Compatibility is the point of the codec half. The packing below is a port of
 // src/godot_bindings/settings_menu_codec_bits.cpp, kept byte for byte: a code a

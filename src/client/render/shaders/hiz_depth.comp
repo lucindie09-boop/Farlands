@@ -8,7 +8,7 @@
 // sample that value is the depth texel; multisampled, it is the farthest of the
 // pixel's samples -- a box only needs ONE sample in front of it to be visible.
 //
-// SConstruct compiles this file twice: plain for the single-sample depth view,
+// CMake compiles this file twice: plain for the single-sample depth view,
 // and with -D HIZ_MSAA for the sampler2DMS one. The bindings are the pyramid
 // pass's set 0: 0 samples the pyramid (unused here), 1 stores mip 0, 2 reads
 // the scene depth.

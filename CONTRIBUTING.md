@@ -3,8 +3,8 @@
 ## Building
 
 Requires Python 3 + CMake 3.25+ with Ninja, a C++17 compiler, and for the Vulkan client a
-Vulkan SDK, `glslc` and GLFW 3.5.1, see the root README. `CMakeLists.txt` reproduces the
-old SCons compiler flags.
+Vulkan SDK, `glslc` and GLFW 3.5.1, see the root README. `CMakeLists.txt` matches the
+previous compiler flags.
 
 ```bash
 # Standard build (debug preset; tests, tools and the client when deps are found)

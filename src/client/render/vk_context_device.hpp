@@ -106,7 +106,7 @@ private:
 
     // Asked for, not guaranteed: a machine without the layer installed falls back
     // to an instance with no layers, and `create_instance` says so on stderr.
-    // Off by default in a release build (`NDEBUG`, which is what `scons v1` compiles), because the
+    // Off by default in a release build (`NDEBUG`, which the release preset sets), because the
     // layer's cost lands in wall time there; `--validate-strict` turns it on regardless, and is
     // how a CI leg asks a release build to validate.
 #ifdef NDEBUG

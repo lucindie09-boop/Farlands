@@ -3,7 +3,7 @@
 // This is the only file in src/client that includes an SDL header. It answers the same
 // questions `vk_window_glfw.cpp` answers, so the frame loop, the input and the menu never
 // learn which library owns the window: the build picks one of the two files by
-// `VK_WINDOW=sdl` in SConstruct, and the other is not compiled.
+// `VK_WINDOW=sdl` at CMake configure time, and the other is not compiled.
 //
 // The differences from the GLFW backend are SDL3's vocabulary, not its behaviour: keys are
 // scancodes, the wheel and the text arrive as events, `now()` reads the performance counter,

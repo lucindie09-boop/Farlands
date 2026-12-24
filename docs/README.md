@@ -81,7 +81,7 @@ The first six run in CI directly; the seventh is the static-analysis job. The
 common thread is that all six are Linux-only in CI, so each one also exists as a
 local command that reproduces it.
 
-An eighth local-only gate was `timings` (removed with SCons);
+An eighth local-only gate was `timings` (removed with the old build aliases);
 ([tools/check_timings.py](../tools/check_timings.py)) reruns the boot, world-fill
 and fps-settle probes and compares them with `timings_baseline.txt`. The gate itself
 needs a window and a GPU, so it cannot run in CI -- but a `timing-gate` job runs

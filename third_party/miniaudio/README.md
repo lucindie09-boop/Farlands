@@ -12,6 +12,6 @@ platform layer has to reach.
 It is compiled exactly once, in `src/client/platform/vk_audio.cpp`, which defines `MINIAUDIO_IMPLEMENTATION`
 before including it. Do not include it anywhere else.
 
-Nothing under `third_party/` is project code: `scons sizecheck` and `scons clang-tidy` look at
+Nothing under `third_party/` is project code: `cmake --build --preset debug --target sizecheck` and clang-tidy look at
 `src/`, `tests/` and `tools/` only, and the file is not edited here. To update it, replace the file
 with the next release's and change the version in this line.

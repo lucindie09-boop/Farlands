@@ -21,7 +21,7 @@ namespace vk1 {
 
 namespace {
 
-// A SPIR-V blob from disk. The parent's SConstruct writes these next to the
+// A SPIR-V blob from disk. The build writes these next to the
 // binary with the SDK's glslc, so a missing one is a build problem, not a
 // runtime one -- say which file and stop rather than creating a module of
 // garbage.

@@ -37,7 +37,7 @@ class Context;
 class ChunkPipeline {
 public:
     // `shader_dir` is where `chunk.vert.spv` and `chunk.frag.spv` are read from
-    // (SConstruct compiles them with the SDK's glslc; the scene driver passes the
+    // (CMake compiles them with the SDK's glslc; the scene driver passes the
     // directory in). `texture_layout` is the array's set layout, which this
     // pipeline's layout uses as set 0; `environment_layout` is set 1 (the frame
     // environment, view-projection included) and `params_layout` set 2 (the

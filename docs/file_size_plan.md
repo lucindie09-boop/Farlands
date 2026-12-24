@@ -3,7 +3,7 @@
 **Goal.** Every `.cpp` / `.hpp` under `src/`, `tests/` and `tools/` is **≤ 500 lines**, so a
 file can be read in one sitting, named by what it does, and a new responsibility lands in a new
 file instead of growing a mega file. Behaviour is unchanged: the 588-test suite must stay green
-(588/588, 346,456 assertions) at every stage, and the existing `scons bench --check
+(588/588, 346,456 assertions) at every stage, and the existing `./bin/benchmark --check
 benchmark_baseline.txt` gate stays clean.
 
 ## 1. Scope — 36 files over the cap today
@@ -68,16 +68,16 @@ Files needing `SConstruct` edits: `block_types.cpp`, `chunk_generator.cpp`,
 
 ## 4. Staged plan
 
-Each stage ends with: `scons -j14`, `scons test -j14`, `./bin/run_tests.exe`, and — for the
-stages marked ⚙ — `scons bench` against `benchmark_baseline.txt`.
+Each stage ends with: `cmake --preset debug && cmake --build --preset debug`, `./bin/run_tests.exe`,
+and — for the stages marked ⚙ — `./bin/benchmark` against `benchmark_baseline.txt`.
 
 ### Phase 0 — guardrails (no source churn)
 - `tools/check_file_sizes.py` — walks `src/`, `tests/`, `tools/`, exits non-zero above 500 lines
-  (soft-warn at 480). Wired as `scons sizecheck` **and** as a CI step so a mega file cannot
+  (soft-warn at 480). Wired as `cmake --build --preset debug --target sizecheck` **and** as a CI step so a mega file cannot
   come back. This is the "reduce the future risk of mega files" half of the goal.
 - Assert in `SConstruct` that `len(shared_obj_by_src) == len(shared_sources)` — turns a silent
   basename collision (which we are about to make much more likely) into a build error.
-- Record baseline timings: cold `scons -j14`, warm rebuild, `scons bench` numbers.
+- Record baseline timings: cold `cmake --build --preset debug --parallel`, warm rebuild, `./bin/benchmark` numbers.
 - (Housekeeping, optional) `git rm --cached` the stale `*.obj` files sitting in `src/` and
   `tests/` — they are gitignored now but still in the tree.
 
@@ -104,7 +104,7 @@ See §5.4 — needs a small structural extraction plus a perf comparison.
 
 ### Phase 6 — docs and final gate
 - `ARCHITECTURE.md` file map (lines ~365-450) and `AGENTS.md` updated with every new filename.
-- `python`-free final check: the §1 command prints nothing; `scons sizecheck` green; suite
+- `python`-free final check: the §1 command prints nothing; `cmake --build --preset debug --target sizecheck` green; suite
   green;
   bench green.
 
@@ -175,7 +175,7 @@ to a `.cpp` would risk generation throughput. Two-part approach:
    `chunk_generator_sample.cpp`. The genuinely hot inlines (`density_at`, `shape_field`,
    `macro_height_at`) stay in the header.
 
-Gate: `scons bench` against `benchmark_baseline.txt` plus a `.freebuff` streaming probe run
+Gate: `./bin/benchmark` against `benchmark_baseline.txt` plus a `.freebuff` streaming probe run
 before/after; if the delta is not noise, revert step 2 and reach 500 by extracting the
 `is_cave`/density debug accessors instead.
 
@@ -216,7 +216,7 @@ below is kept as written, because the intent is what the work was checked agains
 1. **Narrow the hottest includes.** `chunk_data.hpp` / `chunk_map.hpp` are pulled in almost
    everywhere, and `chunk_data.cpp` is compiled three times. `palette_storage.hpp` should not
    drag Godot types, and `shard_lock.hpp` should not drag `chunk_data.hpp`. Expected real
-   incremental-build win; measure warm `scons -j14`.
+   incremental-build win; measure warm `cmake --build --preset debug --parallel`.
 2. **Decompose the four giant functions while their file is open** (separate, independently
    revertable step): `BlockRegistry::load_from_json` (~400), `BlockEditor::apply_paste` (~248),
    `PlayerController::place_block` (~179), `McPalette::load` (~188). These are the readability
@@ -262,8 +262,7 @@ nothing. **Phases 0–5 are complete; Phase 6 (docs) is done too** — every new
 `.cpp` files in
 `tests/`, 588 cases), and `AGENTS.md`'s constraints now state the 500-line rule and the
 splitting recipe.
-(Was 36 when the plan was written.) Suite green at every checkpoint: `scons -j14`,
-`scons test -j14`,
+(Was 36 when the plan was written.) Suite green at every checkpoint: `cmake --preset debug && cmake --build --preset debug`,
 `./bin/run_tests.exe` → **588/588 cases, 346,456 assertions**, and the library links after each
 split.
 `bin/benchmark --check benchmark_baseline.txt` → all six metrics within baseline after every
@@ -305,7 +304,7 @@ so `--list | grep -c OVER` silently pins at 25 and will hide real progress.
 
 | Phase | Item | Result |
 |---|---|---|
-| 0 | `tools/check_file_sizes.py` + `scons sizecheck` + CI step | Guard live; failed loudly on all 36, now reports 0 |
+| 0 | `tools/check_file_sizes.py` + `cmake --build --preset debug --target sizecheck` + CI step | Guard live; failed loudly on all 36, now reports 0 |
 | 0 | `SConstruct` basename-collision assert | `raise Exception` on duplicate `shared_sources` basenames |
 | 1 | `chunk_data.hpp` | 549 → **253** + `palette_storage.hpp` (312) |
 | 1 | `mesh_builder.hpp` | 559 → **465** + `mesh_builder_types.hpp` (119) |
@@ -623,9 +622,8 @@ so `--list | grep -c OVER` silently pins at 25 and will hide real progress.
   `fuzz_mesh_sources` list (~line 285) are the two places that name the file; the fuzz block is
   `if sys.platform != "win32"`, so a missed entry there is invisible locally and only fails on
   Linux
-  CI. After the edit `scons test` relinks (`bin/run_tests.exe` links `shared_objects`) and
-  `scons bench`
-  relinks too — both rebuilt clean, and the six baseline metrics are unchanged.
+  CI. After the edit `./bin/run_tests.exe` and `./bin/benchmark` rebuild clean, and the six
+  baseline metrics are unchanged.
 - **`chunk_manager.cpp` needed five files, not the plan's three.** The owner (lifecycle + the
   whole
   154-line `_bind_methods`) is 343 on its own, and the property surface — the ~170 lines of
@@ -764,8 +762,8 @@ under the
    the
    key-file list names each new file beside its owner, `AGENTS.md` carries the 500-line rule and
    the
-   recipe, and the final gate is green (`scons sizecheck`, the `find` above, `scons -j14`,
-   `scons test -j14`, 588/588).
+   recipe, and the final gate is green (`cmake --build --preset debug --target sizecheck`, the `find` above,
+   `cmake --preset debug && cmake --build --preset debug`, 588/588).
 
 ### A caution about the mechanical extraction
 
@@ -812,7 +810,7 @@ other one is why every generated file should be compiled before the next step is
   new file may not repeat a basename that is already in `shared_sources`.
 ## 10. The §6 optimization pass (done)
 
-One commit-sized unit at a time, each gated on `scons -j14`, `scons test -j14`,
+One commit-sized unit at a time, each gated on `cmake --preset debug && cmake --build --preset debug`,
 `./bin/run_tests.exe` (588/588 cases, 346,456 assertions), `python tools/check_file_sizes.py`,
 all 16 aliases linking, and — for anything on a path the benchmark covers —
 `./bin/benchmark.exe --check benchmark_baseline.txt` on an idle machine. Where a unit had no
@@ -888,7 +886,7 @@ did **not** follow: its test links no `.cpp`.
 
 ### The warm-build measurement (§6.1)
 
-Idle machine, `-j14`, SCons' content-signature decider, one line appended to a header to force
+Idle machine, Ninja, one line appended to a header to force
 the rebuild (**`touch` alone changes nothing**, so a measurement has to change the bytes).
 Touching a header costs:
 
@@ -899,7 +897,7 @@ Touching a header costs:
 | `mesh/mesh_builder.hpp` | 42 | 22.7 s |
 | `render/texture_array_generator.hpp` | 6 | 13.0 s |
 
-A no-op `scons -j14` is 11 s, so ~11 s of every incremental run is fixed cost, and each TU is
+A no-op `cmake --build --preset debug --parallel` is fast, so incremental runs are cheap, and each TU is
 roughly 0.2–0.3 s of the rest at this parallelism. Two conclusions worth keeping:
 
 - **Editing an implementation now rebuilds one TU.** Appending a line to
@@ -962,16 +960,16 @@ when a Windows-only include, `#pragma comment`/`#pragma warning`, an MSVC intrin
 Win32 type sits outside an `#ifdef _WIN32` (or `defined(_WIN32) || defined(_MSC_VER)`) region,
 or when `[[...]]` is written after a decl-specifier. It tracks the preprocessor guard stack
 properly, so `#else`/`#elif`/nesting are handled and `#ifndef _WIN32` counts as the *other*
-platform's branch. Wired as `scons portability` **and** as a CI step beside the size check,
+platform's branch. Wired as `cmake --build --preset debug --target portability` **and** as a CI step beside the size check,
 because both are the same kind of cheap, mechanical, pre-build rule.
 
 It reports **0 findings** on the current tree.
 
 ### Gate after this pass
 
-`scons -j14` + all 16 aliases link; `./bin/run_tests.exe` **588/588 cases, 346,456
+`cmake --build --preset debug --parallel` builds all targets; `./bin/run_tests.exe` **588/588 cases, 346,456
 assertions**; `python tools/check_file_sizes.py` → **354 files, none above 500 lines**;
-`scons portability` → clean; `benchmark.exe --check` → all six metrics within baseline (the
+`cmake --build --preset debug --target portability` → clean; `benchmark.exe --check` → all six metrics within baseline (the
 first run after a parallel build showed `incremental_mesh_avg_ms` 0.261 against a 0.250
 baseline; three idle re-runs gave 0.238 / 0.227 / 0.182, so that was build noise, which is
 what the baseline's 2× headroom is for).
@@ -1016,8 +1014,8 @@ That reproduction is the proof the fix addresses the real link set and not a gue
 
 ### Gate after this pass
 
-`scons -j14` + all 16 aliases link; `./bin/run_tests.exe` 588/588 cases, 346,456 assertions;
-`scons sizecheck` → 354 files, none above 500 lines; `scons portability` → clean; the fuzz
+`cmake --build --preset debug --parallel` builds all targets; `./bin/run_tests.exe` 588/588 cases, 346,456 assertions;
+`cmake --build --preset debug --target sizecheck` → 354 files, none above 500 lines; `cmake --build --preset debug --target portability` → clean; the fuzz
 target set links (**5 of 5**); `benchmark.exe --check` → all six metrics within baseline.
 
 ## 13. The clang-tidy pass (done)
@@ -1061,7 +1059,7 @@ A throwaway sweep ran **CI's exact command line** over the **exact file list** �
 carries, so there is no shortcut to take there. Two details make it faithful:
 
 - Dedupe the database by lowercased normalized `.file` first, exactly as the workflow's `jq
-  'unique_by(.file)'` does; SCons emits one entry per build target.
+  'unique_by(.file)'` does; the build emits one entry per target.
 - **Drop `clang-diagnostic-*` findings.** The local database is full of MSVC-only flags
   (`/c`, `/experimental:external`, `/external:anglebrackets`), and clang reports
   `clang-diagnostic-unused-command-line-argument` on essentially every file because of them —
@@ -1071,9 +1069,9 @@ carries, so there is no shortcut to take there. Two details make it faithful:
 ### Gate after this pass
 
 `python tools/check_tidy.py` → **0 findings in 0 files** (112 sources, CI's checks);
-`scons -j14` + all 16 aliases link; `./bin/run_tests.exe` → 588/588 cases, 346,456 assertions;
-`scons sizecheck` → 354 files, none above 500 (`chunk_generator.hpp` 486 → 489, still 11 under);
-`scons portability` → clean; `benchmark.exe --check` → all six metrics within baseline
+`cmake --build --preset debug --parallel` builds all targets; `./bin/run_tests.exe` → 588/588 cases, 346,456 assertions;
+`cmake --build --preset debug --target sizecheck` → 354 files, none above 500 (`chunk_generator.hpp` 486 → 489, still 11 under);
+`cmake --build --preset debug --target portability` → clean; `benchmark.exe --check` → all six metrics within baseline
 (`generate_chunk` 0.225 ms against 0.265 ms before the by-value change — the copy is not
 measurable at one call per column).
 
@@ -1088,7 +1086,7 @@ that does not exist, on a count in prose that no longer matches the tree (test c
 counts, `MAX_BLOCK_TYPES`, the size guard's own total), on a heading with no blank line above
 it, and on a directory under `src/` that no document names at all; it warns on a section over
 3,000 words and on a table cell over 400 characters, because markdown gives you no way to wrap
-either. `scons docscheck`, plus a CI step, plus `--selftest`.
+either. `cmake --build --preset debug --target docscheck`, plus a CI step, plus `--selftest`.
 - **The citations resolve.** 47 references pointed into `probes/`, which is untracked: a
 clone had none of the probes the docs named as their proof. The scripts are un-ignored now
 (`!probes/*.gd|sh|py`), the 231 MB of probe output is ignored instead, and

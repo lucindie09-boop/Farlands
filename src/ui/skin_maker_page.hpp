@@ -10,7 +10,7 @@
 // of the skins in `user://skins` that a tile loads. The palette file re-tints every control when
 // dark mode flips, which is why dark mode is the page's one setting.
 //
-// V1 draws the page from this table (`tools/vk/vk_skin_tools.cpp`), so a row and its answer can
+// V1 draws the page from this table (`src/client/makers/vk_skin_tools.cpp`), so a row and its answer can
 // be pinned by a test without a menu. Two differences, both stated in the rows: the colour wheel
 // is eight fixed swatches, because V1 has no wheel widget, and the paint pass is not there --
 // V1 draws the skin's own texels and does not edit them, so save and load answer and the adapter

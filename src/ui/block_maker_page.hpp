@@ -11,7 +11,7 @@
 // noise slider, the texel grid's switch, undo, save and load. A gallery tile picks the block the
 // page then paints; the rows act on the preview the page owns.
 //
-// V1 draws the page from this table (`tools/vk/vk_block_tools.cpp` draws the gallery's cubes and
+// V1 draws the page from this table (`src/client/makers/vk_block_tools.cpp` draws the gallery's cubes and
 // prints what a click answers), so a row and its answer can be pinned by a test without a menu.
 // What the port does not have: the painting itself. The preview's texels are the block's atlas
 // layer, which V1 draws and does not edit, so save and load answer `kSave` and `kLoad` and the

@@ -2,7 +2,7 @@
 //
 // The kinds are `data/items.json`'s own (`core/item_registry.hpp`): `pour` and `fill` write a
 // block or empty a source, `swap` is a rod's cast, the two eggs ask for an entity, and `wand` is
-// its own tool over the paste plan (`tools/vk/vk_block_tools.cpp`). The game's half is
+// its own tool over the paste plan (`src/client/makers/vk_block_tools.cpp`). The game's half is
 // `PlayerController::use_item` (`src/godot_bindings/player_controller_interact.cpp`), which
 // raises a signal for the three that are not world edits.
 
@@ -12,7 +12,7 @@
 #include "core/mob_loop.hpp"
 #include "core/mining_progress.hpp"
 #include "tools/vk/vk_actions.hpp"
-#include "tools/vk/vk_block_tools.hpp"
+#include "src/client/makers/vk_block_tools.hpp"
 #include "tools/vk/vk_dummy.hpp"
 #include "tools/vk/vk_mobs.hpp"
 // The egg's feet are the body's own when a body drives the run, so the player's definition is

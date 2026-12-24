@@ -1,13 +1,13 @@
 // `--brief43-demo`: the wand's ghost, the maker's gallery, the icon sheet and the painter's
 // grid, printed with no window and no device. This used to be `run_brief43_demo` in
-// `tools/vk/vk_block_tools.cpp`; as a probe it lives in the probes binary, so the game
+// `src/client/makers/vk_block_tools.cpp`; as a probe it lives in the probes binary, so the game
 // carries no demo code. `write_icon_sheet` stays in the game file -- the chat's `/testicons`
 // writes through it -- so the icon helpers it shares are duplicated below, named for their
 // source in `vk_block_tools.cpp`.
 
 #include "tools/vk/probes/probes.hpp"
 
-#include "tools/vk/vk_block_tools.hpp"
+#include "src/client/makers/vk_block_tools.hpp"
 #include "tools/vk/vk_blocks.hpp"
 
 #include "core/block_types.hpp"

@@ -17,13 +17,13 @@
 // and the name over the bar is `ui/item_names.hpp`'s: nothing here decides either.
 // -----------------------------------------------------------------------------
 
-#include "tools/vk/vk_block_maker.hpp"
+#include "src/client/makers/vk_block_maker.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_hud_screens.hpp"
 #include "tools/vk/vk_hud_chat_panel.hpp"
 #include "tools/vk/vk_hud_effects.hpp"
-#include "tools/vk/vk_liquid_screen.hpp"
-#include "tools/vk/vk_skin_maker.hpp"
+#include "src/client/makers/vk_liquid_screen.hpp"
+#include "src/client/makers/vk_skin_maker.hpp"
 #include "tools/vk/vk_tools_screen.hpp"
 #include "tools/vk/vk_chat.hpp"
 #include "tools/vk/vk_launcher.hpp"

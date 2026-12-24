@@ -15,7 +15,7 @@
 #include "tools/vk/vk_item_art.hpp"
 #include "tools/vk/vk_nav_trace.hpp"
 #include "tools/vk/vk_overlay.hpp"
-#include "tools/vk/vk_skin_pass.hpp"
+#include "src/client/makers/vk_skin_pass.hpp"
 #include "tools/vk/vk_ui.hpp"
 
 #include <algorithm>

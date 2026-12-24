@@ -21,7 +21,7 @@
 #include "tools/vk/vk_audio.hpp"
 #include "tools/vk/vk_input_script.hpp"
 #include "tools/vk/vk_items.hpp"
-#include "tools/vk/vk_liquid.hpp"
+#include "src/client/makers/vk_liquid.hpp"
 #include "tools/vk/vk_look.hpp"
 #include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_options.hpp"

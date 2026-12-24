@@ -12,7 +12,7 @@
 #include "core/sound_events.hpp"
 #include "render/player_model.hpp"
 #include "tools/vk/vk_audio.hpp"
-#include "tools/vk/vk_block_tools.hpp"
+#include "src/client/makers/vk_block_tools.hpp"
 #include "tools/vk/vk_break_chips.hpp"
 #include "tools/vk/vk_clouds.hpp"
 #include "tools/vk/vk_context.hpp"

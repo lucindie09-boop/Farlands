@@ -4,7 +4,7 @@
 // `render/liquid_lab_state.hpp` and `ui/liquid_lab_panel.hpp`, the strip is the same
 // generator `--liquid-demo` plays (`render/liquid_texture.hpp`).
 
-#include "tools/vk/vk_liquid_lab.hpp"
+#include "src/client/makers/vk_liquid_lab.hpp"
 
 #include "render/liquid_lab_state.hpp"
 #include "render/liquid_texture.hpp"

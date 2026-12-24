@@ -17,7 +17,7 @@
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_post.hpp"
 #include "tools/vk/vk_scene_passes.hpp"
-#include "tools/vk/vk_skin_pass.hpp"
+#include "src/client/makers/vk_skin_pass.hpp"
 #include "tools/vk/vk_sky.hpp"
 
 #include <cstdint>

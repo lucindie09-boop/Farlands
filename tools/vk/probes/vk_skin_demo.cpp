@@ -4,8 +4,8 @@
 
 #include "tools/vk/probes/probes.hpp"
 
-#include "tools/vk/vk_skin.hpp"
-#include "tools/vk/vk_skin_body_internal.hpp"
+#include "src/client/makers/vk_skin.hpp"
+#include "src/client/makers/vk_skin_body_internal.hpp"
 
 #include <cmath>
 #include <cstdio>

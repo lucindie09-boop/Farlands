@@ -12,7 +12,7 @@
 //
 // A CPU caller has no `fwidth`, so the width is a parameter here and the width a caller measures
 // comes from its own scale. The port draws the grid as lines in the overlay
-// (`tools/vk/vk_block_tools.cpp`); V1 has no shader for it, because the maker's page is drawn
+// (`src/client/makers/vk_block_tools.cpp`); V1 has no shader for it, because the maker's page is drawn
 // flat and the preview cube is the gallery's.
 // -----------------------------------------------------------------------------
 

@@ -5,7 +5,7 @@
 
 #include "core/chunk_coords.hpp"
 #include "render/debug_marks.hpp"
-#include "tools/vk/vk_block_tools.hpp"
+#include "src/client/makers/vk_block_tools.hpp"
 #include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_nav_trace.hpp"
 #include "tools/vk/vk_overlay.hpp"

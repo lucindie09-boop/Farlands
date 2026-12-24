@@ -15,7 +15,7 @@
 // V1's edit path acts on more than that rule names (`tools/vk/vk_edit_use.cpp`): `fill`
 // empties a source through `core/bucket_fill.hpp`, a `swap` (a rod and its thrown form)
 // puts the partner item in the held slot, and `wand` is its own tool over the paste plan
-// (`tools/vk/vk_block_tools.cpp`'s `WandTool`). The two eggs are refused: no call in
+// (`src/client/makers/vk_block_tools.cpp`'s `WandTool`). The two eggs are refused: no call in
 // `tools/vk` makes the body they ask for, so the press names the entity and the missing
 // layer instead of writing the item into the world as a block.
 

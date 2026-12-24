@@ -5,7 +5,7 @@
 
 #include "tools/vk/vk_hud_internal.hpp"
 
-#include "tools/vk/vk_block_icon.hpp"
+#include "src/client/makers/vk_block_icon.hpp"
 
 namespace vk1::detail {
 

@@ -10,7 +10,7 @@
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_edit.hpp"
 #include "tools/vk/vk_hud.hpp"
-#include "tools/vk/vk_liquid.hpp"
+#include "src/client/makers/vk_liquid.hpp"
 #include "tools/vk/vk_monitor.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_paste.hpp"

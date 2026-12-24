@@ -7,9 +7,9 @@
 #include "tools/vk/probes/probes.hpp"
 
 #include "render/skin_uv_overlay.hpp"
-#include "tools/vk/vk_skin.hpp"
-#include "tools/vk/vk_skin_paint.hpp"
-#include "tools/vk/vk_skin_tools.hpp"
+#include "src/client/makers/vk_skin.hpp"
+#include "src/client/makers/vk_skin_paint.hpp"
+#include "src/client/makers/vk_skin_tools.hpp"
 #include "ui/skin_maker_page.hpp"
 
 #include <array>

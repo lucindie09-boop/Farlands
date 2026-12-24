@@ -13,7 +13,7 @@
 // signals, and the menu owns them while it is open.
 //
 // V1 draws the ghost as one wire box through `Overlay::add_box_outline`
-// (`tools/vk/vk_block_tools.cpp`) and does not draw the cells: a translucent cube a cell is a
+// (`src/client/makers/vk_block_tools.cpp`) and does not draw the cells: a translucent cube a cell is a
 // second pipeline, and the box is what answers "where, and how big". The plan is the schematic
 // preview's (`tools/vk/vk_paste.cpp`), which is the same plan `/paste` writes.
 // -----------------------------------------------------------------------------

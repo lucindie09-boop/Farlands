@@ -12,7 +12,7 @@
 // the grid stays about a pixel and a half thick however large the face is drawn.
 //
 // A CPU caller has no `fwidth`, so the width is a parameter here and a caller measures it from
-// its own scale. The port draws the grid as lines in the HUD (`tools/vk/vk_skin_tools.cpp`);
+// its own scale. The port draws the grid as lines in the HUD (`src/client/makers/vk_skin_tools.cpp`);
 // V1 has no shader for it, because the maker's preview is the head's front face drawn flat.
 //
 // The atlas layout is `core/skin_pixels.hpp`'s: the head's front at 8,8, the body's at 20,20,

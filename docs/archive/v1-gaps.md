@@ -37,7 +37,7 @@ Ordered by how much of the game's look it holds. Effort is `S` under about a day
 | Third-person body | **closed 14 December**: the clips are sampled. `tools/bake_player_animations.py` bakes `Idle.anim` and `Run.anim` into `src/render/player_animations.hpp` (32 phases, six parts), and `player_anim::part_pose` returns each part's turn from the run, the idle delta and the half run; `tools/vk/vk_player_body.cpp` draws it. The boxes and pivots are the baked glb, the walk blend, strike curve and head look are the game's numbers | `player.glb` with its clips played | M |
 | Mob bodies | each triangle takes one texel of `Goblin.png` ONLY when the model has no uv or no PNG; a part with both goes to the textured pass (`tools/vk/vk_skin_pass.*`, per pixel). The `.mtl` is not read | Godot's importer applies the PNG across every face | S |
 | The hand | **closed 14 December**: the arm samples the player's skin atlas per pixel (`Viewmodel::set_skin`, binding 1 of the hand's own set, `src/ui/arm_sleeve_uv.hpp` for the sleeve islands and the game's `_flip_arm_mesh_uvs`), and a held item is an extruded sprite from the item layers (`tools/vk/vk_item_art.*`) | the arm mesh with its skin, and a flat sprite for an item | M |
-| Liquid faces | **closed 14 December**: `tools/vk/vk_liquid_frames.cpp` steps each strip on a 20 Hz clock from the upload path and writes the layer, mips and all (`docs/archive/v1-missing.md`: run 181, `layer 35 frame 1 of 32`) | the animated strip, frame held in ticks | M |
+| Liquid faces | **closed 14 December**: `src/client/makers/vk_liquid_frames.cpp` steps each strip on a 20 Hz clock from the upload path and writes the layer, mips and all (`docs/archive/v1-missing.md`: run 181, `layer 35 frame 1 of 32`) | the animated strip, frame held in ticks | M |
 | Cloud layer | **closed**: the game's own greedy mesh with a wall under every covered edge (`tools/vk/vk_clouds.cpp`, `41336 walls of 57192 quads`) | extruded four-block walls and the two upper layers | M |
 | Far field beyond the clip | **closed 14 December**: the fill runs the far tier's own ACES tonemap and sRGB encode (`tools/vk/vk_far_hole_pass.cpp`, `far_hole_fill_colour`), so a fill fragment and a fogged tile write the same byte; the residual is the tile's lit albedo near the hole. It stays opt-in behind `--far-hole` | the fill in the far field's own colour | L |
 | Anime ink | the picture's colour edges *and* the scene depth's jumps: the depth image is sampled by the chain now, so a silhouette against a flat sky inks (`tools/vk/vk_post.cpp`, `anime.frag`) | the game's own depth term, and the anime's cost on the frame report | S |
@@ -46,7 +46,7 @@ Ordered by how much of the game's look it holds. Effort is `S` under about a day
 | Thrown icon, heart shards | closed: the icon turns (`UiRenderer::add_icon_quad`, four given corners, runs 137-139); a heart shard has no angle because the game's own shards do not turn either (`src/godot_bindings/ui_shatter.hpp`) | rotated quads, and a shard angle in the rule | S |
 | Settings page | **closed 14 December**: a shader's parameters are their own sub-page (`vk_menu_shaders.cpp`). The game's "cards" are its `FARLANDS_SETTINGS_RAIL` / `--settings-cards` preview (`settings_menu_state.cpp:141`), not its shipped page, so V1's plain page is the game's page | the preview card, and the shader's own sub-page | S |
 | Render page | closed 14 December: MSAA, mipmaps, bias and compression all have hooks (`tools/vk/vk_apply_render.cpp`), and MSAA is a pass rebuild rather than a restart | applied through Godot's project settings | -- |
-| Makers | closed 14 December: the Skin Maker, the block maker and the Liquid Lab are screens that paint, save and load (`tools/vk/vk_skin_maker.cpp`, `vk_block_maker.cpp`, `vk_liquid_screen.cpp`; runs 184-190). The pointer path is now walkable headless too: `--input` and `--pointer` inject timed keys, mouse buttons and pointer positions through `Window`, and run 210 clicks the pause column's Tools button | all three edit pixels | L |
+| Makers | closed 14 December: the Skin Maker, the block maker and the Liquid Lab are screens that paint, save and load (`src/client/makers/vk_skin_maker.cpp`, `vk_block_maker.cpp`, `vk_liquid_screen.cpp`; runs 184-190). The pointer path is now walkable headless too: `--input` and `--pointer` inject timed keys, mouse buttons and pointer positions through `Window`, and run 210 clicks the pause column's Tools button | all three edit pixels | L |
 
 The title screen's two picture defects -- the chat line across SETTINGS and QUIT, and the held
 block and arm across the right-hand cards -- are closed: `Hud::title_up()` keeps both off while
@@ -58,7 +58,7 @@ shows one readout), the reticle samples the frame behind it, the paste ghost dra
 cells, and both Sky-page god-ray rows drive the pass. Two notes that were here are closed and
 checked:
 
-- **Liquid faces step.** `tools/vk/vk_liquid_frames.cpp` advances each strip on its 20 Hz clock
+- **Liquid faces step.** `src/client/makers/vk_liquid_frames.cpp` advances each strip on its 20 Hz clock
   from the upload path and writes the layer, mips included (run 181).
 - **The wand's ghost is drawn.** `tools/vk/vk_edit_use.cpp` anchors and places with the wand and
   `tools/vk/vk_debug_marks.cpp` draws the per-cell ghost; the only residual is that no page picks
@@ -73,13 +73,13 @@ outdated.
 |---|---|---|
 | card sheen | `src/ui/sheen_math.hpp` | **dropped by the owner**: not wanted. `Overlay::add_sheen` stays defined and unused |
 | section shadow | `src/ui/sheen_math.hpp` | the menu draws its own plates (`tools/vk/vk_menu_shadow.cpp`); only `Overlay::add_section_shadow` has no caller |
-| skin painter grid | `src/render/skin_uv_overlay.hpp` | closed: `draw_skin_grid` is called by `tools/vk/vk_skin_paint.cpp` |
-| block painter grid | `src/render/block_uv_overlay.hpp` | closed: `draw_block_grid` is called by `tools/vk/vk_block_tools_gallery.cpp` |
+| skin painter grid | `src/render/skin_uv_overlay.hpp` | closed: `draw_skin_grid` is called by `src/client/makers/vk_skin_paint.cpp` |
+| block painter grid | `src/render/block_uv_overlay.hpp` | closed: `draw_block_grid` is called by `src/client/makers/vk_block_tools_gallery.cpp` |
 | pivot markers | `src/render/pose_marker.hpp` | closed: `draw_pose_markers` is called by `tools/vk/vk_debug_marks.cpp` and `vk_pose_clone.cpp` |
 | dummy body | `src/engine/dummy_knockback.hpp` | closed: `tools/vk/vk_dummy.*`, spawned from the dummy egg in `vk_edit_use.cpp` |
 | tooltip | `src/ui/tooltip_box.hpp` | drawn (`vk_hud_overlay.cpp`); **evidence only**: no run hovers a row with the mouse |
 | bobbing hand, held light | `tools/vk/vk_viewmodel.cpp` | code present (`bob_`, `glow_`); **evidence only**: no run has held a block that emits |
-| the wand's ghost | `tools/vk/vk_block_tools.cpp` | closed: `draw_wand_ghost` is called from `tools/vk/vk_block_tools.cpp` and the wand input is in `vk_edit_use.cpp`; no page picks the build file yet |
+| the wand's ghost | `src/client/makers/vk_block_tools.cpp` | closed: `draw_wand_ghost` is called from `src/client/makers/vk_block_tools.cpp` and the wand input is in `vk_edit_use.cpp`; no page picks the build file yet |
 
 ## C. What no run or picture proves
 

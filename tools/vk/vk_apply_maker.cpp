@@ -6,8 +6,8 @@
 
 #include "tools/vk/vk_apply.hpp"
 
-#include "tools/vk/vk_block_maker.hpp"
-#include "tools/vk/vk_skin_maker.hpp"
+#include "src/client/makers/vk_block_maker.hpp"
+#include "src/client/makers/vk_skin_maker.hpp"
 
 #include <cstdio>
 

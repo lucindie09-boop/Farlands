@@ -5,7 +5,7 @@
 #include "render/player_model.hpp"
 #include "tools/vk/vk_item_art.hpp"
 #include "tools/vk/vk_mobs_shade.hpp"
-#include "tools/vk/vk_skin_pass.hpp"
+#include "src/client/makers/vk_skin_pass.hpp"
 #include "render/player_animation.hpp"
 #include "render/player_grip.hpp"
 #include "render/walk_swing.hpp"
@@ -13,7 +13,7 @@
 #include "tools/vk/vk_player_body_geometry.hpp"
 #include "tools/vk/vk_player_body_strike.hpp"
 #include "tools/vk/vk_player_body_skin.hpp"
-#include "tools/vk/vk_skin.hpp"
+#include "src/client/makers/vk_skin.hpp"
 
 #include <algorithm>
 #include <cmath>

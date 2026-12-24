@@ -6,7 +6,7 @@
 #include "tools/vk/vk_launcher_internal.hpp"
 #include "tools/vk/vk_look.hpp"
 #include "tools/vk/vk_menu.hpp"
-#include "tools/vk/vk_maker_rows.hpp"
+#include "src/client/makers/vk_maker_rows.hpp"
 #include "tools/vk/vk_menu_shaders.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_scene.hpp"

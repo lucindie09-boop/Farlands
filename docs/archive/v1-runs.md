@@ -2433,7 +2433,7 @@ The "block icon art" substitute is closed, and closing it found a real
 parity bug.
 
 - **The lit-quad path is the game's icon, re-derived.** `icon_faces`
-  (`tools/vk/vk_block_icon.hpp`) uses the game's own camera (45 deg
+  (`src/client/makers/vk_block_icon.hpp`) uses the game's own camera (45 deg
   round, 30 up, ortho size 1.75), the same three camera-facing faces
   in the same texture order (`texture_indices` is +X,-X,+Y,-Y,+Z,-Z,
   the mesh's surface order), the same far-to-near painter order, and

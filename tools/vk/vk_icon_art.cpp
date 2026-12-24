@@ -4,7 +4,7 @@
 
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"
-#include "tools/vk/vk_block_icon.hpp"
+#include "src/client/makers/vk_block_icon.hpp"
 #include "tools/vk/vk_item_art.hpp"
 #include "tools/vk/vk_texture_sources.hpp"
 #include "ui/block_icon_art.hpp"

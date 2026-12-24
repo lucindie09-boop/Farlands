@@ -24,7 +24,7 @@
 #include "tools/vk/vk_post.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_scene.hpp"
-#include "tools/vk/vk_skin_pass.hpp"
+#include "src/client/makers/vk_skin_pass.hpp"
 #include "tools/vk/vk_sky.hpp"
 #include "tools/vk/vk_viewmodel.hpp"
 #include "ui/godrays_math.hpp"

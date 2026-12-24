@@ -643,8 +643,18 @@ else:
     vk_other_backend = "vk_window_glfw.cpp" if vk_use_sdl else "vk_window_sdl.cpp"
 
     def _vk_tool_sources():
-        return [s for s in Glob("tools/vk/*.cpp")
-                if os.path.basename(str(s)) != vk_other_backend]
+        # The client lives in src/client/<area>/; tools/vk/ still holds the files
+        # whose area has not moved yet. The probes under probes/ are their own
+        # target, never part of the game binary's source list.
+        result = []
+        for s in Glob("tools/vk/*.cpp") + Glob("src/client/*/*.cpp"):
+            path = str(s).replace("\\", "/")
+            if "/probes/" in path:
+                continue
+            if os.path.basename(path) == vk_other_backend:
+                continue
+            result.append(s)
+        return result
 
     # Every shader in the directory, so a new file cannot be added without the build
     # compiling it (and `tools/check_shaders.py --compile` checks the same glob).
@@ -742,9 +752,10 @@ else:
     # `tools/vk/probes/` are this target's alone and never reach `bin/vulkan_v1`.
     vk_probe_tool_sources = [s for s in _vk_tool_sources()
                              if os.path.basename(str(s)) != "main.cpp"]
+    vk_probe_sources = Glob("tools/vk/probes/*.cpp") + Glob("src/client/probes/*.cpp")
     vk_probes_prog = vk_env.Program(
         "bin/v1_probes",
-        vk_probe_tool_sources + Glob("tools/vk/probes/*.cpp")
+        vk_probe_tool_sources + vk_probe_sources
         + vk_glfw_sources + shared_objects + vk_light_objects
         + vk_world_objects + vk_cloud_objects + [chunk_data_object])
     vk_env.Depends(vk_probes_prog, vk_shaders)
@@ -794,7 +805,7 @@ else:
     # game's own `main.cpp` plus the probe sources.
     vk_rel_probe_objects = [obj for source, obj in zip(vk_rel_sources, vk_rel_objects)
                             if os.path.basename(str(source)) != "main.cpp"]
-    vk_rel_probe_objects += [_vk_rel_object(s) for s in Glob("tools/vk/probes/*.cpp")]
+    vk_rel_probe_objects += [_vk_rel_object(s) for s in vk_probe_sources]
     vk_rel_probes_prog = vk_rel.Program("bin/v1_probes_release", vk_rel_probe_objects)
     vk_rel.Depends(vk_rel_probes_prog, vk_shaders)
     Alias("v1release", [vk_rel_prog, vk_rel_probes_prog])

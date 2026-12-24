@@ -11,7 +11,7 @@
 // raycasting the cube's triangles, so the hit's UV corners say which texels a fill paints; the
 // texel itself is a sixteenth of the face.
 //
-// V1 has no maker viewport: `tools/vk/vk_block_tools.cpp` draws the gallery's cubes in the
+// V1 has no maker viewport: `src/client/makers/vk_block_tools.cpp` draws the gallery's cubes in the
 // overlay and the painter's page is data (`src/ui/block_maker_page.hpp`). This header is the
 // arithmetic both sides need, so a test can pin the clamp and the cell and no window is needed.
 // -----------------------------------------------------------------------------

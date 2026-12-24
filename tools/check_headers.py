@@ -37,7 +37,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import vulkan_sdk  # noqa: E402  (the build's own SDK search)
 
-HEADER_DIRS = ("src/core", "src/ui", "tools/vk")
+HEADER_DIRS = ("src/core", "src/ui", "src/client", "tools/vk")
 WINDOWS = sys.platform == "win32"
 
 

@@ -12,7 +12,7 @@
 // of the batch sees one specular direction. `/testicons` writes a handful to `user://`.
 //
 // V1 draws an icon from the block's own atlas layer (`Overlay`'s `add_block_icon`), which is
-// flat: one layer, no shale of light. `tools/vk/vk_block_tools.cpp` adds the turning cube in
+// flat: one layer, no shale of light. `src/client/makers/vk_block_tools.cpp` adds the turning cube in
 // software for the sheet `/testicons` writes, using the three face shades below, and the layer
 // the block registry resolved. What it does not do: render through the device, so the sheet is a
 // cube of flat faces and not a lit render.

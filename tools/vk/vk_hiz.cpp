@@ -7,7 +7,7 @@
 #include "tools/vk/vk_hiz.hpp"
 
 #include "tools/vk/vk_context.hpp"
-#include "tools/vk/vk_skin_pass_internal.hpp"  // detail::load_shader
+#include "src/client/makers/vk_skin_pass_internal.hpp"  // detail::load_shader
 
 #include <cstdio>
 #include <string>

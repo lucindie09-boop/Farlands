@@ -7,7 +7,7 @@
 
 #include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_hud_inventory_effects.hpp"
-#include "tools/vk/vk_skin.hpp"
+#include "src/client/makers/vk_skin.hpp"
 
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"

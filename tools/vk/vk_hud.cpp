@@ -12,7 +12,7 @@
 #include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_icon_art.hpp"
 #include "tools/vk/vk_overlay_marks.hpp"
-#include "tools/vk/vk_skin.hpp"
+#include "src/client/makers/vk_skin.hpp"
 
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"

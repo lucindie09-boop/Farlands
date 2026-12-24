@@ -2,7 +2,7 @@
 // `user://liquids` and played for two cycles through the animator's own seam rule, printed.
 // Headless: no window and no GPU.
 
-#include "tools/vk/vk_liquid.hpp"
+#include "src/client/makers/vk_liquid.hpp"
 
 #include "core/platform.hpp"
 #include "render/liquid_animation.hpp"

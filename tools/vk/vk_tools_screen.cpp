@@ -10,12 +10,12 @@
 
 #include "tools/vk/vk_tools_screen.hpp"
 
-#include "tools/vk/vk_block_maker.hpp"
+#include "src/client/makers/vk_block_maker.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_hud_inventory_effects.hpp"
-#include "tools/vk/vk_liquid_screen.hpp"
+#include "src/client/makers/vk_liquid_screen.hpp"
 #include "tools/vk/vk_menu_widgets.hpp"
-#include "tools/vk/vk_skin_maker.hpp"
+#include "src/client/makers/vk_skin_maker.hpp"
 #include "tools/vk/vk_widgets.hpp"
 #include "tools/vk/vk_window.hpp"
 

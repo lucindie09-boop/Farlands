@@ -88,7 +88,7 @@ struct Row {
     // What the page prints after a slider's number: the game's own suffix (" chunks",
     // " FPS", " s", " blocks"), empty when the page prints the number alone
     // (`make_slider`'s last argument in src/godot_bindings/settings_menu_pages_general.cpp).
-    std::string_view unit;
+    std::string_view unit{};
     // A choice row's option names, in order, `options` of them: "1x".."4x" for the GUI
     // scale, "Off".."Exponential" for the fog. Null means the row carries no names and the
     // page prints its index form ("2 / 4") as it did before the names were carried.

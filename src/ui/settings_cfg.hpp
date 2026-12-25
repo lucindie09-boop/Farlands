@@ -99,12 +99,17 @@ struct Load {
             } else {
                 const size_t equals = line.find('=');
                 if (equals == std::string_view::npos) {
-                    out.messages.push_back(where + ": no '=' in '" + std::string(line) +
-                                           "', line dropped");
+                    std::string message = where;
+                    message += ": no '=' in '";
+                    message.append(line);
+                    message += "', line dropped";
+                    out.messages.push_back(message);
                 } else {
                     const std::string key(table_file::detail::trim(line.substr(0, equals)));
                     const std::string_view value = table_file::detail::trim(line.substr(equals + 1));
-                    const std::string path = section + "/" + key;
+                    std::string path = section;
+                    path += '/';
+                    path += key;
                     bool known = false;
                     bool applied = false;
                     table_file::for_each_row([&](const Row& row, const std::string& row_path) {
@@ -117,11 +122,19 @@ struct Load {
                         }
                     });
                     if (!known) {
-                        out.messages.push_back(where + ": unknown key '" + path +
-                                               "', ignored");
+                        std::string message = where;
+                        message += ": unknown key '";
+                        message += path;
+                        message += "', ignored";
+                        out.messages.push_back(message);
                     } else if (!applied) {
-                        out.messages.push_back(where + ": '" + path + "=" + std::string(value) +
-                                               "' is not a value, default kept");
+                        std::string message = where;
+                        message += ": '";
+                        message += path;
+                        message += '=';
+                        message.append(value);
+                        message += "' is not a value, default kept";
+                        out.messages.push_back(message);
                     } else {
                         ++out.set_rows;
                     }

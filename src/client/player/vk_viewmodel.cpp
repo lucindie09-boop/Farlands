@@ -221,7 +221,7 @@ bool ensure_mesh_capacity(Context& context, VkBuffer& buffer, VmaAllocation& all
         allocation = VK_NULL_HANDLE;
         capacity = 0;
     }
-    VkDeviceSize size = capacity > 0 ? capacity : 256 * 1024;
+    VkDeviceSize size = capacity > 0 ? capacity : static_cast<VkDeviceSize>(256) * 1024u;
     while (size < bytes) size *= 2;
     VkBufferCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;

@@ -192,7 +192,7 @@ std::vector<std::string> paste_files() {
     std::vector<std::string> names;
     for (const char* folder : {"schematics", "user://pastes"}) {
         std::vector<std::string> found;
-        farlands::active_platform().list_directory(folder, found);
+        (void)farlands::active_platform().list_directory(folder, found);
         for (std::string& name : found) {
             const size_t dot = name.rfind('.');
             if (dot == std::string::npos) continue;

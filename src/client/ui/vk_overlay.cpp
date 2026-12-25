@@ -101,7 +101,7 @@ void Overlay::rebuild_outline_shape_() {
     std::vector<VoxelEngine::OutlineBox> shape;
     const int32_t boxes = static_cast<int32_t>(built_boxes_.size() / 6);
     for (int32_t i = 0; i < boxes; ++i) {
-        const float* b = built_boxes_.data() + i * 6;
+        const float* b = &built_boxes_[static_cast<std::size_t>(i) * 6u];
         shape.push_back(VoxelEngine::OutlineBox{{b[0], b[1], b[2]}, {b[3], b[4], b[5]}});
     }
     if (shape.empty()) {

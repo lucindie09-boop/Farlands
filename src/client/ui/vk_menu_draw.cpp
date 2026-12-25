@@ -54,7 +54,8 @@ UiColour pulsed_title(UiColour colour) {
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     const double wave = 0.5 + 0.5 * std::sin(kTau * kTitlePulseHz * seconds);
     const double shade = kTitlePulseLow + (1.0 - kTitlePulseLow) * wave;
-    const auto level = static_cast<unsigned char>(std::clamp(shade, 0.0, 1.0) * 255.0 + 0.5);
+    const auto level =
+        static_cast<unsigned char>(std::lround(std::clamp(shade, 0.0, 1.0) * 255.0));
     colour.r = level;
     colour.g = level;
     colour.b = level;

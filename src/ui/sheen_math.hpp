@@ -101,7 +101,7 @@ inline constexpr float kShadowAlpha = 0.3375f;
 
 // The band's own tone at a weight: the deep violet at the tail, the pale lilac at the head.
 // The tone is what a quad is coloured with; the weight is what its alpha carries.
-[[nodiscard]] inline void band_tone(float weight, float rgb[3]) {
+inline void band_tone(float weight, float rgb[3]) {
     const float w = weight < 0.0f ? 0.0f : (weight > 1.0f ? 1.0f : weight);
     for (int32_t i = 0; i < 3; ++i) {
         rgb[i] = kDeep[i] + (kPale[i] - kDeep[i]) * w;
@@ -110,7 +110,7 @@ inline constexpr float kShadowAlpha = 0.3375f;
 
 // The band's contribution at a weight: its tone at `strength`, which is what the game's
 // additive shader adds. A caller that blends with alpha uses `band_tone` and the weight.
-[[nodiscard]] inline void band_colour(float weight, float rgb[3]) {
+inline void band_colour(float weight, float rgb[3]) {
     const float w = weight < 0.0f ? 0.0f : (weight > 1.0f ? 1.0f : weight);
     band_tone(w, rgb);
     for (int32_t i = 0; i < 3; ++i) {

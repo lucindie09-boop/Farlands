@@ -195,7 +195,7 @@ void UiRenderer::add_panel(float x, float y, float w, float h, float u0, float v
 }
 
 void UiRenderer::add_wheel(float x, float y, float size, float v, UiColour colour) {
-    const auto level = static_cast<uint8_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
+    const auto level = static_cast<uint8_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f));
     push_quad(x, y, size, size, 0.0f, 0.0f, 1.0f, 1.0f, colour, UiMode::kWheel, level);
 }
 

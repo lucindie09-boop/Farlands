@@ -151,7 +151,7 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance,
 
     // The worldgen documents first: everything below generates from them, and the far
     // field's own config is taken from this copy a few lines down.
-    load_worldgen(s.worldgen);
+    (void)load_worldgen(s.worldgen);
     // Then the save, exactly as the game loads it: the seed and the persisted terrain
     // parameters live in world.meta, so a world the game (or an earlier V1 run) wrote
     // generates the same ground here. A world with no save gets one written now, which is

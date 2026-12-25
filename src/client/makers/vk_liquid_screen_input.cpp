@@ -314,6 +314,7 @@ void LiquidLabScreen::press_footer(const FootWidget& widget) {
             return;
         case kNameLabel:
         case kLiveLabel:
+        case kFootCount:
             return;
     }
 }

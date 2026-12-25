@@ -16,7 +16,7 @@ namespace vk1 {
 // How much staging one block holds. A block is reused for the whole run, so this is a cap on
 // how often a new one is asked for rather than a per-frame cost; a surface larger than it
 // gets a block of its own, because one surface's bytes are contiguous.
-constexpr VkDeviceSize kStagingBlockBytes = 4u * 1024u * 1024u;
+constexpr VkDeviceSize kStagingBlockBytes = static_cast<VkDeviceSize>(4) * 1024u * 1024u;
 // Blocks kept for reuse. At most four batches are in flight, so this holds those plus a
 // spare without keeping a leak's worth of memory.
 constexpr size_t kMaxFreeBlocks = 8;

@@ -120,7 +120,9 @@ bool HudScreens::open_table() {
     }
     for (int32_t row = 0; row < seeded->shape_height; ++row) {        for (int32_t column = 0; column < seeded->shape_width; ++column) {
             const VoxelEngine::BlockID id =
-                seeded->shaped_cells[static_cast<size_t>(row * seeded->shape_width + column)];
+                seeded->shaped_cells[static_cast<size_t>(row) *
+                                         static_cast<size_t>(seeded->shape_width) +
+                                     static_cast<size_t>(column)];
             if (id == VoxelEngine::BlockIDs::AIR) continue;
             const int32_t index = row * farlands::ui::crafting_table_layout::kCells + column;
             table_cells_[static_cast<size_t>(index)].id = static_cast<int32_t>(id);

@@ -431,7 +431,7 @@ void ContextDevice::destroy_pipeline_cache() {
                 data.resize(size);
                 const size_t slash = pipeline_cache_path_.find_last_of("/\\");
                 if (slash != std::string::npos) {
-                    farlands::active_platform().create_directories(
+                    (void)farlands::active_platform().create_directories(
                         pipeline_cache_path_.substr(0, slash));
                 }
                 const std::string temp = pipeline_cache_path_ + ".tmp";
@@ -441,7 +441,7 @@ void ContextDevice::destroy_pipeline_cache() {
                                 pipeline_cache_path_.c_str());
                     std::fflush(stdout);
                 } else {
-                    farlands::active_platform().remove_file(temp);
+                    (void)farlands::active_platform().remove_file(temp);
                     std::fprintf(stderr, "vulkan_v1: could not write the pipeline cache to %s\n",
                                  pipeline_cache_path_.c_str());
                 }

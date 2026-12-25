@@ -65,7 +65,7 @@ public:
         for (int32_t i = depth_ - 1; i >= 0; --i) {
             if (stack_[static_cast<size_t>(i)] != screen) continue;
             for (int32_t j = i; j + 1 < depth_; ++j) {
-                stack_[static_cast<size_t>(j)] = stack_[static_cast<size_t>(j + 1)];
+                stack_[static_cast<size_t>(j)] = stack_[static_cast<size_t>(j) + 1u];
             }
             --depth_;
             stack_[static_cast<size_t>(depth_)] = Screen::kNone;

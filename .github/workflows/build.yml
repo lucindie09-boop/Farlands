@@ -447,11 +447,11 @@ jobs:
 
       - name: Run clang-tidy
         run: |
-          files=$(jq -r '.[].file' build/debug/compile_commands.json | grep '/src/' | sort -u)
+          files=$(jq -r '.[].file' build/debug/compile_commands.json | grep -F "$GITHUB_WORKSPACE/src/" | sort -u)
           echo "Checking $(echo "$files" | wc -l) source files"
           echo "$files"
           # Run clang-tidy and capture output.
-          clang-tidy $files -p build/debug --header-filter='src/' -quiet \
+          clang-tidy $files -p build/debug --header-filter="^${GITHUB_WORKSPACE}/src/" -quiet \
             -checks=bugprone-*,concurrency-*,performance-*,-bugprone-easily-swappable-parameters,-bugprone-narrowing-conversions,-clang-analyzer-*,-performance-move-const-arg \
             > clang-tidy-output.txt 2>&1 || true
           # Only gate on actual findings in our source code (lines with check annotations).

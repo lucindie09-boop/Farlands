@@ -42,7 +42,9 @@ std::vector<std::string> wrap_words(const FontAtlas& font, const std::string& te
         std::size_t end = text.find(' ', at);
         if (end == std::string::npos) end = text.size();
         const std::string word = text.substr(at, end - at);
-        const std::string joined = row.empty() ? word : row + " " + word;
+        std::string joined = row;
+        if (!joined.empty()) joined += ' ';
+        joined += word;
         if (!row.empty() && static_cast<float>(text_width(font, joined.c_str())) > width) {
             rows.push_back(row);
             row = word;

@@ -394,7 +394,7 @@ std::string spike_set(bool on, int32_t bodies) {
 
 std::string spike_command(bool on, int32_t bodies) {
     if (on) {
-        spike_set(true, bodies);
+        (void)spike_set(true, bodies);
         return chat_world::spikes_on(bodies);
     }
     return chat_world::spikes_off(spike_set(false, bodies));

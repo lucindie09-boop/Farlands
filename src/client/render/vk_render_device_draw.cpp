@@ -183,7 +183,8 @@ void VulkanRenderDevice::flush() {
     constexpr uint32_t kWalkSlices = 32;
     // Tombstones past a quarter of the list cost more to skip than a compact
     // pass over ~4K indices; below that the lazy clear is cheaper.
-    if (cull_tombstones_ * 4 > cull_order_.size() && !cull_order_.empty()) {
+    if (static_cast<size_t>(cull_tombstones_) * 4u > cull_order_.size() &&
+        !cull_order_.empty()) {
         cull_order_.erase(
             std::remove_if(cull_order_.begin(), cull_order_.end(),
                            [this](uint32_t i) { return !drawables_[i].hot; }),

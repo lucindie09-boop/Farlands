@@ -36,7 +36,7 @@ inline const std::vector<std::uint8_t>& skin_noise_map() {
     static const std::vector<std::uint8_t> map = [] {
         VoxelEngine::GodotRng rng;
         rng.seed(20240829u);
-        std::vector<std::uint8_t> out(64 * 64);
+        std::vector<std::uint8_t> out(static_cast<std::size_t>(64) * 64u);
         for (auto& byte : out) {
             const double q = rng.randf();
             const double rv = static_cast<double>(static_cast<float>(q)) * 255.0;

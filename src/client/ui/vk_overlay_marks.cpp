@@ -325,10 +325,10 @@ void build_crosshair_marks(const OverlaySettings& settings, VkExtent2D extent) {
     if (extent.width == 0 || extent.height == 0 || !settings.cross_enabled) {
         return;
     }
-    const float centre_x = static_cast<float>(extent.width / 2);
-    const float centre_y = static_cast<float>(extent.height / 2);
+    const int32_t centre_x = static_cast<int32_t>(extent.width / 2u);
+    const int32_t centre_y = static_cast<int32_t>(extent.height / 2u);
     const VoxelEngine::CrosshairShape shape = VoxelEngine::shape_of(
-        static_cast<int32_t>(centre_x), static_cast<int32_t>(centre_y), settings.cross_enabled,
+        centre_x, centre_y, settings.cross_enabled,
         settings.cross_thickness, settings.cross_length, settings.cross_spacing,
         settings.top_line_enabled, settings.dot_enabled, settings.dot_size,
         settings.cross_rotation, settings.dot_rotation, settings.cross_dot_collision);
@@ -371,7 +371,8 @@ void build_crosshair_marks(const OverlaySettings& settings, VkExtent2D extent) {
                 span.y0 == span.y1 ? static_cast<float>(settings.cross_thickness)
                                    : static_cast<float>(span.y1 - span.y0 + 1),
             };
-            emit_mark(rect, shape.cross_turned, shape.cross_degrees, centre_x, centre_y, extent,
+            emit_mark(rect, shape.cross_turned, shape.cross_degrees, static_cast<float>(centre_x),
+                      static_cast<float>(centre_y), extent,
                       settings.cross_color, settings.cross_contrast, settings.cross_opacity);
         }
     }
@@ -379,7 +380,8 @@ void build_crosshair_marks(const OverlaySettings& settings, VkExtent2D extent) {
         const float rect[4] = {static_cast<float>(shape.dot_x), static_cast<float>(shape.dot_y),
                                static_cast<float>(shape.dot_size),
                                static_cast<float>(shape.dot_size)};
-        emit_mark(rect, shape.dot_turned, shape.dot_degrees, centre_x, centre_y, extent,
+        emit_mark(rect, shape.dot_turned, shape.dot_degrees, static_cast<float>(centre_x),
+                  static_cast<float>(centre_y), extent,
                   settings.dot_color, settings.dot_contrast, settings.dot_opacity);
     }
 }

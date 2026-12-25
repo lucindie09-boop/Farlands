@@ -25,7 +25,7 @@ namespace {
 // render distance 96 the streamed world needs ~3 GiB of vertex data -- at 16 MiB
 // that was ~190 slabs against a 128-entry shader array, silently dropping every
 // surface past the cap. Larger slabs cut the count ~4x for the same bytes.
-constexpr VkDeviceSize kSlabBytes = 64u * 1024u * 1024u;
+constexpr VkDeviceSize kSlabBytes = static_cast<VkDeviceSize>(64) * 1024u * 1024u;
 constexpr VkDeviceSize kRangeAlignment = 256u;
 
 VkDeviceSize align_up(VkDeviceSize value, VkDeviceSize alignment) {

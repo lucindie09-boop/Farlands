@@ -56,7 +56,7 @@ const uint8_t* layer_texel(int32_t layer, int32_t x, int32_t y) {
         return nullptr;
     }
     const std::vector<uint8_t>& image = textures().layers[static_cast<std::size_t>(layer)];
-    if (image.size() < kLayerSize * kLayerSize * 4u) return nullptr;
+    if (image.size() < static_cast<std::size_t>(kLayerSize) * kLayerSize * 4u) return nullptr;
     const int32_t tx = x < 0 ? 0 : (x >= static_cast<int32_t>(kLayerSize)
                                         ? static_cast<int32_t>(kLayerSize) - 1
                                         : x);

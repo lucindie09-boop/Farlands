@@ -77,7 +77,9 @@ int run_brief41_demo() {
     // The filter, over the Render page: the game's own substring rule, and the empty answer.
     const farlands::ui::table::Page& render = farlands::ui::table::kPages[3];
     std::vector<farlands::ui::Row> rows;
-    for (size_t i = 0; i < farlands::ui::table::page_row_count(render); ++i) {
+    const size_t row_count = farlands::ui::table::page_row_count(render);
+    rows.reserve(row_count);
+    for (size_t i = 0; i < row_count; ++i) {
         rows.push_back(*farlands::ui::table::page_row(render, i));
     }
     const farlands::ui::search::Result fog =

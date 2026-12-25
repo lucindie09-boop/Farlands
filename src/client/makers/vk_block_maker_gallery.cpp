@@ -57,7 +57,7 @@ farlands::skin::Image gallery_block_image(const std::string& name) {
     farlands::skin::Image resized;
     resized.width = 16;
     resized.height = 16;
-    resized.pixels.resize(16 * 16 * 4u);
+    resized.pixels.resize(static_cast<std::size_t>(16) * 16u * 4u);
     for (int32_t y = 0; y < 16; ++y) {
         for (int32_t x = 0; x < 16; ++x) {
             const int32_t sx = x * image.width / 16;

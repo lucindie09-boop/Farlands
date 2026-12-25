@@ -10,7 +10,7 @@
 // The turned-box half of the collision resolver: a rotated body against the
 // world's cells, by the separating axis test. Split out of collision_resolver.cpp
 // for the 500-line cap; the AABB path, the swept resolve and the point contacts
-// stayed there. The text moved verbatim (see docs/file_size_plan.md).
+// stayed there. The text moved verbatim (see docs/archive/file_size_plan.md).
 
 namespace VoxelEngine {
 

@@ -247,7 +247,7 @@ def main():
           file=sys.stderr)
     for count, rel, start, sig in over:
         print(f"  {count:5d}  {rel}:{start}  {sig[-110:]}", file=sys.stderr)
-    print("\nSplit the function along its steps (see docs/file_size_plan.md).",
+    print("\nSplit the function along its steps (see docs/archive/file_size_plan.md).",
           file=sys.stderr)
     return 1
 

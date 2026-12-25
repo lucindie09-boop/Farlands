@@ -18,13 +18,10 @@ documents are the map; the substance of a system is here.
 | What has already been tried and rejected? | [decisions/](decisions/README.md) |
 | What is left to do on the mobs? | [mob-plan.md](mob-plan.md) |
 | What does a mob do, and how do I add one? | [mob-behavior.md](mob-behavior.md) |
-| What did the saved terrain cache buy, and why is it off? | [terrain-cache-plan.md](archive/terrain-cache-plan.md) |
 | How do I contribute without breaking the gates? | [CONTRIBUTING.md](../CONTRIBUTING.md) |
-| Why is the tree split the way it is? | [file_size_plan.md](file_size_plan.md) |
 | How should the main menu look, and what is the evidence for it? | [main-menu.md](main-menu.md) |
 | How should the settings screen be organised, and what is the evidence? | [settings-menu.md](settings-menu.md) |
-| Which feature of the Godot game maps to which V1 file? | [migration-checklist.md](migration-checklist.md) |
-| What still differs from the Godot game? | [v1-open.md](v1-open.md) -- the one open-gaps list; closed items leave it |
+| What still differs from the old Godot game? | [v1-open.md](v1-open.md) -- the one open-gaps list; closed items leave it |
 
 Closed reviews, finished plans, one-off verification records and the run log are
 history and live in [archive/](archive/): [v1-gaps.md](archive/v1-gaps.md),
@@ -32,8 +29,11 @@ history and live in [archive/](archive/): [v1-gaps.md](archive/v1-gaps.md),
 append there), [terrain-cache-plan.md](archive/terrain-cache-plan.md) (the cache was
 measured and rejected), [work-packages.md](archive/work-packages.md) (the Godot-type
 conversion, all waves done), [cutover-verification.md](archive/cutover-verification.md)
-(brief 47's sign-off) and [godot-baseline.md](archive/godot-baseline.md) (the Godot
-build's timing baseline).
+(brief 47's sign-off), [godot-baseline.md](archive/godot-baseline.md) (the Godot
+build's timing baseline), [v1-plan.md](archive/v1-plan.md) (V1's plan and measurement
+log), [migration-checklist.md](archive/migration-checklist.md) (the Godot feature map),
+[save-cross-check.md](archive/save-cross-check.md) (the save compatibility record) and
+[file_size_plan.md](archive/file_size_plan.md) (the finished file-size reduction plan).
 
 ## By system
 
@@ -46,7 +46,6 @@ description of how the system works today.
 | Block shapes, collision, liquids | [shapes.md](shapes.md) | [shapes-notes.md](shapes-notes.md) |
 | Chunk streaming, LOD priority, shard locks | [streaming.md](streaming.md) | — |
 | Far-field LOD (the seed-grid mode was removed; the voxel tiers remain) | — | [lod-modes.md](lod-modes.md) |
-| V1, the standalone Vulkan renderer: purpose, what is done, what is next | — | [v1-plan.md](v1-plan.md) |
 | Sky light, block light, what a shadow looks like | [light.md](light.md) | — |
 | Rendering, liquids, the shader stack | — | [rendering-notes.md](rendering-notes.md) |
 | Inventory, crafting, editors, viewmodel | — | [gui-notes.md](gui-notes.md) |
@@ -80,14 +79,6 @@ normal build cannot see. Run any of the first six with `cmake --build --preset d
 The first six run in CI directly; the seventh is the static-analysis job. The
 common thread is that all six are Linux-only in CI, so each one also exists as a
 local command that reproduces it.
-
-An eighth local-only gate was `timings` (removed with the old build aliases);
-([tools/check_timings.py](../tools/check_timings.py)) reruns the boot, world-fill
-and fps-settle probes and compares them with `timings_baseline.txt`. The gate itself
-needs a window and a GPU, so it cannot run in CI -- but a `timing-gate` job runs
-its `--selftest`, which exercises the comparison's pass, regression and
-missing-entry paths without a Godot binary. What its ceilings mean and what it
-can and cannot catch are in [testing.md](testing.md).
 
 `docscheck` is the only one that reads outside the tree: once `bin/run_tests`
 exists it runs it (once, cached) so that an assertion count in prose is compared

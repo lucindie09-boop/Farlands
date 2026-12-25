@@ -308,7 +308,7 @@ today, so a reader can see which step is being worked on.
    decision from the platform layer (step 8), not a fifth ad-hoc backend.
 8. **The platform layer.** The font comes from Windows GDI and the textures from WIC, so a
    non-Windows build has no text, which conflicts with the phone goal in
-   [Personal Project Goals](Personal%20Project%20Goals.md). SDL3, or a cross-platform font and
+   [Personal Project Goals](../Personal%20Project%20Goals.md). SDL3, or a cross-platform font and
    image decoder, chosen before step 6 is redone -- and before step 7 picks a sound backend.
 9. **Parity beyond terrain.** Done: the harness compares the streaming ring, the player, the
    item drops, the mob loop and the walk cycle, not only terrain, blocks and fluid.
@@ -364,7 +364,7 @@ today, so a reader can see which step is being worked on.
     on, both outside the run-to-run spread (0.11 and 0.09 ms). The tail is still V1's and still
     not quotable -- 63.27 and 76.75 ms against 28.68 and 29.47, inside V1's own 103-128 ms spread
     -- while its frames over 33.3 ms are: **5 and 8 against none**. The table and its caveats are
-    in [godot-baseline](archive/godot-baseline.md).
+    in [godot-baseline](godot-baseline.md).
 
     Localized on the way, because it blocked the gate: the one-time frame is the world's **first
     second**, about 0.10 s in, and it is flat in the load -- **107.77 ms** at render distance 2

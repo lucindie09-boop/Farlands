@@ -68,7 +68,7 @@ SKIP_DIRS = {
     ".git", ".godot", ".freebuff", "bin", "build", "godot-cpp", "MCPipeline",
     "node_modules", "screenshots", "assets/textures/Archive (Unused)",
 }
-SKIP_FILES = {"docs/file_size_plan.md"}  # a history, not a description of today
+SKIP_FILES = {"docs/archive/file_size_plan.md"}  # a history, not a description of today
 
 # Only these extensions are treated as repo paths. Anything else (`user://`,
 # `res://`, godot resources, asset names) is somebody else's to resolve.

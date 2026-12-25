@@ -5,7 +5,7 @@
 
 A claim that a thing works is worth what the run behind it is worth. This page is the record:
 one line per run that was actually made on a machine, with the command, the commit it ran on
-and what the log said. A row in `docs/migration-checklist.md` may say `[run: ...]` only when
+and what the log said. A row in `docs/archive/migration-checklist.md` may say `[run: ...]` only when
 its command appears here.
 
 - **Machine**: the Windows development machine -- AMD Ryzen 7 5700X3D, NVIDIA

@@ -52,7 +52,7 @@ the 500-line recipe, the godot-cpp static rule and the `as_variant()` story.
   point, new pieces are `<name>_<topic>.cpp` beside it, helpers two files need go in
   `<name>_internal.hpp` (and test fixtures in `tests/<name>_test_support.hpp`), and a split
   moves text verbatim before it changes any. The recipe, the per-phase history and the traps are
-  in `docs/file_size_plan.md`. Two constraints that are easy to miss: a new `.cpp` is globbed by
+  in `docs/archive/file_size_plan.md`. Two constraints that are easy to miss: a new `.cpp` is globbed by
   `CMakeLists.txt` (no edit needed) unless its file is named in `shared_sources`, the fuzz source
   lists or a tool's `Program()`, and a helper that was `static` (or in an anonymous namespace)
   has to become `inline` in a named namespace once two translation units share it — a header
@@ -600,7 +600,7 @@ Full notes: [docs/testing.md](testing.md).
   it that cost an afternoon each: a helper that was file-local (`static`, or in an anonymous
   namespace) has to become `inline` in a named namespace once two files use it, and a support
   header does not inherit the includer's `using namespace`, so it may need its own. The recipe,
-  the phase history and every trap are in `docs/file_size_plan.md`
+  the phase history and every trap are in `docs/archive/file_size_plan.md`
 - **Source reorganization**: Split `mesh_manager.cpp` into worker/upload/rebuild/far/lifecycle
   TUs (shared `mesh_manager_internal.hpp`), `mesh_builder.cpp` (`mesh_builder_solid.cpp`), and
   `chunk_world.cpp` (`chunk_world_edits.cpp`, `chunk_world_persistence.cpp`). Moved

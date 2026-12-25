@@ -1080,7 +1080,7 @@ measurable at one call per column).
 The code got a cap and three guards; the documents had no cap and no guard, so they rot the
 same way and nobody notices. This pass gave them the same treatment.
 
-- **A gate.** [../tools/check_docs.py](../tools/check_docs.py) fails on a cited path that does not
+- **A gate.** [../../tools/check_docs.py](../../tools/check_docs.py) fails on a cited path that does not
 exist (path, glob, bare basename or `block_types.hpp/cpp` shorthand), on a link into a heading
 that does not exist, on a count in prose that no longer matches the tree (test cases, file
 counts, `MAX_BLOCK_TYPES`, the size guard's own total), on a heading with no blank line above

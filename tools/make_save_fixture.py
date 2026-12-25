@@ -7,7 +7,7 @@ write (src/world/chunk_world_persistence.cpp, src/core/edit_map.cpp,
 src/core/inventory.cpp), and V1 opens it as a save: `--user <dir>` finds
 `chunks/world.meta`, generates the same ground from its seed, and loads the edits.
 A world the Godot game wrote is the other direction, and only a machine with the
-game can supply that one (docs/save-cross-check.md).
+game can supply that one (docs/archive/save-cross-check.md).
 
     python tools/make_save_fixture.py                     # tools/fixtures/v1_save
     python tools/make_save_fixture.py --out /tmp/world    # anywhere
@@ -148,7 +148,7 @@ def main(argv):
     print("make_save_fixture: wrote V1-format fixture to %s (seed %d, %d chunk files, %d edits)"
           % (args.out, SEED, len(EDITS), sum(len(e) for e in EDITS.values())))
     print("make_save_fixture: V1-format, not game-written; a game-written world is needed"
-          " for the other direction (docs/save-cross-check.md)")
+          " for the other direction (docs/archive/save-cross-check.md)")
     return 0
 
 

@@ -44,7 +44,7 @@ cmake --build --preset debug --target portability   # no Windows-only shape outs
   beside it, a helper that two files need goes in `<name>_internal.hpp` (test fixtures in
   `tests/<name>_test_support.hpp`, in a named namespace with `inline` helpers, since a header
   does not inherit the includer's `using namespace`). Move the text verbatim first, then change
-  it. The history and the traps are in `docs/file_size_plan.md`.
+  it. The history and the traps are in `docs/archive/file_size_plan.md`.
 - A new `.cpp` in the core is listed in `FARLANDS_CORE_SOURCES` in `CMakeLists.txt`; client and
   test files are globbed, unless they belong to a fuzz source list or a specific tool target.
 

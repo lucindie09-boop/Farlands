@@ -1,6 +1,6 @@
 # What V1 is missing: a Godot-to-Vulkan review
 
-`docs/migration-checklist.md` maps every feature to V1 and nearly every row says `done`. A `done`
+`docs/archive/migration-checklist.md` maps every feature to V1 and nearly every row says `done`. A `done`
 row means the game's own rule is **called**, not that the picture, the behaviour or the speed is
 the same. `docs/archive/v1-gaps.md` collects the substitutes that were known when it was written. This page
 is a fresh, wider pass: six readers, one area each, comparing the Godot files against `src/client` on
@@ -131,7 +131,7 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 | Rebinds shared with the game | `settings_menu_save.cpp:113-116` uses `settings.cfg` | **re-checked 14 December**: closed. The bindings live in `user://settings.cfg` under `[controls]` (`vk_actions.hpp:412-417`); `v1_controls.cfg` is only a one-time import | closed | S |
 | MSAA, mipmaps, bias, compression stored and applied | `settings_menu_save.cpp:74-86` | done, 14 December: all four rows have a hook in `vk_apply_render.cpp` and reach the live Context and block arrays (runs 176-179) | closed | M |
 | P report's Proc and Mem | `system_stats.hpp` samples both | done, run 175: the platform halves are in `shared_sources`, `platform_working_set_bytes` is new, and `vk_monitor.hpp` reports the change over a 500 ms interval on the page and over 100 ms at the end of a run (`Proc: 82 %`, `Mem: 607 MB`) | S |
-| Save cross-check, other direction | V1 opens the game's save (run 149) | the game has not opened V1's (`docs/save-cross-check.md`) | unproven | S |
+| Save cross-check, other direction | V1 opens the game's save (run 149) | the game has not opened V1's (`docs/archive/save-cross-check.md`) | unproven | S |
 | `--nocull` on `--stream` | -- | closed 12 December: the loop passed a hard-coded `true` to `draw_full_frame` every frame, which overrode the flag. At rd 32 the pair is now 482 draws against 171 | closed | S |
 
 ## F. The 15 December pass: viewmodel, chat, fly

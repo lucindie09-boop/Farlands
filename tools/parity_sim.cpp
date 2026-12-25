@@ -15,7 +15,7 @@
 // player and the item drops (`world/parity_beyond.hpp`) -- which is why the probe's
 // `--ticks` sets the walk's tick count too.
 //
-// See docs/v1-plan.md for what the two legs together prove and what they leave out.
+// See docs/archive/v1-plan.md for what the two legs together prove and what they leave out.
 
 #include "world/sim_parity.hpp"
 

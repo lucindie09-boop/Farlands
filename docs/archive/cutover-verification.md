@@ -8,7 +8,7 @@ part is, what has been run, and what is still open.
 
 `tools/save_cross_check.py` runs the three checks that need no Godot: the digest is a function of
 the files, V1's round trip on a copy, and V1's own edit surviving. The two directions that need
-the game are written out in `docs/save-cross-check.md`.
+the game are written out in `docs/archive/save-cross-check.md`.
 
 **State: 3 of 3.** Check a passes (two dumps of the fixture are identical). Check b passes: V1
 reads the save and writes it back with the edits, the inventory and the metadata unchanged. Check c

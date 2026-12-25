@@ -114,7 +114,7 @@ def main(argv):
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         from check_docs import doc_files
 
-        paths = doc_files() + ["docs/file_size_plan.md"]
+        paths = doc_files() + ["docs/archive/file_size_plan.md"]
     total = 0
     for path in paths:
         count = process(path, width)

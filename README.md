@@ -27,7 +27,7 @@ cmake --preset release && cmake --build --preset release  # release client
 ```
 
 `bin/vulkan_v1.exe --help`-style flags (`--stream`, `--fly`, `--shot`, `--set`, …) are the
-benchmark and probe surface — [docs/v1-plan.md](docs/v1-plan.md) and
+benchmark and probe surface — [docs/archive/v1-plan.md](docs/archive/v1-plan.md) and
 [docs/archive/v1-runs.md](docs/archive/v1-runs.md) record what each run proved.
 
 ## Controls

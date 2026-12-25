@@ -3,7 +3,7 @@
 The one list of what still differs from the Godot game. A closed item leaves this page; the
 reviews it was cut from are in [archive/v1-gaps.md](archive/v1-gaps.md) and
 [archive/v1-missing.md](archive/v1-missing.md), and every run behind a `closed` verdict is in
-[archive/v1-runs.md](archive/v1-runs.md). `docs/migration-checklist.md` remains the feature map.
+[archive/v1-runs.md](archive/v1-runs.md). [docs/archive/migration-checklist.md](archive/migration-checklist.md) remains the feature map.
 
 Kinds: **substitute** (the rule is ported, V1 draws or does something simpler), **unproven** (code
 exists, no run or picture shows it), **structural** (the engine gave it for free), **leftover**

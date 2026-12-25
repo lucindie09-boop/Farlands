@@ -1,6 +1,6 @@
 # V1's gaps: what still differs from the Godot game, and the plan
 
-`docs/migration-checklist.md` maps every feature of the Godot game to V1, and most of its rows say
+`docs/archive/migration-checklist.md` maps every feature of the Godot game to V1, and most of its rows say
 `done`. A `done` row means the game's own rule is called, not that the picture, the sound or the
 feel is the same: many rows say so in their own note ("flat quads, not the shader", "boxes, not
 `player.glb`", "the preview is ... printed"). Those notes are the gaps. This page collects them in
@@ -96,7 +96,7 @@ already.
 - **A body waking** has never been watched; the sleeping side has (the camera flew away).
 - **The tooltip** has no hover run; its box is a rule with a printed size.
 - **The save cross-check** proves V1's direction only; the other direction needs the Godot build
-  (`docs/save-cross-check.md`).
+  (`docs/archive/save-cross-check.md`).
 - **Phase 6's two Godot-side checks** have not run -- a V1 save opened in the game, and a fresh A/B
   baseline at the current commit. There is no Godot build on this machine: no `Godot*.exe` on any
   disk here, and the project folder is the only Farlands tree. Both wait for a machine that has it.
@@ -276,7 +276,7 @@ several independent files:
 - One agent a file set, disjoint, each told its exclusions; **no `scons`, no test run, no Godot, no
   git** in the agent. One build after the last agent, by the owner of the phase.
 - Every phase ends with `scons gates`, `scons test` and the phase's run -- not with a report.
-- A row in `docs/migration-checklist.md` is updated in the same change as the code, and its note
+- A row in `docs/archive/migration-checklist.md` is updated in the same change as the code, and its note
   must not keep a sentence that says the substitute is still there. This page shrinks as that
   happens; a row leaves it only when its note no longer names a gap.
 - `py -3 tools/check_checklist.py` still checks the map itself; nothing checks this page's length,
@@ -284,8 +284,8 @@ several independent files:
 
 ## What this page is based on
 
-The rows and their notes in `docs/migration-checklist.md`, the "what is next" list in
-`docs/v1-plan.md`, the open items in `docs/archive/cutover-verification.md`, and a read of the V1 files
+The rows and their notes in `docs/archive/migration-checklist.md`, the "what is next" list in
+`docs/archive/v1-plan.md`, the open items in `docs/archive/cutover-verification.md`, and a read of the V1 files
 named above on 12 December. Four claims were checked in code while writing it: the post chain has
 no depth, the UI batch has no rotated quad, the far-hole struct has a demo and no pass, and
 `Audio::play` is called from the edit path and the audio demo and nowhere else -- so no footfall.

@@ -79,7 +79,7 @@ record; the summary is a claim.
   helper that was `static` or in an anonymous namespace becomes `inline` in a named namespace once
   two files share it, and a header does not inherit the includer's `using namespace`. A new `.cpp`
   in the core must be added to `FARLANDS_CORE_SOURCES` in `CMakeLists.txt`; client and test
-  sources are globbed, unless they belong to a fuzz source list or a specific tool target. The recipe and the traps: [docs/file_size_plan.md](docs/file_size_plan.md).
+  sources are globbed, unless they belong to a fuzz source list or a specific tool target. The recipe and the traps: [docs/archive/file_size_plan.md](docs/archive/file_size_plan.md).
 - **Fuzz source lists are engine-free by construction.** The harnesses link a pure core under
   `FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION`, so a source in one may not reach a registry or loader
   behind that define: it links on no machine but the CI runner. A file is in a list because a

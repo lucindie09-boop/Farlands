@@ -73,7 +73,9 @@ inline void hold_console_open() {
     std::fputs("Press Enter to close.\n", stdout);
     std::fflush(stdout);
     char line[8];
-    (void)std::fgets(line, sizeof(line), stdin);
+    // fgets is warn_unused_result; EOF (a piped stdin) means there is nothing
+    // to wait for anyway.
+    if (std::fgets(line, sizeof(line), stdin) == nullptr) return;
 }
 
 } // namespace vk1::detail

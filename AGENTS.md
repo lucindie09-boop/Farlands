@@ -85,8 +85,8 @@ record; the summary is a claim.
   behind that define: it links on no machine but the CI runner. A file is in a list because a
   harness needs it, not because it is nearby.
 - **Engine-free directories** -- `src/ui`, `src/fluids`, `src/pathfinding`, `src/schematic`,
-  `src/worldgen`, `src/lighting` -- build into the test binary and the fuzz harnesses
-  with no engine in the link (`cmake --build --preset debug --target enginefree`).
+  `src/worldgen`, `src/lighting`, `src/engine`, `src/world`, `src/mesh` -- build into the test
+  binary and the fuzz harnesses with no engine in the link (`cmake --build --preset debug --target enginefree`).
 - **`_WIN32` is the only gate for Windows-only code, and standard attributes come first**
   (`[[nodiscard]] inline bool f()`). MSVC accepts the other order and finds `dbghelp.h`; GCC and
   clang reject both, and the Linux jobs run only in CI. `cmake --build --preset debug --target portability` catches these. A strict

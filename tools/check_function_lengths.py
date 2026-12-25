@@ -34,7 +34,6 @@ EXTS = (".cpp", ".hpp")
 # and its entry can go; grow it past the limit and the gate fails. Everything else must
 # fit under MAX_LINES.
 GRANDFATHERED = {
-    "chunk_world.cpp::process_completed_chunks": 475,
     "chunk_generator.cpp::generate_chunk": 425,
     "body_pose_frame.cpp::crowd_frame": 400,
     "mesh_manager_rebuild.cpp::rebuild_rendering_server_mesh": 370,

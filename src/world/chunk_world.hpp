@@ -30,6 +30,7 @@ namespace VoxelEngine {
 
 class MeshManager;
 class LightPropagator;
+struct CompletionDrainState;
 
 class ChunkWorld {
 public:
@@ -235,6 +236,13 @@ private:
     // Tail of process_completed_chunks: cross-boundary vegetation remeshes and
     // the placement-queue prune. Split out so that TU stays under the size cap.
     void drain_cross_boundary_and_prune(int32_t player_cx, int32_t player_cy, int32_t player_cz, int32_t render_distance);
+    // The drain's three stages, one per chunk_world_completion_*.cpp. Each
+    // returns true when it took work (the drain loop continues) and false when
+    // its queue is empty or its per-frame cap is spent.
+    void drain_completed_light_results(CompletionDrainState& drain);
+    bool stage_pending_light(CompletionDrainState& drain);
+    bool stage_pending_dirty(CompletionDrainState& drain);
+    bool stage_pending_install(CompletionDrainState& drain);
 
     MeshManager* mesh_manager = nullptr;
     LightPropagator* light_propagator = nullptr;

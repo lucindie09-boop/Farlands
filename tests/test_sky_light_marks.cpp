@@ -13,15 +13,29 @@
 #include "core/chunk_map.hpp"
 #include "core/chunk_types.hpp"
 #include "lighting/light_propagator.hpp"
-#include "mesh/mesh_manager.hpp"
-#include "mesh_manager_stub.hpp"
+#include "lighting/light_remesh_target.hpp"
 
+#include <array>
 #include <cstring>
 #include <memory>
+#include <vector>
 
 using namespace VoxelEngine;
 
 namespace {
+
+// Records what the pass asks the mesh layer for. The propagator only knows the
+// LightRemeshTarget seam, so a fake is the honest double: no MeshManager, no
+// device, just the two calls under test.
+struct RecordingTarget final : LightRemeshTarget {
+    std::vector<std::array<int32_t, 3>> marks;
+    void mark_chunk_dirty_for_light(int32_t cx, int32_t cy, int32_t cz) override {
+        marks.push_back({cx, cy, cz});
+    }
+    void mark_chunks_dirty_for_light(int32_t cx, int32_t cy, int32_t cz) override {
+        marks.push_back({cx, cy, cz});
+    }
+};
 
 // ChunkRenderData carries engine-typed members the test build never touches, so it
 // is allocated raw and zeroed the way the other light tests do.
@@ -59,14 +73,13 @@ TEST_CASE("a sky write over an all-air band asks for no remesh") {
 
     LightPropagator propagator;
     propagator.set_chunk_map(&map);
-    MeshManager manager;
-    propagator.set_mesh_manager(&manager);
-    mesh_manager_stub::clear_light_marks();
+    RecordingTarget target;
+    propagator.set_mesh_manager(&target);
 
     // Open sky everywhere: the walk has nothing to write, so the wrapper must not
     // call the manager even once.
     CHECK(propagator.scatter_sky_light_region(0, 0, 0) == 0);
-    CHECK(mesh_manager_stub::light_marks().empty());
+    CHECK(target.marks.empty());
 
     // A roof under a live manager: the same pass now writes the dimple and must
     // reach the manager, so an empty list above is a real "nothing to mark".
@@ -78,7 +91,7 @@ TEST_CASE("a sky write over an all-air band asks for no remesh") {
                 centre->set_block(x, 20, z, BlockIDs::STONE);
         centre->propagate_sky_light(nullptr);
     }
-    mesh_manager_stub::clear_light_marks();
+    target.marks.clear();
     CHECK(propagator.scatter_sky_light_region(0, 0, 0) != 0);
-    CHECK_FALSE(mesh_manager_stub::light_marks().empty());
+    CHECK_FALSE(target.marks.empty());
 }

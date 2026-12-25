@@ -22,8 +22,8 @@ terrain streams in around you. The world has a day/night cycle, animated liquids
 lighting and a long draw distance. It is not a story game: the loop is explore, gather, build
 and experiment — and the goblins are real entities with routes, combat and loot, not scenery.
 
-**One minute.** Farlands is a single-player voxel sandbox built on Godot 4 with a custom C++
-engine core. The world is generated from climate and noise: plains, hills and oceans, with
+**One minute.** Farlands is a single-player voxel sandbox built as a standalone Vulkan
+client around a custom C++ engine core. The world is generated from climate and noise: plains, hills and oceans, with
 overhangs and shelves where the terrain gets strange. You can mine and place a large block
 palette, craft tools, carry a 9-slot hotbar and 27-slot inventory, and build with slabs, stairs,
 walls and fences. Water, lava and acid flow with their own rules and can be bucketed and
@@ -41,9 +41,8 @@ single-player only, three event sounds, and one save.
   chunks around the player.
 - **Mode:** single-player, creative-leaning. You can fly and build freely, but health, fall
   damage, drowning and goblins give it a survival edge. There is no hunger or story campaign.
-- **Status:** in active development. The current build is a standalone Vulkan client
-  (`bin/vulkan_v1.exe`); the Godot 4 + C++ GDExtension original is still in the tree as the
-  reference it is ported against.
+- **Status:** in active development. The build is a standalone Vulkan client
+  (`bin/vulkan_v1.exe`) — a custom C++ core with no engine in the link.
 
 ## A tour of the game
 
@@ -183,7 +182,7 @@ animation, told to be a `zombie` and handed its own model.
 7. Kill it and pick up the pebbles, coins or ear it leaves — and whatever it was carrying.
 
 Under the hood the goblin is the proof that entities work: it uses the same fixed-tick body as
-the player, the engine's Godot-free A* planner, data-driven stats and loot, and the same
+the player, the engine's A* path planner, data-driven stats and loot, and the same
 knockback and hurt window. Its loot run reads the world's own dropped-item piles rather than a
 mob-side copy, so what it picks up is what you left there. The numbers and loot are already
 data, so the next mob starts from an entry and a model rather than a copied sheet of
@@ -205,7 +204,7 @@ Farlands is a development build, not a finished game. The honest list:
 
 ## Controls
 
-Both builds share the same bindings; Settings → Controls rebinds any of them.
+Settings → Controls rebinds any of them.
 
 | Key | Action |
 |-----|--------|
@@ -232,14 +231,12 @@ Both builds share the same bindings; Settings → Controls rebinds any of them.
 
 ## For the technical friend
 
-The current build is a standalone Vulkan client; a C++ core does the voxel work with no
-engine in the process, and the Godot 4 + C++ GDExtension original stays in the tree as the
-reference it was ported from. Chunks are
+The build is a standalone Vulkan client; a C++ core does the voxel work with no
+engine in the link. Chunks are
 32x32x32 and palette-compressed, streamed with frustum priority, meshed greedily and reduced
 by distance LOD. Lighting has a sky channel and a coloured block channel. Saves are
 snapshotted under their shard lock and written asynchronously with an atomic replace. Terrain,
-biomes, recipes, loot and mob stats are data-driven JSON. The goblin's routes come from a
-Godot-free A* planner, and its body uses the same fixed 20-tick simulation as the player. The
+biomes, recipes, loot and mob stats are data-driven JSON. The goblin's routes come from an engine-free A* planner, and its body uses the same fixed 20-tick simulation as the player. The
 player's third-person body plays the same punch and place stroke as the first-person hand, so
 the action reads from outside the camera as well. A crowd shares work rather than repeating
 it: goblins chasing one target read a single flow field instead of planning per body, plans are

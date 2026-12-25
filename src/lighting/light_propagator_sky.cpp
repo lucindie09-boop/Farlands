@@ -36,8 +36,8 @@
 #include "core/chunk_data.hpp"
 // The public install entry marks the meshes of what it changed, the same way
 // propagate_block_light_region does -- through LightRemeshTarget, so this file no
-// longer needs the mesh manager to be a complete type. The test build links
-// tests/mesh_manager_stub.cpp, which supplies the two marks the real manager has.
+// longer needs the mesh manager to be a complete type. Tests pass their own
+// LightRemeshTarget fake to observe the marks.
 
 #include <algorithm>
 #include <cstddef>

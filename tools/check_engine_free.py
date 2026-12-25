@@ -2,7 +2,8 @@
 """Keep the directories that build without the engine free of the engine.
 
 `src/ui`, `src/fluids`, `src/pathfinding`, `src/schematic`, `src/worldgen`,
-`src/lighting` and `src/engine` are the tree's engine-free cores: the test binary,
+`src/lighting`, `src/engine`, `src/world` and `src/mesh` are the tree's
+engine-free cores: the test binary,
 the fuzz harnesses and the tools compile them with no Godot in the link.  A `godot::` name
 or a `godot_cpp` include in one of them does not fail where it is written -- the
 extension build has the engine anyway, and MSVC resolves the include -- but it
@@ -36,6 +37,8 @@ DIRS = [
     "src/worldgen",
     "src/lighting",
     "src/engine",
+    "src/world",
+    "src/mesh",
 ]
 EXTS = (".cpp", ".hpp")
 

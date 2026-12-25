@@ -5,10 +5,11 @@ jobs that run on every push.
 
 ## The suite
 
-- **1,365 test cases / 412,375 assertions**, declared across 203 of the 205 `.cpp` files in
+- **1,366 test cases / 412,379 assertions**, declared across 204 of the 205 `.cpp` files in
   `tests/`
-  (`test_main.cpp` is the doctest entry point, `mesh_manager_stub.cpp` supplies link stubs, and
-  both are picked up by the same `tests/*.cpp` glob in `CMakeLists.txt`)
+  (`test_main.cpp` is the doctest entry point, and `src/world` + `src/mesh` link into the suite
+  through `farlands_core`, so ChunkWorld and MeshManager run with no engine; both are picked up
+  by the same `tests/*.cpp` glob in `CMakeLists.txt`)
 - **`test_mesh_resource_release.cpp` pins the free itself**: the three branches that drop a
   chunk's geometry take an injected callback, so the test asserts both handles are freed and
   cleared without a RenderingServer. `test_mesh_builder.cpp` still pins the all-air state that

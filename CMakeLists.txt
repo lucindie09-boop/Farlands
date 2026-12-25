@@ -213,6 +213,39 @@ set(FARLANDS_CORE_SOURCES
     "src/world/parity_beyond_items.cpp"
     "src/world/parity_beyond_mobs.cpp"
     "src/world/parity_beyond_anim.cpp"
+    "src/mesh/mesh_manager.cpp"
+    "src/mesh/mesh_manager_far.cpp"
+    "src/mesh/mesh_manager_lifecycle.cpp"
+    "src/mesh/mesh_manager_pending.cpp"
+    "src/mesh/mesh_manager_rebuild.cpp"
+    "src/mesh/mesh_manager_region_cull.cpp"
+    "src/mesh/mesh_manager_region_spike.cpp"
+    "src/mesh/mesh_manager_region_upload.cpp"
+    "src/mesh/mesh_manager_upload.cpp"
+    "src/mesh/mesh_manager_visibility.cpp"
+    "src/mesh/mesh_manager_worker.cpp"
+    "src/world/block_editor.cpp"
+    "src/world/block_editor_paste.cpp"
+    "src/world/block_editor_raycast.cpp"
+    "src/world/chunk_world.cpp"
+    "src/world/chunk_world_completion.cpp"
+    "src/world/chunk_world_completion_dirty.cpp"
+    "src/world/chunk_world_completion_install.cpp"
+    "src/world/chunk_world_completion_light.cpp"
+    "src/world/chunk_world_edits.cpp"
+    "src/world/chunk_world_generate.cpp"
+    "src/world/chunk_world_persistence.cpp"
+    "src/world/chunk_world_water_wake.cpp"
+    "src/world/install_profile.cpp"
+    "src/world/terrain_cache.cpp"
+    "src/world/terrain_cache_write.cpp"
+    "src/world/world_updater.cpp"
+    "src/world/world_updater_budgets.cpp"
+    "src/world/world_updater_columns.cpp"
+    "src/world/world_updater_generation.cpp"
+    "src/world/world_updater_prefetch.cpp"
+    "src/world/world_updater_streaming.cpp"
+    "src/render/render_device_global.cpp"
 )
 add_library(farlands_core STATIC ${FARLANDS_CORE_SOURCES})
 farlands_enable_warnings(farlands_core)
@@ -426,7 +459,6 @@ if(FARLANDS_BUILD_CLIENT)
              "${CMAKE_SOURCE_DIR}/src/mesh/*.cpp"
              "${CMAKE_SOURCE_DIR}/src/fluids/*.cpp")
         list(APPEND _world_sources
-             "${CMAKE_SOURCE_DIR}/src/render/render_device_global.cpp"
              "${CMAKE_SOURCE_DIR}/src/render/cloud_layer_generation.cpp")
         set(_core_abs "")
         foreach(_c ${FARLANDS_CORE_SOURCES})

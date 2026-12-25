@@ -74,7 +74,7 @@ SKIP_FILES = {"docs/archive/file_size_plan.md"}  # a history, not a description 
 # `res://`, godot resources, asset names) is somebody else's to resolve.
 PATH_EXTS = (
     "cpp", "hpp", "h", "gd", "py", "sh", "json", "md", "tscn", "gdshader",
-    "gdshaderinc", "txt", "cfg", "yml", "yaml", "glb", "png", "gdshaderinc",
+    "gdshaderinc", "txt", "cfg", "yml", "yaml", "glb", "png", "webp", "gdshaderinc",
 )
 # Gitignored paths the docs may still name, because the sentence is about the
 # artifact rather than about a file a reader can open.

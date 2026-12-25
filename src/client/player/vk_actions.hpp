@@ -426,7 +426,7 @@ public:
 
 private:
     [[nodiscard]] static bool in_range(Action action) {
-        return static_cast<int32_t>(action) >= 0 && static_cast<int32_t>(action) < kActionCount;
+        return static_cast<int32_t>(action) < kActionCount;
     }
     [[nodiscard]] static std::string_view trim(std::string_view text) {
         while (!text.empty() && (text.front() == ' ' || text.front() == '\t' || text.front() == '\r')) {

@@ -275,7 +275,11 @@ int32_t item_phase(std::string& out, Region& region, BeyondParityReport& report)
         piles[keeper].count = a.count + b.count;
         apply_shape(piles[keeper], rows);
         rows.flatten();
-        piles.erase(piles.begin() + static_cast<std::ptrdiff_t>(joiner));
+        // Two piles, one survivor: copy the keeper over the joiner and drop the
+        // tail. Written without erase() because GCC 15's -Warray-bounds misreads
+        // the inlined memmove inside vector::erase for a two-element vector.
+        piles[static_cast<size_t>(joiner)] = piles[static_cast<size_t>(keeper)];
+        piles.pop_back();
         ++merges;
     }
     sample("merged");

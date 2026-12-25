@@ -315,8 +315,7 @@ private:
     // survive a power cut; a failure is reported rather than hidden.
 #if !defined(_WIN32)
     [[nodiscard]] static bool sync_parent_directory(const std::string& target) {
-        std::error_code ec;
-        const std::filesystem::path parent = std::filesystem::path(target).parent_path(ec);
+        const std::filesystem::path parent = std::filesystem::path(target).parent_path();
         const std::string dir = parent.empty() ? std::string(".") : parent.string();
         int flags = O_RDONLY;
 #ifdef O_DIRECTORY

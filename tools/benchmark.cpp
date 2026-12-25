@@ -116,7 +116,7 @@ static BenchResult bench_incremental_meshing(int n) {
            pt.get_avg(VoxelEngine::TimerID::GreedyMeshHorizontal),
            pt.get_avg(VoxelEngine::TimerID::GreedyMeshVertical),
            pt.get_avg(VoxelEngine::TimerID::BuildMesh),
-           pt.get_count(VoxelEngine::TimerID::BuildMesh));
+           static_cast<unsigned long long>(pt.get_count(VoxelEngine::TimerID::BuildMesh)));
 
     double avg = perf.get_avg(VoxelEngine::TimerID::BuildMesh);
     printf("  incremental:    avg=%.3f ms  min=%.3f ms  max=%.3f ms  (n=%d, 1-block edit)\n",

@@ -450,13 +450,20 @@ jobs:
           files=$(jq -r '.[].file' build/debug/compile_commands.json | grep -F "$GITHUB_WORKSPACE/src/" | sort -u)
           echo "Checking $(echo "$files" | wc -l) source files"
           echo "$files"
-          # Run clang-tidy and capture output.
+          # Run clang-tidy and capture output, keeping its exit status instead of
+          # masking a crash or compile failure with `|| true`.
+          status=0
           clang-tidy $files -p build/debug --header-filter="^${GITHUB_WORKSPACE}/src/" -quiet \
             -checks=bugprone-*,concurrency-*,performance-*,-bugprone-easily-swappable-parameters,-bugprone-narrowing-conversions,-clang-analyzer-*,-performance-move-const-arg \
-            > clang-tidy-output.txt 2>&1 || true
+            > clang-tidy-output.txt 2>&1 || status=$?
           # Only gate on actual findings in our source code (lines with check annotations).
-          if grep -E 'warning:.*\[' clang-tidy-output.txt; then
+          if grep -E '(warning|error):.*\[' clang-tidy-output.txt; then
             echo "::error::clang-tidy found issues in source files"
+            exit 1
+          fi
+          if [ "$status" -ne 0 ]; then
+            echo "::error::clang-tidy exited with status $status"
+            tail -n 60 clang-tidy-output.txt
             exit 1
           fi
           echo "No findings in project source files"

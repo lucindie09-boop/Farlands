@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -28,6 +29,12 @@
 #include <string_view>
 #include <system_error>
 #include <vector>
+
+#if defined(_WIN32)
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace farlands {
 
@@ -49,10 +56,13 @@ public:
     [[nodiscard]] virtual bool write_bytes(std::string_view path, const void* data, size_t size) = 0;
 
     // A write that is either fully there or not there at all: the bytes go to a
-    // sibling temp file and are renamed over the target. A crash mid-write leaves
-    // the old file intact, which is the property the save format relies on.
+    // sibling temp file, are flushed to disk, and are renamed over the target. A
+    // crash mid-write leaves the old file intact, which is the property the save
+    // format relies on.
     [[nodiscard]] virtual bool atomic_write_text(std::string_view path,
                                                  std::string_view text) = 0;
+    [[nodiscard]] virtual bool atomic_write_bytes(std::string_view path, const void* data,
+                                                  size_t size) = 0;
 
     // A random-access read: the terrain cache serves one chunk out of a
     // multi-megabyte pack, so it must not reload the file to reach an offset. The
@@ -132,11 +142,15 @@ public:
         return out.good();
     }
 
-    [[nodiscard]] bool atomic_write_text(std::string_view path,
-                                         std::string_view text) override {
+    [[nodiscard]] bool atomic_write_bytes(std::string_view path, const void* data,
+                                          size_t size) override {
         const std::string target(path);
         const std::string temp = target + ".tmp";
-        if (!write_text(temp, text)) return false;
+        if (!write_bytes_synced(temp, data, size)) {
+            std::error_code ec;
+            std::filesystem::remove(temp, ec);
+            return false;
+        }
         std::error_code ec;
         std::filesystem::rename(temp, target, ec);
         if (ec) {
@@ -144,6 +158,11 @@ public:
             return false;
         }
         return true;
+    }
+
+    [[nodiscard]] bool atomic_write_text(std::string_view path,
+                                         std::string_view text) override {
+        return atomic_write_bytes(path, text.data(), text.size());
     }
 
     [[nodiscard]] bool read_bytes_at(std::string_view path, uint64_t offset, size_t size,
@@ -260,6 +279,23 @@ public:
     std::vector<std::string> arguments;
 
 private:
+    // Temp-file writer for atomic writes: close success is not enough after a
+    // power loss, so the OS is asked to flush the bytes before the rename.
+    [[nodiscard]] static bool write_bytes_synced(const std::string& path, const void* data,
+                                                 size_t size) {
+        std::FILE* file = std::fopen(path.c_str(), "wb");
+        if (file == nullptr) return false;
+        bool ok = size == 0 || std::fwrite(data, 1, size, file) == size;
+        if (ok && std::fflush(file) != 0) ok = false;
+#if defined(_WIN32)
+        if (ok && _commit(_fileno(file)) != 0) ok = false;
+#else
+        if (ok && ::fsync(::fileno(file)) != 0) ok = false;
+#endif
+        if (std::fclose(file) != 0) ok = false;
+        return ok;
+    }
+
     static const std::chrono::steady_clock::time_point& epoch() {
         static const std::chrono::steady_clock::time_point start =
             std::chrono::steady_clock::now();

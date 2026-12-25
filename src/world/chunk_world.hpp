@@ -146,11 +146,11 @@ public:
     void save_edit_map_to_disk(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z, const EditMap& edit_map);
 
     // World metadata (seed, terrain params, version)
-    void save_world_metadata(const TerrainParams& params);
+    [[nodiscard]] bool save_world_metadata(const TerrainParams& params);
     bool load_world_metadata(TerrainParams& out_params, int32_t& out_version);
     
     // Inventory persistence
-    void save_inventory(const Inventory& inventory);
+    [[nodiscard]] bool save_inventory(const Inventory& inventory);
     bool load_inventory(Inventory& inventory);
     bool world_metadata_exists() const;
 

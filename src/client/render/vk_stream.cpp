@@ -168,9 +168,7 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance,
     // load_world_metadata ends in set_biome_size(params.biome_size): the save's value wins
     // over the scene's 0.25 and the scales derive from it. Re-derive under the current one.
     set_biome_size(s.worldgen.terrain, s.worldgen.terrain.biome_size);
-    if (!s.had_save) {
-        s.world.save_world_metadata(s.worldgen.terrain);
-    }
+    if (!s.had_save && !s.world.save_world_metadata(s.worldgen.terrain)) std::fprintf(stderr, "[v1] save: world.meta write failed\n");
     s.updater.set_terrain_params(s.worldgen.terrain);
     s.updater.set_biome_config(s.worldgen.biomes);
     s.updater.set_vegetation_config(s.worldgen.vegetation);
@@ -430,8 +428,8 @@ void StreamedWorld::save_state(const VoxelEngine::Inventory& inventory) {
     // so this is the only place a run's edits reach the disk at all.
     const size_t edit_maps = s.world.get_chunk_edit_maps().size();
     s.world.flush_dirty_chunks(true, 5.0);
-    s.world.save_world_metadata(s.worldgen.terrain);
-    s.world.save_inventory(inventory);
+    if (!s.world.save_world_metadata(s.worldgen.terrain)) std::fprintf(stderr, "[v1] save: world.meta write failed\n");
+    if (!s.world.save_inventory(inventory)) std::fprintf(stderr, "[v1] save: inventory write failed\n");
     // Counted, not assumed: a flush that wrote nothing and one that wrote a chunk both look
     // like a quiet exit otherwise, and the difference is the whole point of the step.
     size_t files = 0;

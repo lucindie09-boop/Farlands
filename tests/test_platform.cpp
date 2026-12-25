@@ -82,6 +82,34 @@ TEST_CASE("platform: an atomic write replaces the file and leaves no temp behind
     purge(root);
 }
 
+TEST_CASE("platform: an atomic byte write replaces the file and leaves no temp behind") {
+    const std::filesystem::path root = temp_root("atomic_bytes");
+    Platform& fs = active_platform();
+    const std::string path = (root / "save.bin").string();
+    const std::vector<uint8_t> first{0, 1, 2, 255};
+    const std::vector<uint8_t> second{9, 8, 7};
+
+    CHECK(fs.atomic_write_bytes(path, first.data(), first.size()));
+    CHECK(fs.atomic_write_bytes(path, second.data(), second.size()));
+
+    std::vector<uint8_t> read;
+    CHECK(fs.read_bytes(path, read));
+    CHECK(read == second);
+
+    std::vector<std::string> entries;
+    CHECK(fs.list_directory(root.string(), entries));
+    CHECK(entries.size() == 1);
+    CHECK(entries[0] == "save.bin");
+
+    // A failed atomic write leaves no half-written temp beside the target.
+    CHECK_FALSE(fs.atomic_write_bytes((root / "missing" / "save.bin").string(), second.data(),
+                                      second.size()));
+    CHECK(fs.list_directory(root.string(), entries));
+    CHECK(entries.size() == 1);
+
+    purge(root);
+}
+
 TEST_CASE("platform: directories list sorted and report their own stat") {
     const std::filesystem::path root = temp_root("dirs");
     Platform& fs = active_platform();

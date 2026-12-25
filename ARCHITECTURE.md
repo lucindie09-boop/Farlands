@@ -91,7 +91,8 @@ Looking for something else: [which document answers which question](docs/README.
 ### Frame Pipeline
 
 Every frame the main thread walks a wall-clock-budgeted pipeline that turns a missing chunk into
-on-GPU geometry (Godot `_process` → `VoxelEngineController` → `WorldUpdater::update`). Heavy
+on-GPU geometry (V1's `GameSession::update` → `StreamedWorld::tick` → `WorldUpdater::update` —
+`src/client/render/vk_scene_session_loop.cpp`, `src/client/render/vk_stream.cpp`). Heavy
 stages are handed to the shared worker pool; the `ChunkScheduler` queues between stages decouple
 them, so a slow worker never blocks a frame.
 
@@ -126,7 +127,7 @@ them, so a slow worker never blocks a frame.
    STAGE 4 · UPLOAD ── runs on MAIN thread
      MeshManager::process_completed_meshes       (budgeted)
        · nearest-first poll (stale epoch completions dropped)
-       · vertex/light arrays → RenderingServer → GPU
+       · vertex/light arrays → Vulkan upload (`src/client/render/vk_render_device.cpp`) → GPU
 ```
 
 Async persistence shares the same pool: the main thread snapshots dirty chunks on a 5s timer and
@@ -178,12 +179,19 @@ workers.
   superseded worker aborts at its gate (checked under `file_access_mutex`) instead of clobbering
   newer data. An epoch gate additionally drops stale saves after a world reset. This guarantees
   the newest state is always the last one written, with at most one live write per chunk file.
-- **Flush on quit**: `ChunkManager::_exit_tree()` calls `flush_dirty_chunks(true, 5.0)`, which
-  blocks until all outstanding saves finish so recent edits are never lost on exit.
-- **Inventory persistence**: `Inventory` serializes to `user://chunks/inventory.bin` (magic
-  `INVE`, version 1, hotbar + 27 main slots + selected slot). `PlayerController::_exit_tree()`
-  saves it while nodes are still alive (the destructor's tree lookups always failed at
-  teardown).
+- **Flush on quit**: V1's quit path is `StreamedWorld::save_state` (`src/client/render/vk_stream.cpp`):
+  it calls `flush_dirty_chunks(true, 5.0)`, which blocks until all outstanding saves finish so
+  recent edits are never lost on exit, then writes the world metadata and inventory.
+- **Inventory and world-metadata persistence**: `Inventory` serializes to
+  `user://chunks/inventory.bin` (magic `INVE`, version 1, hotbar + 27 main slots + selected slot),
+  and `TerrainParams` to `user://chunks/world.meta`. Both `ChunkWorld::save_world_metadata` and
+  `ChunkWorld::save_inventory` (`src/world/chunk_world_persistence.cpp`) share one helper over
+  `Platform::atomic_write_bytes` (`src/core/platform.hpp`): write a temporary file, flush it to
+  disk, then rename over the target (removing the temporary on failure). Failures are logged at
+  error level and returned as `false`; `StreamedWorld::save_state` checks both calls and reports
+  a failed write rather than ignoring it. The same atomic writer backs `atomic_write_text` for
+  text saves (`v1_settings.cfg`, `v1_controls.cfg`). On startup, `StreamedWorld::start` loads
+  `world.meta` if present and writes one when the world has none.
 - **Cross-chunk writes**: `apply_pending_placements()` marks the receiving chunk dirty, so
   deferred vegetation canopy writes to a neighbor chunk are persisted by the next flush.
 
@@ -405,7 +413,9 @@ The full write-up, measurements included: [docs/streaming.md](docs/streaming.md)
   rim slopes and a waterfall's sides reach the cell boundary), which is why liquids are excluded
   from the greedy and per-AABB emitters — one merged quad carries one top height, and that is
   what used to render every pool as a stepped box
-- Emissive textures: second `Texture2DArray` for per-face glow maps
+- `TextureArray` uploads one layer per value a chunk vertex's texture byte can hold, including
+  the block art's own liquid still layers (`src/client/render/vk_texture.cpp`); the same
+  array's per-face glow data supplies the emissive pass
 - Far regions: LOD-reduced chunk meshes merged into region instances (`far_regions`,
   `far_mesh_cache` in `mesh_manager.*`/`chunk_render_data.hpp`) so the coarse ring costs a
   handful of draw calls
@@ -441,38 +451,30 @@ The full write-up, measurements included: [docs/streaming.md](docs/streaming.md)
   last frame to **index 1**, not 0: index 0 already played as the last frame, so wrapping to it
   would hold the image for two frame times. The lab does that in `_advance()`, and sub-frames
   after the last one blend towards index 1 for the same reason
-- `LiquidTextureGen` (static binding) is the GDScript face: settings travel as a Dictionary
-  whose keys are the field names, `default_settings(style, resolution)` returns a complete one,
-  `describe()` echoes the clamped values the generator would really use, and `generate_strip()`
-  returns the `Image`
-- Live preview writes frames into the world's texture-array layer
-  (`ChunkManager::push_texture_frame` → `Texture2DArray::update_layer`), which is why
-  `TextureArrayGenerator::find_texture_layer()` exists separately from `get_texture_index()`:
-  the latter answers 0 for "unknown", i.e. the fallback layer, so a writer using it would
-  repaint stone. A GPU-compressed array cannot take a raw RGBA frame, so the lab rebuilds
-  uncompressed for the duration of the preview and restores the user's setting afterwards
-- `ChunkManager::fit_texture_frame()` is the verifiable half of that path (RGBA8, snapped to the
-  array's resolution, mipmaps matched to the generator's flag). `get_texture_layer_image()` is
-  best effort: Godot 4.7's `TextureLayered::get_layer_data()` answers null even for an array
-  built in the same process, so nothing depends on it
-- **It runs in the world, not only in the tool.** `liquid_animator.cpp` (autoload) plays each
-  liquid's strip into its texture-array layer whenever the game is running:
-  `user://liquids/<liquid>.json` if the Lab bound one, else the built-in preset, regenerated in
-  C++ from those settings (deterministic, so the JSON is the whole source and the saved PNG is
-  never read). Frames advance every `frame_time` ticks with the panel's rule (a looping strip
-  wraps to index 1). Compression is off for the session while it animates, the Lab's Live pauses
-  it per liquid, and `get_status()` exposes source/frames/frame/pushed per liquid, which is what
-  a probe can hold to account. A liquid's still texture is baked from its own preset by
-  `tools/bake_liquid_textures.gd` — needed, because no PNG means no layer to write into
+- `LiquidTextureGen`'s V1 replacement is the pure generator itself
+  (`src/render/liquid_texture.hpp` + `liquid_texture_settings.hpp`): settings live in a C++
+  `Settings` struct, `clamped()` brings them into range, `style_settings(style, resolution)`
+  returns the built-in presets, and `generate()` returns a `Strip` of frames. The Liquid Texture
+  Lab screen (`src/client/makers/vk_liquid_screen*.cpp`, laid out from
+  `src/ui/liquid_lab_panel.hpp` and `src/render/liquid_lab_state.hpp`) edits those settings,
+  previews the strip and saves `.rgba` + `.json` under `user://liquids` (V1's `.rgba` substitute
+  for the old `.png`). Its Live row reports from width rather than pushing into a world layer:
+  V1's liquid layer is the static atlas row, documented in [docs/v1-open.md](docs/v1-open.md)
+- **The world animates its liquid layers in place.** `src/client/makers/vk_liquid_frames.cpp`
+  finds the water, lava and acid layers in the block texture array, generates each strip from
+  the same built-in preset (`liquid::style_settings`), steps playback through
+  `liquid::Animator` (`src/render/liquid_animation.hpp`, advancing the looping seam from the
+  last frame to index 1), and writes only changed frames through `TextureArray::write_layer`,
+  which rebuilds mips and encodes for the array's format. No PNG is read at run time and the
+  image is not recreated; a still frame is generated with the array
 - `tests/test_liquid_texture.cpp` covers the automaton (kernel wrapping, torus translation
   equivariance, flattening, scroll translation, determinism, interpolation, grain,
-  posterization, clamping, ramp calibration); `probes/probe_liquid_lab.gd` drives the real
-  tool against the real world and the real texture array, and `probes/probe_lava_acid.gd`
-  drives the animator (frames landing, the compression refusal, the Lab's Bind handoff) plus
-  lava's and acid's blocks, buckets and floods
+  posterization, clamping, ramp calibration); `--liquid-lab-demo` (`src/client/probes/vk_liquid_lab_demo.cpp`)
+  drives the lab's rows and saved files headless without a window, and the V1 run exercises
+  the world liquid frames in place
 
 ### Block file import (`src/schematic/`)
-- **The file formats are read, never written, and decoded without Godot or a compression
+- **The file formats are read, never written, and decoded without an engine runtime or a compression
   library.** There are two families, and both decode into one shape: the *classic* file
   (`.schematic`, and `.nbt` in the same style) is a numbered-id build, and the *palette* file
   (`.schem`, the newer format) names its states and stores one base-128 varint index per cell —
@@ -509,7 +511,7 @@ The full write-up, measurements included: [docs/streaming.md](docs/streaming.md)
   of stays Unknown and is reported rather than guessed at. Rows share orientation conventions
   through named `variant_sets` with a `{family}` placeholder, so the eight stair orientations
   are written once and each stair material is one line
-- **The table is read by `minimal_json.hpp/cpp`, not `godot::JSON`.** The table has to load in
+- **The table is read by `minimal_json.hpp/cpp`, not an engine JSON parser.** The table has to load in
   `bin/schematic_report` and in the test binary, neither of which has an engine runtime, so the
   reader is ours and is the same code in all three places. It accepts the JSON subset a data
   file uses and refuses the rest with the byte offset (trailing commas, comments, bare keys,
@@ -554,25 +556,20 @@ The full write-up, measurements included: [docs/streaming.md](docs/streaming.md)
   `BlockEditor::place_block`, which refuses any cell where the old and new blocks are both
   non-air and would therefore drop every cell of a build that overlaps terrain. **A cell whose
   chunk is not resident is not skipped: the writer returns it and the controller retries.**
-  `VoxelEngineController` turns those cells into a job that requests their chunks urgently
-  (ahead of the streaming sweep, which would never generate the sky above a build), pins them
-  against the unload pass, and re-runs the write every frame until nothing is left, 16 chunks in
-  flight and 30 s at a time — a build bigger than the streaming frontier is a pause, not a
-  partly-placed building. The written/not-yet-written split comes back FROM the writer rather
-  than being re-derived from the chunk map, because a chunk can arrive mid-write and a cell the
-  writer had already given up on would then look resident and be dropped for good. Undo is
-  symmetric: it reports `cells` (restored), `unchanged` (the world already has the pre-paste
-  block — it can be regenerated, so this is an outcome, not a failure), `out_of_bounds` and
-  `unloaded`, which add up to what the paste wrote, and it keeps the record narrowed to the
-  cells it could not reach so a second `/paste undo` finishes the job.
-  `ChunkManager.inspect_schematic` is the read-only half (decode + plan, no write) and is what a
-  preview or a size query uses; `/paste` is the chat command over the writing half
+  `BlockEditor::apply_paste` and its cell retry/undo bookkeeping live in
+  `src/world/block_editor_paste.cpp`; the V1 driver's `/paste` path (`src/client/player/vk_paste.cpp`)
+  loads the palette once, anchors the plan on the aimed cell, runs `paste_at_cell`/`paste_into`
+  and `paste_undo`, lists files, and scripts `--paste` and `--schematic` probes. The read-only
+  preview is the plan's counters and volume (V1 has no ghost mesh, so it prints the numbers and
+  draws a box outline for a pending plan)
 
 ## Collision
 
 - Binary-search AABB approach (3D DDA variant was tried and reverted)
-- Custom voxel collision queries chunk map directly instead of Godot physics nodes
-- Player collision via `ChunkManager::resolve_voxel_collision()`
+- Custom voxel collision queries chunk map directly (`CollisionResolver`), with no scene-graph
+  physics bodies in the link
+- Player collision via `CollisionResolver` (the body's AABB queries the chunk map through
+  its locked accessors)
 - **Step-up**: tests the player's full body AABB raised by `step_height`, then re-resolves
   horizontally and only accepts the step if it travels further than not stepping. (The old
   `[feet, feet+step_height)` headroom probe always contained the obstruction being stepped onto
@@ -580,7 +577,7 @@ The full write-up, measurements included: [docs/streaming.md](docs/streaming.md)
 
 ## Player Controller
 
-Two layers mirroring the ChunkManager/VoxelEngineController pattern:
+Two layers: the shared simulation and the V1 client body:
 
 - **`VoxelEngine::PlayerSim`** (`src/engine/player_controller.*`) — pure, deterministic
   fixed-timestep simulation (20 ticks/s, velocities in blocks/tick). Vanilla-accurate ordering
@@ -605,153 +602,136 @@ Two layers mirroring the ChunkManager/VoxelEngineController pattern:
   damage
   from a `contact_damage` block the body AABB overlaps
   (`CollisionResolver::contact_damage_for_aabb`).
-- **`PlayerController`** (`src/godot_bindings/player_controller.*`) — Godot `Node3D` scene node
-  registered via ClassDB (used directly by `Main.tscn`). Polls input, drives the tick
-  accumulator from `_process(delta)`, handles mouse look (pitch clamped ±90°), fly mode
-  (`fly_speed`), camera eye-height smoothing, raycast-based break/place, block selection (keys
-  1–9), and the **F5 three-view camera cycle** (`third_person_view_` 0/1/2: first person →
-  behind → in front). Left-click punches the K-key pose-clone dummy when it's under the
-  crosshair (`try_punch_dummy`, 3.0-block reach, vanilla 1.8.8 knockback with sprint bonus +
-  10-tick hurt-resistance gate; mining is suppressed while the dummy blocks the aim). After
-  ticking it consumes the resolved damage events (`consume_damage_events`) into a clamped
-  `health` property (0–20 half-hearts, `get_health`/`set_health` bindings), emits a
-  `damaged(amount)` signal for each registered hit (the amount is post-reduction,
-  pre-absorption,
-  so a hit the yellow buffer fully soaked still reports its weight), and leans the camera — a
-  14° lean (`hurt_lean_angle`, shaped by `sin(f^4·π)`) that is zero the instant the hit lands,
-  peaks partway through the window and settles back, aimed back toward the hit
-  (`hurt_lean_view`: toward the attacker, a sideways roll for a fall or drown), sampled forward
-  between sim ticks (`get_render_hurt_anim_ticks`) so it ramps at the render rate — no 20 Hz
-  staircase and no one-tick delay.
-  A `difficulty` property (0–3, normal by
-  default) is pushed into the sim's `DamageInputs` as the chain's first stage.
-- **Third-person camera & aiming** — The back/front cameras sit on the player's look ray at
-  `kThirdPersonOffset` (4.0) blocks and are pulled in before any solid block by
-  `camera_clear_distance` (0.25-block samples through `CollisionResolver::is_solid_at`, min
-  0.25) so they never clip terrain. The camera rotation is the player's look rotation directly
-  (front view mirrors: `(−pitch, π)`) rather than an aim-at-player direction — aim-derived
-  rotations locked up near vertical, where the horizontal component of the aim vector vanishes.
-  Block targeting is view-independent: the bound `get_aim_origin()`/`get_aim_direction()` cast
-  from the player's eye along the look ray (vanilla's eye-ray trace), and
-  `ChunkManager::raycast_from_camera` prefers them over the camera (falling back for scenes
-  without a controller), so first/back/front views always aim at the same block and the
-  crosshair/outline agree.
-- **Third-person body & head look** — The visual body is reparented under a runtime
-  **`ModelPivot`** wrapper in `_ready` so it can lag behind the look: the torso eases toward the
-  horizontal travel direction at 0.3 of the gap per 20 Hz tick (moving, including midair) and
-  holds while standing, clamped so the head can lead the body by at most ±35° (`kBodyMaxYaw`)
-  before dragging it — vanilla's body-yaw model. The native `PlayerModel`'s head look points
-  the `head` mesh at the player's **aim** (controller world yaw + pitch), never the camera — the
-  front-view camera is yaw-flipped 180°, so camera-tracking spun the head around. The model's
-  x/z is centered on the player (head rotation axis on the eye axis), and the glb node pivots
-  are baked onto the true joints (see `tools/rebake_player_pivots.py`), so the head tilts around
-  the neck like `vanilla model`.
-- **Health integration** — `healthbar.cpp` renders 10 hearts (`heart_full.png` / `heart_half.png`
-  / `heart_empty.png`, 9×9 art) above the hotbar's left edge. Each heart is its own 9 units on
-  an 8-unit pitch, so neighbours share their outline column and the row spans 81 units; it is
-  laid out through `UIScale`'s helpers
-  and drawn NEAREST like the rest of the HUD. It polls `get_health()` each frame and redraws
-  only on change.
-  Damage shatters the heart it takes red off: the texels red in the old state and not in the new
-  one are read off the art, and each leaves as a shard of its own, drawn at its texel's own size
-  and place, thrown up and outward from the heart's middle, then dropped by hard gravity — the
-  motion itself is the native `UIShatter` (`src/godot_bindings/ui_shatter.cpp`), shared with any
-  other surface whose art comes apart.
-  See [docs/gui-notes.md](docs/gui-notes.md) and `probes/probe_heart_shatter.gd`, which reads
-  the
-  fall back out of the frames.
-- **Air bar** — `airbar.cpp` draws ten bubbles (`bubble.png`, 9×9, generated by
-  `tools/make_gui_textures.py`) above the hotbar's right edge, mirroring the hearts: the same
-  9-unit sprite on an 8-unit pitch, right-aligned within the hotbar's 81-unit row, on the
-  hearts'
-  baseline. It is drawn only while `get_air()` is below `get_max_air()` (the eye under a liquid;
-  a full breath shows no row), each bubble covering one tenth of the maximum, and a depleted
-  slot
-  is the same art under a dark modulate rather than a second sprite.
-- **Death & respawn** — `set_health` hitting 0 calls `die()`: a `dead_` flag freezes
-  `_process`/`_input` (movement, look, break/place, hotbar keys), `update_mouse_mode()` releases
-  the cursor, and the `died` signal fires. `respawn()` restores full health, teleports to the
-  spawn point captured in `_ready` (via `teleport_to`, clearing fall state), and emits
-  `respawned`. `death_screen.cpp` (HUD overlay) listens to both signals and shows/hides a "You
-  died!" + Respawn button screen; the button calls `respawn()`. Inventory is kept on death.
-- **Inventory integration** — `PlayerController` owns a `VoxelEngine::Inventory` (9 hotbar + 27
-  main slots, 64 stack limit). Breaking a block collects it only if `can_add_block` succeeds;
-  placing consumes from the selected hotbar slot. Hotbar/inventory state is exposed to GDScript
-  via ClassDB bindings (`get_hotbar_slot_block_id`, `set_inventory_slot`, `select_hotbar_slot`,
-  etc.) and rendered by the native `Hotbar` / `inventory.cpp` `Control` overlays (E toggles, mouse
-  wheel cycles the hotbar, click-to-hold/drag-drop stack movement). The inventory UI uses
-  isometric 3D block icons (300×300) rendered by `BlockIconRenderer` at vanilla's dimetric angle
-  (45° yaw, 30° pitch) with support for custom block shapes (slabs, stairs, walls, poles) built
-  from `data/block_shapes.json` selection boxes. Icons are pre-rendered asynchronously at
-  startup and cached for performance.
-- **Crafting integration** — `RecipeBook` (`src/core/crafting.*`) loads recipes from
-  `data/recipes.json` in `load_world_configs()` and is exposed through two ClassDB bindings:
-  `match_recipe(grid_ids, grid_counts)` previews the output slot (gated on ingredient
-  availability so the preview disappears once the grid runs dry), and
-  `craft_recipe(grid_ids, grid_counts)` atomically verifies + deducts the grid and returns the
-  new counts plus the result. The grid dimension comes from the cell count (4 → 2×2, 9 → 3×3),
-  so both the inventory's 2×2 grid (`inventory.cpp`) and the crafting table's 3×3 grid
-  (`crafting_table_menu.cpp`) use the same RecipeBook; both live GUI-side and persist across
-  open/close. Crafting-area geometry is measured from the color-coded slot pixels in the atlas
-  (`#7e7d7e` inputs, `#7e7d7f` output vs. `#7e7d7d` regular slots).
-- **Chat integration** — `PlayerController` provides chat state management (`set_chat_open`,
-  `is_chat_open`) and inventory clearing (`clear_inventory`). The chat system (`chat.cpp`)
-  features advanced autocomplete with ghost text suggestions, tab cycling, and parameter hints.
-- **Lifecycle hooks** — `PlayerController::_ready()` caches the `ChunkManager` pointer (no
-  per-call tree lookups) and loads the saved inventory; `_exit_tree()` saves the inventory while
-  every node is still allocated, guarded by `inventory_saved_` so the destructor's fallback save
-  is a no-op.
-- **Viewmodel & animation** — First-person hand + held item/block live in the native
-  `Viewmodel` node (`src/godot_bindings/viewmodel*.cpp`, child of `Camera3D`, eye space); the
-  per-frame math and mesh geometry are native helpers beside it.
-  `ViewmodelPose` (`src/core/viewmodel_math.*`) owns the walk bob (`step_walk_bob`), mouse sway
-  (`step_sway`), punch/place swing + equip pose (`compute_swing_pose`), held item/block swing
-  transform (`compute_swing_transform`), and `smoothstep_01`. `ViewmodelMeshes`
-  (`src/core/viewmodel_meshes.*`) builds the held-block cube, shaped-block selection boxes, and
-  extruded-sprite item meshes (also reused by `BlockBreakOverlay`, `block_preview.cpp`, and
-  the block gallery). The punch (0.225s) drives an arm depth curve reshaped by a cubic
-  smoothstep plus a two-sided circular arc sweep; it **loops while breaking**
-  (`get_break_state()["active"]`) and is gated on captured mouse so UI clicks never swing. A
-  separate weaker **place animation** (75% endpoint) fires only on the C++ `block_placed` signal
-  (verified land + inventory consumed). Walk bobbing (`_walk_dist*PI*0.6`) uses a `_bob`
-  envelope that decays to zero when airborne, driven by the `PlayerController::is_on_floor()`
-  binding (wraps `sim_.is_on_floor()`). Peak pose constants (`PEAK_ROT`/`PEAK_POS`, etc.) stay
-  in the node and are passed in as Vector3 pairs so they remain the single source of truth.
-- **Block break progress** — `update_break_progress` accumulates `delta * tool_speed / hardness`
-  while LMB is held on the raycast target, where `tool_speed` comes from
-  `mining_speed_multiplier()` (`src/core/mining.hpp`) against the block's
-  `preferred_tool`/`min_tier` (plus a `hammer` against any block carrying a `crush_result`);
-  releasing LMB or losing the target resets `break_progress_`/`break_target_valid_` (so the
-  crack and looping punch stop). `get_break_state()` exposes `{active, x/y/z, stage 0-9}` to
-  `BlockBreakOverlay` (`src/godot_bindings/block_break_overlay.cpp`), which draws one crack cube
-  per selection box of the block's
-  RESOLVED shape (`get_selection_boxes_at`, so a slab, stair or fence cracks on its own
-  geometry and the boxes follow a world-dependent shape) and rebuilds only when the set
-  changes. The same pass resolves the drop through `resolve_block_drop()`, so
-  the inventory gate and `break_block()` agree on what a break yields.
+- **`PlayerBody`** (`src/client/player/vk_player.hpp/cpp`) — V1's body: builds a
+  `PlayerInput` from the action map (`src/client/player/vk_actions.hpp`), ticks the shared
+  `PlayerSim` against the world's `CollisionResolver`, and writes the interpolated eye into the
+  `Camera`. It handles grounded spawning (`spawn_on_ground` scans down from `WORLD_HEIGHT_Y` and
+  waits until the standing box is clear), `/tp` (`teleport`), fly mode (`F` toggles `set_fly`;
+  the body itself flies), health and air state, the `dead()` input gate, respawn at the recorded
+  spawn point, and the run's summary output. `drive` selects the keyboard or scripted
+  `--player-demo` path; a screen owning input sets `DriveOptions.ui_open` so the wish and held
+  flags stay clear while gravity still finishes. Mouse look is
+  `src/client/player/vk_look.cpp` + `src/client/render/vk_camera.cpp`. Manual hits pass through
+  `core/mob_hurt.hpp`'s hurt window and `engine/player_damage.hpp`'s reduction chain
+  (`PlayerBody::hurt`), with armor points (`set_armor_points`); `mob_hit` adds
+  `PlayerSim::shove` away from the attacker when a hit lands. Each sim tick's environmental
+  damage (`consume_damage_events`) lowers health the same way.
+- **Third-person camera & aiming** — `apply_third_person` (`src/client/render/vk_camera.cpp`)
+  places the camera 4.0 blocks behind (view 1) or in front (view 2) along the look ray, sampling
+  every 0.25 blocks through `BlockEditor::query_block` and pulling in to 0.25 before a non-air
+  cell. View 2 flips the drawn basis (`view_flipped`) without moving the aim: `camera_forward`
+  always returns the eye-ray direction, and `aim_at_blocks` (`src/client/player/vk_edit.cpp`)
+  casts from the eye along it through `BlockEditor::raycast_from_ray`. The crosshair, selection
+  outline and edit therefore agree in every view. A hit's lean is a camera-frame 3×3
+  (`Camera::lean`, from `hurt_lean_view`) applied only to the drawn basis. F5 cycles
+  first/behind/front through `cycle_third_person`.
+- **Third-person body & head look** — `ThirdPersonBody`
+  (`src/client/player/vk_player_body.hpp` + `_geometry.cpp` / `_motion.cpp` / `_skin.cpp` /
+  `_strike.cpp`, baked data in `src/render/player_model.hpp` and `player_animations.hpp`) draws
+  `assets/models/player.glb`'s six-box rig with its walk/idle clips and impact lean, textured
+  from the active 64×64 skin atlas. Its travel-facing yaw uses the shared `engine/body_yaw.hpp`
+  rule, the head pitches with the aim, and the hands carry the selected block and offhand
+  (`set_held` / `set_offhand`) plus the inspect pose. The strike's curve and angles live in
+  `vk_player_body_strike.hpp`; the body is visible only outside first person.
+- **Health & air rows** — `Hud::draw_vitals` (`src/client/ui/vk_hud.cpp`) draws both rows through
+  the pure layout in `src/ui/vitals_bar.hpp`: ten 9-texel hearts on an 8-unit pitch above the
+  hotbar's left edge (`heart_full.png` / `heart_half.png` / `heart_empty.png`) and ten bubbles
+  (`bubble.png`) right-aligned above the bar while breath is below maximum. Health is in
+  half-hearts (0–20), air in ticks (0–300); a depleted bubble uses the same art under a dark
+  modulate. When health drops, `HudEffects::shatter_hearts` (`src/client/ui/vk_hud_hurt.cpp`)
+  takes the red texels freed between the old and new heart states and throws them as shards
+  under `src/ui/shatter_motion.hpp`'s physics. The HUD updates its own hurt window and health
+  edge from the body each frame, driven by the shared `PlayerEvents` (`damaged`, `died`,
+  `respawned`) in `vk_scene_hand.cpp`.
+- **Hurt overlay** — `src/client/ui/vk_hud_hurt.cpp` draws the tinted edge with HUD quads (the
+  middle wash plus 48 inward bands), reading the body's hurt-window amount through
+  `Hud::set_hurt`; the beat and flash arithmetic is `src/ui/hurt_beat.hpp`. A hit flashes the
+  edge and low health (two hearts or fewer) runs a two-thump heartbeat that speeds up toward
+  zero. The overlay draws under the death sheet and takes no input.
+- **Death & respawn** — `HudEffects::set_dead` (`src/client/ui/vk_hud_death.cpp`,
+  `vk_hud.hpp`) shows a dark red sheet, `You died!` and one Respawn button; clicking it (or
+  Enter) latches a respawn request that the session loop (`vk_scene_session_loop.cpp`) hands to
+  `PlayerBody::respawn()`. `PlayerBody::respawn` restores full health, teleports back to its
+  recorded spawn point with zero velocity, and increments its respawn counter; inventory is kept
+  on death. While dead, `PlayerBody::step_with_input` stops walking and the HUD's
+  `screen_open()` keeps world input gated; the cursor is unlocked for the button.
+- **Inventory integration** — `GameSession` owns the `VoxelEngine::Inventory` (9 hotbar + 27 main
+  slots, 64 stack limit), seeded by `Hud::seed` when no save exists. `Hud::handle_keys` routes the
+  digits to the selected slot; `Hud` draws the hotbar and the held item's name from
+  `src/client/ui/vk_hud.cpp` / `vk_hud_inventory.cpp`, laid out by
+  `src/ui/inventory_layout.hpp`. The 36-slot pack and 2×2 grid live in `HudScreens`
+  (`src/client/ui/vk_hud_screens.hpp`): E toggles the inventory, the pointer moves stacks by
+  click/drag/drop (`vk_hud_inventory_input.cpp`), shift-quick-moves stacks
+  (`vk_hud_shift.cpp`, rules in `src/ui/inventory_quick_move.hpp`), and double-click gathers
+  matching stacks. Isometric block icons are built by `src/client/ui/vk_hud_icon.cpp` from
+  `src/ui/block_icon_art.hpp` and `data/block_shapes.json` selection boxes. The screen's
+  vignette and shadow come from `src/ui/inventory_effects.hpp` /
+  `vk_hud_inventory_effects.cpp`.
+- **Crafting integration** — `RecipeBook` (`src/core/crafting.hpp/cpp`) loads
+  `data/recipes.json` in `HudScreens::load` and drives both the 2×2 grid and the 3×3 crafting
+  table screen. `HudScreens` (`vk_hud_crafting.cpp`, `vk_hud_crafting_input.cpp`) renders the
+  recipe preview gated on the grid's contents, takes output into the cursor (`take_output` /
+  `table_take_output`), supports shift-craft-all, quick-move and wheel transfers; the cell
+  model is `src/ui/craft_cells.hpp`, the table geometry `src/ui/crafting_table_layout.hpp`.
+  Recipes name the game's block registry entries, so the book is loaded after the block table.
+- **Chat integration** — `ChatBox` (`src/client/ui/vk_chat.hpp/cpp`) owns the log, input line,
+  history and `/` command dispatch (`vk_chat_command.cpp`), with completion and parameter hints
+  from `src/ui/chat_line.hpp` / `src/ui/chat_command.hpp`. `HudChatPanel`
+  (`vk_hud_chat_panel.hpp`) draws the log and clickable copy/teleport spans; `install_chat`
+  (`src/client/render/vk_scene_chat.cpp`, hooks in `vk_chat_world.cpp`) wires the world
+  commands (`/tp`, `/coords`, `/summon`, `/paste`, `/time`, `/texturepack`, ...). Text input
+  reaches the chat via `Window`'s character callback.
+- **Lifecycle hooks** — `GameSession::setup_world` starts `StreamedWorld` (which loads
+  `world.meta` before generation and writes one if absent), then loads the saved inventory via
+  `StreamedWorld::load_inventory` or seeds a demo pack. The run tail calls
+  `StreamedWorld::save_state(inventory)` (`src/client/render/vk_scene_report.cpp`), which flushes
+  dirty chunks for up to 5 s, writes world metadata and inventory atomically, and logs write
+  failures.
+- **Viewmodel & animation** — First-person hand + held item/block live in the V1 `Viewmodel`
+  (`src/client/player/vk_viewmodel.hpp` and `vk_viewmodel.cpp` / `vk_viewmodel_pose.cpp` /
+  `vk_viewmodel_items.cpp` / `vk_viewmodel_shapes.cpp` / `vk_viewmodel_pipeline.cpp`, internal
+  helpers in `vk_viewmodel_internal.hpp`), drawn in eye space after the world with the frame's
+  environment set. The curves are the shared pure math in `src/core/viewmodel_math.hpp/cpp`
+  (walk bob `step_walk_bob`, mouse sway `step_sway`, swing/equip pose `compute_swing_pose`,
+  held swing transform `compute_swing_transform`, `smoothstep_01`); held-block cube and
+  shaped boxes come from `src/core/viewmodel_meshes.hpp/cpp`, and item sprites are extruded
+  from the item texture layers by `src/client/ui/vk_item_art.hpp/cpp`. Item pose names are
+  read by `src/core/item_pose_table.hpp/cpp`. The punch (0.225 s) loops while breaking
+  through `set_mining_active(edit.mining.active)`; the weaker place stroke (75% endpoint)
+  fires on placement. Walk bobbing uses the player's grounded state and decays in air.
+  F12 toggles the live pose adjuster (`toggle_pose_adjuster` / `cycle_pose_mode` /
+  `pose_adjust`: ARM, BLOCK, ITEM, ITEM2, ITEM3; seven values each, rotation XYZ, scale and
+  position XYZ) and the HUD reads its keys in `vk_hud_input.cpp`. The arm takes the player's
+  skin texture (`set_skin`) and tone (`set_arm_tone`), and the hand reads the eye cell light,
+  world grade and hurt amount.
+- **Block break progress** — `MiningState` / `mine_tick` in `src/core/mining_progress.hpp`
+  accumulates `delta * tool_speed / hardness` while LMB is held on the aimed block, where
+  `tool_speed` comes from `mining_speed_multiplier()` (`src/core/mining.hpp`) against the
+  block's `preferred_tool`/`min_tier` (plus a `hammer` against any block carrying a
+  `crush_result`); releasing, looking away or opening a screen resets it, and a full pack
+  pauses progress instead of finishing the break. `apply_edit_frame` in
+  `src/client/player/vk_edit.cpp` drives it from the eye-ray aim; the stage is
+  `break_stage(progress)` in 0..9. The same pass resolves the drop through
+  `resolve_block_drop()`, so the inventory gate and `break_block()` agree. `Overlay`
+  (`src/client/ui/vk_overlay*.cpp`) draws the selection outline, fill and the active crack:
+  `Overlay::add_break_crack()` in `vk_overlay_marks.cpp` draws the current stage from the ten
+  pictures `assets/textures/animated/l0_sprite_01..10.png`, loaded by
+  `src/client/ui/vk_overlay_crack.cpp` (a missing picture reports and leaves its stage empty).
 - **Hammer crushing** — a block's optional `crush_result` (`data/block_definitions.json`,
   resolved to an id in a `load_from_json` post-pass) is the hammer's whole contract: a
   hammer-class tool is fast against any block that names one, and `resolve_block_drop()` yields
   that block instead of the broken one. Crushing is keyed on the block actually broken and is
-  not tier-gated (tier only scales speed). Cobblestone → gravel, gravel → sand.
+  not tier-gated (tier only scales speed). Cobblestone -> gravel, gravel -> sand.
 - **Block drops** — a block's optional `drops` names what it yields when broken, whatever the
   tool; it is separate from `crush_result` (a crush wins) and both resolve in the same
-  post-pass. Stone → cobblestone, so stone blocks themselves are no longer obtainable by mining.
-- **Hurt overlay** — `src/client/ui/vk_hud_hurt.cpp` draws the red edge; its beat
-  and flash arithmetic is the pure `src/ui/hurt_beat.hpp`. This is the screen's half of taking
-  damage: the
-  `damaged`
-  signal flashes a red edge that fades over `FLASH_SECONDS`, and health at or below
-  `LOW_HEALTH` (two hearts) runs a two-thump heartbeat that beats harder the closer to zero.
-  It reads the same health the bar does, draws under the death screen, takes no input, and is
-  the HUD counterpart of the engine's camera lean (`hurt_lean_view`).
-- **Break debris** — `break_block()` emits `block_broken(block_id, position)` after the edit,
-  where `block_id` is the block that was there rather than the drop it yielded. The scene's
-  native `BlockBreakParticles` answers it with one one-shot `CPUParticles3D` burst of 16
-  chips at the cell, drawn with the item pass (`src/client/render/vk_items.cpp`) and the
-  cell's
-  own light as the burst's `item_light` instance uniform, so debris in a dark cave is dark. A
-  burst frees itself on `finished`; at most 16 are alive and the oldest is dropped past that.
+  post-pass. Stone -> cobblestone, so stone blocks themselves are no longer obtainable by mining.
+- **Break debris** — `break_block()` / `apply_edit_frame` report the broken block and cell in
+  the frame's edit state; `update_hand` (`src/client/render/vk_scene_hand.cpp`) calls
+  `BreakChips::spawn()` (`src/client/render/vk_break_chips.hpp/cpp`). One block sheds 16 small
+  cubes from the block's side texture, thrown upward/sideways under gravity and damping,
+  shrinking over the last 30% of a 0.5 s life. At most 16 bursts are alive and the oldest is
+  dropped past that; the chips are drawn through the skin pass (`src/client/makers/vk_skin_pass.*`)
+  so each chip is lit by the cell it is in and hidden by terrain in front of it.
 
 - **Liquids are passable** — `BlockType::stops_bodies()` (false for any block with the `Liquid`
   property) is the single answer used by `CollisionResolver::is_aabb_solid_fast`, the sneak
@@ -775,7 +755,7 @@ The following experimental features were attempted but removed or reverted:
 - **2×2×2 LOD group merging**: Replaced with per-chunk three-tier LOD with 8×8 region merging
 - **Cloud layer system**: Removed atmospheric cloud layer with fbm noise
 - **Lighting preset system**: Reverted Main/Spooky preset system with separate visual sky
-- **Occluder boxes**: Reverted Godot occluder boxes for fully-solid chunks
+- **Occluder boxes**: Removed the occluder boxes for fully-solid chunks
 - **Complex biome systems**: Removed Tundra/Taiga/Savanna/StonePlateau biomes in favor of the
   current JSON system (Ocean/Hills/Plains)
 - **Erosion-driven mountains**: Removed experimental mountain generation systems
@@ -803,8 +783,10 @@ The following code remains in the codebase but is disabled or unused:
   numbers — lava stops three cells out and creeps a cell a second, acid matches water's reach on
   a faster clock and is the one substance that does not pool from a pair of sources — and they
   are meshed by the liquid surface pass because `mesh_fluid::family_of` reads the kind off the
-  block. Their still textures are baked from the generator's own presets by
-  `tools/bake_liquid_textures.gd`
+  block. Their layers in the texture array start on the preset's first frame
+  (`vk_texture.cpp`'s `replace_liquid_layers`) and the step animator in
+  `src/client/makers/vk_liquid_frames.cpp` copies the moving frame into the layer in place,
+  rebuilding that layer's mips; rebuilding via `/texturepack` starts again from the presets
 
 ## Key Files
 
@@ -815,11 +797,11 @@ The following code remains in the codebase but is disabled or unused:
 - `src/core/terrain_cache_format.hpp/cpp`, `terrain_cache_key.cpp`,
   `terrain_cache_manifest.hpp/cpp`, `terrain_cache_reader.hpp/cpp` and
   `terrain_cache_writer.hpp/cpp` — generated-terrain cache codec, reader and writer: the
-  Godot-free FNV key, palette-section/chunk payloads with spill lists, 8x8 pack headers and
+  engine-free FNV key, palette-section/chunk payloads with spill lists, 8x8 pack headers and
   indexes with per-chunk/per-index CRCs, the `cache.meta` manifest, a reader that loads only the
   indexes and then reads each chunk payload by offset from one shared per-pack handle, and a
   writer that stages encoded chunks per region, merges a region's existing pack and bounds
-  staging by idle time and size. No Godot types in these files;
+  staging by idle time and size. No engine types in these files;
   `src/world/terrain_cache.{hpp,cpp,write.cpp}`
   is the adapter. Off by default: the phase-4 A/B measured 23.4%/13.7%/5.2% load gains at
   4/6/16 threads and rejected default enablement ([plan](docs/archive/terrain-cache-plan.md)).
@@ -843,35 +825,32 @@ The following code remains in the codebase but is disabled or unused:
 - `src/debug/crash_dump.cpp` + `crash_dump_report.cpp` / `crash_dump_internal.hpp` — The crash
   handler's hook lifecycle against the report it writes; the state resolved at install time is
   shared through the internal header
-- `src/debug/system_stats.hpp` + `system_stats_binding.hpp/cpp` + `system_stats_windows.cpp` /
-  `system_stats_posix.cpp` + `smbios_memory.hpp` — The two per-process numbers Godot does not
-  expose, for the F3
-  screen's PERFORMANCE section, and deliberately this process's own share rather than the
-  machine's: CPU is `GetProcessTimes` (Windows) or `/proc/self/stat` (Linux) against the wall
-  clock, normalised by the core count so the row reads as a share of the whole machine, and GPU
-  is the PDH "GPU Engine" counters on Windows summed over the instances whose names carry this
-  process's pid (Task Manager's per-app column), capped at 100 because engines overlap. Linux
-  answers the GPU row as unknown, since its DRM `gpu_busy_percent` file is card-wide — a number
-  other applications could move is worse than a `-`. The card's total video memory is there too,
-  because Godot's monitor reports allocations and never capacity: the largest non-software
-  adapter's `DedicatedVideoMemory` from DXGI on Windows, the DRM `mem_info_vram_total` file on
-  Linux, asked once per session. The RAM's own description (generation, rated speed, module
-  sizes) comes from the firmware's SMBIOS Memory Device records —
-  `GetSystemFirmwareTable('RSMB')`
-  on Windows, `/sys/firmware/dmi/tables/DMI` on Linux, which is root-only — through the
-  godot-free parser in `smbios_memory.hpp`, so the offsets are pinned by a synthetic table in
-  the tests rather than only by the machine it was written on. `CpuSample::percent_since` is the
-  whole
-  arithmetic and stays header-only so `tests/test_system_stats.cpp` links it without the
-  library; the Godot half (`SystemStats`, a `RefCounted`) samples at most every 500 ms, because
-  the OS answers a percentage over the interval between two reads, and reports -1 rather than 0
-  where a platform has no counter — the HUD draws that as `-`, so an unknown reading never looks
-  like an idle machine
+- `src/debug/system_stats.hpp` + `system_stats_windows.cpp` / `system_stats_posix.cpp` +
+  `smbios_memory.hpp` + `src/client/platform/vk_monitor.hpp` — The per-process CPU/GPU
+  numbers and machine details for the F3 PERFORMANCE section and P report page, deliberately
+  this process's own share rather than the machine's: CPU is `GetProcessTimes` (Windows) or
+  `/proc/self/stat` (Linux) against the wall clock, normalised by the core count so the row
+  reads as a share of the whole machine, and GPU is the PDH "GPU Engine" counters on Windows
+  summed over the instances whose names carry this process's pid (Task Manager's per-app
+  column), capped at 100 because engines overlap. Linux answers the GPU row as unknown, since
+  its DRM `gpu_busy_percent` file is card-wide -- a number other applications could move is
+  worse than a `-`. The card's total video memory comes from DXGI's largest non-software
+  adapter (`DedicatedVideoMemory`) on Windows and the DRM `mem_info_vram_total` file on Linux,
+  asked once per session; working set is the process's resident pages. The RAM's own
+  description (generation, rated speed, module sizes) comes from the firmware's SMBIOS Memory
+  Device records -- `GetSystemFirmwareTable('RSMB')` on Windows,
+  `/sys/firmware/dmi/tables/DMI` on Linux (root-only) -- through the engine-free parser in
+  `smbios_memory.hpp`, pinned by a synthetic table in the tests. `CpuSample::percent_since` is
+  header-only so `tests/test_system_stats.cpp` links it without the library; `ProcessMonitor`
+  in `vk_monitor.hpp` is the single 500 ms sampler (`shared_process_monitor()`, warmed at
+  startup through `warm_gpu()`), leaves a failed reading as `-` rather than zero, and the P
+  page prints the result
 - `src/core/inventory.hpp/cpp` — `Inventory`, `InventorySlot`: hotbar/main storage,
   add/consume/can_add, 64 stack limit
 - `src/core/crafting.hpp/cpp` — `RecipeBook`, `CraftingRecipe`, `craft_item`: shapeless
   (sorted-multiset) and shaped (bounding-box trim + mirror) matching over an N×N grid;
-  Godot-guarded JSON loader keeps the matching core fuzz/test friendly
+  engine-free JSON loading through `core/json_config.hpp` over `schematic::minimal_json`
+  keeps the matching core fuzz/test friendly
 - `src/core/item_registry.hpp/cpp` — `ItemRegistry`, `ItemToolStats`, `ItemUseAction`,
   `ItemLight`, `ItemPlace`: normally non-placeable inventory objects in their own id space above
   blocks, loaded from `data/items.json`, with optional per-item tool stats
@@ -884,10 +863,10 @@ The following code remains in the codebase but is disabled or unused:
   (`"place": {"block", "wall": {n,s,e,w}}` — the one bridge from the item space into the block
   space; `ItemPlace::resolve` turns the raycast's face normal into the block to write, and
   `place_block` consumes the item). Entry order is the id, so new entries are appended. The
-  file's optional `"pose"` field is read by the native `Viewmodel` (not the registry) since it
-  selects a viewmodel resting position, not an item mechanic — and, through the native `ItemPoses` (the
-  one reader both hands share), by the native `PlayerModel`, which turns a held sprite and gives an
-  `item2` one a seat of its own in the third-person hand
+  file's optional `"pose"` field is read by `src/core/item_pose_table.*` (not the registry)
+  since it selects a resting position, not an item mechanic; both hands share that table, with
+  `Viewmodel` using it for the first-person seat and `ThirdPersonBody` / `vk_mobs_held` turning a
+  held sprite into the third-person hand item and giving `item2`/`item3` their own seats
 - `src/core/mining.hpp` — header-only `tool_mining_speed` / `crushed_block` (pure, unit-tested)
   plus `mining_speed_multiplier` and `resolve_block_drop` (registry lookups): the break-speed
   multiplier a held tool grants against a block's `preferred_tool`/`min_tier` (and a hammer
@@ -927,8 +906,10 @@ The following code remains in the codebase but is disabled or unused:
   (that list IS the caller's retry state) and `undo_paste` hands back the cells a revert could
   not reach and keeps them in the record, so neither direction can lose a cell to a chunk that
   moves under it
-- `ChunkManager.inspect_schematic` / `paste_schematic` / `undo_paste` — The script-facing half,
-  driven by `/paste` in `chat.cpp`
+- `src/client/player/vk_paste.cpp` — The V1 client's paste driver (`/paste`, list/preview/
+  place/undo): loads `data/minecraft_blocks.json`, resolves block names once, plans a file
+  through `schematic::plan_paste` and `anchor_plan_on_content`, runs
+  `BlockEditor::apply_paste` / `undo_paste`, and lists `schematics` plus `user://pastes`
 - `src/core/thread_pool.hpp` — Shared worker pool, high-priority queue
 
 ### Mesh
@@ -1043,11 +1024,12 @@ See [docs/gui-notes.md](docs/gui-notes.md) for the inventory, crafting and viewm
   `ThreadPool&` would be a dangling queue target afterwards
 - `src/pathfinding/path_smoother.hpp/cpp` — String-pull smoothing over an exact 8-connected
   walkability test
-- `src/engine/player_controller.hpp/cpp` — `PlayerSim` (fixed-timestep simulation, fall-distance
-  tracking + landing damage)
-- `src/engine/voxel_engine_controller.hpp/cpp` + `voxel_engine_config.cpp` /
-  `voxel_engine_schematic.cpp` / `voxel_engine_paste.cpp` / `voxel_engine_report.cpp` — Bridges
-  `ChunkManager` state to the world
+- `src/engine/player_controller.hpp/cpp` — `PlayerSim` (fixed-timestep simulation, collision
+  queries, fall distance and landing damage, swimming and knockback); `player_damage.*` resolves
+  the damage queue and armor; `item_body_solver.*`, `item_pair_solver.*`, `entity_push.*`,
+  `body_yaw.hpp`, `sleep_policy.hpp/cpp` and `tick_bracket.hpp` hold item bodies, pushing, body
+  yaw, sleep rules and tick timing helpers. There is no engine-controller indirection:
+  `ChunkWorld` / `BlockEditor` own the world and V1's `PlayerBody` drives `PlayerSim`.
 
 ### Fluids
 - `src/fluids/fluid_rules.hpp` — The flow rules and their whole interface: `FluidKind`,
@@ -1086,58 +1068,45 @@ See [docs/gui-notes.md](docs/gui-notes.md) for the inventory, crafting and viewm
   queue
 
 ### Rendering
-- `src/render/environment_controller.cpp` — Sky/fog/player-light parameter pushes
-- `src/render/material_manager.hpp/cpp` — Terrain + water materials, texture arrays
-- `src/render/texture_array_generator.hpp` + `texture_array_generator.cpp` /
-  `texture_array_generator_emissive.cpp` / `texture_array_generator_internal.hpp` — Diffuse +
-  emissive `Texture2DArray` generation (the header is the interface and the inline singleton;
-  every body is in the two `.cpp` files, so editing the build rebuilds one TU);
-  `find_texture_layer()` reports "no such layer" as -1 (the writer's lookup) and
-  `get_texture_index()` keeps its 0 fallback (the mesh path's)
-- `src/render/liquid_texture.hpp` + `liquid_texture_settings.hpp` — Pure procedural
-  animated-liquid generator (three-field automaton, style presets, colour ramp, vertical frame
-  strip), no Godot types, so the lab, the animator and the tests run the same code
+- `src/render/liquid_texture.hpp` + `liquid_texture_settings.hpp` / `liquid_animation.hpp` —
+  Pure procedural animated-liquid generator (three-field automaton, style presets, colour ramp,
+  vertical frame strip) and the frame-step animator, engine-free so the lab, client animator and
+  tests run the same code
+- `src/client/render/vk_environment.hpp/cpp` — Sky/fog/player-light parameter pushes and frame
+  environment UBO/descriptor management
+- `src/client/render/vk_texture.cpp` + `vk_texture_mips.cpp` / `vk_texture_mips_bc1.cpp` /
+  `vk_texture_mips_format.cpp` / `vk_texture_sources.cpp` / `vk_texture_image.cpp` /
+  `vk_texture_reload.cpp` + `src/client/makers/vk_liquid_frames.cpp` — Texture-array construction
+  and reload: PNG decode and layer naming, mip generation and BC1 compression, diffuse and
+  emissive arrays, preset first-frame liquid replacement, and per-layer in-place animation
+- `src/client/render/vk_context.cpp` + `vk_pipeline.cpp` / `vk_water.cpp` / `vk_sky.cpp` /
+  `vk_sky_image.cpp` / `vk_clouds.cpp` / `vk_post.cpp` / `vk_presenter.cpp` — Vulkan context and
+  pipelines, sky/cloud/water passes, post-processing and presentation
+- `src/client/render/vk_stream.cpp` + `vk_stream_cull.cpp` / `vk_stream_lod.cpp` /
+  `vk_stream_view.cpp` / `vk_render_device.cpp` / `vk_scene_session.cpp` /
+  `vk_scene_session_loop.cpp` / `vk_scene_setup.cpp` / `vk_frame_passes.cpp` —
+  chunk streaming, frustum/LOD selection, the `RenderDevice` implementation over Vulkan and the
+  V1 frame loop
 - `src/render/world_render_stats.hpp` — `WorldRenderStats` snapshot consumed by `PerfReport`
 
-### Godot bindings
-- `src/godot_bindings/register_types.cpp` — Registers every GDExtension class/static binding
-  (`BlockTextures`, `BlockOutline`, `BlockOutlineBuilder`, `ViewmodelPose`, `ViewmodelMeshes`,
-  `SkinPixels`, `ChunkManager`, `PlayerController`, ...)
-- `src/godot_bindings/chunk_manager.cpp` + `chunk_manager_properties.cpp` /
-  `chunk_manager_world_api.cpp` / `chunk_manager_schematic.cpp` / `chunk_manager_render.cpp` —
-  Inspector properties, camera/frustum entry point, block API, `flush_dirty_chunks`,
-  `_exit_tree` quit flush; `raycast_from_camera` casts from the `PlayerController`'s eye-ray
-  (`get_aim_origin`/`get_aim_direction`) with a Camera3D fallback
-- `src/godot_bindings/player_controller.cpp` + `player_controller_input.cpp` /
-  `player_controller_interact.cpp` / `player_controller_place.cpp` /
-  `player_controller_inventory.cpp` / `player_controller_internal.hpp` — `PlayerController`
-  node: input, mouse look (±90°), fly
-  mode, F5 view cycle, camera-collision sampling, eye-based aim bindings, `ModelPivot` body-yaw
-  lag, break/place, inventory bindings, chat bindings, health bindings, `_exit_tree` inventory
-  save
-- `src/godot_bindings/mob_body.hpp/cpp` — `MobBody`, a `RefCounted` over one `PlayerSim` for a
-  body
-  that is not the player: the player's own 20 Hz ticks, collision, step-up, swimming and render
-  interpolation, driven from script by a wish direction and the jump control (the strolling
-  goblins)
-- `src/godot_bindings/goblin_behavior.cpp` + `mob_behaviors.hpp/cpp` — the body's behaviour as
-  data: the profile it runs, the state a decision is made from, the territory walk, and the
-  `MobBehaviors` binding that loads `data/mobs.json` + `data/behaviors.json` as one transaction
-  ([docs/mob-behavior.md](docs/mob-behavior.md))
-- `src/godot_bindings/block_outline.hpp/cpp` — Native `BlockOutline` `Node3D` (replaces
-  `block_outline.gd`): 16 exposed settings, raycast throttling, pulse animation,
-  material/geometry management; mesh built by the tested
-  `BlockOutlineBuilder`/`block_outline_mesh.cpp` core
-- `src/godot_bindings/viewmodel_pose.hpp/cpp` — `ViewmodelPose` static binding over the
-  `src/core/viewmodel_math.*` per-frame animation math (bob/sway/swing)
-- `src/godot_bindings/viewmodel_meshes.hpp/cpp` — `ViewmodelMeshes` static binding over
-  `src/core/viewmodel_meshes.*` held-block/shaped-box/sprite geometry
-- `src/godot_bindings/liquid_texture_gen.hpp/cpp` — `LiquidTextureGen` static binding over
-  `src/render/liquid_texture.hpp`: `style_names()`, `default_settings(style, resolution)`,
-  `describe(settings)`, `generate_strip(settings)`
-- `src/godot_bindings/skin_pixels.hpp/cpp` — `SkinPixels` static binding: native pixel/noise
-  helpers (noise map, gray noise, UV-to-texel bounds) used by the native `SkinManager` and the settings
-  galleries
+### Client
+- `src/client/platform/vk_platform.hpp/cpp` + `vk_window_glfw.cpp` / `vk_window_sdl.cpp` /
+  `vk_options.cpp` / `vk_apply.cpp` — Platform seam, windowing, command-line options and
+  settings application; `vk_audio.cpp` owns the miniaudio device and three clips
+  (`core/sound_events.hpp` maps Place/Break/Step), opened by `--audio`; `vk_monitor.hpp`
+  wraps the 500 ms CPU/GPU sampler
+- `src/client/render/` — Vulkan renderer and frame loop (`vk_context`, `vk_environment`,
+  `vk_texture`, `vk_pipeline`, `vk_water`, `vk_sky`, `vk_post`, `vk_presenter`,
+  `vk_render_device`, `vk_stream`, `vk_scene_session`, `vk_scene_session_loop`, `vk_scene_setup`,
+  `vk_scene_report`, `vk_scene_hand`, `vk_frame_passes`, `vk_break_chips`, `vk_capture`)
+- `src/client/player/` — `PlayerBody` (`vk_player.*`), `ThirdPersonBody`
+  (`vk_player_body*`), `Viewmodel` (`vk_viewmodel*`), actions (`vk_actions.*`), look
+  (`vk_look.*`), editing/mining (`vk_edit*`), paste (`vk_paste.*`) and pose tools
+- `src/client/mobs/` — `MobSim`, mob bodies/behaviours/held items, drops' client path and the
+  dummy; `src/client/makers/` — Skin Maker, Block Maker, Liquid Texture Lab, shared skin pass and
+  makers' row/PNG helpers; `src/client/ui/` — HUD, chat, screens, menu, launcher, overlay,
+  widgets and `vk_tools_screen.*`
+- `src/client/probes/` — `main.cpp`, command-line demo/probe entry points and `vk_parity.cpp`
 
 ### Lighting
 - `src/lighting/light_propagator.hpp/cpp` — Block light: public wrappers + `_locked` BFS
@@ -1176,7 +1145,7 @@ See [docs/gui-notes.md](docs/gui-notes.md) for the inventory, crafting and viewm
   - `assets/textures/Archive (Unused)/` — Archived/deprecated textures (old versions kept for reference)
 
 ### Testing
-- `tests/` — 155 `.cpp` files (1,361 test cases / 412,327 assertions, declared across 202 of them:
+- `tests/` — 155 `.cpp` files (1,362 test cases / 412,337 assertions, declared across 202 of them:
   `test_main.cpp` is the doctest entry point and `mesh_manager_stub.cpp` supplies link stubs),
   auto-discovered via `Glob("tests/*.cpp")`. A split test file keeps the original name for its
   main subject and takes `_<topic>` files beside it, with the fixtures they share in a

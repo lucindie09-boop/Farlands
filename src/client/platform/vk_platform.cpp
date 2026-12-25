@@ -76,6 +76,10 @@ bool VkPlatform::atomic_write_text(std::string_view path, std::string_view text)
     return files_.atomic_write_text(resolve(path), text);
 }
 
+bool VkPlatform::atomic_write_bytes(std::string_view path, const void* data, size_t size) {
+    return files_.atomic_write_bytes(resolve(path), data, size);
+}
+
 bool VkPlatform::read_bytes_at(std::string_view path, uint64_t offset, size_t size,
                                std::vector<uint8_t>& out) {
     return files_.read_bytes_at(resolve(path), offset, size, out);

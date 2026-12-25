@@ -10,7 +10,7 @@ previous compiler flags.
 # Standard build (debug preset; tests, tools and the client when deps are found)
 cmake --workflow --preset debug
 
-# Run tests (1,361 test cases / 412,327 assertions across the 204 `.cpp` files in `tests/`)
+# Run tests (1,362 test cases / 412,337 assertions across the 204 `.cpp` files in `tests/`)
 ./bin/run_tests.exe
 
 # Benchmark with regression check

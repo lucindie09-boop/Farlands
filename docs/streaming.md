@@ -16,6 +16,8 @@ seed-grid far mode that once sat beside it was removed ([lod-modes.md](lod-modes
 
 ## What outranks what
 
+### Priority and the initial fill
+
 - **Caller-required chunks outrank all of it**: `ChunkWorld::request_urgent_chunk()` is a queue
   the updater drains BEFORE either pass (a paste is waiting on those chunks, and the sweep would
   mostly refuse them — the sky above a build sits outside its per-column band), and
@@ -140,6 +142,9 @@ seed-grid far mode that once sat beside it was removed ([lod-modes.md](lod-modes
   The ~0.8 s is the tail of the probe's 1 s `LOADED_STABLE_SECS` window; the engine's fill
   work is already done at settle. Shortening that window would only make the number smaller,
   not the fill shorter.
+
+### The load window and admission checks
+
 - **The per-chunk path is ~49 ms, and the load is the admission rate, not any one stage.**
   `FARLANDS_GEN_PROFILE=1` timestamps admission (just before the enqueue), worker
   start/finish and install, keyed by a unique attempt id (a chunk can be regenerated after
@@ -228,6 +233,9 @@ seed-grid far mode that once sat beside it was removed ([lod-modes.md](lod-modes
   admission gate 10%, the check cap 5%. The pressure scale's 0.25 floor caps the effective
   budget at 32 for any base >=128, which is why the earlier 128 arm did not shorten the
   load.
+
+### Caps, drain and the sweep walk
+
 - **The pressure feedback is not a lever - the pipeline sits at the admission cap, not the
   budget.** Raising `generating_per_worker` from 2 to 3 puts the pressure threshold at 45
   in-flight chunks, so the same 30-35 chunk set no longer scales the budget down and the
@@ -398,6 +406,9 @@ seed-grid far mode that once sat beside it was removed ([lod-modes.md](lod-modes
   empty 0, max age 0 samples**, i.e. every one had ground again by the next sample ten frames
   later. A leading-edge transient, not a skip: a column the resume had lost would keep its age
   and end in `still empty`.
+
+### The post-load tail and the mesh queue
+
 - **The 2-3 s after the load is the mesh/far drain, not mesh CPU.** The last generation lands
   at ~5 s (that is where the 1 s quiet starts), and the rest of the fill is the tail: its
   worker cost is 0.9-1.0 builders, its main cost is the dirty queue (1.15-1.21 s) and uploads
@@ -488,6 +499,8 @@ seed-grid far mode that once sat beside it was removed ([lod-modes.md](lod-modes
   must itself be in the band. `tests/test_lod_shell.cpp` pins the visited set against the box
   filter it replaced, including the `vert_range` smaller than the shell case, so the fast walk
   cannot silently disagree with the filter
+
+### Worker, band and build costs
 
 - **The per-chunk worker body is 2.25 ms, and a fifth of it was the edit-map probe.** Eight
   `GenSliceTimer` slices (off unless `FARLANDS_GEN_PROFILE=1`, appended to the path profile's
@@ -603,6 +616,8 @@ seed-grid far mode that once sat beside it was removed ([lod-modes.md](lod-modes
   fewer coordinates - one column range answers both vertical probes and the horizontal pair lookups
   ask distinct columns - not cache harder.
 
+### Vertical greedy, far work and the drain
+
 - **One height sample per column instead of one per neighbour cut the tail by 0.7-1.2 s.** The
   six probes around a pop span five columns, and 87% of them missed the chunk-keyed memo; the
   column's lowest possible surface is already in `WorldUpdater`'s column cache (the sweep derives
@@ -715,6 +730,8 @@ seed-grid far mode that once sat beside it was removed ([lod-modes.md](lod-modes
   drift), with the counters otherwise untouched. Decision: the read path is proven safe, and the
   full rewrite is NOT justified on fill time, because the tail is not build-bound (see the
   0.61 ms-task entry above). The spike stays as the instrument; it is inert without the env var.
+
+### The frame-bound tail and the 30 s cap
 
 - **The tail is frame-bound, and the frames outside the updater are mostly the scene's own
   `_process`.** The probe now reconciles the tail's wall against its own frames (`PROBE fill tail
@@ -902,6 +919,9 @@ seed-grid far mode that once sat beside it was removed ([lod-modes.md](lod-modes
   windows are already env-overridable (`FARLANDS_LOADING_LATCH_MAX_SEC`,
   `..._QUIET_SEC`) for an arm. No arm has been run, so the two-state cap stands; a user-facing
   settings entry would be a separate change.
+
+### Visible holes, sky gating and small pools
+
 - **A 27-ray occlusion pass finds about 88% of the potential far holes in sight.** Output
   `.freebuff/start_fill_ab_20261109_105458`, the same five pairs. The pass samples a 3x3x3
   lattice in each potential chunk's AABB, walks the drawn full opaque blocks along the
@@ -1030,6 +1050,9 @@ seed-grid far mode that once sat beside it was removed ([lod-modes.md](lod-modes
   (3,209 reads cost 67 ms total, so its 2 ms budget is never spent). The fill is a feedback
   equilibrium, not a hot spot; breaking it needs the install/mesh work moved off the frame
   cadence, not another constant.
+
+### The worker-bound fill and per-chunk savings
+
 - **The admission rate is at its knee in both directions.** The one knob the earlier arms
   never moved at 11 workers was the cost model itself, since it is interpolated rather than
   measured there. `FARLANDS_GEN_WORK_PER_CHUNK_MS=1.3` (a rate of ~57 a frame against the
@@ -1158,6 +1181,9 @@ seed-grid far mode that once sat beside it was removed ([lod-modes.md](lod-modes
   floor as the thing to move if that idle is to be spent. This block also ran a baseline of
   5.7-6.1 s for a build that measured 3.98-4.31 s earlier the same day, so only the pairing is
   meaningful; the 0.9 arm is rejected.
+
+### Drain latency and the loading clock
+
 - **The in-flight floor does not spend that idle either, and its failure names what does.**
   At six workers the 128-chunk floor was tested against 192, on the price test's own reading that
   the floor binds first: 192 ran settle 6.912/6.824/5.709 s against 5.885/6.085/5.357 (3/3 for
@@ -1247,6 +1273,9 @@ seed-grid far mode that once sat beside it was removed ([lod-modes.md](lod-modes
   an extra admission a frame does not shorten the fill even with a third of the pool idle, which
   puts the main thread's per-frame work -- the walk, the chain and the installs -- where a
   shorter fill would have to buy. The line through 1.1 and 2.46 is unchanged.
+
+### Three gates in series and the column band
+
 - **The fill's throttle is three gates in series, and it only moves when they open together.**
   The single-knob arms are washes against 2.89-2.93 s of load: the price at 1.2 (2.89-2.91), an
   in-flight cap of 264 on top of it (2.89), and the chain budget at 3.0/5.0 ms (2.93, with its
@@ -1429,22 +1458,24 @@ seed-grid far mode that once sat beside it was removed ([lod-modes.md](lod-modes
   ~0.4 s of pool time (under 0.05 s of fill) predicted. A change inside the hottest mesher path is not
   worth a result that cannot be told from the machine, so it was reverted rather than kept on faith.
 
-  The band's own span was swept the same way, and it confirms the mechanism rather than finding an
-  optimum: `FARLANDS_GEN_BAND_SPAN=2` -- two slices per task, so three passes per six-slice band --
-  settled 2.126/2.153 s against 1.880 for the whole band, while span 3 and 4 gave 1.938 and 1.882.
-  The gain tracks how many column passes are shared, not how the work is scheduled, and most bands
-  are four slices or fewer, which is why span 4 is indistinguishable from the whole band. The whole
-  band stays the default; the switch stays as the arm that shows the pass, not the task size, is
-  what moved.
+### Band span, deferred meshing and generator follow-ups
 
-  Deferring the far half of the meshing was the last candidate with a large number behind it --
-  6.6 s of pool time, most of it for chunks behind the camera -- and it measured as a null too.
-  With a mesh request beyond N chunks held back (dirty flag kept, the whole deferred set flushed in
-  one pass at the settle edge, so nothing is left unqueued for a later turn) settle was
-  2.078/1.930 s at N=16 and 2.024/1.921 at N=24 against 2.023 off, with visible-90 marginally
-  better (2.345-2.398 against 2.462) and equally inside noise. The pool was already absorbing the
-  mesh work in its idle time, which is the useful finding: **the fill is limited by generation and
-  install, not by what else the workers were doing**, so no amount of moved-off work shortens it.
+The band's own span was swept the same way, and it confirms the mechanism rather than finding an
+optimum: `FARLANDS_GEN_BAND_SPAN=2` -- two slices per task, so three passes per six-slice band --
+settled 2.126/2.153 s against 1.880 for the whole band, while span 3 and 4 gave 1.938 and 1.882.
+The gain tracks how many column passes are shared, not how the work is scheduled, and most bands
+are four slices or fewer, which is why span 4 is indistinguishable from the whole band. The whole
+band stays the default; the switch stays as the arm that shows the pass, not the task size, is
+what moved.
+
+Deferring the far half of the meshing was the last candidate with a large number behind it --
+6.6 s of pool time, most of it for chunks behind the camera -- and it measured as a null too.
+With a mesh request beyond N chunks held back (dirty flag kept, the whole deferred set flushed in
+one pass at the settle edge, so nothing is left unqueued for a later turn) settle was
+2.078/1.930 s at N=16 and 2.024/1.921 at N=24 against 2.023 off, with visible-90 marginally
+better (2.345-2.398 against 2.462) and equally inside noise. The pool was already absorbing the
+mesh work in its idle time, which is the useful finding: **the fill is limited by generation and
+install, not by what else the workers were doing**, so no amount of moved-off work shortens it.
 - **The material pass and the artifact scan stop above the density margin.** No cell can be
   solid above `max_height + shape_margin` (outside the band the density is just `delta`, and
   the margin bounds the band), and no cell can be water above the column's `water_top`, so
@@ -1552,6 +1583,9 @@ seed-grid far mode that once sat beside it was removed ([lod-modes.md](lod-modes
   to doubt it even then is the fill's shape: 26.9 s of pool work over a 3.7 s wall is 7.3 of 11
   workers busy, so the fill is not worker-CPU-bound, and turning six parallel computations into
   one plus five waits adds a dependency between chunks that used to generate independently.
+
+### Later trims and the fill's per-chunk work
+
 - **Raising the install pass's clock during the fill does not shorten it.** The pass is paced
   by its 0.75 ms clock in steady state - about 33-35 installs a frame at 20-22 us each - while
   the pool could offer ~50, so a loading-only clock (`FARLANDS_PROCESSING_BUDGET_LOADING_MS`)

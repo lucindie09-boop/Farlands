@@ -45,7 +45,7 @@ CHECKS = (
     "-clang-analyzer-*,"
     "-performance-move-const-arg"
 )
-FINDING = re.compile(r"warning:.*\[(?!clang-diagnostic-)")
+FINDING = re.compile(r"(?:warning|error):.*\[(?!clang-diagnostic-)")
 
 
 def find_clang_tidy():
@@ -112,12 +112,19 @@ def run_one(tidy, rel_path):
         out = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True,
                              encoding="utf-8", errors="replace", timeout=600)
     except subprocess.TimeoutExpired:
-        return rel_path, ["TIMEOUT"]
+        return rel_path, [f"{rel_path}: clang-tidy timed out after 600s"]
+    output = out.stdout + out.stderr
     lines = [
         line.replace(ROOT + os.sep, "").replace("\\", "/")
-        for line in (out.stdout + out.stderr).splitlines()
+        for line in output.splitlines()
         if FINDING.search(line) and "godot-cpp" not in line
     ]
+    if out.returncode != 0:
+        # A crash or a compile diagnostic can return nonzero without a check
+        # annotation: the tool's own failure is a gate failure too.
+        detail = next((line.strip() for line in reversed(output.splitlines()) if line.strip()),
+                      "(no output)")
+        lines.append(f"{rel_path}: clang-tidy exited {out.returncode}: {detail[:200]}")
     return rel_path, lines
 
 

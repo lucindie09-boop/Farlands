@@ -70,6 +70,25 @@ std::string edit_map_path(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z) {
                             static_cast<int>(chunk_y), static_cast<int>(chunk_z));
 }
 
+// Atomic, flushed, failure-reporting write shared by the metadata and inventory
+// files: temp -> flush -> rename, and any stage that fails is named in the log
+// and returned to the caller instead of dropped.
+[[nodiscard]] bool save_atomic_file(const char* path, const std::vector<uint8_t>& data) {
+    farlands::Platform& platform = farlands::active_platform();
+    if (!platform.create_directories(kChunksDir)) {
+        farlands::active_log_sink()->write(
+            farlands::LogLevel::kError,
+            farlands::format("save: could not create %s", kChunksDir));
+        return false;
+    }
+    if (!platform.atomic_write_bytes(path, data.data(), data.size())) {
+        farlands::active_log_sink()->write(
+            farlands::LogLevel::kError, farlands::format("save: write failed: %s", path));
+        return false;
+    }
+    return true;
+}
+
 // godot::String's two name helpers, over std::string, so the edit-file scan reads
 // the same names the same way it did before the platform took over the listing.
 bool contains(const std::string& text, std::string_view needle) {
@@ -256,7 +275,7 @@ void ChunkWorld::save_chunk_to_disk(int32_t chunk_x, int32_t chunk_y, int32_t ch
     }
 }
 
-void ChunkWorld::save_world_metadata(const TerrainParams& params) {
+bool ChunkWorld::save_world_metadata(const TerrainParams& params) {
     std::vector<uint8_t> data;
     data.reserve(44);
 
@@ -279,8 +298,7 @@ void ChunkWorld::save_world_metadata(const TerrainParams& params) {
     put_u32(data, 3); // current chunk format version
 
     std::lock_guard<std::mutex> lock(file_access_mutex);
-    (void)farlands::active_platform().create_directories(kChunksDir);
-    (void)farlands::active_platform().write_bytes(kWorldMetaPath, data.data(), data.size());
+    return save_atomic_file(kWorldMetaPath, data);
 }
 
 bool ChunkWorld::load_world_metadata(TerrainParams& out_params, int32_t& out_version) {
@@ -330,15 +348,13 @@ bool ChunkWorld::load_world_metadata(TerrainParams& out_params, int32_t& out_ver
     return true;
 }
 
-void ChunkWorld::save_inventory(const Inventory& inventory) {
+bool ChunkWorld::save_inventory(const Inventory& inventory) {
     // Pure INVE format encode (shared with tests)
     std::vector<uint8_t> data;
     serialize_inventory(inventory, data);
 
     std::lock_guard<std::mutex> lock(file_access_mutex);
-
-    (void)farlands::active_platform().create_directories(kChunksDir);
-    (void)farlands::active_platform().write_bytes(kInventoryPath, data.data(), data.size());
+    return save_atomic_file(kInventoryPath, data);
 }
 
 bool ChunkWorld::load_inventory(Inventory& inventory) {

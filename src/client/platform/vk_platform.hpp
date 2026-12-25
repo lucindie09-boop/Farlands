@@ -38,6 +38,8 @@ public:
     [[nodiscard]] bool write_text(std::string_view path, std::string_view text) override;
     [[nodiscard]] bool write_bytes(std::string_view path, const void* data, size_t size) override;
     [[nodiscard]] bool atomic_write_text(std::string_view path, std::string_view text) override;
+    [[nodiscard]] bool atomic_write_bytes(std::string_view path, const void* data,
+                                          size_t size) override;
     [[nodiscard]] bool read_bytes_at(std::string_view path, uint64_t offset, size_t size,
                                      std::vector<uint8_t>& out) override;
     void freeze_file(std::string_view path) override;

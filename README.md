@@ -3,7 +3,7 @@
 A Minecraft-style voxel engine: procedural terrain, chunked streaming, greedy meshing,
 colored lighting, day/night cycle, distance LOD, fluids, mobs, inventory and crafting.
 
-![Farlands — the standalone Vulkan client](docs/v1-shots/world-sea.png)
+![Farlands — the standalone Vulkan client](docs/v1-shots/world-sea.webp)
 
 The game is a **standalone Vulkan client** (`src/client/`, built to
 `bin/vulkan_v1.exe`) — no engine, no GDScript, just the window and the GPU. The original

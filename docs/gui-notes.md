@@ -918,8 +918,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   holds nothing for a part neither side names, so the legs would keep their last stride pose
   instead of settling out of it), and the run's cadence is an `AnimationNodeTimeScale`, since an
   `AnimationTree` has no `speed_scale`. `skip_head_look` deactivates the tree and writes the captured rest pose over the six
-  body parts, so a frozen clone neither walks, breathes, nor keeps a stride pose. Every figure above is Minecraft 1.8's own, restated as behaviour
-  and measured against this body's clips.
+  body parts, so a frozen clone neither walks, breathes, nor keeps a stride pose. Every figure above is Minecraft 1.8's observed behaviour,
+  measured against this body's clips.
   Both are re-homed onto this rig's part names at load by
   the native `ClipRetarget` (the clip files call the second arm and leg `arm_001`/`leg_001`; this
   body calls them `arm2`/`leg2`) and both are forced to loop, because `Idle.anim` was saved
@@ -1053,7 +1053,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   own local rotation belongs to the AnimationTree and is rewritten every frame. Being the arm's
   parent it carries the held block or item with no per-frame item code, and the arm's track path
   is `HeldArmPivot/SwingPivot/arm` from then on, which the clip's tables already resolve per part
-  (`_part_path`). The clock is the reference's six ticks, 0.3 s (`HAND_SWING_SECONDS`) — the
+  (`_part_path`). The clock is six ticks, 0.3 s (`HAND_SWING_SECONDS`) — the
   hand's own 0.225 s was copied here for several revisions, and a stroke that short shows only the
   low half of its arc because its top lasts 36 ms —, a place is the same arc at 0.75.
 - **The third-person stroke is three terms on three different clocks; the version of it that had
@@ -1067,17 +1067,16 @@ first-person viewmodel - what each one owns and the decisions behind it.
   With no peak to commit to, the arm pointed dead ahead and waved around it. The third put the peak
   in but gave the whole stroke a single symmetric bell, and a punch whose rise and fall are mirror
   images is a slow wave: the hand is still climbing at the halfway point, which is where a blow is
-  already on its way back. So the shape is the REFERENCE's own — `the reference model`'s attack pose,
-  taken as behaviour rather than code, the same relationship `compute_swing_pose` has with the
-  first-person one — and that shape is
+  already on its way back. So the shape follows Minecraft's visible attack pose, the same relationship
+  `compute_swing_pose` has with the first-person one, and that shape is
   three terms. The RISE snaps: the progress is eased once with `1 - (1 - t)^4` and the sine of THAT
   is taken, so the arm is at `HAND_SWING_PITCH` (1.2 radians on top of the holding pose's 18 — the
-  reference's own number, not a rescaling of it) about a sixth of the way into the stroke, and a
+  observed number, not a rescaling of it) about a sixth of the way into the stroke, and a
   second, slower sine on the progress is its `bb` (see the aim below). The ROLL
   (`HAND_SWING_ROLL`, 0.4 radians about the body's forward axis) carries the arm INWARD through the
   middle of the stroke — zero at both ends, at its widest halfway — so the elbow leads and the fist
-  crosses the body's own middle: the reference's `roll = -0.4` (negative for the arm it attacks
-  with) MIRRORED, because this body's blow comes in. `HAND_SWING_LATERAL` is that one switch, and
+  crosses the body's own middle: the reference roll of -0.4 radians, mirrored
+  because this body's blow comes in. `HAND_SWING_LATERAL` is that one switch, and
   it turns the arm's yaw and the chest's turn with the roll, because the three are one motion: a
   roll that comes in while the chest turns out is an arm fighting its own shoulder. It was flipped
   on a guess once before and read wrong — but that was with the clock mirrored, the aim missing
@@ -1085,14 +1084,14 @@ first-person viewmodel - what each one owns and the decisions behind it.
   arm takes twice on top of the turn the chest already gives it)
   is the body's own twist: one whole turn of a sine on the SQUARE ROOT of the progress — out, back
   through where it started, and home — with the attacking arm taking twice the body's angle.
-  **All four of those are the reference's numbers in the reference's units, and the file says so.**
+  **All four of those are the observed numbers in their own units, and the file says so.**
   For several revisions they were not: they had been rescaled into degrees and then TUNED down to
   74/7/7/7 to quiet what looked like too much lateral motion, which was really a mirrored clock
   (`sqrt(1 - t)` where the reference has `sqrt(t)`, so the whole lobe was at the wrong end of the
   stroke) and a missing aim term. Tuning around a bug makes the bug harder to see: the tuned pose
   cannot be checked against the reference at all, because it is no longer the reference. What holds
   it now is `probes/probe_third_person_swing.gd`'s formula check, which restates
-  `the reference attack rule` and compares the pivot's own rotation to it across the whole stroke at
+  the stroke formula and compares the pivot's own rotation to it across the whole stroke at
   three aims — 0.056 degrees at worst, with the lateral terms mirrored on both sides of the
   comparison so the deviation is measured against what this body means to do. A number in this
   stroke changes only with a citation, and the mirror is the single number that is this project's
@@ -1107,29 +1106,28 @@ first-person viewmodel - what each one owns and the decisions behind it.
   quarter turn in by a sixteenth of the stroke — the body is most turned round almost at once and
   home by the end. It was written on `sqrt(1 - t)` here for several revisions on the reading that
   the reference counted down, which put the whole lateral lobe at the MIRRORED end of the stroke.
-  **And the blow is AIMED.** The rise is not `aa` alone: the reference's is `aa·1.2 + bb` with
-  `the aim term` — the head's pitch, in radians, positive looking
-  down, which is what its `the head's pitch` is. So a level look adds 0.525 rad of lift, a look 40
+  **And the blow is AIMED.** The rise is the base lift plus an aim term on the head's
+  pitch, in radians, positive looking down. So a level look adds 0.525 rad of lift, a look 40
   degrees down adds nothing at all and a look 40 up adds 1.05: punch the floor and the arm stays
   low, punch the sky and it comes up overhead. Ours had the level-look value baked in as a
   constant, so every blow rose the same amount at every aim; `AIM_LEVEL` is that 0.7 rad and the
   term now reads `_aim_pitch()`, the same number `_track_head_look` puts the head at, so the head
   and the blow cannot disagree about where the body is aiming. It is read LIVE each frame rather
-  than latched when the stroke starts, as the reference reads it, so a swing that turns mid-arc
+  than latched when the stroke starts, as the stroke reads it live, so a swing that turns mid-arc
   turns with it. Yaw outermost and
-  roll innermost, the reference's own composition, and every sign through `_inspect_sign`, so a −Z
+  roll innermost, the same composition as the reference, and every sign through `_inspect_sign`, so a −Z
   mesh punches forward on the same turn the other way, opens away from its own body and carries its
   hand toward its own middle.
   **And the holding pose is composed UNDER the stroke, not replaced by it.** The reference adds
-  its attack angle to its own held-arm rule — the same 18 degrees, `its held-arm rule` — so a
+  its attack angle to its own held-arm rule — the same 18 degrees — so a
   full hand finishes 18 degrees higher than an empty one, and that asymmetry is the reference's
   and is kept here. (The inspection pose in the same file does the opposite — crossfades the
   shoulder's turn against its own — because it raises the arm to 80 degrees, where the two
   composed put the hand over the face. They are different poses with different answers; a stroke
   is the one the reference has, so it follows the reference.)
-  **The chest turns too.** The reference's routine also twists the body box (`the body's turn`, 0.2
-  radians, `CHEST_TWIST`) and positions both arms from that twist — `a point five units out from the spine`, a point
-  five units out from the spine, turned by `b`. `_init_chest_pivot` puts the torso and BOTH
+  **The chest turns too.** The reference also twists the body box (0.2
+  radians, `CHEST_TWIST`) and positions both arms from that twist — a point
+  five units out from the spine, turned by the twist angle. `_init_chest_pivot` puts the torso and BOTH
   shoulders on one node at the spine, which gives both halves from the one number: the box turns
   and the shoulders swing round with it, and the legs and the head stay out of it as they do in the
   reference.   Measured: at a level look the far end is (0.09, 0.25, 0.96) in the body's own frame —

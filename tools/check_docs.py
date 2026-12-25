@@ -142,7 +142,7 @@ ALLOWED_MISSING = {
 REMOVED_SHOTS = frozenset({
     "b33_skin.png", "bars-zoom.png", "chat.png", "clouds.png", "crafting-table.bmp",
     "crafting-table.png", "death-respawn.png", "death-screen.bmp", "death-screen.png",
-    "debug-screen.png", "effect-blur.png", "effect-crt.png", "effect-godrays.png",
+    "effect-blur.png", "effect-crt.png", "effect-godrays.png",
     "effect-grain.png", "effect-phosphor.png", "farbox_horizon.png",
     "grass-face-linear.png", "grass-face-nearest.png", "gui-atlas-check.png",
     "health-bars.bmp", "health-bars.png", "hud-hotbar.png", "hurt.png",
@@ -150,11 +150,11 @@ REMOVED_SHOTS = frozenset({
     "menu-pages.png", "menu-toggle.png", "menu.png", "mob-body.bmp", "mob-body.png",
     "mob-parts.bmp", "mob-parts.png", "mob-rig.bmp", "mob-rig.png",
     "pause-menu-blur.png", "pause-menu.png", "platform-text.png",
-    "settings-page-blur.png", "table-zoom.png", "third-person.png", "title.png",
+    "settings-page-blur.png", "table-zoom.png", "third-person.png",
     "viewmodel.png", "vitals-bars.bmp", "vitals-bars.png", "water-lake.png",
     "water-shore.png", "widgets-hover-1894.png", "widgets-hover.png",
     "widgets-page-1894.png", "widgets-page.png", "widgets-pause-1894.png",
-    "widgets-pause.png", "world-sea.png",
+    "widgets-pause.png",
 })
 
 # A doc may name a path relative to one of these when the directory is unambiguous

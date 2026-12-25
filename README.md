@@ -3,6 +3,8 @@
 A Minecraft-style voxel engine: procedural terrain, chunked streaming, greedy meshing,
 colored lighting, day/night cycle, distance LOD, fluids, mobs, inventory and crafting.
 
+![Farlands — the standalone Vulkan client](docs/v1-shots/world-sea.png)
+
 The game is a **standalone Vulkan client** (`src/client/`, built to
 `bin/vulkan_v1.exe`) — no engine, no GDScript, just the window and the GPU. The original
 Godot 4 + C++ GDExtension implementation was removed once the port was finished;

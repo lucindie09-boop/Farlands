@@ -93,8 +93,8 @@ int32_t anim_phase(std::string& out, BeyondParityReport& report) {
         const float table_arm = mob_rig::sample(run_table.arm, phase);
 
         hash = block_hash_detail::mix(hash, bits_of(static_cast<float>(speed)));
-        hash = block_hash_detail::mix(hash, bits_of(swing.amount));
-        hash = block_hash_detail::mix(hash, bits_of(swing.run_time));
+        hash = block_hash_detail::mix(hash, bits_of(static_cast<float>(swing.amount)));
+        hash = block_hash_detail::mix(hash, bits_of(static_cast<float>(swing.run_time)));
         hash = block_hash_detail::mix(hash, bits_of(static_cast<float>(leg)));
         hash = block_hash_detail::mix(hash, bits_of(static_cast<float>(arm)));
         hash = block_hash_detail::mix(hash, bits_of(weights.idle()));

@@ -87,7 +87,7 @@ bool copy_frame(Context& context, TextureArray& array, const Layer& layer) {
 
 } // namespace
 
-int32_t liquid_frames_begin(Context& context, const TextureArray& array) {
+int32_t liquid_frames_begin(Context&, const TextureArray& array) {
     const VkImage image = array.image();
     if (image == VK_NULL_HANDLE) return 0;
     if (g_state.image == image && !g_state.layers.empty()) {

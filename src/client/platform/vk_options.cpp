@@ -112,7 +112,7 @@ void parse_set(Options& options, int& i, char** argv, int argc) {
     }
 }
 
-void parse_drop_fields(Options& options, int& i, char** argv, int argc, int32_t& block,
+void parse_drop_fields(int& i, char** argv, int argc, int32_t& block,
                        int32_t& count) {
     if (i + 1 >= argc) {
         return;
@@ -125,11 +125,11 @@ void parse_drop_fields(Options& options, int& i, char** argv, int argc, int32_t&
 }
 
 void parse_drop(Options& options, int& i, char** argv, int argc) {
-    parse_drop_fields(options, i, argv, argc, options.drop_block, options.drop_count);
+    parse_drop_fields(i, argv, argc, options.drop_block, options.drop_count);
 }
 
 void parse_drop2(Options& options, int& i, char** argv, int argc) {
-    parse_drop_fields(options, i, argv, argc, options.drop2_block, options.drop2_count);
+    parse_drop_fields(i, argv, argc, options.drop2_block, options.drop2_count);
 }
 
 void parse_mob_walk(Options& options, int& i, char** argv, int argc) {

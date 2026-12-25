@@ -157,7 +157,7 @@ void WorldUpdater::update(bool is_editor, uint64_t epoch, uint64_t& chunks_proce
     }
 }
 
-void WorldUpdater::update_unload(int32_t active_render_distance, int32_t pcx, int32_t pcy, int32_t pcz, bool chunk_changed) {
+void WorldUpdater::update_unload(int32_t active_render_distance, int32_t pcx, int32_t /*pcy*/, int32_t pcz, bool chunk_changed) {
     ScopedTimer t(*perf_timer, TimerID::ChunkUnload);
     if (chunk_changed || (++unload_scan_skip_counter >= kUnloadScanSkipFrames)) {
         unload_scan_skip_counter = 0;

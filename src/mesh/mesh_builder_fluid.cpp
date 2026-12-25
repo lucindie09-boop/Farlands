@@ -136,7 +136,7 @@ void MeshBuilder::add_fluid_quad(int32_t x, int32_t y, int32_t z, FaceDirection 
 // -----------------------------------------------------------------------------
 // The fluid surface pass
 // -----------------------------------------------------------------------------
-void MeshBuilder::passive_fluid_mesh(const ChunkData& chunk, const ChunkNeighborAccessor& accessor,
+void MeshBuilder::passive_fluid_mesh(const ChunkData& chunk, const ChunkNeighborAccessor& neighbors,
                                      const BlockRegistry& registry) {
     // A corner height is a sub-block quantity: at a 2-block stride it means
     // nothing, so liquids are only drawn at full detail. At LOD the generic
@@ -146,7 +146,7 @@ void MeshBuilder::passive_fluid_mesh(const ChunkData& chunk, const ChunkNeighbor
     if (stride_xz_ != 1) return;
 
     const auto lookup = [&](int32_t lx, int32_t ly, int32_t lz) {
-        const BlockID id = accessor.get_block(lx, ly, lz);
+        const BlockID id = neighbors.get_block(lx, ly, lz);
         return mesh_fluid::classify(id, registry.get_block_fast(id));
     };
     const auto face_shows = [&](FluidKind family, BlockID neighbor_id, float surface,
@@ -235,7 +235,7 @@ void MeshBuilder::passive_fluid_mesh(const ChunkData& chunk, const ChunkNeighbor
                     bool any_face = false;
                     for (int i = 0; i < 6; ++i) {
                         if (i == static_cast<int>(FaceDirection::Bottom)) continue;
-                        const BlockID n_id = accessor.get_block(x + kDirectionOffsets[i][0],
+                        const BlockID n_id = neighbors.get_block(x + kDirectionOffsets[i][0],
                                                                 y + kDirectionOffsets[i][1],
                                                                 z + kDirectionOffsets[i][2]);
                         const BlockType& n_type = registry.get_block_fast(n_id);
@@ -268,9 +268,9 @@ void MeshBuilder::passive_fluid_mesh(const ChunkData& chunk, const ChunkNeighbor
                     // end of the edge — so both draw. Each side's corners are
                     // measured under its own family's corner rule, exactly as that
                     // face is rendered, so the comparison matches what the eye sees.
-                    for (int s = 0; s < 4; ++s) {
-                        if (side_family[s] == FluidKind::None) continue;
-                        const int i = s + 2;
+                    for (int side_index = 0; side_index < 4; ++side_index) {
+                        if (side_family[side_index] == FluidKind::None) continue;
+                        const int i = side_index + 2;
                         // The face's top-edge endpoints in world space, in the
                         // max-cell convention corner_height uses.
                         int32_t ax, az, bx, bz;
@@ -283,9 +283,9 @@ void MeshBuilder::passive_fluid_mesh(const ChunkData& chunk, const ChunkNeighbor
                         const float my0 = corners.h[az - z][ax - x];
                         const float my1 = corners.h[bz - z][bx - x];
                         const float other0 =
-                            mesh_fluid::corner_height(lookup, side_family[s], ax, y, az);
+                            mesh_fluid::corner_height(lookup, side_family[side_index], ax, y, az);
                         const float other1 =
-                            mesh_fluid::corner_height(lookup, side_family[s], bx, y, bz);
+                            mesh_fluid::corner_height(lookup, side_family[side_index], bx, y, bz);
                         shows[i] = mesh_fluid::different_liquid_side_visible(
                             my0, my1, other0, other1);
                         any_face = any_face || shows[i];
@@ -307,7 +307,7 @@ void MeshBuilder::passive_fluid_mesh(const ChunkData& chunk, const ChunkNeighbor
                             const int i = static_cast<int>(dir);
                             if (!shows[i]) continue;
                             const uint16_t light =
-                                accessor.get_light_packed(x + kDirectionOffsets[i][0],
+                                neighbors.get_light_packed(x + kDirectionOffsets[i][0],
                                                           y + kDirectionOffsets[i][1],
                                                           z + kDirectionOffsets[i][2]);
                             add_fluid_quad(x, y, z, dir, id, corners, 1, light, registry);
@@ -319,7 +319,7 @@ void MeshBuilder::passive_fluid_mesh(const ChunkData& chunk, const ChunkNeighbor
                     const bool top_shows = shows[static_cast<int>(FaceDirection::Top)];
                     if (top_shows) {
                         const bool flat = corners.flat();
-                        const uint16_t light = accessor.get_light_packed(x, y + 1, z);
+                        const uint16_t light = neighbors.get_light_packed(x, y + 1, z);
                         const bool extends_run = top_start >= 0 && top_flat && flat &&
                                                  id == top_block && light == top_light &&
                                                  corners.h[0][0] == top_height;

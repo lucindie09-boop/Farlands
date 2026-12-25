@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
 project(Farlands LANGUAGES C CXX)
 
+# GLFW's macOS backend is Objective-C; the other platforms never compile it.
+if(APPLE)
+    enable_language(OBJC)
+endif()
+
 # Match the original build's compiler flags exactly. The tree was always built at
 # optimization level 2 with both DEBUG_ENABLED and NDEBUG; the benchmark baselines
 # and the probe outputs assume that.
@@ -20,6 +25,22 @@ option(FARLANDS_BUILD_CLIENT "Build the Vulkan client and its probes" ON)
 option(FARLANDS_BUILD_TESTS "Build the test suite" ON)
 option(FARLANDS_BUILD_TOOLS "Build the small tools" ON)
 option(FARLANDS_BUILD_FUZZ "Build the libFuzzer harnesses" OFF)
+option(FARLANDS_WERROR "Treat compiler warnings as errors" OFF)
+
+function(farlands_enable_warnings target)
+    if(MSVC)
+        target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        target_compile_options(${target} PRIVATE /W4)
+        if(FARLANDS_WERROR)
+            target_compile_options(${target} PRIVATE /WX)
+        endif()
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra)
+        if(FARLANDS_WERROR)
+            target_compile_options(${target} PRIVATE -Werror)
+        endif()
+    endif()
+endfunction()
 
 set(FARLANDS_BIN_DIR "${CMAKE_SOURCE_DIR}/bin")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${FARLANDS_BIN_DIR}")
@@ -194,6 +215,7 @@ set(FARLANDS_CORE_SOURCES
     "src/world/parity_beyond_anim.cpp"
 )
 add_library(farlands_core STATIC ${FARLANDS_CORE_SOURCES})
+farlands_enable_warnings(farlands_core)
 target_include_directories(farlands_core PUBLIC
     "${CMAKE_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/src"
@@ -207,7 +229,8 @@ endif()
 if(FARLANDS_BUILD_TESTS)
     file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/*.cpp")
     add_executable(run_tests ${TEST_SOURCES})
-    target_include_directories(run_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
+    farlands_enable_warnings(run_tests)
+    target_include_directories(run_tests SYSTEM PRIVATE "${CMAKE_SOURCE_DIR}/tests")
     target_compile_definitions(run_tests PRIVATE DOCTEST_NO_MULTITHREADED)
     target_link_libraries(run_tests PRIVATE farlands_core)
     enable_testing()
@@ -216,16 +239,22 @@ endif()
 
 if(FARLANDS_BUILD_TOOLS)
     add_executable(benchmark tools/benchmark.cpp)
+    farlands_enable_warnings(benchmark)
     target_link_libraries(benchmark PRIVATE farlands_core)
     add_executable(parity_sim tools/parity_sim.cpp)
+    farlands_enable_warnings(parity_sim)
     target_link_libraries(parity_sim PRIVATE farlands_core)
     add_executable(schematic_report tools/schematic_report.cpp tools/schematic_report_format.cpp)
+    farlands_enable_warnings(schematic_report)
     target_link_libraries(schematic_report PRIVATE farlands_core)
     add_executable(path_cost tools/path_cost.cpp)
+    farlands_enable_warnings(path_cost)
     target_link_libraries(path_cost PRIVATE farlands_core)
     add_executable(sched_window_check tools/sched_window_check.cpp)
+    farlands_enable_warnings(sched_window_check)
     target_link_libraries(sched_window_check PRIVATE farlands_core)
     add_executable(save_dump tools/save_dump.cpp)
+    farlands_enable_warnings(save_dump)
     target_include_directories(save_dump PRIVATE "${CMAKE_SOURCE_DIR}")
 endif()
 
@@ -243,9 +272,11 @@ if(FARLANDS_BUILD_CLIENT)
         set(_vk_lib_hints "${_vk_sdk}/Lib")
         set(_vk_bin_hints "${_vk_sdk}/Bin")
     else()
-        set(_vk_inc_hints "${_vk_sdk}/include" "${_vk_sdk}/include/vma")
-        set(_vk_lib_hints "${_vk_sdk}/lib" "${_vk_sdk}/lib/x86_64-linux-gnu")
-        set(_vk_bin_hints "${_vk_sdk}/bin")
+        set(_vk_inc_hints "${_vk_sdk}/include" "${_vk_sdk}/include/vma"
+                          /opt/homebrew/include /usr/local/include)
+        set(_vk_lib_hints "${_vk_sdk}/lib" "${_vk_sdk}/lib/x86_64-linux-gnu"
+                          /opt/homebrew/lib /usr/local/lib)
+        set(_vk_bin_hints "${_vk_sdk}/bin" /opt/homebrew/bin /usr/local/bin)
     endif()
     find_path(VULKAN_INCLUDE_DIR vulkan/vulkan.h
               HINTS ${_vk_inc_hints} /usr/include /usr/local/include)
@@ -318,6 +349,13 @@ if(FARLANDS_BUILD_CLIENT)
                     win32_thread.c win32_time.c win32_window.c wgl_context.c)
                 set(_glfw_defs _GLFW_WIN32)
                 set(_window_libs "${VULKAN_LIBRARY}" user32 gdi32 shell32)
+            elseif(APPLE)
+                set(_glfw_platform
+                    cocoa_init.m cocoa_joystick.m cocoa_monitor.m cocoa_window.m
+                    nsgl_context.m macos_time.c posix_module.c posix_thread.c)
+                set(_glfw_defs _GLFW_COCOA)
+                set(_window_libs "${VULKAN_LIBRARY}"
+                    "-framework Cocoa" "-framework IOKit" "-framework QuartzCore")
             else()
                 set(_glfw_platform
                     glx_context.c linux_joystick.c posix_module.c posix_poll.c
@@ -402,9 +440,12 @@ if(FARLANDS_BUILD_CLIENT)
             endif()
         endforeach()
         add_library(farlands_client STATIC ${_client_sources} ${_world_extra})
+        farlands_enable_warnings(farlands_client)
         target_include_directories(farlands_client PUBLIC
             "${CMAKE_SOURCE_DIR}"
             "${CMAKE_SOURCE_DIR}/src"
+        )
+        target_include_directories(farlands_client SYSTEM PUBLIC
             "${VULKAN_INCLUDE_DIR}"
             "${VMA_INCLUDE_DIR}"
         )
@@ -415,13 +456,17 @@ if(FARLANDS_BUILD_CLIENT)
         add_dependencies(farlands_client vk_shaders)
 
         add_executable(vulkan_v1 src/client/platform/main.cpp)
+        farlands_enable_warnings(vulkan_v1)
         target_link_libraries(vulkan_v1 PRIVATE farlands_client)
         add_executable(vulkan_v1_release src/client/platform/main.cpp)
+        farlands_enable_warnings(vulkan_v1_release)
         target_link_libraries(vulkan_v1_release PRIVATE farlands_client)
         file(GLOB _probe_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/client/probes/*.cpp")
         add_executable(v1_probes ${_probe_sources})
+        farlands_enable_warnings(v1_probes)
         target_link_libraries(v1_probes PRIVATE farlands_client)
         add_executable(v1_probes_release ${_probe_sources})
+        farlands_enable_warnings(v1_probes_release)
         target_link_libraries(v1_probes_release PRIVATE farlands_client)
     endif()
 endif()
@@ -469,6 +514,7 @@ if(FARLANDS_BUILD_FUZZ)
         src/lighting/block_light_region.cpp)
     function(farlands_fuzz_target name)
         add_executable(${name} ${ARGN})
+        farlands_enable_warnings(${name})
         target_include_directories(${name} PRIVATE "${CMAKE_SOURCE_DIR}/src")
     endfunction()
     farlands_fuzz_target(fuzz_palette tools/fuzz_palette.cpp ${_fuzz_common})

@@ -105,7 +105,7 @@ TEST_CASE("ChunkData clear_block_light only clears block light") {
     ChunkData cd;
     cd.set_sky_light(5, 5, 5, 12);
     cd.set_light(5, 5, 5, 8);
-    cd.clear_block_light();
+    (void)cd.clear_block_light();
     CHECK(cd.get_sky_light(5, 5, 5) == 12);
     CHECK(cd.get_light(5, 5, 5) == 0);
 }

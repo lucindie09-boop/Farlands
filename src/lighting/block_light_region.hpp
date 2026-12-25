@@ -29,7 +29,8 @@ public:
                     cleared_slot_[dx][dy][dz] = true;
                     ChunkData* c = region_[dx][dy][dz];
                     if (!c) continue;
-                    take_snapshot(dx - 1, dy - 1, dz - 1);
+                    take_snapshot(static_cast<int8_t>(dx - 1), static_cast<int8_t>(dy - 1),
+                                  static_cast<int8_t>(dz - 1));
                     (void)c->clear_block_light();
                 }
             }
@@ -219,7 +220,8 @@ public:
                 for (int32_t sdy = -1; sdy <= 1; ++sdy) {
                     for (int32_t sdx = -1; sdx <= 1; ++sdx) {
                         if (cleared_slot_[sdx + 1][sdy + 1][sdz + 1]) continue;
-                        ChunkData* chunk = at(sdx, sdy, sdz);
+                        ChunkData* chunk = at(static_cast<int8_t>(sdx), static_cast<int8_t>(sdy),
+                                              static_cast<int8_t>(sdz));
                         if (chunk == nullptr) continue;
                         for (const auto& dir : kDirs) {
                             const int32_t ndx = sdx + dir[0];

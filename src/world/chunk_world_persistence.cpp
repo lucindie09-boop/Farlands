@@ -70,16 +70,33 @@ std::string edit_map_path(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z) {
                             static_cast<int>(chunk_y), static_cast<int>(chunk_z));
 }
 
-// Atomic, flushed, failure-reporting write shared by the metadata and inventory
-// files: temp -> flush -> rename, and any stage that fails is named in the log
-// and returned to the caller instead of dropped.
-[[nodiscard]] bool save_atomic_file(const char* path, const std::vector<uint8_t>& data) {
+// Atomic, flushed, failure-reporting write shared by the metadata, inventory
+// and edit-map files: promote an existing primary to .bak when asked, then
+// temp -> flush -> rename (and parent-directory fsync on POSIX), logging and
+// returning any stage that fails instead of dropping it.
+[[nodiscard]] bool save_atomic_file(const char* path, const std::vector<uint8_t>& data,
+                                    bool keep_backup = false) {
     farlands::Platform& platform = farlands::active_platform();
     if (!platform.create_directories(kChunksDir)) {
         farlands::active_log_sink()->write(
             farlands::LogLevel::kError,
             farlands::format("save: could not create %s", kChunksDir));
         return false;
+    }
+    if (keep_backup && platform.stat(path).exists) {
+        const std::string backup = std::string(path) + ".bak";
+        if (platform.stat(backup).exists && !platform.remove_file(backup)) {
+            farlands::active_log_sink()->write(
+                farlands::LogLevel::kError,
+                farlands::format("save: could not remove backup: %s", backup.c_str()));
+            return false;
+        }
+        if (!platform.rename_file(path, backup)) {
+            farlands::active_log_sink()->write(
+                farlands::LogLevel::kError,
+                farlands::format("save: could not promote backup: %s", path));
+            return false;
+        }
     }
     if (!platform.atomic_write_bytes(path, data.data(), data.size())) {
         farlands::active_log_sink()->write(
@@ -459,41 +476,24 @@ void ChunkWorld::save_edit_map_to_disk(int32_t chunk_x, int32_t chunk_y, int32_t
 
 void ChunkWorld::write_edit_map_file_locked(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z, const EditMap& edit_map) {
     const std::string filename = edit_map_path(chunk_x, chunk_y, chunk_z);
-    const std::string temp_filename = filename + ".tmp";
-    const std::string backup_filename = filename + ".bak";
+    farlands::Platform& platform = farlands::active_platform();
 
-    (void)farlands::active_platform().create_directories(kChunksDir);
-
-    // Serialize edit map to byte buffer
-    std::vector<uint8_t> data;
-    serialize_edit_map(edit_map, data);
-
-    // If edit map is empty, delete the file instead of writing an empty one
+    // An empty edit map removes both copies instead of leaving an empty primary.
     if (edit_map.empty()) {
-        if (farlands::active_platform().stat(filename).exists) {
-            (void)farlands::active_platform().remove_file(filename);
-        }
-        if (farlands::active_platform().stat(backup_filename).exists) {
-            (void)farlands::active_platform().remove_file(backup_filename);
+        const std::string backup_filename = filename + ".bak";
+        for (const std::string& path : {filename, backup_filename}) {
+            if (platform.stat(path).exists && !platform.remove_file(path)) {
+                farlands::active_log_sink()->write(
+                    farlands::LogLevel::kError,
+                    farlands::format("save: could not remove %s", path.c_str()));
+            }
         }
         return;
     }
 
-    // Write to temporary file first (atomic write pattern)
-    if (!farlands::active_platform().write_bytes(temp_filename, data.data(), data.size())) return;
-
-    // Create backup of existing file before overwriting
-    if (farlands::active_platform().stat(filename).exists) {
-        // Remove old backup if it exists
-        if (farlands::active_platform().stat(backup_filename).exists) {
-            (void)farlands::active_platform().remove_file(backup_filename);
-        }
-        // Move current file to backup
-        (void)farlands::active_platform().rename_file(filename, backup_filename);
-    }
-
-    // Atomic rename: temp -> target
-    (void)farlands::active_platform().rename_file(temp_filename, filename);
+    std::vector<uint8_t> data;
+    serialize_edit_map(edit_map, data);
+    (void)save_atomic_file(filename.c_str(), data, true);
 }
 
 } // namespace VoxelEngine

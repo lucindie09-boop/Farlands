@@ -15,7 +15,7 @@
 
 namespace VoxelEngine {
 
-int32_t WorldUpdater::drain_chain_queue(uint64_t epoch, int32_t budget, int32_t pcy,
+int32_t WorldUpdater::drain_chain_queue(uint64_t epoch, int32_t budget, int32_t /*pcy*/,
                                         double budget_ms) {
     constexpr int32_t kWorldChunkSlices = WORLD_HEIGHT_Y / CHUNK_HEIGHT;
     int32_t generations = 0;
@@ -325,7 +325,6 @@ void WorldUpdater::rebuild_sweep_columns(int32_t horizontal_rd, int32_t pcx, int
     // computed ONCE per column here (see world/sweep_band.hpp) instead of being
     // re-tested for all 65 slices of every column while walking — which is where
     // 84% of a 208,585-entry walk was being thrown away.
-    constexpr int32_t kWorldChunkSlices = WORLD_HEIGHT_Y / CHUNK_HEIGHT;
     current_render_distance = horizontal_rd;
     sweep_origin_cx = pcx;
     sweep_origin_cz = pcz;

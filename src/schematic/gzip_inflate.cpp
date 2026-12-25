@@ -336,7 +336,7 @@ bool parse_gzip_header(const uint8_t* data, size_t size, size_t& header_len, std
     }
     // FNAME and FCOMMENT are both NUL-terminated strings, and are the only
     // variable-length parts of a header this format still sets.
-    for (const uint8_t field : {0x08, 0x10}) {
+    for (const uint8_t field : {uint8_t{0x08}, uint8_t{0x10}}) {
         if ((flags & field) == 0) continue;
         while (at < size && data[at] != 0) ++at;
         if (at >= size) return set_error(error, "unterminated gzip name or comment");

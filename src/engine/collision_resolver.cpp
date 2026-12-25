@@ -36,7 +36,7 @@ inline void set_axis(farlands::Vec3& v, int axis, float value) {
 } // namespace
 
 template<typename Pred>
-static void resolve_axis(const farlands::Vec3& position,
+static void resolve_axis(const farlands::Vec3& /*position*/,
                          const farlands::Vec3& motion,
                          const farlands::Vec3& size,
                          int axis,

@@ -12,7 +12,7 @@ void ChunkWorld::mark_chunk_dirty(int32_t chunk_x, int32_t chunk_y, int32_t chun
 
 void ChunkWorld::free_loaded_chunks() {
     render::RenderDevice* device = render::installed_device();
-    chunk_map.for_each([&](uint64_t key, const std::unique_ptr<ChunkRenderData>& render_data) {
+    chunk_map.for_each([&](uint64_t /*key*/, const std::unique_ptr<ChunkRenderData>& render_data) {
         if (device == nullptr) return;
         if (render_data->instance().is_valid()) {
             device->destroy_drawable(render_data->instance());

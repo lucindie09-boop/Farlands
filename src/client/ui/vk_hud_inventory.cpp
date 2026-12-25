@@ -83,7 +83,7 @@ void Hud::draw_stack(const farlands::ui::craft_cells::Stack& stack, float x, flo
         return;
     }
     VoxelEngine::InventorySlot item;
-    item.block_id = stack.id;
+    item.block_id = static_cast<VoxelEngine::BlockID>(stack.id);
     item.count = stack.count;
     draw_slot_contents(item, x, y, side, icon_scale, count_at);
 }
@@ -167,10 +167,12 @@ void HudScreens::click_slot(VoxelEngine::Inventory& inventory, int32_t slot, boo
     }
     const int32_t id = cell.count > 0 ? cell.id : 0;
     const int32_t count = cell.count > 0 ? cell.count : 0;
+    const VoxelEngine::BlockID block_id = static_cast<VoxelEngine::BlockID>(id);
     if (hotbar) {
-        inventory.set_hotbar_slot(slot, id, count);
+        inventory.set_hotbar_slot(slot, block_id, count);
     } else {
-        inventory.set_inventory_slot(slot - VoxelEngine::Inventory::HOTBAR_SIZE, id, count);
+        inventory.set_inventory_slot(slot - VoxelEngine::Inventory::HOTBAR_SIZE, block_id,
+                                     count);
     }
     held_block = static_cast<int>(inventory.get_selected_block());
 }
@@ -196,10 +198,11 @@ void Hud::request_drop(VoxelEngine::Inventory& inventory, int32_t slot, bool who
     const int32_t id = current.block_id;
     const int32_t have = current.count;
     const int32_t count = whole ? have : 1;
+    const VoxelEngine::BlockID block_id = static_cast<VoxelEngine::BlockID>(id);
     if (hotbar) {
-        inventory.set_hotbar_slot(pack_slot, id, have - count);
+        inventory.set_hotbar_slot(pack_slot, block_id, have - count);
     } else {
-        inventory.set_inventory_slot(pack_slot, id, have - count);
+        inventory.set_inventory_slot(pack_slot, block_id, have - count);
     }
     requests_.drop.any = true;
     requests_.drop.block_id = id;

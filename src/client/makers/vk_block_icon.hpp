@@ -109,7 +109,8 @@ inline std::vector<IconFace> icon_faces(const VoxelEngine::BlockType& type, floa
             // A shaped block wears one texture; a cube wears one a face and skips hidden ones.
             if (!shaped && !type.visible_faces[static_cast<std::size_t>(index)]) return;
             IconFace out;
-            out.layer = type.texture_indices[static_cast<std::size_t>(shaped ? 0 : index)];
+            out.layer = static_cast<uint8_t>(
+                type.texture_indices[static_cast<std::size_t>(shaped ? 0 : index)]);
             out.gain = light.gain;
             out.sheen = light.sheen;
             for (int i = 0; i < 4; ++i) {

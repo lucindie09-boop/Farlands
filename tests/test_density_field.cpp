@@ -63,7 +63,6 @@ TEST_CASE("generate_chunk: solid geometry matches the density field") {
                 gen.generate_chunk(chunk, cx, cy, cz, nullptr, false);
 
                 const int32_t wy_start = cy * CHUNK_HEIGHT;
-                const int32_t wy_end = wy_start + CHUNK_HEIGHT;
 
                 for (int32_t lz = 0; lz < CHUNK_DEPTH; lz += 4) {
                     for (int32_t lx = 0; lx < CHUNK_WIDTH; lx += 4) {

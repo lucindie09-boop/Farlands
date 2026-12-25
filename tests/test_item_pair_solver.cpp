@@ -108,11 +108,11 @@ private:
         box_count.push_back(static_cast<int32_t>(boxes.size()));
         point_start.push_back(static_cast<int32_t>(points.size()));
         int32_t count = 0;
-        float reach = 0.0f;
+        float shape_reach_max = 0.0f;
         for (const Box& box : boxes) {
             box_offsets.push_back(box.centre);
             box_halves.push_back(box.half);
-            reach = std::max(reach, box.centre.length() + box.half.length());
+            shape_reach_max = std::max(shape_reach_max, box.centre.length() + box.half.length());
             // The box's shell, three points an axis, as DroppedItems lays it out.
             for (int ix = 0; ix < 3; ++ix) {
                 for (int iy = 0; iy < 3; ++iy) {
@@ -131,7 +131,7 @@ private:
         }
         point_count.push_back(count);
         // The body's own reach from its origin, which is what its broad phase is.
-        shape_reach.push_back(reach);
+        shape_reach.push_back(shape_reach_max);
     }
 
     ItemPairSolver solver;

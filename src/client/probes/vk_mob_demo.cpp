@@ -295,7 +295,7 @@ void run_mob_demo() {
         double health = kHealth;
         VoxelEngine::mob_hurt::Window window;
         int32_t death_tick = -1;
-        int32_t blows = 0;
+        int32_t blow_count = 0;
         for (int32_t tick = 0; tick < 200; ++tick) {
             VoxelEngine::mob_hurt::tick(window);
             if (tick % 25 != 0) continue;
@@ -303,7 +303,7 @@ void run_mob_demo() {
             source.amount = static_cast<float>(kBlow);
             const float cost = VoxelEngine::mob_hurt::hurt_body(window, source, 0.0f);
             if (cost <= 0.0f) continue;
-            ++blows;
+            ++blow_count;
             health -= static_cast<double>(cost);
             if (health <= 0.0) {
                 death_tick = tick;
@@ -316,7 +316,7 @@ void run_mob_demo() {
         std::snprintf(line, sizeof(line),
                       "death: %d blows of %.1f from %.1f, died at tick %d, respawned at 0.00,1.00,"
                       "0.00 with %.1f, inventory kept",
-                      blows, kBlow, kHealth, death_tick, after);
+                      blow_count, kBlow, kHealth, death_tick, after);
         std::printf("[v1] mob-demo: %s\n", line);
         fold(hash, line);
     }

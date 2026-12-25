@@ -151,7 +151,8 @@ void HudChatPanel::draw_chat(VkExtent2D extent) {
         // font, in the game's 30%-white that pulses (`chat.cpp`: `_process`'s `pulse_alpha`).
         // It is only a ghost until Tab: the caret stays where the typed word ends.
         if (!hud_->chat_.ghost().empty()) {
-            const float alpha = (0.25f + 0.15f * std::sin(hud_->now_ * 3.0f)) * 255.0f;
+            const float alpha = static_cast<float>(
+                (0.25 + 0.15 * std::sin(hud_->now_ * 3.0)) * 255.0);
             hud_->ui_.add_text(text_x + width, text_y, hud_->chat_.ghost(),
                          UiColour{255, 255, 255, static_cast<uint8_t>(alpha)}, input_scale);
         }

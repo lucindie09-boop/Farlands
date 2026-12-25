@@ -88,7 +88,7 @@ jobs:
       - name: Configure
         shell: bash
         timeout-minutes: 5
-        run: cmake --preset ${{ matrix.preset }}
+        run: cmake --preset ${{ matrix.preset }} -DFARLANDS_WERROR=ON
 
       - name: Build
         shell: bash
@@ -153,7 +153,7 @@ jobs:
 
       - name: Configure fuzz targets
         timeout-minutes: 5
-        run: cmake --preset fuzz
+        run: cmake --preset fuzz -DFARLANDS_WERROR=ON
 
       - name: Build fuzz targets
         timeout-minutes: 10
@@ -259,12 +259,58 @@ jobs:
         shell: bash
         timeout-minutes: 35
         run: |
-          cmake --preset debug
+          cmake --preset debug -DFARLANDS_WERROR=ON
           cmake --build --preset debug --target vulkan_v1 v1_probes --parallel
 
       - name: Check V1 was built, not skipped
         shell: bash
         run: test -f bin/vulkan_v1.exe
+
+  v1-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install CMake and Ninja
+        run: python -m pip install cmake ninja
+
+      - name: Add the Python scripts directory to PATH
+        shell: bash
+        run: echo "$(python -c 'import sysconfig; print(sysconfig.get_path("scripts"))')" >> "$GITHUB_PATH"
+
+      - name: Install Vulkan headers, loader, MoltenVK and glslc
+        # Homebrew has no Vulkan SDK: the headers, the loader, MoltenVK's ICD
+        # and glslc come from separate formulae and land in /opt/homebrew.
+        run: brew install molten-vk vulkan-headers vulkan-loader shaderc
+
+      - name: Fetch the VMA header
+        run: |
+          mkdir -p "$RUNNER_TEMP/vma/include/vma"
+          curl -fsSL -o "$RUNNER_TEMP/vma/include/vma/vk_mem_alloc.h" \
+            https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/v3.4.0/include/vk_mem_alloc.h
+          echo "VULKAN_SDK=$RUNNER_TEMP/vma" >> "$GITHUB_ENV"
+
+      - name: Fetch GLFW 3.5.1 sources
+        run: git clone --depth 1 --branch 3.5.1 https://github.com/glfw/glfw.git "$RUNNER_TEMP/glfw-3.5.1"
+
+      - name: Build V1
+        # Compiles the client with GLFW's Cocoa backend and links bin/vulkan_v1.
+        # The runner has no Metal device, so the binary is not run here.
+        env:
+          GLFW_DIR: ${{ runner.temp }}/glfw-3.5.1
+        timeout-minutes: 35
+        run: |
+          cmake --preset debug -DFARLANDS_WERROR=ON
+          cmake --build --preset debug --target vulkan_v1 v1_probes --parallel
+
+      - name: Check V1 was built, not skipped
+        run: |
+          test -f bin/vulkan_v1
+          test -f bin/v1_probes
 
   v1-linux:
     runs-on: ubuntu-latest
@@ -299,7 +345,7 @@ jobs:
           GLFW_DIR: ${{ runner.temp }}/glfw-3.5.1
         timeout-minutes: 35
         run: |
-          cmake --preset debug
+          cmake --preset debug -DFARLANDS_WERROR=ON
           cmake --build --preset debug --target vulkan_v1 v1_probes --parallel
 
       - name: Check V1 was built, not skipped
@@ -440,7 +486,7 @@ jobs:
         timeout-minutes: 10
         env:
           GLFW_DIR: ${{ runner.temp }}/glfw-3.5.1
-        run: cmake --preset debug
+        run: cmake --preset debug -DFARLANDS_WERROR=ON
 
       - name: Run clang-tidy
         run: |
@@ -502,7 +548,7 @@ jobs:
         shell: bash
         timeout-minutes: 15
         run: |
-          cmake --preset coverage
+          cmake --preset coverage -DFARLANDS_WERROR=ON
           cmake --build --preset coverage --parallel
 
       - name: Run tests

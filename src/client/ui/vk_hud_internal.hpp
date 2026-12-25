@@ -111,10 +111,11 @@ inline constexpr int32_t kMaxStack = 64;
 inline void inv_store(VoxelEngine::Inventory& inventory, int32_t slot, int32_t id,
                       int32_t count) {
     const int32_t hotbar = VoxelEngine::Inventory::HOTBAR_SIZE;
+    const VoxelEngine::BlockID block_id = static_cast<VoxelEngine::BlockID>(id);
     if (slot < hotbar) {
-        inventory.set_hotbar_slot(slot, id, count);
+        inventory.set_hotbar_slot(slot, block_id, count);
     } else {
-        inventory.set_inventory_slot(slot - hotbar, id, count);
+        inventory.set_inventory_slot(slot - hotbar, block_id, count);
     }
 }
 

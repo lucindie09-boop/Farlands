@@ -252,7 +252,7 @@ void ChunkData::set_data(const BlockID* data, uint32_t /*count*/) {
 
     // Count blocks, emissive and liquid from sections
     for (int si = 0; si < PaletteStorage::NUM_SECTIONS; ++si) {
-        storage->for_each_block(si, [&](int x, int y, int z, BlockID id) {
+        storage->for_each_block(si, [&](int /*x*/, int y, int /*z*/, BlockID id) {
             ++block_count;
             if (is_emissive_block(id)) ++emissive_count;
             if (is_liquid_surface_block(id)) ++liquid_cells;

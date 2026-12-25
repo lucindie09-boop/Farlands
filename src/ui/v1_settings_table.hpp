@@ -333,7 +333,7 @@ struct Load {
 // also what a live run appends under V1's own four keys, so the file has one writer's order.
 [[nodiscard]] inline std::string format_body(const Store& store) {
     std::string text;
-    for_each_row([&store, &text](const Row& row, const std::string& path) {
+    for_each_row([&store, &text](const Row& /*row*/, const std::string& path) {
         const Entry* entry = store.find(path);
         if (entry == nullptr || !entry->stored) return;
         text += path;

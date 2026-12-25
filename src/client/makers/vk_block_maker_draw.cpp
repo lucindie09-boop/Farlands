@@ -264,7 +264,6 @@ void BlockMakerScreen::draw_gallery(UiRenderer& ui, const Layout& layout, float 
     }
     // The grid clips to its scroll area: a card row outside it is not drawn.
     const float grid_bottom = layout.grid.y + layout.grid.h;
-    const float card_w = kCard * s;
     // The cards spin the way the game's BlockGallerySpin timer turns them: 0.03 rad every
     // 16 ms, about 107 degrees a second.
     const double spin_deg =

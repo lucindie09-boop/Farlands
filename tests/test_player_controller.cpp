@@ -199,7 +199,6 @@ TEST_CASE("Player sprint-jump horizontal boost") {
     sprint_jump.jump_pressed = true;
     sprint_jump.yaw = 0.0f; // facing -Z
 
-    float pre_vx = pc.get_velocity().x;
     pc.accumulate_and_tick(1.0 / 20.0, sprint_jump, cr);
 
     // Boost (+0.2) is applied BEFORE friction (matching vanilla jump() → travel() order),

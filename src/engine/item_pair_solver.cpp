@@ -95,7 +95,7 @@ BoxOverlap box_pair_overlap(const farlands::Vec3& a_centre, const farlands::Vec3
 
 } // namespace
 
-void ItemPairSolver::solve(const ItemShapeTable& shapes, ItemBodies& bodies, float delta) {
+void ItemPairSolver::solve(const ItemShapeTable& shapes, ItemBodies& bodies, float /*delta*/) {
     if (bodies.count < 2 || shapes.shape_count <= 0) {
         return;
     }

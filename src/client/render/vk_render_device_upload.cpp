@@ -195,7 +195,6 @@ bool VulkanRenderDevice::flush_uploads() {
     if (in_flight_.size() >= kMaxInFlightBatches) {
         reap_uploads(true);
     }
-    VkDevice device = context_->device();
     const uint32_t family = upload_queue_family();
     if (family == UINT32_MAX) {
         std::fprintf(stderr, "vulkan_v1: no graphics queue family for the upload\n");

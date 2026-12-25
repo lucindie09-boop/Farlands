@@ -8,7 +8,7 @@
 
 namespace {
 
-farlands::skin::Image painted(std::uint8_t r, std::uint8_t g, std::uint8_t b) {
+farlands::skin::Image painted(std::uint8_t /*r*/, std::uint8_t /*g*/, std::uint8_t /*b*/) {
     farlands::skin::Image image;
     image.width = 64;
     image.height = 64;

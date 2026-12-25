@@ -368,8 +368,9 @@ bool MeshBuilder::should_drop_quad(const CachedQuad& q) const {
 // -------------------------------------------------------------------------
 // Face culling against neighbor chunks
 // -------------------------------------------------------------------------
-bool MeshBuilder::should_cull_against_neighbor(const ChunkData& chunk, BlockID current, BlockID neighbor,
-                                                FaceDirection direction, int32_t x, int32_t y, int32_t z,
+bool MeshBuilder::should_cull_against_neighbor(const ChunkData& /*chunk*/, BlockID current, BlockID neighbor,
+                                                FaceDirection direction, int32_t /*x*/, int32_t /*y*/,
+                                                int32_t /*z*/,
                                                 const BlockRegistry& registry) const {
     if (neighbor == BlockIDs::AIR) {
          return false;

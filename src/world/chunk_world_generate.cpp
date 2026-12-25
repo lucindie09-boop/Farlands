@@ -137,7 +137,7 @@ bool ChunkWorld::generate_chunk(int32_t chunk_x, int32_t chunk_y, int32_t chunk_
     const bool enqueued = chunk_scheduler.enqueue_generation(
         thread_pool, chunk_x, chunk_y, chunk_z, epoch, key, path_id,
         [this](uint64_t k) { return chunk_map.contains(k); },
-        [this, params = params, biomes = biomes, veg_config = veg_config, path_id, epoch](int32_t cx, int32_t cy, int32_t cz, bool& loaded) {
+        [this, params = params, biomes = biomes, veg_config = veg_config, path_id, epoch](int32_t cx, int32_t cy, int32_t cz, bool& /*loaded*/) {
             generation_path_profile_.started(path_id);
             gen_slice_count_chunk();
             // The key of THIS slice, not the band's first one: the task walks a
@@ -245,14 +245,14 @@ bool ChunkWorld::generate_chunk(int32_t chunk_x, int32_t chunk_y, int32_t chunk_
                 // a big pasted build waited on one .edit file at a time. That is what
                 // "loading the saved player edits is laggy" turns out to be — the
                 // edits themselves apply in microseconds.
-                EditMap loaded;
-                if (load_edit_map_from_disk(cx, cy, cz, loaded, BlockRegistry::get_instance())) {
+                EditMap disk_edits;
+                if (load_edit_map_from_disk(cx, cy, cz, disk_edits, BlockRegistry::get_instance())) {
                     std::lock_guard<std::mutex> lock(edit_maps_mutex);
                     // Two workers can now load the same chunk at once. It is the same
                     // file either way, so the first one in wins and the other is
                     // dropped rather than overwriting a map a third thread may already
                     // be reading out of.
-                    chunk_edit_maps.emplace(key, std::move(loaded));
+                    chunk_edit_maps.emplace(key, std::move(disk_edits));
                 }
             }
             {

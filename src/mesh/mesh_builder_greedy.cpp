@@ -35,18 +35,18 @@ static inline bool lights_similar_enough(uint16_t a, uint16_t b) {
 // -------------------------------------------------------------------------
 // Passive greedy meshing
 // -------------------------------------------------------------------------
-void MeshBuilder::flush_horizontal_merge(const ChunkData& chunk, const ChunkNeighborAccessor& accessor,
+void MeshBuilder::flush_horizontal_merge(const ChunkData& chunk, const ChunkNeighborAccessor& neighbors,
                                           int32_t z_start, int32_t z_end,
                                           int32_t y, int32_t x, FaceDirection direction,
                                           BlockID block_id, uint16_t light_key, int rotation,
-                                          const float ao[4], const BlockRegistry& registry) {
+                                          const float face_ao[4], const BlockRegistry& registry) {
     if (z_start < 0 || z_end <= z_start) return;
 
     // Partial rebuilds: only flush runs that intersect the dirty region.
     if (partial_mode_ && !(z_start < partial_bounds_.z_max && z_end > partial_bounds_.z_min)) return;
 
     if (z_end - z_start > 1) {
-        bool has_occlusion = (ao[0] < 1.0f || ao[1] < 1.0f || ao[2] < 1.0f || ao[3] < 1.0f);
+        bool has_occlusion = (face_ao[0] < 1.0f || face_ao[1] < 1.0f || face_ao[2] < 1.0f || face_ao[3] < 1.0f);
         // The probe merges through occlusion splits too: one quad per run is
         // the ceiling it is pricing.
         if (!has_occlusion || MeshBuilder::merge_probe()) {
@@ -58,7 +58,7 @@ void MeshBuilder::flush_horizontal_merge(const ChunkData& chunk, const ChunkNeig
             face.block_id = block_id;
             face.u_max = stride_xz_ - 1;
             face.v_max = (z_end - 1) - z_start;
-            add_greedy_face(chunk, accessor, face, light_key, rotation, ao, registry);
+            add_greedy_face(chunk, neighbors, face, light_key, rotation, face_ao, registry);
             return;
         }
     }
@@ -70,11 +70,11 @@ void MeshBuilder::flush_horizontal_merge(const ChunkData& chunk, const ChunkNeig
             !(cz < partial_bounds_.z_max && cz + stride_xz_ > partial_bounds_.z_min)) {
             continue;
         }
-        add_face(chunk, accessor, x, y, cz, direction, block_id, registry);
+        add_face(chunk, neighbors, x, y, cz, direction, block_id, registry);
     }
 }
 
-void MeshBuilder::passive_greedy_mesh_horizontal(const ChunkData& chunk, const ChunkNeighborAccessor& accessor,
+void MeshBuilder::passive_greedy_mesh_horizontal(const ChunkData& chunk, const ChunkNeighborAccessor& neighbors,
                                                  FaceDirection direction, const BlockRegistry& registry) {
     if (direction != FaceDirection::Top && direction != FaceDirection::Bottom) {
         return;
@@ -108,7 +108,7 @@ void MeshBuilder::passive_greedy_mesh_horizontal(const ChunkData& chunk, const C
                     BlockID block_id = solid_at(y, z + 1, x + 1);
 
                     if (block_id == BlockIDs::AIR) {
-                        flush_horizontal_merge(chunk, accessor, merge_start, z, y, x, direction,
+                        flush_horizontal_merge(chunk, neighbors, merge_start, z, y, x, direction,
                                                current_block, current_light_key, current_rotation, current_ao, registry);
                         merge_start = -1;
                         continue;
@@ -122,7 +122,7 @@ void MeshBuilder::passive_greedy_mesh_horizontal(const ChunkData& chunk, const C
                     // here, and drawn by passive_fluid_mesh.
                     if (stride_xz_ <= 1 && (is_fluid_drawn(block_id, registry) ||
                                             !registry.get_block_fast(block_id).greedy_mergeable)) {
-                        flush_horizontal_merge(chunk, accessor, merge_start, z, y, x, direction,
+                        flush_horizontal_merge(chunk, neighbors, merge_start, z, y, x, direction,
                                                current_block, current_light_key, current_rotation, current_ao, registry);
                         merge_start = -1;
                         continue;
@@ -136,39 +136,39 @@ void MeshBuilder::passive_greedy_mesh_horizontal(const ChunkData& chunk, const C
                             && HasProperty(bt.properties, BlockProperty::Solid)
                             && bt.top_face_offset == 0.0f
                             && !HasProperty(nbt.properties, BlockProperty::Transparent)) {
-                            flush_horizontal_merge(chunk, accessor, merge_start, z, y, x, direction,
+                            flush_horizontal_merge(chunk, neighbors, merge_start, z, y, x, direction,
                                                    current_block, current_light_key, current_rotation, current_ao, registry);
                             merge_start = -1;
                             continue;
                         }
                     }
 
-                    BlockID neighbor = accessor.get_block(x, nybase, z);
+                    BlockID neighbor = neighbors.get_block(x, nybase, z);
 
                     bool cull = should_cull_against_neighbor(chunk, block_id, neighbor, direction, x, y, z, registry);
 
                     if (cull) {
-                        flush_horizontal_merge(chunk, accessor, merge_start, z, y, x, direction,
+                        flush_horizontal_merge(chunk, neighbors, merge_start, z, y, x, direction,
                                                current_block, current_light_key, current_rotation, current_ao, registry);
                         merge_start = -1;
                         continue;
                     }
 
                     int rotation = get_face_rotation(block_id, x, y, z, direction, dir_idx);
-                    const uint16_t light_key = accessor.get_light_packed(x + dx, nybase, z + dz);
+                    const uint16_t light_key = neighbors.get_light_packed(x + dx, nybase, z + dz);
 
                     if (merge_start != -1 && block_id == current_block
                         && (z - merge_start) < kMaxGreedyMergeDistance
                         && lights_similar_enough(light_key, current_light_key)
                         && rotation == current_rotation) {
                         float block_ao[4];
-                        ao.compute_face(accessor, registry, x, y, z, direction, block_ao, stride_xz_, true, true);
+                        ao.compute_face(neighbors, registry, x, y, z, direction, block_ao, stride_xz_, true, true);
                         if (MeshBuilder::merge_probe()
                             || (block_ao[0] == current_ao[0] && block_ao[1] == current_ao[1]
                                 && block_ao[2] == current_ao[2] && block_ao[3] == current_ao[3])) {
                             continue;
                         }
-                        flush_horizontal_merge(chunk, accessor, merge_start, z, y, x, direction,
+                        flush_horizontal_merge(chunk, neighbors, merge_start, z, y, x, direction,
                                                current_block, current_light_key, current_rotation, current_ao, registry);
                         merge_start = z;
                         current_block = block_id;
@@ -179,7 +179,7 @@ void MeshBuilder::passive_greedy_mesh_horizontal(const ChunkData& chunk, const C
                     }
 
                     if (merge_start != -1) {
-                        flush_horizontal_merge(chunk, accessor, merge_start, z, y, x, direction,
+                        flush_horizontal_merge(chunk, neighbors, merge_start, z, y, x, direction,
                                                current_block, current_light_key, current_rotation, current_ao, registry);
                     }
 
@@ -187,11 +187,11 @@ void MeshBuilder::passive_greedy_mesh_horizontal(const ChunkData& chunk, const C
                     current_block = block_id;
                     current_rotation = rotation;
                     current_light_key = light_key;
-                    ao.compute_face(accessor, registry, x, y, z, direction, current_ao, stride_xz_, true, true);
+                    ao.compute_face(neighbors, registry, x, y, z, direction, current_ao, stride_xz_, true, true);
                 }
 
                 if (merge_start != -1) {
-                    flush_horizontal_merge(chunk, accessor, merge_start, CHUNK_DEPTH, y, x, direction,
+                    flush_horizontal_merge(chunk, neighbors, merge_start, CHUNK_DEPTH, y, x, direction,
                                            current_block, current_light_key, current_rotation, current_ao, registry);
                 }
             }
@@ -202,11 +202,11 @@ void MeshBuilder::passive_greedy_mesh_horizontal(const ChunkData& chunk, const C
 // -------------------------------------------------------------------------
 // Passive vertical greedy meshing (1D Y-axis merge for side faces)
 // -------------------------------------------------------------------------
-void MeshBuilder::flush_vertical_merge(const ChunkData& chunk, const ChunkNeighborAccessor& accessor,
+void MeshBuilder::flush_vertical_merge(const ChunkData& chunk, const ChunkNeighborAccessor& neighbors,
                                           int32_t y_start, int32_t y_end,
                                           int32_t x, int32_t z, FaceDirection direction,
                                           BlockID block_id, uint16_t light_key, int rotation,
-                                          const float ao[4], const BlockRegistry& registry) {
+                                          const float face_ao[4], const BlockRegistry& registry) {
     if (y_start < 0 || y_end <= y_start) return;
 
     // Partial rebuilds: only flush runs that intersect the dirty region.
@@ -223,18 +223,18 @@ void MeshBuilder::flush_vertical_merge(const ChunkData& chunk, const ChunkNeighb
         face.block_id = block_id;
         face.u_max = stride_xz_ - 1;
         face.v_max = (y_end - 1) - y_start;
-        add_greedy_face(chunk, accessor, face, light_key, rotation, ao, registry);
+        add_greedy_face(chunk, neighbors, face, light_key, rotation, face_ao, registry);
     } else {
-        add_face(chunk, accessor, x, y_start, z, direction, block_id, registry);
+        add_face(chunk, neighbors, x, y_start, z, direction, block_id, registry);
     }
 }
 
-void MeshBuilder::passive_greedy_mesh_vertical(const ChunkData& chunk, const ChunkNeighborAccessor& accessor,
+void MeshBuilder::passive_greedy_mesh_vertical(const ChunkData& chunk, const ChunkNeighborAccessor& neighbors,
                                                 const BlockRegistry& registry) {
-    const ChunkData* right_chunk = accessor.pos_x;
-    const ChunkData* left_chunk = accessor.neg_x;
-    const ChunkData* front_chunk = accessor.pos_z;
-    const ChunkData* back_chunk = accessor.neg_z;
+    const ChunkData* right_chunk = neighbors.pos_x;
+    const ChunkData* left_chunk = neighbors.neg_x;
+    const ChunkData* front_chunk = neighbors.pos_z;
+    const ChunkData* back_chunk = neighbors.neg_z;
 
     static constexpr int kDirCount = 4;
     static constexpr FaceDirection kDirs[kDirCount] = {
@@ -285,7 +285,7 @@ void MeshBuilder::passive_greedy_mesh_vertical(const ChunkData& chunk, const Chu
                 if (chunk.is_section_all_air(s)) {
                     for (int d = 0; d < kDirCount; d++) {
                         auto& dst = dirs[d];
-                        flush_vertical_merge(chunk, accessor, dst.merge_start, y0, x, z,
+                        flush_vertical_merge(chunk, neighbors, dst.merge_start, y0, x, z,
                                             kDirs[d], dst.current_block, dst.current_light_key,
                                             dst.current_rotation, dst.current_ao, registry);
                         dst.merge_start = -1;
@@ -305,7 +305,7 @@ void MeshBuilder::passive_greedy_mesh_vertical(const ChunkData& chunk, const Chu
                     if (block_id == BlockIDs::AIR) {
                         for (int d = 0; d < kDirCount; d++) {
                             auto& dst = dirs[d];
-                            flush_vertical_merge(chunk, accessor, dst.merge_start, y, x, z,
+                            flush_vertical_merge(chunk, neighbors, dst.merge_start, y, x, z,
                                                 kDirs[d], dst.current_block, dst.current_light_key,
                                                 dst.current_rotation, dst.current_ao, registry);
                             dst.merge_start = -1;
@@ -324,7 +324,7 @@ void MeshBuilder::passive_greedy_mesh_vertical(const ChunkData& chunk, const Chu
                                             !registry.get_block_fast(block_id).greedy_mergeable)) {
                         for (int d = 0; d < kDirCount; d++) {
                             auto& dst = dirs[d];
-                            flush_vertical_merge(chunk, accessor, dst.merge_start, y, x, z,
+                            flush_vertical_merge(chunk, neighbors, dst.merge_start, y, x, z,
                                                 kDirs[d], dst.current_block, dst.current_light_key,
                                                 dst.current_rotation, dst.current_ao, registry);
                             dst.merge_start = -1;
@@ -352,7 +352,7 @@ void MeshBuilder::passive_greedy_mesh_vertical(const ChunkData& chunk, const Chu
                                 && covers_faces(n_zneg) && covers_faces(n_zpos)) {
                                 for (int d = 0; d < kDirCount; d++) {
                                     auto& dst = dirs[d];
-                                    flush_vertical_merge(chunk, accessor, dst.merge_start, y, x, z,
+                                    flush_vertical_merge(chunk, neighbors, dst.merge_start, y, x, z,
                                                         kDirs[d], dst.current_block, dst.current_light_key,
                                                         dst.current_rotation, dst.current_ao, registry);
                                     dst.merge_start = -1;
@@ -386,7 +386,7 @@ void MeshBuilder::passive_greedy_mesh_vertical(const ChunkData& chunk, const Chu
                             else greedy_v_stats_local.lod_faces_emitted++;
                         }
                         if (cull) {
-                            flush_vertical_merge(chunk, accessor, dst.merge_start, y, x, z,
+                            flush_vertical_merge(chunk, neighbors, dst.merge_start, y, x, z,
                                                 kDirs[d], dst.current_block, dst.current_light_key,
                                                 dst.current_rotation, dst.current_ao, registry);
                             dst.merge_start = -1;
@@ -418,9 +418,9 @@ void MeshBuilder::passive_greedy_mesh_vertical(const ChunkData& chunk, const Chu
                             const bool same_rotation = rotation == dst.current_rotation;
                             if (same_block && within_distance && same_light && same_rotation) {
                                 float block_ao[4];
-                                this->ao.compute_face(accessor, registry, x, y, z, kDirs[d], block_ao, stride_xz_, true, true);
+                                this->ao.compute_face(neighbors, registry, x, y, z, kDirs[d], block_ao, stride_xz_, true, true);
                                 if (!dst.ao_valid) {
-                                    this->ao.compute_face(accessor, registry, x, dst.merge_start, z, kDirs[d], dst.current_ao, stride_xz_, true, true);
+                                    this->ao.compute_face(neighbors, registry, x, dst.merge_start, z, kDirs[d], dst.current_ao, stride_xz_, true, true);
                                     dst.ao_valid = true;
                                 }
                                 if (MeshBuilder::merge_probe()
@@ -431,7 +431,7 @@ void MeshBuilder::passive_greedy_mesh_vertical(const ChunkData& chunk, const Chu
                                     continue;
                                 }
                                 ++greedy_v_stats_local.reject_ao_mismatch;
-                                flush_vertical_merge(chunk, accessor, dst.merge_start, y, x, z,
+                                flush_vertical_merge(chunk, neighbors, dst.merge_start, y, x, z,
                                                     kDirs[d], dst.current_block, dst.current_light_key,
                                                     dst.current_rotation, dst.current_ao, registry);
                                 dst.merge_start = y;
@@ -451,7 +451,7 @@ void MeshBuilder::passive_greedy_mesh_vertical(const ChunkData& chunk, const Chu
                             } else if (!within_distance) {
                                 ++greedy_v_stats_local.reject_distance_limit;
                             }
-                            flush_vertical_merge(chunk, accessor, dst.merge_start, y, x, z,
+                            flush_vertical_merge(chunk, neighbors, dst.merge_start, y, x, z,
                                                 kDirs[d], dst.current_block, dst.current_light_key,
                                                 dst.current_rotation, dst.current_ao, registry);
                         }
@@ -468,7 +468,7 @@ void MeshBuilder::passive_greedy_mesh_vertical(const ChunkData& chunk, const Chu
             for (int d = 0; d < kDirCount; d++) {
                 auto& dst = dirs[d];
                 if (dst.merge_start != -1) {
-                    flush_vertical_merge(chunk, accessor, dst.merge_start, CHUNK_HEIGHT, x, z,
+                    flush_vertical_merge(chunk, neighbors, dst.merge_start, CHUNK_HEIGHT, x, z,
                                         kDirs[d], dst.current_block, dst.current_light_key,
                                         dst.current_rotation, dst.current_ao, registry);
                 }

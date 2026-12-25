@@ -197,15 +197,15 @@ struct Layout {
     // control is the 24 px LineEdit.
     constexpr float kTitleH = 22.0f;
     constexpr float kFooterH = 24.0f;
-    constexpr float kColumnSep = 8.0f;
+    constexpr float kColumnGap = 8.0f;
     out.title = Placement{out.content.x, out.content.y, out.content.w, kTitleH};
     out.footer = Placement{out.content.x, out.content.y + out.content.h - kFooterH,
                            out.content.w, kFooterH};
     out.body = Placement{out.content.x,
-                         out.content.y + kTitleH + kColumnSep,
+                         out.content.y + kTitleH + kColumnGap,
                          out.content.w,
-                         out.footer.y - kColumnSep -
-                             (out.content.y + kTitleH + kColumnSep)};
+                         out.footer.y - kColumnGap -
+                             (out.content.y + kTitleH + kColumnGap)};
 
     // The body: settings scroll (stretch 1.0) and preview column (stretch 1.5), 12 apart.
     constexpr float kBodySep = 12.0f;

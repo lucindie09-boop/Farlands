@@ -65,7 +65,7 @@ int run_brief41_demo() {
         std::printf("[v1] shaders page: section '%s' from row %d, %d rows\n",
                     std::string(section.title).c_str(), static_cast<int>(first),
                     static_cast<int>(section.row_count));
-        first += section.row_count;
+        first += static_cast<int32_t>(section.row_count);
     }
     for (size_t i = 0; i < page.rows.size() && i < 4; ++i) {
         const farlands::ui::Row& row = page.rows[i];

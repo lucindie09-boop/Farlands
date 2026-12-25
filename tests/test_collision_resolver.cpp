@@ -161,7 +161,7 @@ TEST_CASE("collision falls back to the visible model when no override is declare
     // An explicit override still wins over the model (the pole's 1.5-high box).
     BlockType overridden = bt;
     overridden.name = "test_hollow_pot_override";
-    BlockAABB cube;
+    BlockAABB cube{};
     for (int i = 0; i < 3; ++i) {
         cube.min[i] = 0.0f;
         cube.max[i] = 1.0f;

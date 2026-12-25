@@ -148,7 +148,6 @@ static void run_soak_test(int total_iterations, int render_distance) {
                 int32_t cz = pz + dz;
 
                 ChunkData* region[3][3][3] = {};
-                bool valid = true;
                 for (int z = -1; z <= 1; z++) {
                     for (int y = -1; y <= 1; y++) {
                         for (int x = -1; x <= 1; x++) {

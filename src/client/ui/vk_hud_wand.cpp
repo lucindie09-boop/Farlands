@@ -269,10 +269,12 @@ void Hud::draw_wand_menu(VkExtent2D extent) {
 
     // The panel's box: the load menu's units at four times the UI scale, the smaller of that
     // and 92% of the window per axis, whole pixels so the two gaps match.
-    float panel_w = std::floor(kMenuUnitsWide * m * kMenuScale);
-    float panel_h = std::floor(kMenuUnitsTall * m * kMenuScale);
-    panel_w = std::min(panel_w, std::floor(w * static_cast<float>(kMenuMaxFraction)));
-    panel_h = std::min(panel_h, std::floor(h * static_cast<float>(kMenuMaxFraction)));
+    float panel_w = static_cast<float>(std::floor(kMenuUnitsWide * m * kMenuScale));
+    float panel_h = static_cast<float>(std::floor(kMenuUnitsTall * m * kMenuScale));
+    panel_w = std::min(
+        panel_w, static_cast<float>(std::floor(w * static_cast<float>(kMenuMaxFraction))));
+    panel_h = std::min(
+        panel_h, static_cast<float>(std::floor(h * static_cast<float>(kMenuMaxFraction))));
     const float panel_x = (w - panel_w) * 0.5f;
     const float panel_y = (h - panel_h) * 0.5f;
     const float content_w = panel_w - 2.0f * static_cast<float>(kMenuPanelPadH) * m;

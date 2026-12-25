@@ -3,7 +3,7 @@
 #include <algorithm>
 
 namespace VoxelEngine {
-bool MeshManager::is_chunk_within_render_distance(int32_t cx, int32_t cy, int32_t cz) const {
+bool MeshManager::is_chunk_within_render_distance(int32_t cx, int32_t /*cy*/, int32_t cz) const {
     if (mesh_render_distance <= 0 || last_player_chunk_x == INT32_MIN) {
         return true;
     }

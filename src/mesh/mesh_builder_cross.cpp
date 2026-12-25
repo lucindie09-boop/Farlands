@@ -31,7 +31,7 @@ constexpr float kCornerV[4] = {1.0f, 1.0f, 0.0f, 0.0f};
 
 } // namespace
 
-void MeshBuilder::add_cross_quads(const ChunkNeighborAccessor& accessor, int32_t x, int32_t y,
+void MeshBuilder::add_cross_quads(const ChunkNeighborAccessor& neighbors, int32_t x, int32_t y,
                                   int32_t z, BlockID block_id, const BlockRegistry& registry) {
     const BlockType& block_type = registry.get_block(block_id);
     const float height = block_type.cross_height;
@@ -42,10 +42,10 @@ void MeshBuilder::add_cross_quads(const ChunkNeighborAccessor& accessor, int32_t
     // which is both the one flat-shaded direction and the only kind the terrain
     // shader can express -- its normal attribute is an index into the six faces, not
     // a direction, so a plane's true diagonal normal is not available.
-    const uint16_t light_key = accessor.get_light_packed(x, y, z);
+    const uint16_t light_key = neighbors.get_light_packed(x, y, z);
     const int texture_idx = block_type.texture_indices[0];
     const int emissive_idx = block_type.emissive_texture_indices[0];
-    const uint8_t ao = AmbientOcclusion::pack_vertex_ao(1.0f, FaceDirection::Top);
+    const uint8_t ao_value = AmbientOcclusion::pack_vertex_ao(1.0f, FaceDirection::Top);
     const uint8_t light_r = static_cast<uint8_t>(kBlockBrightness[unpack_r(light_key)] * 255.0f);
     const uint8_t light_g = static_cast<uint8_t>(kBlockBrightness[unpack_g(light_key)] * 255.0f);
     const uint8_t light_b = static_cast<uint8_t>(kBlockBrightness[unpack_b(light_key)] * 255.0f);
@@ -78,7 +78,7 @@ void MeshBuilder::add_cross_quads(const ChunkNeighborAccessor& accessor, int32_t
                 // tall, instead of a 10/16-tall sprite squashed onto a 10/16 sheet.
                 v.v = 1.0f - height + kCornerV[corner] * height;
                 v.texture_index = static_cast<uint16_t>(texture_idx);
-                v.ao = ao;
+                v.ao = ao_value;
                 v.emissive_index = static_cast<uint8_t>(emissive_idx);
                 v.light_r = light_r;
                 v.light_g = light_g;

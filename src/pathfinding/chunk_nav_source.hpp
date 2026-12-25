@@ -142,7 +142,7 @@ private:
         const auto it = residency_.find(key);
         if (it != residency_.end()) return it->second != 0;
         const bool loaded = map_.contains_fast(key);
-        residency_.emplace(key, loaded ? 1 : 0);
+        residency_.emplace(key, static_cast<uint8_t>(loaded ? 1 : 0));
         return loaded;
     }
 

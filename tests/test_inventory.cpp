@@ -22,7 +22,7 @@ TEST_CASE("inventory basic operations") {
     SUBCASE("add_block returns false when inventory is full") {
         // Fill all slots (36 slots * 64 = 2304 blocks max)
         for (int i = 0; i < 36; i++) {
-            inv.add_block(i + 1, 64);
+            inv.add_block(static_cast<BlockID>(i + 1), 64);
         }
         CHECK_FALSE(inv.add_block(1, 1));
     }
@@ -32,7 +32,7 @@ TEST_CASE("inventory basic operations") {
         
         // Fill inventory
         for (int i = 0; i < 36; i++) {
-            inv.add_block(i + 1, 64);
+            inv.add_block(static_cast<BlockID>(i + 1), 64);
         }
         CHECK_FALSE(inv.can_add_block(1, 1));
     }

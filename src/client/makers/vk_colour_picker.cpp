@@ -265,8 +265,6 @@ bool ColourPicker::pointer(float px, float py, bool down, bool edge) {
         return false;
     }
     layout_valid_ = true;
-    const float lx = px - layout_.box_x;
-    const float ly = py - layout_.box_y;
     bool changed = false;
     const farlands::ui::colour_wheel::Hsv hsv =
         farlands::ui::colour_wheel::rgb_to_hsv(colour_);

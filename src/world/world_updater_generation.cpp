@@ -14,7 +14,7 @@
 
 namespace VoxelEngine {
 
-void WorldUpdater::update_generation(bool is_editor, int32_t active_render_distance, uint64_t epoch,
+void WorldUpdater::update_generation(bool /*is_editor*/, int32_t active_render_distance, uint64_t epoch,
                                      int32_t pcx, int32_t pcy, int32_t pcz) {
     ScopedTimer t(*perf_timer, TimerID::ChunkLoadUnload);
     const auto sweep_start = std::chrono::steady_clock::now();

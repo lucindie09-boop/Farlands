@@ -70,9 +70,9 @@ void ThirdPersonBody::load_skin(const std::string& preferred) {
     if (poses) {
         std::ostringstream text;
         text << poses.rdbuf();
-        std::string error;
-        if (!item_poses_.load_from_json(text.str(), &error)) {
-            std::printf("[v1] item poses: %s\n", error.c_str());
+        std::string pose_error;
+        if (!item_poses_.load_from_json(text.str(), &pose_error)) {
+            std::printf("[v1] item poses: %s\n", pose_error.c_str());
         }
     }
     print_skin_line(skin);
@@ -310,8 +310,10 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
         const int32_t sprite = vk1::item_art::layer_for_item_id(id);
         const bool is_item = sprite >= 0;
         const pm::Part& arm = pm::kParts[arm_index];
-        const bool item2 = is_item && pose_name(item_poses_.pose_for_id(id)) ==
-                                        std::string("ITEM2");
+        const bool item2 =
+            is_item && pose_name(item_poses_.pose_for_id(
+                                     static_cast<VoxelEngine::BlockID>(id))) ==
+                               std::string("ITEM2");
         // The held mesh's box, as the game builds it (`held_mesh_of`): an item is the extruded
         // card 1 x 1 x `kSpriteDepth`; a block is its selection shape in the cell centred on
         // the origin, and a block with no boxes keeps the unit cube.
@@ -320,7 +322,8 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
                            {0.5, 0.5, grip::kSpriteDepth * 0.5}};
         const VoxelEngine::BlockType* definition = nullptr;
         if (!is_item) {
-            definition = &VoxelEngine::BlockRegistry::get_instance().get_block(id);
+            definition = &VoxelEngine::BlockRegistry::get_instance().get_block(
+                static_cast<VoxelEngine::BlockID>(id));
             // The game's `held_mesh_of` asks only for the selection boxes and falls back to
             // the unit cube -- never the collision boxes, which can disagree with them.
             shape = definition->selection_boxes;
@@ -376,22 +379,27 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
             // `build_item_mesh`), not a box: every vertex takes the seat's turn about the
             // grip and then the identical arm-and-body map a box face takes -- `body_place`
             // is `add_box_faces`' own transform, shared so the card cannot drift from it.
-            const VoxelEngine::MeshGeometry* mesh = vk1::item_art::sprite_mesh(id);
-            if (mesh != nullptr && mesh->indices.size() >= 3) {
+            const VoxelEngine::MeshGeometry* sprite_mesh =
+                vk1::item_art::sprite_mesh(id);
+            if (sprite_mesh != nullptr && sprite_mesh->indices.size() >= 3) {
                 const BodyXform xf = body_xform(arm_turn, joint(arm_index), origin, hand, local);
-                const std::size_t tris = mesh->indices.size() / 3;
+                const std::size_t tris = sprite_mesh->indices.size() / 3;
                 for (std::size_t t = 0; t < tris; ++t) {
                     Vec3 world[3];
                     float uv[3][2];
                     for (int32_t k = 0; k < 3; ++k) {
                         const std::size_t vi =
-                            static_cast<std::size_t>(mesh->indices[t * 3 + k]);
+                            static_cast<std::size_t>(sprite_mesh->indices[t * 3 + k]);
                         world[k] = body_place(xf,
-                                              hand.x + mesh->verts[vi * 3] * seat.size,
-                                              hand.y + mesh->verts[vi * 3 + 1] * seat.size,
-                                              hand.z + mesh->verts[vi * 3 + 2] * seat.size);
-                        uv[k][0] = mesh->uvs.size() >= vi * 2 + 2 ? mesh->uvs[vi * 2] : 0.0f;
-                        uv[k][1] = mesh->uvs.size() >= vi * 2 + 2 ? mesh->uvs[vi * 2 + 1] : 0.0f;
+                                              hand.x + sprite_mesh->verts[vi * 3] * seat.size,
+                                              hand.y + sprite_mesh->verts[vi * 3 + 1] * seat.size,
+                                              hand.z + sprite_mesh->verts[vi * 3 + 2] * seat.size);
+                        uv[k][0] = sprite_mesh->uvs.size() >= vi * 2 + 2
+                                       ? sprite_mesh->uvs[vi * 2]
+                                       : 0.0f;
+                        uv[k][1] = sprite_mesh->uvs.size() >= vi * 2 + 2
+                                       ? sprite_mesh->uvs[vi * 2 + 1]
+                                       : 0.0f;
                     }
                     const float e1[3] = {world[1].x - world[0].x, world[1].y - world[0].y,
                                          world[1].z - world[0].z};

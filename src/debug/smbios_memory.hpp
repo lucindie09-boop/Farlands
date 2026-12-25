@@ -82,7 +82,7 @@ inline const char* ram_type_name(std::uint8_t code) {
             break;  // end-of-table
         }
         if (record_type == 17) {
-            const auto word_at = [&](std::size_t at) {
+            const auto word_at = [&](std::size_t at) -> std::uint16_t {
                 return at + 2 <= length
                            ? static_cast<std::uint16_t>(record[at] | (record[at + 1] << 8))
                            : 0;

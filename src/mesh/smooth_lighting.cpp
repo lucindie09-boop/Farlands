@@ -60,8 +60,8 @@ uint16_t compute_corner_light(
     // The 4 cells meeting at the grid corner on the air side of the face.
     // "center" is the cell in the air half-space directly at the corner; the
     // offsets add the two in-plane axis neighbors and the diagonal cell.
-    int32_t cx, cy, cz;
-    int32_t o1x, o1y, o1z, o2x, o2y, o2z;
+    int32_t cx = 0, cy = 0, cz = 0;
+    int32_t o1x = 0, o1y = 0, o1z = 0, o2x = 0, o2y = 0, o2z = 0;
     switch (direction) {
         case FaceDirection::Top:    cx = gx;     cy = gy;     cz = gz;     o1x = -1; o1y = 0; o1z = 0; o2x = 0; o2y = 0; o2z = -1; break;
         case FaceDirection::Bottom: cx = gx;     cy = gy - 1; cz = gz;     o1x = -1; o1y = 0; o1z = 0; o2x = 0; o2y = 0; o2z = -1; break;

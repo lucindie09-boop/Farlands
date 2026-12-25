@@ -59,7 +59,7 @@ bool HizOcclusion::create(Context& context, const char* shader_dir) {
     return true;
 }
 
-bool HizOcclusion::create_pipelines(Context& context, const char* shader_dir) {
+bool HizOcclusion::create_pipelines(Context&, const char* shader_dir) {
     // Set 0 is the pyramid pass's (sampler, per-level storage view, depth);
     // set 1 is the test's (sampler, draw list, verdicts). One pipeline layout
     // carries both plus a 128-byte push range every shader's block fits in.
@@ -148,7 +148,7 @@ bool HizOcclusion::create_pipelines(Context& context, const char* shader_dir) {
            && mip_pipeline_ != VK_NULL_HANDLE && test_pipeline_ != VK_NULL_HANDLE;
 }
 
-bool HizOcclusion::create_sets(Context& context) {
+bool HizOcclusion::create_sets(Context&) {
     // The test sets: one per slot, bindings 1 and 2 following that slot's
     // draw/verdict buffers (write_slot_descriptors runs again whenever
     // ensure_capacity rebuilds them). The pyramid sets are per mip LEVEL, not

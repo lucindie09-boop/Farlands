@@ -16,7 +16,7 @@
 
 namespace VoxelEngine {
 
-double WorldUpdater::process_mesh_budgets(bool is_editor, uint64_t epoch, uint64_t& chunks_processed_total,
+double WorldUpdater::process_mesh_budgets(bool /*is_editor*/, uint64_t epoch, uint64_t& chunks_processed_total,
                                           int32_t active_render_distance, double delta) {
     const int32_t loaded_count_post = static_cast<int32_t>(chunk_world->get_chunk_map().size());
     const size_t generating_count = chunk_world->get_scheduler().generating_count();

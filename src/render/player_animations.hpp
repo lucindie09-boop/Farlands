@@ -17,8 +17,8 @@ namespace player_anim {
 
 inline constexpr int kSamples = 32;
 inline constexpr int kPartCount = 6;
-inline constexpr float kRunLength = 1.0;
-inline constexpr float kIdleLength = 4.208333;
+inline constexpr float kRunLength = 1.0f;
+inline constexpr float kIdleLength = 4.208333f;
 
 struct Sample { float x, y, z, w; };
 

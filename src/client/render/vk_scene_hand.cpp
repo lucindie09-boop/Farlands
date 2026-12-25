@@ -96,7 +96,7 @@ farlands::Vec3 look_direction(const Camera& camera) {
 
 } // namespace
 
-void attach_hand(FramePasses& passes, SceneResources& resources, Context& context) {
+void attach_hand(FramePasses& passes, SceneResources& resources, Context&) {
     passes.viewmodel = &resources.viewmodel;
     // The HUD reads the pose adjuster's keys and draws its line, so it needs the same object.
     passes.hud->set_viewmodel(&resources.viewmodel);
@@ -239,9 +239,9 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
         if (!dummy_done) {
             dummy_done = true;
             const farlands::Vec3 look = look_direction(camera);
-            const float feet[3] = {camera.x + look.x * 3.0f, camera.y - 1.62f,
-                                   camera.z + look.z * 3.0f};
-            dummy_spawn(feet, camera.yaw);
+            const float dummy_feet[3] = {camera.x + look.x * 3.0f, camera.y - 1.62f,
+                                         camera.z + look.z * 3.0f};
+            dummy_spawn(dummy_feet, camera.yaw);
         }
     }
     // `--pose-clone`: the K key's own entry, taken once the pose has been stepped for this

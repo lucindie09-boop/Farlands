@@ -36,8 +36,8 @@ TEST_CASE("liquid: the counting rule and the mesher's rule are the same rule") {
     registry.initialize_default_blocks();
     int checked = 0;
     for (uint32_t id = 0; id < registry.get_count(); ++id) {
-        const BlockType& type = registry.get_block(id);
-        CHECK(type.draws_fluid_surface() == uses_fluid_surface(id, registry));
+        const BlockType& type = registry.get_block(static_cast<BlockID>(id));
+        CHECK(type.draws_fluid_surface() == uses_fluid_surface(static_cast<BlockID>(id), registry));
         ++checked;
     }
     CHECK(checked > 0);

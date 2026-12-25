@@ -215,17 +215,17 @@ VulkanRenderDevice::Surface VulkanRenderDevice::stage_surface(
     if (!tri_bucket.empty()) {
         // Counting sort, stable: bucket offsets in triangle units, then each
         // triangle's three indices land in bucket order.
-        uint32_t offsets[kFacingBucketCount] = {};
+        uint32_t bucket_offsets[kFacingBucketCount] = {};
         uint32_t running = 0;
         for (uint32_t b = 0; b < kFacingBucketCount; ++b) {
-            offsets[b] = running;
+            bucket_offsets[b] = running;
             running += facing_tris[b];
         }
         reordered_indices.resize(static_cast<size_t>(index_size));
         const bool wide = view.index_format == render::IndexFormat::kUint32;
         const uint32_t element_size = wide ? 4u : 2u;
         for (size_t t = 0; t < tri_bucket.size(); ++t) {
-            const uint32_t out_tri = offsets[tri_bucket[t]]++;
+            const uint32_t out_tri = bucket_offsets[tri_bucket[t]]++;
             for (uint32_t k = 0; k < 3; ++k) {
                 const size_t at = t * 3 + k;
                 uint32_t index = wide

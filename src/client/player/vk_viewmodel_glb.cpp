@@ -80,7 +80,9 @@ const VoxelEngine::schematic::JsonValue* member(const VoxelEngine::schematic::Js
 }
 
 int32_t json_int(const VoxelEngine::schematic::JsonValue* value) {
-    return value != nullptr && value->is_number() ? value->as_integer() : -1;
+    return value != nullptr && value->is_number()
+               ? static_cast<int32_t>(value->as_integer())
+               : -1;
 }
 
 // `byteOffset` is optional in glTF and defaults to 0; json_int's -1 for "absent"

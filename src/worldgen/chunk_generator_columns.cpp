@@ -277,7 +277,7 @@ ChunkGenerator::ColumnBiome ChunkGenerator::column_biome(float temperature, floa
 }
 
 
-BlockID ChunkGenerator::get_surface_block(BiomeType biome, int32_t y, bool has_surface_water, bool near_water) const {
+BlockID ChunkGenerator::get_surface_block(BiomeType biome, int32_t /*y*/, bool has_surface_water, bool near_water) const {
     if (has_surface_water) {
         return biome_config.underwater_surface;
     }

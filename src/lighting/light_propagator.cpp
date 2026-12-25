@@ -115,7 +115,9 @@ void LightPropagator::propagate_block_light_region_locked(int32_t cx, int32_t cy
     }
 }
 
-void LightPropagator::light_propagate_add_locked(int32_t origin_cx, int32_t origin_cy, int32_t origin_cz, std::vector<LightNode>& queue) {
+void LightPropagator::light_propagate_add_locked(int32_t /*origin_cx*/, int32_t /*origin_cy*/,
+                                                int32_t /*origin_cz*/,
+                                                std::vector<LightNode>& queue) {
     const BlockRegistry& registry = BlockRegistry::get_instance();
     static constexpr int16_t offsets[6][3] = {
         {1, 0, 0}, {-1, 0, 0},
@@ -177,7 +179,11 @@ void LightPropagator::light_propagate_add_locked(int32_t origin_cx, int32_t orig
     trim_queue_buffer(queue);
 }
 
-void LightPropagator::light_propagate_remove_locked(int32_t origin_cx, int32_t origin_cy, int32_t origin_cz, std::vector<LightNode>& remove_queue, std::vector<LightNode>& add_queue) {
+void LightPropagator::light_propagate_remove_locked(int32_t /*origin_cx*/,
+                                                   int32_t /*origin_cy*/,
+                                                   int32_t /*origin_cz*/,
+                                                   std::vector<LightNode>& remove_queue,
+                                                   std::vector<LightNode>& add_queue) {
     static constexpr int16_t offsets[6][3] = {
         {1, 0, 0}, {-1, 0, 0},
         {0, 1, 0}, {0, -1, 0},
@@ -315,7 +321,13 @@ void LightPropagator::update_block_light_incremental(int32_t origin_cx, int32_t 
 // _locked variant: caller already holds lock_all_exclusive().
 // Uses _fast accessors only. MUST NOT call mark_chunks_dirty_for_light.
 // -------------------------------------------------------------------------
-void LightPropagator::update_block_light_incremental_locked(int32_t origin_cx, int32_t origin_cy, int32_t origin_cz, int32_t cx, int32_t cy, int32_t cz, int32_t x, int32_t y, int32_t z, BlockID old_block, BlockID new_block, uint8_t old_cell_r, uint8_t old_cell_g, uint8_t old_cell_b) {
+void LightPropagator::update_block_light_incremental_locked(int32_t /*origin_cx*/,
+                                                            int32_t /*origin_cy*/,
+                                                            int32_t /*origin_cz*/, int32_t cx, int32_t cy,
+                                                            int32_t cz, int32_t x, int32_t y, int32_t z,
+                                                            BlockID old_block, BlockID new_block,
+                                                            uint8_t old_cell_r, uint8_t old_cell_g,
+                                                            uint8_t old_cell_b) {
     const BlockRegistry& registry = BlockRegistry::get_instance();
     const BlockType& old_type = registry.get_block(old_block);
     const BlockType& new_type = registry.get_block(new_block);

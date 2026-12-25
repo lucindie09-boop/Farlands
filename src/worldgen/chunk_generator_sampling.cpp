@@ -111,7 +111,7 @@ BiomeType ChunkGenerator::land_biome_from_grid(float temperature, float humidity
     return kLandBiomeGrid[ti][hi];
 }
 
-BiomeType ChunkGenerator::biome_from_climate(float temperature, float humidity, float cont) const {
+BiomeType ChunkGenerator::biome_from_climate(float temperature, float humidity, float /*cont*/) const {
     // Land-biome selection: the 3x3 temperature x humidity grid. Ocean
     // never appears here — ocean biomes are the final below-sea stage in
     // sample_column_with_climate, after this land biome has shaped the
@@ -180,8 +180,9 @@ float ChunkGenerator::sample_small_relief(float x, float z) const {
     const int32_t nz0 = lattice_base(static_cast<int32_t>(std::floor(z)), SP);
     const float fx = (x - static_cast<float>(nx0)) / static_cast<float>(SP);
     const float fz = (z - static_cast<float>(nz0)) / static_cast<float>(SP);
-    const auto n_at = [&](float px, float pz) {
-        return terrain_noise.noise_2d(px * params.small_frequency, pz * params.small_frequency);
+    const auto n_at = [&](int32_t px, int32_t pz) {
+        return terrain_noise.noise_2d(static_cast<float>(px) * params.small_frequency,
+                                      static_cast<float>(pz) * params.small_frequency);
     };
     const float v00 = n_at(nx0, nz0), v10 = n_at(nx0 + SP, nz0);
     const float v01 = n_at(nx0, nz0 + SP), v11 = n_at(nx0 + SP, nz0 + SP);
@@ -197,8 +198,9 @@ float ChunkGenerator::sample_mid_relief(float x, float z) const {
     const int32_t nz0 = lattice_base(static_cast<int32_t>(std::floor(z)), SP);
     const float fx = (x - static_cast<float>(nx0)) / static_cast<float>(SP);
     const float fz = (z - static_cast<float>(nz0)) / static_cast<float>(SP);
-    const auto n_at = [&](float px, float pz) {
-        return terrain_noise.noise_2d(px * params.mid_frequency, pz * params.mid_frequency);
+    const auto n_at = [&](int32_t px, int32_t pz) {
+        return terrain_noise.noise_2d(static_cast<float>(px) * params.mid_frequency,
+                                      static_cast<float>(pz) * params.mid_frequency);
     };
     const float v00 = n_at(nx0, nz0), v10 = n_at(nx0 + SP, nz0);
     const float v01 = n_at(nx0, nz0 + SP), v11 = n_at(nx0 + SP, nz0 + SP);

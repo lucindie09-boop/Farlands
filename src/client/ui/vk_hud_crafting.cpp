@@ -284,20 +284,20 @@ void HudScreens::draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inv
         const float sy = panel_y +
                          static_cast<float>(farlands::ui::crafting_table_layout::slot_y(slot)) *
                              scale;
-        const float side = static_cast<float>(
-                             farlands::ui::crafting_table_layout::kSlotSizePx) *
-                           scale;
+        const float slot_side = static_cast<float>(
+                                    farlands::ui::crafting_table_layout::kSlotSizePx) *
+                                scale;
         if (table_hover_slot_ == slot) {
             const GuiSprite& lit = hud_->ui_.art_slot_hover();
             if (sprite_has_area(lit)) {
-                hud_->ui_.add_gui(sx, sy, side, side, lit.u0, lit.v0, lit.u1, lit.v1,
+                hud_->ui_.add_gui(sx, sy, slot_side, slot_side, lit.u0, lit.v0, lit.u1, lit.v1,
                                   UiColour{});
             }
         }
         farlands::ui::craft_cells::Stack contents{};
         contents.id = hud_detail::inv_slot_id(inventory, slot);
         contents.count = hud_detail::inv_slot_count(inventory, slot);
-        hud_->draw_stack(contents, sx, sy, side, scale);
+        hud_->draw_stack(contents, sx, sy, slot_side, scale);
     }
 
     // The stack the cursor carries, over everything the screen drew -- the game's `_draw`

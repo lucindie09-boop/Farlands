@@ -53,7 +53,7 @@ std::vector<std::uint8_t> strip_file(const VoxelEngine::liquid::Strip& strip, in
 } // namespace
 
 int run_liquid_demo(const char* style_name, const std::string& user_dir) {
-    VoxelEngine::liquid::Style style;
+    VoxelEngine::liquid::Style style{};
     if (style_name == nullptr || !VoxelEngine::liquid::style_from_name(style_name, style)) {
         std::fprintf(stderr,
                      "vulkan_v1: --liquid-demo wants water, lava or acid (got '%s')\n",

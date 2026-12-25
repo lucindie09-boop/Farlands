@@ -60,7 +60,7 @@ void compute_aabb_face_corners(float corners[4][3], int32_t x, int32_t y, int32_
 // -------------------------------------------------------------------------
 // AABB face emission
 // -------------------------------------------------------------------------
-void MeshBuilder::add_aabb_face(const ChunkData& chunk, const ChunkNeighborAccessor& accessor,
+void MeshBuilder::add_aabb_face(const ChunkData& /*chunk*/, const ChunkNeighborAccessor& neighbors,
                                 int32_t x, int32_t y, int32_t z,
                                 FaceDirection direction, BlockID block_id, const BlockRegistry& registry,
                                 const float aabb_min[3], const float aabb_max[3]) {
@@ -88,15 +88,15 @@ void MeshBuilder::add_aabb_face(const ChunkData& chunk, const ChunkNeighborAcces
         case FaceDirection::Back:   texture_idx = block_type.texture_indices[5]; emissive_idx = block_type.emissive_texture_indices[5]; break;
     }
 
-    float ao[4];
+    float face_ao[4];
     if (!HasProperty(block_type.properties, BlockProperty::Liquid)) {
         // Pass whether the AABB touches the floor/ceiling to fix AO on stairs
         // Bottom step touches floor but not ceiling, top step touches neither
         bool touches_floor = (aabb_min[1] <= 0.0f);
         bool touches_ceiling = (aabb_max[1] >= 1.0f);
-        this->ao.compute_face(accessor, registry, x, y, z, direction, ao, stride_xz_, touches_floor, touches_ceiling);
+        this->ao.compute_face(neighbors, registry, x, y, z, direction, face_ao, stride_xz_, touches_floor, touches_ceiling);
     } else {
-        ao[0] = ao[1] = ao[2] = ao[3] = 1.0f;
+        face_ao[0] = face_ao[1] = face_ao[2] = face_ao[3] = 1.0f;
     }
 
     uint16_t light_key;
@@ -105,29 +105,29 @@ void MeshBuilder::add_aabb_face(const ChunkData& chunk, const ChunkNeighborAcces
         const int32_t dx = kDirectionOffsets[dir_idx][0] * stride_xz_;
         const int32_t dy = kDirectionOffsets[dir_idx][1];
         const int32_t dz = kDirectionOffsets[dir_idx][2] * stride_xz_;
-        light_key = accessor.get_light_packed(x + dx, y + dy, z + dz);
+        light_key = neighbors.get_light_packed(x + dx, y + dy, z + dz);
     } else {
         const int32_t dir_idx = static_cast<int32_t>(direction);
         const int32_t dx = kDirectionOffsets[dir_idx][0];
         const int32_t dy = kDirectionOffsets[dir_idx][1];
         const int32_t dz = kDirectionOffsets[dir_idx][2];
-        light_key = accessor.get_light_packed(x + dx, y + dy, z + dz);
+        light_key = neighbors.get_light_packed(x + dx, y + dy, z + dz);
     }
 
     uint16_t light_keys[4];
     if (smooth_lighting_enabled) {
-        compute_smooth_light(accessor, registry, x, y, z, direction, light_keys, stride_xz_);
+        compute_smooth_light(neighbors, registry, x, y, z, direction, light_keys, stride_xz_);
     } else {
         light_keys[0] = light_keys[1] = light_keys[2] = light_keys[3] = light_key;
     }
 
-    bool flip = (ao[0] + ao[2]) < (ao[1] + ao[3]);
+    bool flip = (face_ao[0] + face_ao[2]) < (face_ao[1] + face_ao[3]);
 
     float corners[4][3];
     compute_aabb_face_corners(corners, x, y, z, direction, aabb_min, aabb_max);
 
     // Compute UV scaling based on AABB dimensions (for partial blocks like slabs/stairs)
-    float uv_scale_u, uv_scale_v, uv_offset_u, uv_offset_v;
+    float uv_scale_u = 0.0f, uv_scale_v = 0.0f, uv_offset_u = 0.0f, uv_offset_v = 0.0f;
 
     // Adjust UV scale/offset based on face direction
     // For side faces, V coordinate should map from top of block (y=1) downward
@@ -192,7 +192,7 @@ void MeshBuilder::add_aabb_face(const ChunkData& chunk, const ChunkNeighborAcces
         // the packed AO the terrain shader expects.
         v.ao = is_water
             ? mesh_fluid::pack_flow(0, 0.0f)
-            : AmbientOcclusion::pack_vertex_ao(ao[i], direction);
+            : AmbientOcclusion::pack_vertex_ao(face_ao[i], direction);
         // The water shader reads the emissive channel as the fluid kind
         // (Water=1, Lava=2, Acid=3) to pick per-substance alpha; for solids
         // the water shader never sees it, so this only matters when the LOD

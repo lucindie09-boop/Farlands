@@ -54,7 +54,7 @@ farlands::Vec4 cell_light_at(const VoxelEngine::ChunkMap* map, const farlands::V
 // block: the size and the inertia were the cube's, not the shape's.
 std::vector<VoxelEngine::item_body::Box> shape_boxes(int32_t block_id) {
     std::vector<VoxelEngine::item_body::Box> boxes;
-    if (VoxelEngine::ItemRegistry::get_instance().is_item(block_id)) {
+    if (VoxelEngine::ItemRegistry::get_instance().is_item(static_cast<VoxelEngine::BlockID>(block_id))) {
         // The game's body is the sprite mesh's own bounds with the thickness floor
         // (`DroppedItems::raw_boxes`); `item_art::drop_box` computes it off the same
         // `build_sprite_mesh` V1 caches. The flat full-cell plate this replaced gave every

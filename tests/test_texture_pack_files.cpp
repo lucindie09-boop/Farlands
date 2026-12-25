@@ -30,7 +30,7 @@ struct Fixture {
     Fixture() {
         root = std::filesystem::temp_directory_path() / "farlands_texture_pack_test";
         std::filesystem::remove_all(root);
-        platform.create_directories((root / "packs" / "MyPack" / "assets" / "textures").string());
+        (void)platform.create_directories((root / "packs" / "MyPack" / "assets" / "textures").string());
     }
     ~Fixture() { std::filesystem::remove_all(root); }
 

@@ -162,7 +162,7 @@ TEST_CASE("Inventory round-trip: slot layout preserved through save/load") {
 TEST_CASE("Crafting session: gather, craft, place, save, reload, verify") {
     BlockRegistry::get_instance().initialize_default_blocks();
     const BlockID stone = id("stone");
-    const BlockID planks = ensure_oak_planks();
+    (void)ensure_oak_planks();
 
     TerrainParams params;
     params.seed = 314;
@@ -326,7 +326,6 @@ TEST_CASE("Break and replace same block: last-write-wins through save/load") {
 
 TEST_CASE("Edge-of-chunk edits don't corrupt neighbors through save/load") {
     BlockRegistry::get_instance().initialize_default_blocks();
-    const BlockID stone = id("stone");
     const BlockID sand  = id("sand");
 
     TerrainParams params;

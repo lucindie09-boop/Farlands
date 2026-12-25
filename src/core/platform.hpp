@@ -33,6 +33,7 @@
 #if defined(_WIN32)
 #include <io.h>
 #else
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -157,6 +158,12 @@ public:
             std::filesystem::remove(temp, ec);
             return false;
         }
+#if !defined(_WIN32)
+        // Persist the rename itself: a power cut after this call can otherwise
+        // leave the old directory entry (or no entry) even though the bytes were
+        // flushed before the rename.
+        if (!sync_parent_directory(target)) return false;
+#endif
         return true;
     }
 
@@ -279,6 +286,26 @@ public:
     std::vector<std::string> arguments;
 
 private:
+    // Ask the filesystem to persist a rename in the target's parent directory.
+    // macOS and Linux both need the directory's own fsync for the entry to
+    // survive a power cut; a failure is reported rather than hidden.
+#if !defined(_WIN32)
+    [[nodiscard]] static bool sync_parent_directory(const std::string& target) {
+        std::error_code ec;
+        const std::filesystem::path parent = std::filesystem::path(target).parent_path(ec);
+        const std::string dir = parent.empty() ? std::string(".") : parent.string();
+        int flags = O_RDONLY;
+#ifdef O_DIRECTORY
+        flags |= O_DIRECTORY;
+#endif
+        const int fd = ::open(dir.c_str(), flags);
+        if (fd < 0) return false;
+        const bool ok = ::fsync(fd) == 0;
+        (void)::close(fd);
+        return ok;
+    }
+#endif
+
     // Temp-file writer for atomic writes: close success is not enough after a
     // power loss, so the OS is asked to flush the bytes before the rename.
     [[nodiscard]] static bool write_bytes_synced(const std::string& path, const void* data,

@@ -168,7 +168,8 @@ void HudEffects::draw_tooltip(VkExtent2D extent) {
     const int32_t lines = static_cast<int32_t>(tooltip_.size());
     // `Tooltips`: 7 units of Munro in `tooltip.png`'s frame with 4 units of padding, the whole
     // box at 90%.
-    const float text_scale = std::round(tooltip::kFontUnits * hud_->scale_) / hud_detail::kFontEmPixels;
+    const float text_scale = static_cast<float>(
+        std::round(tooltip::kFontUnits * hud_->scale_) / hud_detail::kFontEmPixels);
     const float line_height = static_cast<float>(hud_->ui_.font().line_height) * text_scale;
     const float pad = 4.0f * hud_->scale_;
 

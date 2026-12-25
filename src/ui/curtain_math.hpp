@@ -146,7 +146,7 @@ inline void blast_lattice(Cell* cells, int32_t count, double press_x, double pre
 
 // A square is gone once its top edge has passed the viewport's bottom. `origin_y` is where it
 // started, `side` its size.
-[[nodiscard]] inline bool has_fallen(double origin_y, double side, double age, double delay,
+[[nodiscard]] inline bool has_fallen(double origin_y, double /*side*/, double age, double delay,
                                      double height) {
     return origin_y + fall_offset(age, delay) >= height;
 }

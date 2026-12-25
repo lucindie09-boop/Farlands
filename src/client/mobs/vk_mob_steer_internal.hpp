@@ -33,7 +33,8 @@ using VoxelEngine::ChunkMap;
 // with `body_size()`, so the probes must ask with the same height or a wall at
 // head level reads as open air and the body presses it forever.
 [[nodiscard]] inline Vec3 probe_box(float body_h) {
-    return Vec3{kProbeBodyWidth, body_h, kProbeBodyWidth};
+    return Vec3{static_cast<float>(kProbeBodyWidth), body_h,
+                static_cast<float>(kProbeBodyWidth)};
 }
 
 // A route waypoint is a FEET position (cells_to_waypoints): x/z the support

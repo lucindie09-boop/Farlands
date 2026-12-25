@@ -34,7 +34,6 @@ using namespace play_session_test;
 TEST_CASE("Full play session: generate, break, collect, place, craft, save, reload, verify") {
     BlockRegistry::get_instance().initialize_default_blocks();
     const BlockID stone = id("stone");
-    const BlockID dirt  = id("dirt");
     const BlockID sand  = id("sand");
     const BlockID planks = ensure_oak_planks();
 
@@ -116,11 +115,6 @@ TEST_CASE("Full play session: generate, break, collect, place, craft, save, relo
     int saved_planks = inventory.get_total_count(planks);
     int saved_sand = inventory.get_total_count(sand);
     int saved_stone = inventory.get_total_count(stone);
-
-    // Record expected chunk state
-    BlockID expected_break = chunk.get_block(break_lx, break_ly, break_lz);
-    BlockID expected_place = chunk.get_block(place_lx, place_ly, place_lz);
-    BlockID expected_craft  = chunk.get_block(craft_place_x, craft_place_y, craft_place_z);
 
     // -- Phase 7: Reload — deserialize into fresh objects --
     EditMap reloaded_edits;

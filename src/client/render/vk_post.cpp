@@ -47,7 +47,7 @@ bool PostChain::create(Context& context, const char* shader_dir, std::string& wh
     return true;
 }
 
-void PostChain::ensure_size(VkExtent2D extent) {
+void PostChain::ensure_size(VkExtent2D) {
     if (context_ == nullptr) {
         return;
     }

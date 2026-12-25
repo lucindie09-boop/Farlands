@@ -377,29 +377,34 @@ void LiquidLabScreen::draw_preview(UiRenderer& ui) {
     if (have) {
         // LIVE and TILED are square frames in KEEP_ASPECT boxes; SHEET is the whole
         // strip -- `width` cells across, `frame_size * frames` rows down.
-        const farlands::ui::Rect live = dr::fit_inside(dr::to_rect(lay_.live_box),
-                                                       strip.width, strip.frame_size);
-        const farlands::ui::Rect tiled = dr::fit_inside(dr::to_rect(lay_.tiled_box),
-                                                        strip.width, strip.frame_size);
+        const farlands::ui::Rect live = dr::fit_inside(
+            dr::to_rect(lay_.live_box), static_cast<float>(strip.width),
+            static_cast<float>(strip.frame_size));
+        const farlands::ui::Rect tiled = dr::fit_inside(
+            dr::to_rect(lay_.tiled_box), static_cast<float>(strip.width),
+            static_cast<float>(strip.frame_size));
         const farlands::ui::Rect sheet = dr::fit_inside(
-            dr::to_rect(lay_.sheet_box), strip.width,
+            dr::to_rect(lay_.sheet_box), static_cast<float>(strip.width),
             static_cast<float>(strip.frame_size) * strip.frames);
         // The caps keep the previews inside the batch beside the rows' text: at the
         // strip's own resolution a 16x16 frame asks for ~1,000 quads a box, and a
         // bigger strip thins instead of overflowing the 8,192-quad frame.
-        draw_pixels(ui, live, 1400, strip.width, strip.frame_size,
+        draw_pixels(ui, live, 1400, static_cast<float>(strip.width),
+                    static_cast<float>(strip.frame_size),
                     [&strip, cur](float u, float v) {
             return frame_texel(strip, cur, u, v);
         });
         // TILED: the same frame three across and down, seams left visible.
-        draw_pixels(ui, tiled, 1400, strip.width, strip.frame_size,
+        draw_pixels(ui, tiled, 1400, static_cast<float>(strip.width),
+                    static_cast<float>(strip.frame_size),
                     [&strip, cur](float u, float v) {
             const float tu = u * 3.0f - std::floor(u * 3.0f);
             const float tv = v * 3.0f - std::floor(v * 3.0f);
             return frame_texel(strip, cur, tu, tv);
         });
         // SHEET: the strip's own pixels, frames stacked downward.
-        draw_pixels(ui, sheet, 1400, strip.width, strip.height,
+        draw_pixels(ui, sheet, 1400, static_cast<float>(strip.width),
+                    static_cast<float>(strip.height),
                     [&strip](float u, float v) {
             const float gx = u * strip.width;
             const float gy = v * strip.height;
@@ -414,8 +419,9 @@ void LiquidLabScreen::draw_preview(UiRenderer& ui) {
         // The eight thumbnails: frames 0..7, wrapping when the strip is shorter.
         for (int32_t i = 0; i < lab::kThumbnails; ++i) {
             const int32_t frame = i % strip.frames;
-            draw_pixels(ui, dr::to_rect(lay_.thumbs[i]), 250, strip.width,
-                        strip.frame_size,
+            draw_pixels(ui, dr::to_rect(lay_.thumbs[i]), 250,
+                        static_cast<float>(strip.width),
+                        static_cast<float>(strip.frame_size),
                         [&strip, frame](float u, float v) {
                             return frame_texel(strip, frame, u, v);
                         });

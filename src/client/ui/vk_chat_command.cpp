@@ -105,14 +105,14 @@ void ChatBox::run_command(const std::string& line, VoxelEngine::Inventory& inven
                 ChatMessage::Kind::kSuccess);
             return;
         case command::Kind::kCoords: {
-            const ChatAnswer answer = hooks_ != nullptr && hooks_->position
-                                          ? hooks_->position()
-                                          : ChatAnswer{"There is no body to read in this run.",
-                                                       ChatLink{}};
-            say(answer.text, chat_world::answer_is_failure(answer.text)
-                                   ? ChatMessage::Kind::kError
-                                   : ChatMessage::Kind::kSystem,
-                answer.link);
+            const ChatAnswer coords_answer = hooks_ != nullptr && hooks_->position
+                                                 ? hooks_->position()
+                                                 : ChatAnswer{"There is no body to read in this run.",
+                                                              ChatLink{}};
+            say(coords_answer.text, chat_world::answer_is_failure(coords_answer.text)
+                                        ? ChatMessage::Kind::kError
+                                        : ChatMessage::Kind::kSystem,
+                coords_answer.link);
             return;
         }
         case command::Kind::kFly:

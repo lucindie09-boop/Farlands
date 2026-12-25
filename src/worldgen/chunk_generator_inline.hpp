@@ -49,15 +49,19 @@ inline float ChunkGenerator::sample_shape_3d_interp(int32_t world_x, int32_t wor
     const float fx = static_cast<float>(world_x - x0) * inv_sp;
     const float fy = static_cast<float>(world_y - y0) * inv_sp;
     const float fz = static_cast<float>(world_z - z0) * inv_sp;
+    const float lx = static_cast<float>(x0);
+    const float ly = static_cast<float>(y0);
+    const float lz = static_cast<float>(z0);
+    const float step = static_cast<float>(SP);
     return trilinear_interp(
-        sample_shape_3d(x0,         y0,         z0),
-        sample_shape_3d(x0 + SP,    y0,         z0),
-        sample_shape_3d(x0,         y0 + SP,    z0),
-        sample_shape_3d(x0 + SP,    y0 + SP,    z0),
-        sample_shape_3d(x0,         y0,         z0 + SP),
-        sample_shape_3d(x0 + SP,    y0,         z0 + SP),
-        sample_shape_3d(x0,         y0 + SP,    z0 + SP),
-        sample_shape_3d(x0 + SP,    y0 + SP,    z0 + SP),
+        sample_shape_3d(lx,         ly,         lz),
+        sample_shape_3d(lx + step,  ly,         lz),
+        sample_shape_3d(lx,         ly + step,  lz),
+        sample_shape_3d(lx + step,  ly + step,  lz),
+        sample_shape_3d(lx,         ly,         lz + step),
+        sample_shape_3d(lx + step,  ly,         lz + step),
+        sample_shape_3d(lx,         ly + step,  lz + step),
+        sample_shape_3d(lx + step,  ly + step,  lz + step),
         fx, fy, fz);
 }
 

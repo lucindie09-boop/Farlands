@@ -5,7 +5,7 @@ jobs that run on every push.
 
 ## The suite
 
-- **1,366 test cases / 412,379 assertions**, declared across 204 of the 205 `.cpp` files in
+- **1,369 test cases / 412,396 assertions**, declared across 206 of the 207 `.cpp` files in
   `tests/`
   (`test_main.cpp` is the doctest entry point, and `src/world` + `src/mesh` link into the suite
   through `farlands_core`, so ChunkWorld and MeshManager run with no engine; both are picked up
@@ -13,15 +13,16 @@ jobs that run on every push.
 - **`test_mesh_resource_release.cpp` pins the free itself**: the three branches that drop a
   chunk's geometry take an injected callback, so the test asserts both handles are freed and
   cleared without a RenderingServer. `test_mesh_builder.cpp` still pins the all-air state that
-  opens the branch.
-- **Use `CHECK` / `CHECK_FALSE`, never `REQUIRE` or the `*_MESSAGE` forms**: this build compiles
-  doctest with exceptions off, so `REQUIRE`/`REQUIRE_FALSE` expand to a
-  `static_assert(false, "Exceptions are disabled!")` — a compile error whose text names the
-  doctest header rather than your test — and `INFO`/`CAPTURE`/`CHECK_MESSAGE` become
-  `static_cast<void>(0)` no-ops, so a "diagnostic" silently disappears. To print context on
-  failure, do it yourself (`.freebuff`-style printf, or `tests/test_fluid_rules.cpp`'s
-  `expect()` helper), or assert on a comparison doctest can stringify
-  (`CHECK(problem == std::string())` prints both strings)
+  opens the branch. `test_world_updater.cpp` stands the whole streaming stack up headless;
+  its `ThreadPool` is declared last on purpose — pool tasks capture `this` pointers into the
+  world, meshes and updater, so the pool must be destroyed first or workers dereference freed
+  objects (the SIGSEGV that ordering produces looks like a production bug and is not)
+- **Exceptions are on in this build** (`/EHsc` on MSVC, the default on GCC/clang), and doctest
+  detects them, so the full assert set works: `REQUIRE`/`REQUIRE_FALSE` abort the case on
+  failure, and `INFO`/`CAPTURE`/`CHECK_MESSAGE` print their context. An earlier revision of
+  this page claimed the opposite, from a build that no longer exists. The convention stands
+  anyway: `CHECK`/`CHECK_FALSE` for ordinary assertions, `REQUIRE` only where continuing past
+  the failure is meaningless
 - **Measure the alternative before shipping a "wasteful but obvious" fix, and be ready for it to
   be neither.** The frustum pass was 95% of every check in the generation sweep, with 99.2% of
   its in-frustum candidates already loaded — and gating its re-arm on a view change

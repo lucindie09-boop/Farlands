@@ -102,7 +102,7 @@ TEST_CASE("liquid: at LOD stride, the generic emitters draw running water into t
     // `water` and `surface_water` into the water buffer — every flowing state
     // ended up in the opaque buffer, drawn with the terrain material.
     fluids::FluidStateTable table;
-    // CHECK, not REQUIRE: this build compiles doctest with exceptions off.
+    // CHECK by convention; REQUIRE would compile (exceptions are on) but aborts the case.
     CHECK(table.build_from(registry) > 0);
     const BlockID runoff = table.block_for(fluids::FluidCell{FluidKind::Water, 3, false});
     const BlockID falling = table.block_for(fluids::FluidCell{FluidKind::Water, 0, true});

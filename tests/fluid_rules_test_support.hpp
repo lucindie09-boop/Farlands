@@ -29,10 +29,9 @@ using VoxelEngine::fluids::FluidStep;
 
 namespace fluid_rules_test {
 
-// This build compiles doctest with exceptions off, which turns INFO/CAPTURE and
-// the *_MESSAGE assertion forms into no-ops — so a failing structural assertion
-// prints nothing but the expression. This dumps the layer the expectation is
-// about instead, right before the failing CHECK line.
+// A failing structural assertion prints nothing but the expression, so this
+// dumps the layer the expectation is about instead, right before the failing
+// CHECK line.
 inline bool expect(bool ok, const char* what, const FluidTestWorld& w, int y) {
     if (!ok) {
         std::printf("\nexpected %s here, but the layer is:%s", what, w.layer(y).c_str());

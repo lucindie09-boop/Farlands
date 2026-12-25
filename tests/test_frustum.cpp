@@ -47,8 +47,8 @@ bool visible(const Frustum& f, farlands::Vec3 center) {
 
 TEST_CASE("the camera's outward planes become inward ones") {
     Frustum f = camera_frustum();
-    // CHECK, not REQUIRE: the suite is built with exceptions disabled, where
-    // doctest's aborting asserts are unavailable.
+    // CHECK is the suite's default assertion; REQUIRE compiles too (exceptions
+    // are on) but would abort the case, which is more than this needs.
     CHECK(f.is_initialized());
     // The engine's own words for the same plane: `is_position_in_frustum` says a
     // box three chunks in front of the camera is visible, so with the class's

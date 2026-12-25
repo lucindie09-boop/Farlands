@@ -63,8 +63,9 @@ record; the summary is a claim.
 - **What stays local on every change**: the build, the test suite, and the probes (CI cannot run
   them; they need a window and a frame to hash). `cmake --workflow --preset debug` configures and builds the tests, the tools and the
   Vulkan client with its headless probes when its dependencies are found.
-- **Tests** use `CHECK` / `CHECK_FALSE` only: exceptions are off, so `REQUIRE` is a compile error
-  and the `*_MESSAGE` forms are silent no-ops ([docs/testing.md](docs/testing.md)). A probe that
+- **Tests** build with exceptions on (`/EHsc`; doctest auto-detects them), so `REQUIRE` and the
+  `INFO`/`CAPTURE`/`*_MESSAGE` forms work — `CHECK`/`CHECK_FALSE` stay the default for ordinary
+  assertions ([docs/testing.md](docs/testing.md)). A probe that
   runs for more than a few frames is a benchmark; a probe that edits the world snapshots it
   first and then verifies the write.
 - Bias toward minimal, high-impact changes that reuse existing infrastructure.

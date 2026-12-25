@@ -180,6 +180,7 @@ set(FARLANDS_CORE_SOURCES
     "src/fluids/fluid_state_table.cpp"
     "src/fluids/chunk_fluid.cpp"
     "src/fluids/fluid_sim.cpp"
+    "src/fluids/generated_water_wake.cpp"
     "src/pathfinding/nav_view.cpp"
     "src/pathfinding/pathfinder.cpp"
     "src/pathfinding/nav_field.cpp"

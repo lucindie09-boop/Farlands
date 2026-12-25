@@ -5,8 +5,8 @@
 // more per doubling, three surface points an axis), not recorded from a run: the rule
 // is the thing being checked.
 //
-// `CHECK` only: exceptions are off in this build, so `REQUIRE` does not compile and the
-// `*_MESSAGE` forms are silent no-ops (docs/testing.md).
+// `CHECK` by convention: exceptions are on in this build, so `REQUIRE` compiles, but the
+// suite's ordinary assertions are `CHECK`/`CHECK_FALSE` (docs/testing.md).
 
 #include "doctest.h"
 

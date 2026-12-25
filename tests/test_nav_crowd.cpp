@@ -6,8 +6,8 @@
 // and the rest are the cases a crowd actually meets — a one-way drop, a one-cell gap, an
 // unloaded column, a goal resolved onto the cell the target really stands in.
 //
-// This build disables exceptions, so there is no REQUIRE anywhere in the tree (it is a compile
-// error); a case that cannot continue returns after its CHECK instead.
+// Assertions are CHECK by convention (exceptions are on, so REQUIRE would compile, but the
+// suite does not use it); a case that cannot continue returns after its CHECK instead.
 
 #include "doctest.h"
 #include "chunk_map_fixture.hpp"

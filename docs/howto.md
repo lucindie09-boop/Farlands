@@ -112,9 +112,9 @@ prose at 96 columns in any doc you touch (`cmake --build --preset debug --target
 ## Add a test
 
 Put it in `tests/test_<subject>.cpp`; the glob picks it up and there is no
-registration. Use `CHECK`/`CHECK_FALSE` — this build compiles doctest with
-exceptions off, so `REQUIRE` becomes a `static_assert` and `INFO`/`CAPTURE`
-become no-ops. If a subject needs more than one file, keep the original name for
+registration. Exceptions are on (`/EHsc`), so doctest's full assert set works:
+`CHECK`/`CHECK_FALSE` for ordinary assertions, `REQUIRE` to abort the case,
+`INFO`/`CAPTURE` for failure context. If a subject needs more than one file, keep the original name for
 the main subject and add `_<topic>` peers, with shared fixtures in
 `tests/<subject>_test_support.hpp` in a named namespace with `inline` helpers.
 

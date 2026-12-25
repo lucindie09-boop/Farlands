@@ -11,8 +11,8 @@
 #include <string>
 #include <vector>
 
-// CHECK only: this tree builds with exceptions off, so REQUIRE is a compile error and the
-// *_MESSAGE forms are silent no-ops (docs/testing.md).
+// CHECK by convention: exceptions are on, so REQUIRE compiles, but the suite's ordinary
+// assertions are CHECK/CHECK_FALSE (docs/testing.md).
 
 using VoxelEngine::texture_packs::Pack;
 using namespace VoxelEngine::texture_packs;

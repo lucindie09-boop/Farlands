@@ -31,9 +31,9 @@ constexpr int32_t kPlayerCz = 0;
 uint64_t key_of(int32_t x, int32_t y, int32_t z) {
     constexpr uint32_t OFFSET = 1u << 20;
     constexpr uint32_t MASK = 0x1FFFFF;
-    const uint64_t ux = static_cast<uint32_t>(x) + OFFSET & MASK;
-    const uint64_t uy = static_cast<uint32_t>(y) + OFFSET & MASK;
-    const uint64_t uz = static_cast<uint32_t>(z) + OFFSET & MASK;
+    const uint64_t ux = (static_cast<uint32_t>(x) + OFFSET) & MASK;
+    const uint64_t uy = (static_cast<uint32_t>(y) + OFFSET) & MASK;
+    const uint64_t uz = (static_cast<uint32_t>(z) + OFFSET) & MASK;
     return (ux << 42) | (uy << 21) | uz;
 }
 

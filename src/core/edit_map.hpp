@@ -4,8 +4,13 @@
 #include "core/chunk_coords.hpp"
 #include "core/block_types.hpp"
 #include <cstdint>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
+
+namespace farlands {
+class Platform;
+}
 
 namespace VoxelEngine {
 
@@ -110,6 +115,18 @@ class ChunkData;
 // so ChunkWorld::apply_edit_map_to_chunk (which owns the map lookup + mutex)
 // and tests apply edits identically.
 void apply_edit_map_to_chunk(const EditMap& edit_map, ChunkData& chunk_data);
+
+// Save an edit map to `path`: an empty map removes both copies; otherwise the
+// bytes are staged and flushed before the previous primary is rotated to `.bak`
+// (only when keep_backup is true). Returns false when any step fails.
+[[nodiscard]] bool save_edit_map_to_file(farlands::Platform& platform, std::string_view path,
+                                         const EditMap& edit_map, bool keep_backup);
+
+// Load an edit map from `path` with `<path>.bak` as the fallback. When the
+// backup wins, the primary is rewritten from it with keep_backup=false, so the
+// good backup stays in place until the new primary lands.
+bool load_edit_map_from_file(farlands::Platform& platform, std::string_view path,
+                             EditMap& out_edit_map, const BlockRegistry& registry);
 
 // Outcome of recovering an edit map from the atomic on-disk layout
 // (.edit primary + .bak backup produced by the .tmp -> .bak -> target write).

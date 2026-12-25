@@ -143,14 +143,14 @@ REMOVED_SHOTS = frozenset({
     "b33_skin.png", "bars-zoom.png", "chat.png", "clouds.png", "crafting-table.bmp",
     "crafting-table.png", "death-respawn.png", "death-screen.bmp", "death-screen.png",
     "effect-blur.png", "effect-crt.png", "effect-godrays.png",
-    "effect-grain.png", "effect-phosphor.png", "farbox_horizon.png",
+    "debug-screen.png", "effect-grain.png", "effect-phosphor.png", "farbox_horizon.png",
     "grass-face-linear.png", "grass-face-nearest.png", "gui-atlas-check.png",
     "health-bars.bmp", "health-bars.png", "hud-hotbar.png", "hurt.png",
     "inventory-crafting.png", "inventory-shadow.png", "item-drop.png",
     "menu-pages.png", "menu-toggle.png", "menu.png", "mob-body.bmp", "mob-body.png",
     "mob-parts.bmp", "mob-parts.png", "mob-rig.bmp", "mob-rig.png",
     "pause-menu-blur.png", "pause-menu.png", "platform-text.png",
-    "settings-page-blur.png", "table-zoom.png", "third-person.png",
+    "settings-page-blur.png", "table-zoom.png", "third-person.png", "title.png",
     "viewmodel.png", "vitals-bars.bmp", "vitals-bars.png", "water-lake.png",
     "water-shore.png", "widgets-hover-1894.png", "widgets-hover.png",
     "widgets-page-1894.png", "widgets-page.png", "widgets-pause-1894.png",
@@ -256,7 +256,11 @@ def path_exists(token, basenames):
         return True
     if token in ALLOWED_MISSING or token in ALLOWED_IGNORED:
         return True
-    if token.startswith("docs/v1-shots/") or token in REMOVED_SHOTS:
+    # A removed shot is exempt by bare name or by its old docs/v1-shots/ path,
+    # but the directory itself is not: a missing picture the README cites (for
+    # example a renamed or deleted .webp) must fail like any other missing path.
+    if token in REMOVED_SHOTS or (token.startswith("docs/v1-shots/")
+                                  and token.rsplit("/", 1)[-1] in REMOVED_SHOTS):
         return True
     # Files removed with the Godot extension: historical records may still cite them.
     if token in REMOVED_WITH_GODOT:

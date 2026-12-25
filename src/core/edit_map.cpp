@@ -1,7 +1,9 @@
 #include "core/edit_map.hpp"
+#include "core/base_types.hpp"
 #include "core/crc32.hpp"
 #include "core/block_types.hpp"
 #include "core/chunk_data.hpp"
+#include "core/platform.hpp"
 #include <cstring>
 
 namespace VoxelEngine {
@@ -125,6 +127,57 @@ void apply_edit_map_to_chunk(const EditMap& edit_map, ChunkData& chunk_data) {
     }
     chunk_data.compute_section_flags();
     chunk_data.compute_fully_solid();
+}
+
+bool save_edit_map_to_file(farlands::Platform& platform, std::string_view path,
+                           const EditMap& edit_map, bool keep_backup) {
+    const std::string filename(path);
+
+    // An empty edit map removes both copies instead of leaving an empty primary.
+    if (edit_map.empty()) {
+        const std::string targets[2] = {filename, filename + ".bak"};
+        bool ok = true;
+        for (const std::string& target : targets) {
+            if (platform.stat(target).exists && !platform.remove_file(target)) {
+                farlands::active_log_sink()->write(
+                    farlands::LogLevel::kError,
+                    farlands::format("save: could not remove %s", target.c_str()));
+                ok = false;
+            }
+        }
+        return ok;
+    }
+
+    std::vector<uint8_t> data;
+    serialize_edit_map(edit_map, data);
+    if (!farlands::save_atomic_with_backup(platform, filename, data.data(), data.size(),
+                                           keep_backup)) {
+        farlands::active_log_sink()->write(
+            farlands::LogLevel::kError,
+            farlands::format("save: write failed: %s", filename.c_str()));
+        return false;
+    }
+    return true;
+}
+
+bool load_edit_map_from_file(farlands::Platform& platform, std::string_view path,
+                             EditMap& out_edit_map, const BlockRegistry& registry) {
+    const std::string filename(path);
+    const std::string backup_filename = filename + ".bak";
+    std::vector<uint8_t> primary;
+    std::vector<uint8_t> backup;
+    (void)platform.read_bytes(filename, primary);
+    (void)platform.read_bytes(backup_filename, backup);
+    if (primary.empty() && backup.empty()) return false;
+
+    EditMapRecovery recovery = recover_edit_map(primary, backup, out_edit_map, registry);
+    if (recovery.recovered && recovery.used_backup) {
+        // Self-heal the primary from the recovered backup WITHOUT rotating the
+        // backup: the good .bak stays until the new primary is in place, so a
+        // failed or interrupted write still leaves the backup to load next time.
+        (void)save_edit_map_to_file(platform, filename, out_edit_map, false);
+    }
+    return recovery.recovered;
 }
 
 EditMapRecovery recover_edit_map(const std::vector<uint8_t>& primary,

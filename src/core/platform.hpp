@@ -65,6 +65,18 @@ public:
     [[nodiscard]] virtual bool atomic_write_bytes(std::string_view path, const void* data,
                                                   size_t size) = 0;
 
+    // The two halves of an atomic write, split so a caller can rotate a backup
+    // between them: stage the bytes in `<path>.tmp` with a flush, then rename
+    // the temp over `path` and persist the directory entry. The defaults are an
+    // unflushed write and a plain rename; StdPlatform overrides both.
+    [[nodiscard]] virtual bool stage_atomic_write(std::string_view path, const void* data,
+                                                  size_t size) {
+        return write_bytes(std::string(path) + ".tmp", data, size);
+    }
+    [[nodiscard]] virtual bool commit_staged_write(std::string_view path) {
+        return rename_file(std::string(path) + ".tmp", path);
+    }
+
     // A random-access read: the terrain cache serves one chunk out of a
     // multi-megabyte pack, so it must not reload the file to reach an offset. The
     // default reads the whole file and slices it -- correct and O(file), which is
@@ -112,7 +124,7 @@ public:
 
 // The std implementation: OS paths only, no engine, and every call is allowed to
 // fail (a missing file is a false, not a crash).
-class StdPlatform final : public Platform {
+class StdPlatform : public Platform {
 public:
     [[nodiscard]] bool read_text(std::string_view path, std::string& out) override {
         std::ifstream in(std::string(path), std::ios::binary);
@@ -143,27 +155,39 @@ public:
         return out.good();
     }
 
-    [[nodiscard]] bool atomic_write_bytes(std::string_view path, const void* data,
+    [[nodiscard]] bool stage_atomic_write(std::string_view path, const void* data,
                                           size_t size) override {
+        return write_bytes_synced(std::string(path) + ".tmp", data, size);
+    }
+
+    [[nodiscard]] bool commit_staged_write(std::string_view path) override {
         const std::string target(path);
         const std::string temp = target + ".tmp";
-        if (!write_bytes_synced(temp, data, size)) {
-            std::error_code ec;
-            std::filesystem::remove(temp, ec);
-            return false;
-        }
         std::error_code ec;
         std::filesystem::rename(temp, target, ec);
-        if (ec) {
-            std::filesystem::remove(temp, ec);
-            return false;
-        }
+        if (ec) return false;
 #if !defined(_WIN32)
         // Persist the rename itself: a power cut after this call can otherwise
         // leave the old directory entry (or no entry) even though the bytes were
         // flushed before the rename.
         if (!sync_parent_directory(target)) return false;
 #endif
+        return true;
+    }
+
+    [[nodiscard]] bool atomic_write_bytes(std::string_view path, const void* data,
+                                          size_t size) override {
+        const std::string temp = std::string(path) + ".tmp";
+        if (!stage_atomic_write(path, data, size)) {
+            std::error_code ec;
+            std::filesystem::remove(temp, ec);
+            return false;
+        }
+        if (!commit_staged_write(path)) {
+            std::error_code ec;
+            std::filesystem::remove(temp, ec);
+            return false;
+        }
         return true;
     }
 
@@ -329,6 +353,37 @@ private:
         return start;
     }
 };
+
+// Write `data` to `path` through the atomic writer, optionally keeping the old
+// primary as `<path>.bak`. The new bytes are staged and flushed FIRST: a full
+// disk fails there, with the primary and the backup still as they were. The
+// temp file is removed on every failure path.
+[[nodiscard]] inline bool save_atomic_with_backup(Platform& platform, std::string_view path,
+                                                  const void* data, size_t size,
+                                                  bool keep_backup) {
+    const std::string target(path);
+    const std::string temp = target + ".tmp";
+    if (!platform.stage_atomic_write(target, data, size)) {
+        (void)platform.remove_file(temp);
+        return false;
+    }
+    if (keep_backup && platform.stat(target).exists) {
+        const std::string backup = target + ".bak";
+        if (platform.stat(backup).exists && !platform.remove_file(backup)) {
+            (void)platform.remove_file(temp);
+            return false;
+        }
+        if (!platform.rename_file(target, backup)) {
+            (void)platform.remove_file(temp);
+            return false;
+        }
+    }
+    if (!platform.commit_staged_write(target)) {
+        (void)platform.remove_file(temp);
+        return false;
+    }
+    return true;
+}
 
 // Never null, and the std implementation until a host says otherwise -- the same
 // contract as the log sink, so core code can read a file without knowing whether

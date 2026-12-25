@@ -70,10 +70,10 @@ std::string edit_map_path(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z) {
                             static_cast<int>(chunk_y), static_cast<int>(chunk_z));
 }
 
-// Atomic, flushed, failure-reporting write shared by the metadata, inventory
-// and edit-map files: promote an existing primary to .bak when asked, then
-// temp -> flush -> rename (and parent-directory fsync on POSIX), logging and
-// returning any stage that fails instead of dropping it.
+// Atomic, flushed, failure-reporting write shared by the metadata and inventory
+// files: stage and flush the temp first, then rotate the old primary to .bak
+// when asked and rename the temp in (with parent-directory fsync on POSIX),
+// logging and returning any stage that fails instead of dropping it.
 [[nodiscard]] bool save_atomic_file(const char* path, const std::vector<uint8_t>& data,
                                     bool keep_backup = false) {
     farlands::Platform& platform = farlands::active_platform();
@@ -83,22 +83,8 @@ std::string edit_map_path(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z) {
             farlands::format("save: could not create %s", kChunksDir));
         return false;
     }
-    if (keep_backup && platform.stat(path).exists) {
-        const std::string backup = std::string(path) + ".bak";
-        if (platform.stat(backup).exists && !platform.remove_file(backup)) {
-            farlands::active_log_sink()->write(
-                farlands::LogLevel::kError,
-                farlands::format("save: could not remove backup: %s", backup.c_str()));
-            return false;
-        }
-        if (!platform.rename_file(path, backup)) {
-            farlands::active_log_sink()->write(
-                farlands::LogLevel::kError,
-                farlands::format("save: could not promote backup: %s", path));
-            return false;
-        }
-    }
-    if (!platform.atomic_write_bytes(path, data.data(), data.size())) {
+    if (!farlands::save_atomic_with_backup(platform, path, data.data(), data.size(),
+                                           keep_backup)) {
         farlands::active_log_sink()->write(
             farlands::LogLevel::kError, farlands::format("save: write failed: %s", path));
         return false;
@@ -447,26 +433,11 @@ bool ChunkWorld::load_edit_map_from_disk(int32_t chunk_x, int32_t chunk_y, int32
 
     std::lock_guard<std::mutex> lock(file_access_mutex);
 
-    std::vector<uint8_t> primary;
-    std::vector<uint8_t> backup;
-    (void)farlands::active_platform().read_bytes(filename, primary);
-    (void)farlands::active_platform().read_bytes(backup_filename, backup);
-
-    if (primary.empty() && backup.empty()) {
-        return false;
-    }
-
-    // Pure shared recovery decision (see core/edit_map.*): try .edit first, and
-    // on a missing/corrupt .edit fall back to .bak (the snapshot saved before the
-    // overwrite — this is what survives a crash between the two renames).
-    EditMapRecovery recovery = recover_edit_map(primary, backup, out_edit_map, registry);
-    if (recovery.recovered && recovery.used_backup) {
-        // Self-heal the crash state: promote the recovered backup back into the
-        // canonical .edit/.bak layout so the next load no longer trips over the
-        // missing/corrupt primary and no longer depends on the backup.
-        write_edit_map_file_locked(chunk_x, chunk_y, chunk_z, out_edit_map);
-    }
-    return recovery.recovered;
+    // Shared with the tests (core/edit_map.*): try .edit first, fall back to
+    // .bak on a missing/corrupt .edit, and on a backup win rewrite the primary
+    // WITHOUT rotating the good backup, so a failed write still leaves it.
+    return load_edit_map_from_file(farlands::active_platform(), filename, out_edit_map,
+                                   registry);
 }
 
 void ChunkWorld::save_edit_map_to_disk(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z, const EditMap& edit_map) {
@@ -475,25 +446,15 @@ void ChunkWorld::save_edit_map_to_disk(int32_t chunk_x, int32_t chunk_y, int32_t
 }
 
 void ChunkWorld::write_edit_map_file_locked(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z, const EditMap& edit_map) {
-    const std::string filename = edit_map_path(chunk_x, chunk_y, chunk_z);
     farlands::Platform& platform = farlands::active_platform();
-
-    // An empty edit map removes both copies instead of leaving an empty primary.
-    if (edit_map.empty()) {
-        const std::string backup_filename = filename + ".bak";
-        for (const std::string& path : {filename, backup_filename}) {
-            if (platform.stat(path).exists && !platform.remove_file(path)) {
-                farlands::active_log_sink()->write(
-                    farlands::LogLevel::kError,
-                    farlands::format("save: could not remove %s", path.c_str()));
-            }
-        }
+    if (!platform.create_directories(kChunksDir)) {
+        farlands::active_log_sink()->write(
+            farlands::LogLevel::kError,
+            farlands::format("save: could not create %s", kChunksDir));
         return;
     }
-
-    std::vector<uint8_t> data;
-    serialize_edit_map(edit_map, data);
-    (void)save_atomic_file(filename.c_str(), data, true);
+    (void)save_edit_map_to_file(platform, edit_map_path(chunk_x, chunk_y, chunk_z),
+                                edit_map, true);
 }
 
 } // namespace VoxelEngine

@@ -9,7 +9,17 @@
 #define MA_NO_FLAC
 #define MA_NO_VORBIS
 #define MA_NO_WAV
+// miniaudio is vendored and predates -Werror builds; its ALSA backend ignores a couple of
+// read() results on purpose. The diagnostic is scoped to the include so nothing after it
+// inherits the suppression.
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-result"
+#endif
 #include "third_party/miniaudio/miniaudio.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 #include "src/client/platform/vk_audio.hpp"
 

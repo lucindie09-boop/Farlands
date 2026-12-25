@@ -314,7 +314,7 @@ std::string ContextDevice::device_description() const {
     vkGetPhysicalDeviceProperties(physical_device_, &properties);
     // driverVersion packs vendor-specific bits; print it raw alongside the name.
     char text[256];
-    std::snprintf(text, sizeof(text), "%s (api %u.%u.%u, driver %u)", properties.deviceName,
+    std::snprintf(text, sizeof(text), "%.200s (api %u.%u.%u, driver %u)", properties.deviceName,
                   VK_API_VERSION_MAJOR(properties.apiVersion),
                   VK_API_VERSION_MINOR(properties.apiVersion),
                   VK_API_VERSION_PATCH(properties.apiVersion), properties.driverVersion);

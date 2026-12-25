@@ -174,7 +174,8 @@ bool ContextTargets::create_scene_resources() {
     depth.format = depth_format_;
     depth.samples = samples;
     depth.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
-                  (can_sample_depth ? VK_IMAGE_USAGE_SAMPLED_BIT : 0u);
+                  (can_sample_depth ? static_cast<VkImageUsageFlags>(VK_IMAGE_USAGE_SAMPLED_BIT)
+                                    : 0u);
     VkImage* depth_image = samples == VK_SAMPLE_COUNT_1_BIT ? &scene_depth_image_
                                                             : &scene_msaa_depth_image_;
     VmaAllocation* depth_allocation = samples == VK_SAMPLE_COUNT_1_BIT

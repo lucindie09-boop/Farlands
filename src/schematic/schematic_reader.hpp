@@ -71,8 +71,8 @@ enum class BlockFileFormat : uint8_t {
 struct BlockState {
     uint16_t id = 0;
     uint8_t data = 0;
-    std::string name;
-    std::vector<std::pair<std::string, std::string>> properties;
+    std::string name{};
+    std::vector<std::pair<std::string, std::string>> properties{};
 
     [[nodiscard]] bool is_legacy() const noexcept { return name.empty(); }
     // Classic air is id 0. A named file says "minecraft:air", and the two

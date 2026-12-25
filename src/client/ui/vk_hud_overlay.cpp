@@ -34,13 +34,6 @@ using namespace hud_detail;
 // The bar's slot count: a hovered slot below it is the bar's, the rest the pack's.
 constexpr int32_t kSlots = VoxelEngine::Inventory::HOTBAR_SIZE;
 
-UiColour to_ui(const farlands::ui::shatter::Shard& shard, float alpha) {
-    const float a = alpha < 0.0f ? 0.0f : (alpha > 1.0f ? 1.0f : alpha);
-    const float share = a * static_cast<float>(shard.a) / 255.0f;
-    return UiColour{shard.r, shard.g, shard.b,
-                    static_cast<uint8_t>(std::lround(share * 255.0f))};
-}
-
 } // namespace
 
 void HudEffects::update_compass(double dt) {

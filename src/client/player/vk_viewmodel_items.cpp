@@ -14,6 +14,7 @@
 
 #include "core/item_registry.hpp"
 #include "src/client/render/vk_texture_sources.hpp"
+#include "src/client/ui/vk_item_art.hpp"
 
 #include <cstdio>
 #include <string>
@@ -24,8 +25,6 @@ namespace vk1 {
 namespace detail {
 namespace viewmodel_rig {
 namespace {
-
-constexpr const char* kItemTextureDir = "assets/textures/items/";
 
 // id -> packed vertices; an empty vector is a cached failure (not an item, or art
 // that would not decode), so a bad id is not retried every frame.
@@ -44,29 +43,20 @@ const std::vector<float>* item_vertices(int32_t id) {
     }
 
     std::vector<float> built;
-    const auto block = static_cast<VoxelEngine::BlockID>(id);
-    const VoxelEngine::ItemRegistry& items = VoxelEngine::ItemRegistry::get_instance();
-    if (items.is_item(block)) {
-        const char* texture = items.get_item_texture(block);
-        if (texture != nullptr && texture[0] != '\0') {
-            const std::string path = std::string(kItemTextureDir) + texture + ".png";
-            std::vector<uint8_t> rgba;
-            int width = 0;
-            int height = 0;
-            if (decode_image_rgba8(path, width, height, rgba) && width > 0 && height > 0) {
-                const VoxelEngine::MeshGeometry geometry =
-                    VoxelEngine::build_sprite_mesh(rgba.data(), width, height);
-                if (!geometry.indices.empty()) {
-                    // Every face samples the one sprite layer: the caller pushes the
-                    // item layer into all three slots, so the selector is moot -- but 2
-                    // ("a side") is the slot the block path already means "the texture".
-                    built = pack_geometry(geometry, 2.0f);
-                }
-            } else {
-                std::fprintf(stderr, "viewmodel: item %d's %s did not decode\n", id,
-                             path.c_str());
-            }
+    std::vector<uint8_t> rgba;
+    int width = 0;
+    int height = 0;
+    if (item_art::decode_item_sprite(id, rgba, width, height)) {
+        const VoxelEngine::MeshGeometry geometry =
+            VoxelEngine::build_sprite_mesh(rgba.data(), width, height);
+        if (!geometry.indices.empty()) {
+            // Every face samples the one sprite layer: the caller pushes the
+            // item layer into all three slots, so the selector is moot -- but 2
+            // ("a side") is the slot the block path already means "the texture".
+            built = pack_geometry(geometry, 2.0f);
         }
+    } else {
+        std::fprintf(stderr, "viewmodel: item %d's art did not decode\n", id);
     }
     const auto [it, inserted] = cache.emplace(id, std::move(built));
     (void)inserted;

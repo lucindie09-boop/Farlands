@@ -212,6 +212,12 @@
 			"attack_damage": 4,
 			"tool": {
 				"class": "bow"
+			},
+			"sheet": {
+				"columns": 2,
+				"rows": 2,
+				"frame": 0,
+				"cell": 16
 			}
 		}
 	]

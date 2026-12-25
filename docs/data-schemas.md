@@ -114,6 +114,7 @@ part of the block texture array.
 | `light` | object | `level` and `color` ([r,g,b]). While the item is selected it *owns* the player's dynamic light |
 | `use` | object | `kind` plus its argument: `pour` writes `block` into the aimed cell, `fill` empties the fluid source aimed at and swaps the item for that fluid's bucket, `dummy` puts a combat dummy on the aimed block (`dummy_egg`), `goblin` puts a goblin there instead (`goblin_egg`), `swap` replaces the held item with `item` keeping the count (the rods' cast/retract pair) |
 | `place` | object | The one bridge from item space into block space: `block`, plus `wall` → `{n, s, e, w}` for the states that hug a face. Without it an item is never placeable |
+| `sheet` | object | The texture PNG is a grid of square cells and the item draws one: `columns` × `rows` cells of `cell` texels each, `frame` the row-major cell index (default 0). Every reader that turns the item into pixels — the atlas layer, the viewmodel mesh, the dropped-item mesh — crops to that cell, so a spritesheet never shows its neighbours |
 
 The three newest entries are `pebble`, `silver_coin` and `goblin_ear`: a name, a
 `texture`, the `pose` their art needs and nothing else. They exist to be **dropped**

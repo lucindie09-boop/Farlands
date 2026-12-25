@@ -99,6 +99,14 @@ const ItemPlace* ItemRegistry::get_item_place(BlockID id) const noexcept {
     return def.has_place ? &def.place : nullptr;
 }
 
+const ItemSheet* ItemRegistry::get_item_sheet(BlockID id) const noexcept {
+    if (!is_item(id)) {
+        return nullptr;
+    }
+    const ItemDef& def = items_[static_cast<size_t>(id - FIRST_ITEM_ID)];
+    return def.sheet.is_sheet() ? &def.sheet : nullptr;
+}
+
 bool ItemRegistry::load_from_json(const std::string& text, std::string* error) {
     schematic::JsonValue root;
     if (!json_detail::parse_object_text(text, root, error)) {
@@ -284,6 +292,32 @@ bool ItemRegistry::load_from_json(const std::string& text, std::string* error) {
                              "WARNING: items.json entry %s: \"place\" names no known block, "
                              "ignored\n",
                              name.c_str());
+            }
+        }
+        // Optional "sheet" object: the texture PNG is a grid of square cells and the
+        // item draws one of them -- {"columns": 2, "rows": 2, "frame": 0, "cell": 16}.
+        // `cell` is the cell's edge in texels and must be positive; columns/rows default
+        // to 1 and frame to 0, so a sheet can name only what differs from a single
+        // sprite. A sheet that does not parse leaves the item a plain sprite, which is
+        // what an absent "sheet" already is.
+        if (const schematic::JsonValue* sheet = json_config::member(entry, "sheet")) {
+            ItemSheet parsed;
+            parsed.columns = static_cast<int32_t>(
+                json_config::variant_int(json_config::member(*sheet, "columns"), 1));
+            parsed.rows = static_cast<int32_t>(
+                json_config::variant_int(json_config::member(*sheet, "rows"), 1));
+            parsed.frame = static_cast<int32_t>(
+                json_config::variant_int(json_config::member(*sheet, "frame"), 0));
+            parsed.cell = static_cast<int32_t>(
+                json_config::variant_int(json_config::member(*sheet, "cell"), 0));
+            if (parsed.cell <= 0 || parsed.columns <= 0 || parsed.rows <= 0
+                || parsed.frame < 0 || parsed.frame >= parsed.columns * parsed.rows) {
+                std::fprintf(stderr,
+                             "WARNING: items.json entry %s: \"sheet\" needs a positive \"cell\", "
+                             "positive columns/rows and a frame inside the grid, ignored\n",
+                             name.c_str());
+            } else {
+                def.sheet = parsed;
             }
         }
         // Optional held-item light: {"level": 14, "color": [1.0, 0.83, 0.6]}.

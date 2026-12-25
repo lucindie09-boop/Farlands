@@ -118,6 +118,22 @@ struct ItemPlace {
     }
 };
 
+// Optional spritesheet on an item (items.json "sheet" object): the texture PNG
+// is a grid of `columns` x `rows` square cells and the item draws cell `frame`
+// (row-major, so a 2x2 sheet's cells are 0 top-left, 1 top-right, 2 bottom-left,
+// 3 bottom-right). `cell` is the cell's edge in texels; 0 means "not a sheet",
+// which every plain 16x16 sprite is. The frame is what every reader crops to --
+// the atlas layer, the viewmodel mesh and the dropped-item mesh all sample the
+// same cell, so the sheet can grow an animation later without the art moving.
+struct ItemSheet {
+    int32_t columns = 0;
+    int32_t rows = 0;
+    int32_t frame = 0;
+    int32_t cell = 0;  // texels per cell edge; the PNG is columns*cell by rows*cell
+
+    [[nodiscard]] bool is_sheet() const noexcept { return cell > 0 && columns > 0 && rows > 0; }
+};
+
 // Non-placeable inventory objects (sticks, tools, ...) living in their own ID
 // space above the block registry: item ids start at FIRST_ITEM_ID, so a single
 // Inventory slot id can address either without changing any storage or stack
@@ -160,6 +176,10 @@ public:
     // returned placement names the block (and its wall-hugging variants) that a
     // right-click puts in the world instead of the item staying out of voxels.
     [[nodiscard]] const ItemPlace* get_item_place(BlockID id) const noexcept;
+    // nullptr when the id is not an item, or when its texture is not a sheet. The
+    // returned sheet names the grid the PNG is laid out on and the cell this item
+    // shows; see ItemSheet.
+    [[nodiscard]] const ItemSheet* get_item_sheet(BlockID id) const noexcept;
     [[nodiscard]] size_t get_item_count() const noexcept {
         return items_.size();
     }
@@ -180,6 +200,7 @@ private:
         bool has_light = false;
         ItemPlace place;
         bool has_place = false;
+        ItemSheet sheet;
     };
     std::deque<ItemDef> items_;  // deque: name pointers stay valid on growth
 };

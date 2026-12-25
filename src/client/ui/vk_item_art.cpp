@@ -72,6 +72,55 @@ void ensure_items_loaded() {
 
 } // namespace
 
+// The item's own sprite pixels: the PNG under assets/textures/items/, cropped to the
+// sheet cell `get_item_sheet` names when the item is a spritesheet. Every reader that
+// turns an item id into pixels -- the atlas layer, the viewmodel mesh, the dropped-item
+// mesh -- comes through here so a sheet can never show its neighbours.
+bool decode_item_sprite(int32_t id, std::vector<uint8_t>& out, int& width, int& height) {
+    out.clear();
+    width = 0;
+    height = 0;
+    const auto block = static_cast<VoxelEngine::BlockID>(id);
+    const VoxelEngine::ItemRegistry& items = VoxelEngine::ItemRegistry::get_instance();
+    if (!items.is_item(block)) {
+        return false;
+    }
+    const char* texture = items.get_item_texture(block);
+    if (texture == nullptr || texture[0] == '\0') {
+        return false;
+    }
+    const std::string path = std::string(kItemTextureDir) + texture + ".png";
+    std::vector<uint8_t> image;
+    int image_w = 0;
+    int image_h = 0;
+    if (!decode_image_rgba8(path, image_w, image_h, image) || image_w <= 0 || image_h <= 0) {
+        return false;
+    }
+    const VoxelEngine::ItemSheet* sheet = items.get_item_sheet(block);
+    if (sheet == nullptr || !sheet->is_sheet()
+        || sheet->cell * sheet->columns > image_w || sheet->cell * sheet->rows > image_h) {
+        out = std::move(image);
+        width = image_w;
+        height = image_h;
+        return true;
+    }
+    // The frame is row-major inside the grid: fx/fy place its top-left texel.
+    const int32_t fx = (sheet->frame % sheet->columns) * sheet->cell;
+    const int32_t fy = (sheet->frame / sheet->columns) * sheet->cell;
+    width = sheet->cell;
+    height = sheet->cell;
+    out.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u);
+    for (int32_t y = 0; y < height; ++y) {
+        const std::size_t from =
+            (static_cast<std::size_t>(fy + y) * static_cast<std::size_t>(image_w)
+             + static_cast<std::size_t>(fx)) * 4u;
+        const std::size_t to = static_cast<std::size_t>(y) * static_cast<std::size_t>(width) * 4u;
+        std::memcpy(out.data() + to, image.data() + from,
+                    static_cast<std::size_t>(width) * 4u);
+    }
+    return true;
+}
+
 uint32_t append_item_layers(uint32_t layer_size, uint32_t layer_count, uint32_t block_layers,
                             BlockTextures& out) {
     item_base() = -1;
@@ -96,11 +145,11 @@ uint32_t append_item_layers(uint32_t layer_size, uint32_t layer_count, uint32_t 
             VoxelEngine::ItemRegistry::FIRST_ITEM_ID + i);
         const char* texture = items.get_item_texture(id);
         if (texture == nullptr || texture[0] == '\0') continue;
-        const std::string path = std::string(kItemTextureDir) + texture + ".png";
         std::vector<uint8_t> image;
         int width = 0;
         int height = 0;
-        if (!decode_image_rgba8(path, width, height, image)) {
+        if (!decode_item_sprite(static_cast<int32_t>(id), image, width, height)) {
+            const std::string path = std::string(kItemTextureDir) + texture + ".png";
             std::fprintf(stderr, "[v1] items: %s did not decode\n", path.c_str());
             continue;
         }
@@ -150,18 +199,12 @@ const VoxelEngine::MeshGeometry* sprite_mesh(int32_t id) {
     std::unique_ptr<VoxelEngine::MeshGeometry> mesh;
     const VoxelEngine::ItemRegistry& items = VoxelEngine::ItemRegistry::get_instance();
     if (items.is_item(static_cast<VoxelEngine::BlockID>(id))) {
-        const char* texture = items.get_item_texture(
-            static_cast<VoxelEngine::BlockID>(id));
-        if (texture != nullptr && texture[0] != '\0') {
-            const std::string path =
-                std::string(kItemTextureDir) + texture + ".png";
-            int width = 0;
-            int height = 0;
-            std::vector<uint8_t> rgba;
-            if (decode_image_rgba8(path, width, height, rgba)) {
-                mesh = std::make_unique<VoxelEngine::MeshGeometry>(
-                    VoxelEngine::build_sprite_mesh(rgba.data(), width, height));
-            }
+        std::vector<uint8_t> rgba;
+        int width = 0;
+        int height = 0;
+        if (decode_item_sprite(id, rgba, width, height)) {
+            mesh = std::make_unique<VoxelEngine::MeshGeometry>(
+                VoxelEngine::build_sprite_mesh(rgba.data(), width, height));
         }
     }
     const VoxelEngine::MeshGeometry* out = mesh.get();

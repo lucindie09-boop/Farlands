@@ -24,6 +24,13 @@ namespace item_art {
 uint32_t append_item_layers(uint32_t layer_size, uint32_t layer_count, uint32_t block_layers,
                             BlockTextures& out);
 
+// The item's own sprite pixels -- the PNG under `assets/textures/items/` cropped to the
+// sheet cell the registry names, or the whole image for a plain sprite. Every reader that
+// turns an item id into pixels (the atlas layer, the viewmodel mesh, the dropped-item
+// mesh) comes through here so a spritesheet never shows its neighbours. False for a
+// non-item, an id with no texture, or a picture that does not decode.
+bool decode_item_sprite(int32_t id, std::vector<uint8_t>& out, int& width, int& height);
+
 // The array layer of item `id`, or -1 when it is not an item or no art was loaded.
 int32_t layer_for_item_id(int32_t id);
 

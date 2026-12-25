@@ -24,13 +24,11 @@ TEST_CASE("Player falls through water and sinks slowly") {
     // A liquid is passable, so the body drops in rather than stopping on it.
     PlayerInput idle;
     bool entered = false;
-    int entry_tick = 0;
     float entry_speed = 0.0f;
     for (int i = 0; i < 200 && !entered; ++i) {
         pc.accumulate_and_tick(1.0 / 20.0, idle, cr);
         if (pc.is_in_water()) {
             entered = true;
-            entry_tick = i;
             entry_speed = pc.get_velocity().y;
         }
     }

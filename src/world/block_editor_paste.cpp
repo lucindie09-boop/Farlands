@@ -102,29 +102,29 @@ struct PasteWrite {
     // does not fill the shade in until those chunks are reloaded.
     LightPropagator* light = nullptr;
 
-    PasteWriteResult result;
+    PasteWriteResult result{};
     // Index-aligned with each other: what each written cell displaced, and what
     // it was set to. The first becomes the undo record, the second is what the
     // edit map and the fluid simulation hear about.
-    std::vector<schematic::PastePlan::Cell> displaced;
-    std::vector<schematic::PastePlan::Cell> written;
-    std::vector<std::array<int32_t, 3>> touched;
+    std::vector<schematic::PastePlan::Cell> displaced{};
+    std::vector<schematic::PastePlan::Cell> written{};
+    std::vector<std::array<int32_t, 3>> touched{};
     // World positions whose write can change a fluid's answer, decided while the
     // chunk was in hand and woken once every band is released.
-    std::vector<std::array<int32_t, 3>> wake_world;
+    std::vector<std::array<int32_t, 3>> wake_world{};
     // One entry per chunk whose sky batch wrote something: {cx, cy, cz, mask}, the
     // mask being the 27-bit one the light passes return, relative to that chunk.
     // A batch can light a neighbour across a border, and those meshes need the same
     // dirty as the written chunk -- recorded under the band and applied after it,
     // like every other write here.
-    std::vector<std::array<int32_t, 4>> sky_batch_bases;
+    std::vector<std::array<int32_t, 4>> sky_batch_bases{};
     // The subset of `touched` whose BLOCK light can actually have changed. Every
     // chunk a paste writes to needs a remesh, but only these need the 3×3×3 region
     // pass — and that pass is the expensive half of a paste by a wide margin
     // (measured: milliseconds a chunk against fractions of one for the write). A
     // chunk of stone swapped for other stone, or a wall built out of blocks that
     // were already opaque, moves no light at all.
-    std::vector<std::array<int32_t, 3>> light_touched;
+    std::vector<std::array<int32_t, 3>> light_touched{};
     // The volume the paste actually changed, accumulated across every chunk it
     // touches — NOT per chunk, which would report only the last chunk's box.
     bool have_bounds = false;

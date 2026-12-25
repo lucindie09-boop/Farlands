@@ -4,7 +4,10 @@
 #include "core/block_types.hpp"
 #include "core/chunk_data.hpp"
 #include "core/platform.hpp"
+#include <algorithm>
 #include <cstring>
+#include <utility>
+#include <vector>
 
 namespace VoxelEngine {
 
@@ -21,8 +24,18 @@ void serialize_edit_map(const EditMap& edit_map, std::vector<uint8_t>& out) {
     // Write header placeholder (we'll fill in CRC after writing body)
     out.resize(12);
     
-    // Write body
+    // Write body in key order. `edits` is an unordered_map, so iteration order is
+    // an implementation detail: a map rebuilt by deserialization holds the same
+    // edits in a different order, and a recovery rewrite must still produce the
+    // same bytes or the CRC churns for no reason.
+    std::vector<std::pair<uint32_t, BlockID>> entries;
+    entries.reserve(edit_map.size());
     for (const auto& entry : edit_map.edits) {
+        entries.emplace_back(entry.first, entry.second);
+    }
+    std::sort(entries.begin(), entries.end(),
+              [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (const auto& entry : entries) {
         const uint32_t packed_coord = entry.first;
         const uint16_t block_id = static_cast<uint16_t>(entry.second);
 

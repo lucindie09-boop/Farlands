@@ -47,9 +47,6 @@ bool category_has_codec(const categories::Category& category) {
 // 10 units with a 2-unit gap (`vk_menu_widgets.cpp`'s `kHeadingIconW` and `kHeadingIconGap`).
 constexpr float kHeadingIconPairUnits = 24.0f;
 
-// The plate's halo above a section, in atlas units: the game's `kUnitSectionShadowBlur`.
-constexpr float kSectionHaloUnits = 4.0f;
-
 // The body's content height in interface units: the last row's bottom less the body's top. It is
 // the same grid `line_units` walks (`vk_menu_internal.hpp`), so the scrollbar cannot disagree
 // with the rows.

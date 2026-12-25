@@ -67,7 +67,7 @@ void VulkanRenderDevice::flush() {
     std::memset(walk_prof_, 0, sizeof(walk_prof_));
     walk_run_ms_ = 0.0;
     const auto cpu_start = std::chrono::steady_clock::now();
-    const auto elapsed_ms = [&cpu_start](std::chrono::steady_clock::time_point from) {
+    const auto elapsed_ms = [](std::chrono::steady_clock::time_point from) {
         return std::chrono::duration<double, std::milli>(
                    std::chrono::steady_clock::now() - from)
             .count();

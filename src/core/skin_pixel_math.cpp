@@ -70,10 +70,9 @@ TexelRange uv_texel_range(double lo_x, double lo_y, double hi_x, double hi_y, in
     if (dim <= 0) {
         return TexelRange();
     }
-    const int min_idx = 0;
     const int max_idx = dim - 1;
-    auto clamp_idx = [min_idx, max_idx](long long v) {
-        return v < min_idx ? min_idx : (v > max_idx ? max_idx : static_cast<int>(v));
+    auto clamp_idx = [max_idx](long long v) {
+        return v < 0 ? 0 : (v > max_idx ? max_idx : static_cast<int>(v));
     };
     TexelRange r;
     r.x0 = clamp_idx(static_cast<long long>(std::ceil(lo_x * dim - 0.5)));

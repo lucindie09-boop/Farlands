@@ -47,10 +47,6 @@ float centered_x(UiRenderer& ui, const farlands::ui::Rect& rect, const std::stri
     return rect.x + (rect.w - width) * 0.5f;
 }
 
-// The black ring around a colour row's name: the fill can be any colour, so the text cannot
-// rely on a shadow to one side (the game's colour row outlines it on all four).
-constexpr float kOutlineOffset = 1.0f;
-
 // One colour channel as the byte the renderer takes.
 uint8_t channel_byte(float channel) {
     const float clamped = channel < 0.0f ? 0.0f : (channel > 1.0f ? 1.0f : channel);

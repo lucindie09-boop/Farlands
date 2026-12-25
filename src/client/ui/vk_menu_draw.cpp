@@ -32,10 +32,6 @@ namespace {
 
 using farlands::ui::Row;
 
-// The one rule this file still draws: the scrollbar's track. Every other line of the page is
-// the game's own button art now, so a band or a frame here would be a fifth look.
-constexpr UiColour kRuleColour{255, 255, 255, 90};
-
 // The page's title is pure white, the game's `Color(1, 1, 1)`, and not the heading grey the
 // sections use (`settings_menu_frame.cpp:168`).
 constexpr UiColour kTitleColour{255, 255, 255, 255};

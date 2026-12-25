@@ -31,7 +31,6 @@ namespace {
 // wand_internal.hpp's numbers, named for the widget they size.
 constexpr double kUnitFont = 8.0;
 constexpr double kUnitButtonH = 20.0;
-constexpr double kUnitGap = 4.0;
 constexpr double kMenuScale = 4.0;
 constexpr double kMenuMaxFraction = 0.92;
 constexpr double kMenuUnitsWide = 660.0;

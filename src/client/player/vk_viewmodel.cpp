@@ -31,9 +31,6 @@ namespace {
 
 constexpr double kSwingSeconds = 0.225;
 constexpr double kSwingPunch = 1.0;
-constexpr double kSwingPlace = 0.75;
-constexpr double kArmScale = 1.17;
-constexpr double kBlockScale = 0.83;
 VkShaderModule load_shader(VkDevice device, const char* path) {
     std::FILE* file = std::fopen(path, "rb");
     if (file == nullptr) {

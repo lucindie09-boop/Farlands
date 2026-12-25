@@ -30,7 +30,6 @@ namespace {
 // quads, and a page whose rows and plates all cross an edge band went past the old 4096 and lost
 // the quads drawn last -- the footer's buttons and the scrollbar's grabber.
 constexpr uint32_t kMaxQuads = 8192;
-constexpr uint32_t kVerticesPerQuad = 6;
 // A quad that reaches into an edge band is cut into slices this tall, so the ramp is the game's
 // own per-pixel one and not a straight line across a whole row.
 constexpr float kFadeSlice = 2.0f;

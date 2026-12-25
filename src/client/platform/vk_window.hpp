@@ -175,7 +175,8 @@ private:
     // The wheel's notches since the frame last asked.
     double wheel_pending_ = 0.0;
     // A close request the backend's event loop set: SDL has no close flag to query.
-    bool close_requested_ = false;
+    // Only the SDL backend reads it; GLFW asks glfwWindowShouldClose instead.
+    [[maybe_unused]] bool close_requested_ = false;
 };
 
 inline bool Window::any_press_edge() {

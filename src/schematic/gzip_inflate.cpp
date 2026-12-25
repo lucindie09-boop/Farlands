@@ -17,11 +17,6 @@ bool set_error(std::string* error, const char* message) {
     return false;
 }
 
-bool set_error(std::string* error, const std::string& message) {
-    if (error) *error = message;
-    return false;
-}
-
 uint32_t read_u32_le(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
            (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);

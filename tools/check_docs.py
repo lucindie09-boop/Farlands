@@ -136,6 +136,27 @@ ALLOWED_MISSING = {
     "lod_grid_build.cpp": "deleted with the far field",
 }
 
+# Pictures removed from docs/v1-shots to shrink the repository. The archive and the
+# checklist still cite them as history ("shot in ...", `[picture: ...]`), so a name
+# under that directory, or one of these bare names, is a file gone on purpose.
+REMOVED_SHOTS = frozenset({
+    "b33_skin.png", "bars-zoom.png", "chat.png", "clouds.png", "crafting-table.bmp",
+    "crafting-table.png", "death-respawn.png", "death-screen.bmp", "death-screen.png",
+    "debug-screen.png", "effect-blur.png", "effect-crt.png", "effect-godrays.png",
+    "effect-grain.png", "effect-phosphor.png", "farbox_horizon.png",
+    "grass-face-linear.png", "grass-face-nearest.png", "gui-atlas-check.png",
+    "health-bars.bmp", "health-bars.png", "hud-hotbar.png", "hurt.png",
+    "inventory-crafting.png", "inventory-shadow.png", "item-drop.png",
+    "menu-pages.png", "menu-toggle.png", "menu.png", "mob-body.bmp", "mob-body.png",
+    "mob-parts.bmp", "mob-parts.png", "mob-rig.bmp", "mob-rig.png",
+    "pause-menu-blur.png", "pause-menu.png", "platform-text.png",
+    "settings-page-blur.png", "table-zoom.png", "third-person.png", "title.png",
+    "viewmodel.png", "vitals-bars.bmp", "vitals-bars.png", "water-lake.png",
+    "water-shore.png", "widgets-hover-1894.png", "widgets-hover.png",
+    "widgets-page-1894.png", "widgets-page.png", "widgets-pause-1894.png",
+    "widgets-pause.png", "world-sea.png",
+})
+
 # A doc may name a path relative to one of these when the directory is unambiguous
 # (`core/shape_resolver.hpp` for `src/core/shape_resolver.hpp`).
 FALLBACK_ROOTS = ("src", "tests", "tools", "data", "docs", "shaders", "textures")
@@ -234,6 +255,8 @@ def path_exists(token, basenames):
         # name is cited too, so nothing is left unchecked by skipping these.
         return True
     if token in ALLOWED_MISSING or token in ALLOWED_IGNORED:
+        return True
+    if token.startswith("docs/v1-shots/") or token in REMOVED_SHOTS:
         return True
     # Files removed with the Godot extension: historical records may still cite them.
     if token in REMOVED_WITH_GODOT:
@@ -707,13 +730,11 @@ def selftest():
 def check_generated_pages(problems):
     """The pages a tool writes must be the pages the tool would write now.
 
-    `docs/launch-loop.md` is cut from the checklist by `tools/launch_loop.py`, and
-    `docs/v1-gallery.md` by `tools/v1_gallery.py`. Running each generator's own `--check` from
-    the gate means a checklist edit cannot land beside a page that still describes the old
-    map, or a new picture beside a gallery that does not show it.
+    `docs/launch-loop.md` is cut from the checklist by `tools/launch_loop.py`. Running the
+    generator's own `--check` from the gate means a checklist edit cannot land beside a page
+    that still describes the old map.
     """
-    for tool, page in (("launch_loop.py", "docs/launch-loop.md"),
-                       ("v1_gallery.py", "docs/v1-gallery.md")):
+    for tool, page in (("launch_loop.py", "docs/launch-loop.md"),):
         result = subprocess.run([sys.executable, os.path.join(ROOT, "tools", tool), "--check"],
                                 cwd=ROOT, capture_output=True, text=True)
         if result.returncode != 0:

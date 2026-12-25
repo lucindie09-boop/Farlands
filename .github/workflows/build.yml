@@ -210,9 +210,6 @@ jobs:
         # self-test: identical, one moved pixel, --max-diff and size mismatch.
         run: python tools/bmp_diff.py --self-test
 
-      - name: Check the picture gallery
-        run: python tools/v1_gallery.py --check
-
   v1-build:
     runs-on: windows-latest
     steps:

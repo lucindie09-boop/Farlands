@@ -186,6 +186,20 @@ void dummy_break_press(const ActionMap& actions, const Camera& camera, int held_
     }
 }
 
+void update_item_draw(const ActionMap& actions, int held_block, float delta, EditInput& state) {
+    const VoxelEngine::ItemSheet* held_sheet =
+        VoxelEngine::ItemRegistry::get_instance().get_item_sheet(
+            static_cast<VoxelEngine::BlockID>(held_block));
+    const bool drawable =
+        held_sheet != nullptr && held_sheet->columns * held_sheet->rows > 1;
+    constexpr float kItemDrawSeconds = 1.0f;
+    if (drawable && actions.down(Action::kMouseRight)) {
+        state.item_draw = std::min(1.0f, state.item_draw + delta / kItemDrawSeconds);
+    } else {
+        state.item_draw = std::max(0.0f, state.item_draw - delta / kItemDrawSeconds);
+    }
+}
+
 void use_wand_place(VoxelEngine::BlockEditor& editor, EditInput& state) {
     // The wand's left click confirms the ghost; it does not swing. The ghost is what gets
     // written, which is `wand_ghost::answer_for`'s own answer for a left click with one.

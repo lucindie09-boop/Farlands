@@ -382,15 +382,34 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
 
     // The held thing, depth-tested like the game's item shader. The swap draws the
     // art it is leaving for the first half of the 0.25 s, as the game does.
+    // A sheet item's draw progress picks the cell: the atlas carries every cell as its
+    // own layer and each cell extrudes to its own mesh, so the frame is both the layer
+    // index and the vertex buffer's key.
+    int32_t held_frame = 0;
+    int32_t item_layer = -1;
+    if (shown_is_item) {
+        const VoxelEngine::ItemSheet* sheet =
+            VoxelEngine::ItemRegistry::get_instance().get_item_sheet(
+                static_cast<VoxelEngine::BlockID>(shown));
+        if (sheet != nullptr && sheet->columns * sheet->rows > 1) {
+            const int32_t cells = sheet->columns * sheet->rows;
+            held_frame = std::min(cells - 1,
+                                  static_cast<int32_t>(item_draw_ * cells));
+            item_layer = item_art::layer_for_item_frame(shown, held_frame);
+        }
+    }
     const std::vector<float>* held = shown_is_item
-                                         ? viewmodel_rig::item_vertices(shown)
+                                         ? viewmodel_rig::item_vertices(shown, held_frame)
                                          : viewmodel_rig::shaped_vertices(shown);
     const bool held_is_mesh = held != nullptr;
 
     const int32_t* drawn = shown_prev ? prev_layers_ : layers_;
-    push.flags[0] = static_cast<float>(drawn[0]);
-    push.flags[1] = static_cast<float>(drawn[1]);
-    push.flags[2] = static_cast<float>(drawn[2]);
+    push.flags[0] = item_layer >= 0 ? static_cast<float>(item_layer)
+                                    : static_cast<float>(drawn[0]);
+    push.flags[1] = item_layer >= 0 ? static_cast<float>(item_layer)
+                                    : static_cast<float>(drawn[1]);
+    push.flags[2] = item_layer >= 0 ? static_cast<float>(item_layer)
+                                    : static_cast<float>(drawn[2]);
     // The draw mode the fragment stage reads: 1 an item sprite, alpha-scissored at the
     // game's 0.5; 3 a block's layers, opaque. The game's `alpha_scissor` is the only
     // difference between the two.
@@ -410,7 +429,8 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
         // Upload the mesh when the drawn id changes; the sprite and the shaped boxes
         // are far too big for the cube-and-arm buffer. A failed upload draws the cube
         // below rather than nothing, and the previous id's mesh is not left behind.
-        if (mesh_held_id_[slot] != shown || mesh_held_is_item_[slot] != shown_is_item) {
+        if (mesh_held_id_[slot] != shown || mesh_held_is_item_[slot] != shown_is_item ||
+            mesh_held_frame_[slot] != held_frame) {
             mesh_draw_count_[slot] = 0;
             const std::size_t floats = held->size();
             const VkDeviceSize bytes = static_cast<VkDeviceSize>(floats) * sizeof(float);
@@ -423,6 +443,7 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
                     vmaUnmapMemory(context_->allocator(), mesh_allocation_[slot]);
                     mesh_held_id_[slot] = shown;
                     mesh_held_is_item_[slot] = shown_is_item;
+                    mesh_held_frame_[slot] = held_frame;
                     mesh_draw_count_[slot] = static_cast<int32_t>(floats / 9);
                     static int32_t reported = 0;
                     if (reported < 8) {

@@ -181,6 +181,11 @@ struct EditInput {
     // mined, not outlined, and a placement against it is refused (`vk_dummy.hpp`).
     bool on_dummy = false;
     int32_t swings = 0;  // every swing this run made, for the log
+    // A sheet item's draw progress, 0..1: while the right button is held on a multi-cell
+    // sheet (the bow's four frames are its pull) it climbs at `kItemDrawSeconds` and it
+    // sinks back when the button lifts. The viewmodel reads it as the frame index; the
+    // edit path itself writes nothing for a draw.
+    float item_draw = 0.0f;
 };
 
 // One frame of editing. Keyboard and mouse: a left press breaks, a right press places,

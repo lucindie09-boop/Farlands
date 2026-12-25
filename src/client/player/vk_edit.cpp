@@ -296,6 +296,7 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
         state.break_down = false;
         state.place_down = false;
         state.on_dummy = false;
+        state.item_draw = 0.0f;
         VoxelEngine::mining_reset(state.mining);
         state.has_target = false;
         state.printed_stage = -1;
@@ -322,6 +323,8 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
         delta = static_cast<float>(std::min(now - state.last_now, 0.1));
     }
     state.last_now = now;
+
+    update_item_draw(actions, held_block, delta, state);
 
     const AimResult aim = aim_at_blocks(editor, camera, kReach);
     const int32_t bx = static_cast<int32_t>(aim.position.x);

@@ -100,10 +100,11 @@ std::vector<float> pack_geometry(const VoxelEngine::MeshGeometry& geometry, floa
 bool arm_vertices(std::vector<float>& out);
 
 // The held item's extruded sprite for item `id` (an ItemRegistry id >=
-// FIRST_ITEM_ID), built once from the item's own PNG alpha by
-// `core/viewmodel_meshes.cpp`'s build_sprite_mesh and cached. Null when the id is not
-// an item or its art cannot be read.
-const std::vector<float>* item_vertices(int32_t id);
+// FIRST_ITEM_ID) and sheet `frame` (-1 or 0 for a plain sprite), built once from the
+// item's own PNG alpha -- cropped to the cell for a sheet -- by
+// `core/viewmodel_meshes.cpp`'s build_sprite_mesh and cached per (id, frame). Null
+// when the id is not an item or its art cannot be read.
+const std::vector<float>* item_vertices(int32_t id, int32_t frame);
 
 // The held block's mesh for a block id: "" (full cube -> the caller's cube), or the
 // packed shaped mesh for the block's `block_definitions.json` "shape" after the game's

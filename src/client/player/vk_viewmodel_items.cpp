@@ -26,18 +26,21 @@ namespace detail {
 namespace viewmodel_rig {
 namespace {
 
-// id -> packed vertices; an empty vector is a cached failure (not an item, or art
-// that would not decode), so a bad id is not retried every frame.
-std::unordered_map<int32_t, std::vector<float>>& item_cache() {
-    static std::unordered_map<int32_t, std::vector<float>> cache;
+// (id, frame) -> packed vertices; an empty vector is a cached failure (not an item, or
+// art that would not decode), so a bad id is not retried every frame. The frame is part
+// of the key because a sheet item's cells extrude to different geometry.
+std::unordered_map<int64_t, std::vector<float>>& item_cache() {
+    static std::unordered_map<int64_t, std::vector<float>> cache;
     return cache;
 }
 
 } // namespace
 
-const std::vector<float>* item_vertices(int32_t id) {
+const std::vector<float>* item_vertices(int32_t id, int32_t frame) {
     auto& cache = item_cache();
-    const auto found = cache.find(id);
+    const int64_t key =
+        (static_cast<int64_t>(id) << 8) | static_cast<int64_t>(frame & 0xff);
+    const auto found = cache.find(key);
     if (found != cache.end()) {
         return found->second.empty() ? nullptr : &found->second;
     }
@@ -46,7 +49,7 @@ const std::vector<float>* item_vertices(int32_t id) {
     std::vector<uint8_t> rgba;
     int width = 0;
     int height = 0;
-    if (item_art::decode_item_sprite(id, rgba, width, height)) {
+    if (item_art::decode_item_sprite(id, rgba, width, height, frame)) {
         const VoxelEngine::MeshGeometry geometry =
             VoxelEngine::build_sprite_mesh(rgba.data(), width, height);
         if (!geometry.indices.empty()) {
@@ -58,7 +61,7 @@ const std::vector<float>* item_vertices(int32_t id) {
     } else {
         std::fprintf(stderr, "viewmodel: item %d's art did not decode\n", id);
     }
-    const auto [it, inserted] = cache.emplace(id, std::move(built));
+    const auto [it, inserted] = cache.emplace(key, std::move(built));
     (void)inserted;
     return it->second.empty() ? nullptr : &it->second;
 }

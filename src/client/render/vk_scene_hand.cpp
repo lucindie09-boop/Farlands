@@ -145,6 +145,7 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
     // The mining state's `active` is the game's `break_state.active`: while a block is
     // being broken the hand's swing restarts each time it rests (`tick_swing`).
     viewmodel.set_mining_active(edit.mining.active);
+    viewmodel.set_item_draw(edit.item_draw);
     viewmodel.update(inventory, camera, grounded, dt, yaw_delta, pitch_delta);
     // The hurt window's own amount, so the hand shakes while the edge is up. The HUD owns the
     // window; the hand only reads it.

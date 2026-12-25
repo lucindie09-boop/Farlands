@@ -70,6 +70,10 @@ public:
     // The hurt window's amount, 0..1: the hand shakes while it is up, which is the game's
     // viewmodel HUD half. Zero is a steady hand.
     void set_hurt(float amount);
+    // A sheet item's draw progress, 0..1: the edit frame's answer to "is the draw button
+    // held". The draw maps it onto the sheet's cells -- the bow's four frames are its
+    // pull -- and a plain sprite ignores it.
+    void set_item_draw(float draw) { item_draw_ = draw; }
     // The pose the held item names in `data/items.json`, upper-cased ("ITEM2"), or "" for a
     // block or an unposed item. Kept for the run's own line.
     [[nodiscard]] const char* held_pose() const { return pose_; }
@@ -196,6 +200,8 @@ private:
     VkDeviceSize mesh_capacity_[Context::kFrameSlots] = {};
     int32_t mesh_held_id_[Context::kFrameSlots] = {-2, -2};  // the id last uploaded (-2: nothing yet)
     bool mesh_held_is_item_[Context::kFrameSlots] = {false, false};
+    // The sheet cell the uploaded mesh was built from: a draw's frame change is a new mesh.
+    int32_t mesh_held_frame_[Context::kFrameSlots] = {-1, -1};
     int32_t mesh_draw_count_[Context::kFrameSlots] = {0, 0};  // vertices in the buffer now
     // The arm's vertex count: the glb arm is 36, the cube fallback is too, but the
     // count is kept so a different mesh never draws past its own end.
@@ -226,6 +232,9 @@ private:
     bool swing_reported_ = false;
     // `instant_swap_slot_`'s flag: the next id change is a swap and skips the equip.
     bool instant_swap_ = false;
+    // The held sheet item's draw progress, 0..1 (`set_item_draw`): which cell the hand
+    // shows this frame.
+    float item_draw_ = 0.0f;
 
     // The game's own per-frame state: the swing clocks, the walk bob and the sway.
     double swing_ = 0.0;

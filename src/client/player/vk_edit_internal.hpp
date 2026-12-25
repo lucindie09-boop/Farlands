@@ -32,6 +32,12 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
                const PlayerBody* body, int held_block, const VoxelEngine::ItemUseAction* use,
                EditInput& state, MobSim* mobs, VoxelEngine::Inventory& inventory);
 
+// A sheet item's draw clock (`EditInput::item_draw`): while the right button is held on a
+// multi-cell sheet -- the bow's four frames are its pull -- the progress climbs at
+// `kItemDrawSeconds` and sinks back when the button lifts. The viewmodel reads it as the
+// frame index; the edit path itself writes nothing for a draw.
+void update_item_draw(const ActionMap& actions, int held_block, float delta, EditInput& state);
+
 // A wand's left click: the ghost the tool drew is written, and the frame's `placed` says whether
 // the world changed.
 void use_wand_place(VoxelEngine::BlockEditor& editor, EditInput& state);

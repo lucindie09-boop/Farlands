@@ -25,14 +25,23 @@ uint32_t append_item_layers(uint32_t layer_size, uint32_t layer_count, uint32_t 
                             BlockTextures& out);
 
 // The item's own sprite pixels -- the PNG under `assets/textures/items/` cropped to the
-// sheet cell the registry names, or the whole image for a plain sprite. Every reader that
-// turns an item id into pixels (the atlas layer, the viewmodel mesh, the dropped-item
-// mesh) comes through here so a spritesheet never shows its neighbours. False for a
-// non-item, an id with no texture, or a picture that does not decode.
-bool decode_item_sprite(int32_t id, std::vector<uint8_t>& out, int& width, int& height);
+// sheet cell the registry names, or the whole image for a plain sprite. `frame` picks a
+// sheet cell directly (-1 is the item's declared display frame), which is how the
+// viewmodel asks for the cell a draw has reached. Every reader that turns an item id
+// into pixels (the atlas layer, the viewmodel mesh, the dropped-item mesh) comes
+// through here so a spritesheet never shows its neighbours. False for a non-item, an id
+// with no texture, or a picture that does not decode.
+bool decode_item_sprite(int32_t id, std::vector<uint8_t>& out, int& width, int& height,
+                        int32_t frame = -1);
 
-// The array layer of item `id`, or -1 when it is not an item or no art was loaded.
+// The array layer of item `id`, or -1 when it is not an item or no art was loaded. A
+// sheet item answers with its declared display frame's layer.
 int32_t layer_for_item_id(int32_t id);
+
+// The array layer of one sheet cell: `frame` is clamped into the grid, and a plain
+// sprite answers the same layer `layer_for_item_id` does. This is the draw animation's
+// swap -- the atlas carries every cell, so a frame change is an index change.
+int32_t layer_for_item_frame(int32_t id, int32_t frame);
 
 // The layer an inventory id draws with: an item's sprite, or a block's top face.
 int32_t layer_for_id(int32_t id);

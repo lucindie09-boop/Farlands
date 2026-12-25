@@ -205,6 +205,14 @@
 		{
 			"name": "goblin_ear",
 			"texture": "goblin_ear"
+		},
+		{
+			"name": "bow",
+			"texture": "bow",
+			"attack_damage": 4,
+			"tool": {
+				"class": "bow"
+			}
 		}
 	]
 }

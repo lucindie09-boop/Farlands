@@ -63,9 +63,8 @@ struct MobBody {
     bool has_planned_goal = false;
     int32_t chase_wait_ticks = 0;
     // The walk's own clocks and memory (`goblin_move.cpp`/`goblin_ground.cpp`), the game's
-    // fields under V1's names: `blocked_ticks_`, the rise clock's head/gap/since, the hop's
-    // run-up cell and count and back-off direction (`runup_ticks` above is its countdown),
-    // the swim's lip clock and shore cell, the refused rise and its expiry, the plan's
+    // fields under V1's names: `blocked_ticks_`, the rise clock's head/gap/since, the swim's
+    // lip clock and shore cell, the refused rise and its expiry, the plan's
     // standing-cell anchor (`planned_from_`), the ask's tick (`job_tick_`), the persistent
     // re-plan ask (`needs_replan_`), and the jump the walk asked for this tick.
     int32_t blocked_ticks = 0;
@@ -73,10 +72,6 @@ struct MobBody {
     bool has_rise_head = false;
     double rise_gap = 0.0;
     uint64_t rise_ticks = 0;
-    farlands::Vec3 runup_cell{};
-    bool has_runup_cell = false;
-    int32_t runups_used = 0;
-    farlands::Vec3 runup_dir{};
     int32_t lip_ticks = 0;
     farlands::Vec3 shore_cell{};
     int32_t shore_ticks = 0;
@@ -143,9 +138,8 @@ struct MobBody {
     double speed = 0.0;  // blocks a second, this frame's own
     bool reported = false;
     // The jump the walk asked for this tick (`jump_`): spent by the frame's sim pass,
-    // which queues it on the body. `runup_ticks` below is the hop's back-off countdown.
+    // which queues it on the body.
     int32_t jumps = 0;
-    int32_t runup_ticks = 0;
     bool jump_pressed = false;
     // The idle stroll (core/mob_stroll): the wait before the next roll, and whether the route
     // it is walking was picked by that roll rather than by a chase.

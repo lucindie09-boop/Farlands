@@ -60,12 +60,6 @@ void route_drop_traced(MobBody& body, const char* reason, const farlands::Vec3& 
 // go together -- what `stop_walking`, a give-up and a level slip share.
 void abandon_route(MobBody& body);
 
-// A run-up is still the right idea while the cell it backs off for is still on
-// the route ahead: a replan that keeps the same wall must not starve it (the
-// back-off needs some fifteen ticks and chase replans land every four to
-// eleven), and a route that went another way drops it on the walk's own check.
-bool runup_relevant(const MobBody& body);
-
 } // namespace detail
 } // namespace vk1
 

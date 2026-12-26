@@ -92,6 +92,22 @@ constexpr float kKickLunge = 0.3f;
 // answer does.
 constexpr float kKickDamageBonus = 1.0f;
 
+// `_give_up`'s shared tail: the target, the anger and every chase clock go together,
+// whether the policy ended the fight or the patience clock below did.
+void forget_fight(MobBody& body) {
+    body.has_target = false;
+    body.anger_ticks = 0;
+    abandon_route(body);
+    body.has_planned_goal = false;
+    body.has_route_goal = false;
+    body.plan_role = "";
+    body.repath_ticks = 0;
+    body.replan_pending = false;
+    body.blocked_ticks = 0;
+    body.chase_wait_ticks = 0;
+    body.chase_search_scale = 1;
+}
+
 // A kicking blow is a real jump, not a pose: the body leaves the ground and lunges the way
 // it was already walking, so the extension lands a pace in front.
 void kick_lunge(MobBody& body, const farlands::Vec3& feet, const farlands::Vec3& target) {
@@ -328,35 +344,14 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     // `_give_up`: the policy's own end-of-fight -- target, anger, route, plan and goal
     // all go together. Leaving `route_job` set here would let a stale answer land later
     // and install a route nobody is walking.
-    if (step.give_up) {
-        body.has_target = false;
-        body.anger_ticks = 0;
-        abandon_route(body);
-        body.has_planned_goal = false;
-        body.has_route_goal = false;
-        body.plan_role = "";
-        body.repath_ticks = 0;
-        body.replan_pending = false;
-        body.blocked_ticks = 0;
-        body.chase_wait_ticks = 0;
-        body.chase_search_scale = 1;
-    }
+    if (step.give_up) forget_fight(body);
     if (body.fight.dead) body.has_target = false;
     // `_give_up`'s patience: plans that keep answering empty get sixty ticks before the fight
     // ends -- the target, the anger and the route all go together. A pressing body and one
     // still in water are walking, not waiting (`goblin_think.cpp`'s chase_wait_ticks_).
     if (body.has_target && body.route_at >= body.route.size() && !step.press && !swim.stroke) {
         if (++body.chase_wait_ticks > kChaseWaitTicks) {
-            body.has_target = false;
-            body.anger_ticks = 0;
-            abandon_route(body);
-            body.has_planned_goal = false;
-            body.has_route_goal = false;
-            body.plan_role = "";
-            body.repath_ticks = 0;
-            body.replan_pending = false;
-            body.blocked_ticks = 0;
-            body.chase_search_scale = 1;
+            forget_fight(body);
             body.giveup.gave_up += 1;
             body.giveup.last_reason = "chase patience spent";
             nav_trace::route_dropped("chase patience spent", feet, 0);
@@ -367,7 +362,11 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     } else {
         body.chase_wait_ticks = 0;
     }
-    if (body.anger_ticks > 0) --body.anger_ticks;
+    // The window is the forget clock, not a fight timer: it only spends while the
+    // body cannot see its target. A chase it can see never times out -- the give-up
+    // above still ends it on a dead target, the leash, or a window spent after the
+    // target was lost.
+    if (body.anger_ticks > 0 && !(body.has_target && sees)) --body.anger_ticks;
     // The receiver's own clock, one tick at a time: the hurt window a punch opens and the armour's
     // arithmetic both live in `core/mob_hurt.hpp`.
     VoxelEngine::mob_hurt::tick(body.hurt_window);

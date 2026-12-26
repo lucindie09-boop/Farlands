@@ -82,13 +82,11 @@ inline constexpr double kCornerJumpLead = 0.4;
 inline constexpr int32_t kReplanAfterBlockedTicks = 4;
 inline constexpr double kHopLeadTicks = 2.5;
 inline constexpr double kHopMinSpeed = 0.078;
-// The climb press's own window (`vk_mob_steer.cpp`'s climb_rise, the run-up the
-// game does not have): the jump fires once the wall's face is this many ticks of
-// travel away, so the arc peaks over the lip instead of at the foot. Six ticks is
-// most of the probe's reach -- the press jumps near the edge of it.
+// The climb press's own window (`vk_mob_steer.cpp`'s climb_rise): the jump fires once
+// the wall's face is this many ticks of travel away, so the arc peaks over the lip
+// instead of at the foot. Six ticks is most of the probe's reach -- the press jumps
+// near the edge of it.
 inline constexpr double kClimbJumpLead = 6.0;
-inline constexpr int32_t kRunupTicks = 8;
-inline constexpr int32_t kHopRunupLimit = 3;
 inline constexpr double kArriveDistance = 0.45;
 inline constexpr double kArriveHeight = 0.35;
 inline constexpr int32_t kPlanTimeoutTicks = 40;

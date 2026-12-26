@@ -77,59 +77,23 @@ bool rise_clock(MobBody& body, const Vec3& w, const Vec3& feet) {
     return true;
 }
 
-// Take the hop, or refuse it (`hop_from_lip`): the jump is pressed inside the
-// window the arc was measured in; a body arriving too slowly backs off for a
-// run-up, a few times, or gives up on the route.
-void hop_from_lip(MobBody& body, const Vec3& dir, const Vec3& feet, const Vec3& w,
-                  const CollisionResolver& r) {
+// Take the hop (`hop_from_lip`): inside the lead window the jump is pressed at the
+// floor pace too -- the arc carries whatever forward speed the body has, so a slow
+// body still drifts onto the far cell.
+void hop_from_lip(MobBody& body, const Vec3& dir, const Vec3& feet) {
     const double lead = lip_distance(dir, feet);
     const Vec3 vel = body.sim.get_velocity();
     const double reach = std::hypot(static_cast<double>(vel.x), static_cast<double>(vel.z));
-    const float body_h = body.sim.body_size().y;
-    if (reach >= kHopMinSpeed && lead <= kHopLeadTicks * reach) {
+    if (lead <= kHopLeadTicks * std::max(reach, kHopMinSpeed)) {
         body.jump_pressed = true;
         body.blocked_ticks = 0;
-        return;
     }
-    if (lead <= kHopLeadTicks * kHopMinSpeed && reach < kHopMinSpeed) {
-        const Vec3 back{-dir.x, 0.0f, -dir.z};
-        if (stands_after(back, feet, kStepProbe, body_h, r) &&
-            (!body.has_runup_cell || !(body.runup_cell == w) ||
-             body.runups_used < kHopRunupLimit)) {
-            if (!body.has_runup_cell || !(body.runup_cell == w)) {
-                body.runup_cell = w;
-                body.has_runup_cell = true;
-                body.runups_used = 0;
-            }
-            ++body.runups_used;
-            body.runup_dir = back;
-            body.runup_ticks = kRunupTicks;
-            body.wish = back;
-            body.blocked_ticks = 0;
-            return;
-        }
-        body.wish = Vec3{};
-        ++body.blocked_ticks;
-        if (body.blocked_ticks >= kReplanAfterBlockedTicks) {
-            body.giveup.last_reason =
-                body.has_runup_cell && body.runup_cell == w
-                    ? "a hop it cannot so much as take"
-                    : "a hop with no run-up behind it";
-            body.replan_pending = true;
-        }
-        return;
-    }
-    // Still walking up to it, or already too slow to take it: nothing to press yet.
-    body.blocked_ticks = 0;
 }
 
-// Press a rise (`_walk`'s climb branch, with the run-up the game does not have):
-// the wall's face is the lip, so a body with the speed to carry jumps inside the
-// lead window and the arc peaks over it; a body pressed flat backs off for the
-// same run-up a hop takes, up to the same per-cell limit, and presses anyway when
-// there is no floor behind it to back onto.
-void climb_rise(MobBody& body, const Vec3& dir, const Vec3& feet, const Vec3& w,
-                const CollisionResolver& r) {
+// Press a rise (`_walk`'s climb branch): the wall's face is the lip, so inside
+// the lead window the jump is pressed -- at the floor pace too, since the arc
+// carries the body's forward speed onto the block.
+void climb_rise(MobBody& body, const Vec3& dir, const Vec3& feet, const Vec3& w) {
     const double lead = face_distance(dir, w, feet);
     const Vec3 vel = body.sim.get_velocity();
     const double reach = std::hypot(static_cast<double>(vel.x), static_cast<double>(vel.z));
@@ -152,35 +116,11 @@ void climb_rise(MobBody& body, const Vec3& dir, const Vec3& feet, const Vec3& w,
                       static_cast<double>(feet.z));
         nav_trace::say(buf);
     };
-    if (reach >= kHopMinSpeed && lead <= kClimbJumpLead * reach) {
+    if (lead <= kClimbJumpLead * std::max(reach, kHopMinSpeed)) {
         press();
         return;
     }
-    const float body_h = body.sim.body_size().y;
-    if (lead <= kClimbJumpLead * kHopMinSpeed && reach < kHopMinSpeed) {
-        const Vec3 back{-dir.x, 0.0f, -dir.z};
-        if (stands_after(back, feet, kStepProbe, body_h, r) &&
-            (!body.has_runup_cell || !(body.runup_cell == w) ||
-             body.runups_used < kHopRunupLimit)) {
-            if (!body.has_runup_cell || !(body.runup_cell == w)) {
-                body.runup_cell = w;
-                body.has_runup_cell = true;
-                body.runups_used = 0;
-            }
-            ++body.runups_used;
-            body.runup_dir = back;
-            body.runup_ticks = kRunupTicks;
-            // Each armed run-up is a fresh attempt: without it the forty-tick clock
-            // would spend itself on the back-off and give up before the second try.
-            body.rise_ticks = body.sim.get_tick_count();
-            body.wish = back;
-            body.blocked_ticks = 0;
-            return;
-        }
-        press();
-        return;
-    }
-    // Still walking up to the wall, or too far out for the window: keep pressing.
+    // Still walking up to the wall: keep pressing.
     body.blocked_ticks = 0;
 }
 
@@ -289,8 +229,6 @@ void walk_route(MobBody& body, const Vec3& feet, const CollisionResolver& r) {
         break;
     }
     if (advanced) {
-        body.has_runup_cell = false;
-        body.runups_used = 0;
         body.giveup.best_gap = 0.0f;
         body.giveup.stalled_ticks = 0;
     }
@@ -306,18 +244,6 @@ void walk_route(MobBody& body, const Vec3& feet, const CollisionResolver& r) {
     const Vec3& w = body.route[body.route_at];
     const Vec3 dir = flat_dir(w, feet);
     body.wish = dir;
-    // A run-up in progress: the walk backs off to gather the speed the hop needs --
-    // but only while the cell it backs off for is still on the route ahead. A
-    // replan that kept the same wall leaves it running; one that went another
-    // way drops it here rather than backing the body off for nothing.
-    if (body.runup_ticks > 0) {
-        if (runup_relevant(body)) {
-            --body.runup_ticks;
-            body.wish = body.runup_dir;
-            return;
-        }
-        body.runup_ticks = 0;
-    }
     // A half pace with no floor under it is a fall, unless the ROUTE is stepping down.
     const float body_h = body.sim.body_size().y;
     const bool off_lip = grounded && !steps_down(w, feet) &&
@@ -328,13 +254,13 @@ void walk_route(MobBody& body, const Vec3& feet, const CollisionResolver& r) {
     // block, slides round it or spends the route, which is what the wall asks for.
     const bool walled = blocked(dir, feet, kStepProbe, body_h, r);
     if (grounded && hop_ahead(w, feet) && !walled) {
-        hop_from_lip(body, dir, feet, w, r);
+        hop_from_lip(body, dir, feet);
     } else if (grounded && (walled || off_lip)) {
         if (off_lip && !steps_up(w, feet) && has_floor_under(w, r)) {
-            hop_from_lip(body, dir, feet, w, r);
+            hop_from_lip(body, dir, feet);
         } else if (climbable(dir, feet, body_h, r) &&
                    static_cast<double>(w.y) > static_cast<double>(feet.y) + kClimbRise) {
-            climb_rise(body, dir, feet, w, r);
+            climb_rise(body, dir, feet, w);
         } else if (!slide_around(body, dir, feet, w, r)) {
             // Counted only while it is NOT getting closer: pressing a corner and
             // sliding along its face shrinks the gap every tick.
@@ -373,15 +299,6 @@ void walk_route(MobBody& body, const Vec3& feet, const CollisionResolver& r) {
 } // namespace
 
 } // namespace steer
-
-bool runup_relevant(const MobBody& body) {
-    if (!body.has_runup_cell || body.route_at >= body.route.size()) return false;
-    const size_t end = std::min(body.route.size(), body.route_at + 4);
-    for (size_t i = body.route_at; i < end; ++i) {
-        if (body.route[i] == body.runup_cell) return true;
-    }
-    return false;
-}
 
 farlands::Vec3 standing_cell(const VoxelEngine::ChunkMap& map,
                              const farlands::Vec3& feet) {
@@ -437,7 +354,6 @@ void route_drop_traced(MobBody& body, const char* reason, const farlands::Vec3& 
 
 void abandon_route(MobBody& body) {
     body.wish = Vec3{};
-    body.runup_ticks = 0;
     body.route.clear();
     body.route_at = 0;
     body.giveup.best_gap = 0.0f;

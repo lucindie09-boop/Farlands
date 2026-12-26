@@ -53,6 +53,9 @@ struct ModelPose {
     // The model's own stance: both arms held out in front (the zombie's), composed under
     // whatever the walk swing and the clips do to them.
     bool arms_up = false;
+    // The model's own trick: a landed blow can land as a kick, the leg taking the same
+    // strike the arm would have (`MobBody::attack_kick` picks which leg, -1 the arm).
+    bool kicks = false;
 };
 
 // How long a landed blow keeps the attack swing playing, seconds: long enough to read as a

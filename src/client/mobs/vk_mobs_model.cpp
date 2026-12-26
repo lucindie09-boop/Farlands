@@ -216,6 +216,7 @@ void MobDraw::push_model(const std::string& model_path, const std::string& name,
     // The zombie's own stance: arms out in front, the game's classic tell. It is the model's,
     // not the behaviour's -- a second mob on zombie.obj would wear it too.
     model_pose_.back().arms_up = name == "zombie";
+    model_pose_.back().kicks = name == "goblin";
     model_meshes_.push_back(rest_mesh(model, model_pose_.back()));
     // The picture is read beside the model, in the same call: a body whose PNG went missing says
     // so on the way in rather than turning up flat-shaded with no explanation.

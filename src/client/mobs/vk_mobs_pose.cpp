@@ -177,13 +177,21 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
     // as it is; the blow is made at the head's own look, the same elevation the player's
     // strike reads off its aim.
     stroke::Angles blow;
-    stroke::Quat strike_q{0.0f, 0.0f, 0.0f, 1.0f};
-    const bool striking = !pose.arms_up && body.attack_anim_left > 0.0;
-    if (striking) {
+    float strike_q[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    const bool attacking = !pose.arms_up && body.attack_anim_left > 0.0;
+    // A kicking model's blow can land as a kick instead of the arm stroke: the rolled leg
+    // takes the same curve about its hip. `attack_kick` is -1 for the arm's answer.
+    const bool kicking = attacking && pose.kicks && body.attack_kick >= 0;
+    const bool striking = attacking && !kicking;
+    if (attacking) {
         const double progress =
             1.0 - body.attack_anim_left / mob_pose::kAttackSwingSeconds;
         blow = stroke::strike(progress, 1.0, -static_cast<double>(body.head.pitch));
-        strike_q = stroke::euler_turn(-blow.pitch, blow.yaw, -blow.roll);
+        const stroke::Quat turn = stroke::euler_turn(-blow.pitch, blow.yaw, -blow.roll);
+        strike_q[0] = static_cast<float>(turn.x);
+        strike_q[1] = static_cast<float>(turn.y);
+        strike_q[2] = static_cast<float>(turn.z);
+        strike_q[3] = static_cast<float>(turn.w);
     }
     for (int32_t part_index = 0; part_index < count; ++part_index) {
         const mob_pose::PartInfo& info = pose.parts[static_cast<size_t>(part_index)];
@@ -254,12 +262,19 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
         if (striking && is_arm && info.ordinal == 1) {
             // The blow itself: the stroke's one quaternion about the shoulder, under the
             // idle clip like the swing is.
-            const float q[4] = {static_cast<float>(strike_q.x),
-                                static_cast<float>(strike_q.y),
-                                static_cast<float>(strike_q.z),
-                                static_cast<float>(strike_q.w)};
             m = mob_pose::compose(
-                m, mob_pose::quaternion_about(q, static_cast<double>(info.shoulder_x),
+                m, mob_pose::quaternion_about(strike_q,
+                                              static_cast<double>(info.shoulder_x),
+                                              static_cast<double>(info.joint_y),
+                                              static_cast<double>(info.joint_z)));
+        }
+        if (kicking && info.kind == mob_pose::PartInfo::Kind::Leg &&
+            info.ordinal == body.attack_kick) {
+            // The kick: the same stroke about the hip, so the leg snaps through the hit
+            // the way the arm's blow would have.
+            m = mob_pose::compose(
+                m, mob_pose::quaternion_about(strike_q,
+                                              static_cast<double>(info.centre_x),
                                               static_cast<double>(info.joint_y),
                                               static_cast<double>(info.joint_z)));
         }

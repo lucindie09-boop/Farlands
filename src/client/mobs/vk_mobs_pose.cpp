@@ -193,7 +193,20 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
                 angle += lift - (held_arm ? kHeldArmPitch : 0.0);
                 angle += kInspectArmPitch * share;
             }
-            if (pose.arms_up) angle += kArmsUpPitch;
+            if (pose.arms_up) {
+                angle += kArmsUpPitch;
+                if (body.attack_anim_left > 0.0) {
+                    // The blow's pump: through the strike the arms lift and settle back,
+                    // the two-humped curve the game's own attack tell uses -- f rises and
+                    // f1 trails it, so the lift peaks mid-swing and returns to the stance.
+                    const double s = 1.0 - body.attack_anim_left /
+                                                 mob_pose::kAttackPumpSeconds;
+                    const double f = std::sin(s * kPi);
+                    const double f1 =
+                        std::sin((1.0 - (1.0 - s) * (1.0 - s)) * kPi);
+                    angle += f * 1.2 - f1 * 0.4;
+                }
+            }
         }
         mob_pose::Rigid m = base;
         if (info.kind == mob_pose::PartInfo::Kind::Head) {

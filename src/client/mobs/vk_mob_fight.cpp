@@ -90,79 +90,6 @@ bool in_liquid(const VoxelEngine::ChunkMap& map, const farlands::Vec3& at) {
 // The route's own clocks, for EVERY role (`_advance_ticks`' route branch in the game): the
 // level slip, the gap that has to close, and the persistent re-ask a refused route is owed.
 // They count for a stroll and a loot errand exactly as they do for a chase.
-void MobSim::route_clocks(MobBody& body, const VoxelEngine::ChunkMap& map,
-                          const farlands::Vec3& feet) {
-    if (body.route_at >= body.route.size()) return;
-    // Only while STANDING: a body in the air is not at its route's level by
-    // definition, and a plan made while falling anchors its start on the ground
-    // the fall is headed for. A plan whose next cell is not at this body's level
-    // cannot be walked, and asking again from the same cell gets the same answer:
-    // a chase re-asks, a stroll drops the goal and stands (`_route_level_ok`).
-    if (body.sim.is_on_floor() && !steer::level_ok(body.route[body.route_at], feet)) {
-        if (body.has_target) {
-            body.replan_pending = true;
-            body.giveup.last_reason = "the ground moved (level slip)";
-        } else {
-            route_drop_traced(body, "the ground moved (level slip)", feet);
-            abandon_route(body);
-            body.has_route_goal = false;
-            body.has_planned_goal = false;
-        }
-    }
-    // The gap to the route's NEXT CELL has to close by more than kStuckProgress a
-    // tick or the stuck count runs -- the player gap is not the measure, because a
-    // body pressing a wall while the player stands still is not getting closer to
-    // anything it walks.
-    if (body.route_at < body.route.size()) {
-        const farlands::Vec3& wp = body.route[body.route_at];
-        const float wgap = std::hypot(wp.x - feet.x, wp.z - feet.z);
-        if (body.giveup.best_gap <= 0.0f || wgap < body.giveup.best_gap - kStuckProgress) {
-            body.giveup.best_gap = wgap;
-            body.giveup.stalled_ticks = 0;
-        } else if (++body.giveup.stalled_ticks > kStuckTicks) {
-            body.giveup.stalled_ticks = 0;
-            body.replan_pending = true;
-            body.giveup.replans += 1;
-            body.giveup.last_reason = "not getting closer (stuck)";
-            steer::stuck_report(body, map, feet);
-            std::printf("[v1] route: %s not getting closer, re-planning (gap %.1f)\n",
-                        body.name.c_str(), static_cast<double>(body.giveup.best_gap));
-            std::fflush(stdout);
-        }
-    }
-    // `needs_replan_`'s ask: a route the walk refused -- blocked, a lost plan, a level
-    // slip -- is asked again from the goal it was walking to, on the repath clock. A
-    // fight waits its own ticks first; anything else asks on the next one. The budget
-    // is the role's own: a chase's escalates, the others ask once at theirs.
-    if (body.replan_pending && body.route_job == 0 && body.has_route_goal &&
-        body.route_at < body.route.size() &&
-        !(body.has_target && body.repath_ticks > 0)) {
-        body.replan_pending = false;
-        std::uniform_int_distribution<int32_t> repath(kChaseRepathMin, kChaseRepathMax);
-        body.repath_ticks = repath(rng_);
-        body.giveup.best_gap = 0.0f;
-        body.blocked_ticks = 0;
-        int32_t expansions = kStrollExpansions;
-        double max_ms = kStrollPlanMs;
-        int32_t node_scale = 1;
-        if (std::strcmp(body.plan_role, "chase") == 0) {
-            const int32_t scale = body.chase_search_scale;
-            expansions = kChaseExpansions * scale;
-            max_ms = kChasePlanMs * scale;
-            node_scale = scale;
-        } else if (std::strcmp(body.plan_role, "loot") == 0) {
-            expansions = kLootExpansions;
-            max_ms = kLootPlanMs;
-        } else if (std::strcmp(body.plan_role, "flee") == 0) {
-            // `run_away` asks with the chase's numbers, un-escalated.
-            expansions = kChaseExpansions;
-            max_ms = kChasePlanMs;
-        }
-        ask_route(body, map, feet, body.route_goal, body.plan_role, expansions, max_ms,
-                  node_scale);
-    }
-}
-
 void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye,
                      const farlands::Vec3& wish, PlayerBody* player, ItemDrops& drops) {
     if (body.dead) return;
@@ -356,6 +283,11 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
         VoxelEngine::mob_loop::step(*profile, attributes, state, body.fight);
     const bool was_fleeing = body.fleeing;
     body.fleeing = step.flee;
+    if (step.hit) {
+        // The blow's own tell: the arms-up stance pumps through the strike. Set whether or
+        // not a player is there to take it -- the animation is the body's, not the hit's.
+        body.attack_anim_left = mob_pose::kAttackPumpSeconds;
+    }
     if (step.hit && player != nullptr) {
         // The game's own receiving entry (`take_mob_hit`): the health chain, and the shove away
         // from the attacker. Sending only `hurt` gave the player no knockback at all.

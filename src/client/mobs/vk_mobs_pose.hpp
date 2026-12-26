@@ -52,6 +52,10 @@ struct ModelPose {
     bool arms_up = false;
 };
 
+// How long a landed blow keeps the arms-up pump playing, seconds: long enough to read as a
+// strike, short enough to be done before the next blow's clock can land one.
+inline constexpr double kAttackPumpSeconds = 1.0 / 3.0;
+
 struct Rigid {
     double r[9] = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
     double t[3] = {0.0, 0.0, 0.0};

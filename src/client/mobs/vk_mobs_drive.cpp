@@ -231,6 +231,9 @@ void MobSim::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResol
                                       ? std::min(target, body->inspect_share + step)
                                       : std::max(target, body->inspect_share - step);
         }
+        // The attack pump's clock, spent a frame at a time: the pose reads what is left to
+        // place itself in the strike (`mob_pose::kAttackPumpSeconds`).
+        body->attack_anim_left = std::max(0.0, body->attack_anim_left - delta);
         // The drawn position is the sim's own blend (`MobBody::drawn_position`): the sim keeps the
         // previous and current tick positions and the fraction between them, so the draw does
         // not overwrite a frame's worth of them itself.

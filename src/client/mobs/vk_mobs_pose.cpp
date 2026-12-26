@@ -212,15 +212,15 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
             if (pose.arms_up) {
                 angle += kArmsUpPitch;
                 if (body.attack_anim_left > 0.0) {
-                    // The blow's pump: through the strike the arms lift and settle back,
-                    // the two-humped curve the game's own attack tell uses -- f rises and
-                    // f1 trails it, so the lift peaks mid-swing and returns to the stance.
+                    // The blow's pump: through the strike the arms chop down through the
+                    // hit and settle back, the two-humped curve the stance's own attack
+                    // tell uses -- f rises and f1 trails it, so the chop peaks mid-swing.
                     const double s = 1.0 - body.attack_anim_left /
                                                  mob_pose::kAttackSwingSeconds;
                     const double f = std::sin(s * kPi);
                     const double f1 =
                         std::sin((1.0 - (1.0 - s) * (1.0 - s)) * kPi);
-                    angle += f * 1.2 - f1 * 0.4;
+                    angle -= f * 1.2 - f1 * 0.4;
                 }
             } else if (striking && info.ordinal == 0) {
                 // The stroke's answer: the off hand takes its own small pitch while the

@@ -150,6 +150,9 @@ constexpr double kPi = 3.14159265358979323846;
 // the pose moved here (`PlayerModel::pose_held_arm`, `Goblin::kInspectArmPitch`).
 constexpr double kHeldArmPitch = 18.0 * kPi / 180.0;
 constexpr double kInspectArmPitch = 80.0 * kPi / 180.0;
+// The zombie's stance: both arms pitched forward to shoulder height. The walk swing does
+// not touch them -- arms already out should not flap.
+constexpr double kArmsUpPitch = 80.0 * kPi / 180.0;
 
 } // namespace
 
@@ -179,7 +182,9 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
             // arm to 80 degrees over 0.2 s and back over 0.28 s.
             const bool held_arm = (info.ordinal == 0 ? body.offhand : body.main_hand) > 0;
             const double swing_angle =
-                arm * (held_arm ? VoxelEngine::player_anim::kHeldArmSwing : 1.0);
+                arm * (held_arm ? VoxelEngine::player_anim::kHeldArmSwing
+                                : pose.arms_up ? 0.0
+                                               : 1.0);
             angle = info.ordinal == 0 ? -swing_angle : swing_angle;
             if (held_arm) angle += kHeldArmPitch;
             if (info.ordinal == 1) {
@@ -188,6 +193,7 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
                 angle += lift - (held_arm ? kHeldArmPitch : 0.0);
                 angle += kInspectArmPitch * share;
             }
+            if (pose.arms_up) angle += kArmsUpPitch;
         }
         mob_pose::Rigid m = base;
         if (info.kind == mob_pose::PartInfo::Kind::Head) {
@@ -201,7 +207,15 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
         // shoulder: `base * swing * idle`, so a point takes the idle first, exactly the order the
         // per-vertex path used. Only the two arms the game's clips name carry an idle track.
         if (angle != 0.0) {
-            m = mob_pose::compose(m, mob_pose::rotation_x_about(angle, info.joint_y,
+            double pivot_y = info.joint_y;
+            if (is_arm && pose.arms_up) {
+                // The raise turns about a pivot dropped below the arm's top edge by the
+                // front-top corner's own rise (half the arm's depth over tan(pitch/2)):
+                // at the top edge that corner would arc above the shoulder line, and at
+                // the front face the whole arm swung out past the torso.
+                pivot_y -= (info.joint_z - info.front_z) / std::tan(kArmsUpPitch * 0.5);
+            }
+            m = mob_pose::compose(m, mob_pose::rotation_x_about(angle, pivot_y,
                                                                 info.joint_z));
         }
         if (is_arm && (info.ordinal == 0 || info.ordinal == 1)) {

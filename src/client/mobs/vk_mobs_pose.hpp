@@ -36,6 +36,9 @@ struct PartInfo {
     int32_t ordinal = -1;
     float joint_y = 0.0f;
     float joint_z = 0.0f;
+    // An arm's front face (the model's -Z side): with `joint_z` it gives the arm's
+    // half-depth, which the arms-up stance uses to drop its pivot under the shoulder line.
+    float front_z = 0.0f;
     float shoulder_x = 0.0f;
     float tint = 0.0f;
 };
@@ -44,6 +47,9 @@ struct PartInfo {
 struct ModelPose {
     std::vector<PartInfo> parts;
     float neck[3] = {0.0f, 0.0f, 0.0f};
+    // The model's own stance: both arms held out in front (the zombie's), composed under
+    // whatever the walk swing and the clips do to them.
+    bool arms_up = false;
 };
 
 struct Rigid {

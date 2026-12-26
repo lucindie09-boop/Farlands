@@ -60,6 +60,7 @@ mob_pose::ModelPose build_model_pose(const VoxelEngine::obj::Model& model) {
             const float model_cx = 0.5f * (model.min.x + model.max.x);
             const float part_cx = 0.5f * (part.min.x + part.max.x);
             info.shoulder_x = part_cx < model_cx ? part.max.x : part.min.x;
+            info.front_z = part.min.z;
         }
         pose.parts.push_back(info);
     }
@@ -211,6 +212,9 @@ void MobDraw::push_model(const std::string& model_path, const std::string& name,
     }
     models_.push_back(model);
     model_pose_.push_back(build_model_pose(model));
+    // The zombie's own stance: arms out in front, the game's classic tell. It is the model's,
+    // not the behaviour's -- a second mob on zombie.obj would wear it too.
+    model_pose_.back().arms_up = name == "zombie";
     model_meshes_.push_back(rest_mesh(model, model_pose_.back()));
     // The picture is read beside the model, in the same call: a body whose PNG went missing says
     // so on the way in rather than turning up flat-shaded with no explanation.

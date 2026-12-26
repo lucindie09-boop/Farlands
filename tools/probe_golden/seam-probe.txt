@@ -1,5 +1,5 @@
 [v1] shapes: read data/block_shapes.json
-[v1] blocks: 177 from data/block_definitions.json, 136 with their own shape
+[v1] blocks: 180 from data/block_definitions.json, 136 with their own shape
 [v1] seam: 5448 vertices, 8172 indices, hash f59fbfdd55ac67c1, second build hash f59fbfdd55ac67c1, identical
 [v1] seam: per-face fallback 6008 vertices, 9012 indices, hash fd68ad5d7372c14d, differs from the greedy build
 [v1] seam: compared the mesher's CPU output for one 32x32x32 chunk; the GPU's buffers are not read back

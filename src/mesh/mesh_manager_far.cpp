@@ -248,10 +248,7 @@ void MeshManager::process_far_region_queue(int32_t max_rebuilds, double budget_m
         const int32_t region_size = region.region_size_xz;
         const int32_t center_x = rx * region_size + region_size / 2;
         const int32_t center_z = rz * region_size + region_size / 2;
-        const int32_t dx = center_x - last_player_chunk_x;
-        const int32_t dy = ry - last_player_chunk_y;
-        const int32_t dz = center_z - last_player_chunk_z;
-        candidates.emplace_back(dx * dx + dy * dy + dz * dz, region_key);
+        candidates.emplace_back(player_chunk_dist_sq(center_x, ry, center_z), region_key);
         ++it;
     }
 

@@ -455,10 +455,7 @@ void MeshManager::requeue_deferred_lookups() {
         // dirty (that is why it was being rebuilt), and the wrapper's render-data
         // lookup would spend the shared acquisition this defer just avoided,
         // plus a far-region dirty mark for a cache that did not change.
-        const int32_t dx = cx - last_player_chunk_x;
-        const int32_t dy = cy - last_player_chunk_y;
-        const int32_t dz = cz - last_player_chunk_z;
-        mesh_queue.queue_dirty_chunk(key, dx * dx + dy * dy + dz * dz, false);
+        mesh_queue.queue_dirty_chunk(key, player_chunk_dist_sq(cx, cy, cz), false);
     }
     deferred_lookup_chunks_.clear();
 }

@@ -437,6 +437,10 @@ private:
     bool far_merge_tuning_explicit_ = false;
 
     float compute_chunk_detail_level(int32_t cx, int32_t cy, int32_t cz) const;
+    // Squared distance to the last known player chunk, for queue priority. 0
+    // while no player position is known: the INT32_MIN sentinel cannot be
+    // subtracted without overflowing, and with no player every entry ties.
+    int32_t player_chunk_dist_sq(int32_t cx, int32_t cy, int32_t cz) const;
 
     std::function<bool(int32_t, int32_t, int32_t)> chunk_would_be_solid_fn_;
     // Memo for chunk_would_be_solid_fn_. The predicate is deterministic for a

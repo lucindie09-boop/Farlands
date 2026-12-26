@@ -567,7 +567,12 @@ jobs:
           #                  its line is, and lcov 2.x turns that into a fatal
           #                  error. The record is in /usr and stripped below, so
           #                  there is nothing here we could act on.
-          IGNORE='--ignore-errors negative,negative,inconsistent,inconsistent'
+          #   source       - the cache restores .gcno/.o but not .gcda, so an
+          #                  object whose source was deleted (e.g.
+          #                  mesh_manager_stub.cpp) outlives its file and lcov
+          #                  cannot open it. A deleted file has no coverage to
+          #                  report, so skipping it is correct.
+          IGNORE='--ignore-errors negative,negative,inconsistent,inconsistent,source,source'
           lcov --capture --directory build/coverage --output-file coverage.info $IGNORE
           lcov --remove coverage.info '/usr/*' --output-file coverage.info $IGNORE
           lcov --list coverage.info

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <unordered_set>
 
 #include "lighting/block_light_region.hpp"
@@ -82,10 +83,7 @@ void MeshManager::mark_all_chunks_dirty() {
         if (render_data->far_mesh_cache) {
             mark_far_region_dirty_for_chunk(cx, cy, cz, render_data->far_mesh_cache);
         }
-        const int32_t dx = cx - last_player_chunk_x;
-        const int32_t dy = cy - last_player_chunk_y;
-        const int32_t dz = cz - last_player_chunk_z;
-        mesh_queue.queue_dirty_chunk(key, dx * dx + dy * dy + dz * dz, false);
+        mesh_queue.queue_dirty_chunk(key, player_chunk_dist_sq(cx, cy, cz), false);
     });
 }
 
@@ -101,11 +99,8 @@ void MeshManager::queue_dirty_chunk(int32_t cx, int32_t cy, int32_t cz) {
             mark_far_region_dirty_for_chunk(cx, cy, cz, render_data->far_mesh_cache);
         }
     }
-    int32_t dx = cx - last_player_chunk_x;
-    int32_t dy = cy - last_player_chunk_y;
-    int32_t dz = cz - last_player_chunk_z;
-    int32_t dist_sq = dx * dx + dy * dy + dz * dz;
-    mesh_queue.queue_dirty_chunk(chunk_map->get_chunk_key(cx, cy, cz), dist_sq, false);
+    mesh_queue.queue_dirty_chunk(chunk_map->get_chunk_key(cx, cy, cz),
+                                 player_chunk_dist_sq(cx, cy, cz), false);
 }
 
 void MeshManager::queue_dirty_chunk_fast(int32_t cx, int32_t cy, int32_t cz) {
@@ -117,11 +112,8 @@ void MeshManager::queue_dirty_chunk_fast(int32_t cx, int32_t cy, int32_t cz) {
             mark_far_region_dirty_for_chunk(cx, cy, cz, render_data->far_mesh_cache);
         }
     }
-    int32_t dx = cx - last_player_chunk_x;
-    int32_t dy = cy - last_player_chunk_y;
-    int32_t dz = cz - last_player_chunk_z;
-    int32_t dist_sq = dx * dx + dy * dy + dz * dz;
-    mesh_queue.queue_dirty_chunk(chunk_map->get_chunk_key(cx, cy, cz), dist_sq, false);
+    mesh_queue.queue_dirty_chunk(chunk_map->get_chunk_key(cx, cy, cz),
+                                 player_chunk_dist_sq(cx, cy, cz), false);
 }
 
 void MeshManager::queue_immediate_dirty_chunk(int32_t cx, int32_t cy, int32_t cz) {
@@ -153,10 +145,8 @@ void MeshManager::queue_light_dirty_chunk(int32_t cx, int32_t cy, int32_t cz) {
             mark_far_region_dirty_for_chunk(cx, cy, cz, render_data->far_mesh_cache);
         }
     }
-    const int32_t dx = cx - last_player_chunk_x;
-    const int32_t dy = cy - last_player_chunk_y;
-    const int32_t dz = cz - last_player_chunk_z;
-    mesh_queue.queue_dirty_chunk(chunk_map->get_chunk_key(cx, cy, cz), dx * dx + dy * dy + dz * dz, false);
+    mesh_queue.queue_dirty_chunk(chunk_map->get_chunk_key(cx, cy, cz),
+                                 player_chunk_dist_sq(cx, cy, cz), false);
 }
 
 void MeshManager::mark_chunk_dirty_for_light(int32_t cx, int32_t cy, int32_t cz) {
@@ -425,6 +415,15 @@ void MeshManager::advance_render_stats_sweep() {
         // answered by this walk too, so it does not buy a second one.
         render_stats_sweep_done_ms_ = render_stats_request_ms_;
     }
+}
+
+int32_t MeshManager::player_chunk_dist_sq(int32_t cx, int32_t cy, int32_t cz) const {
+    if (last_player_chunk_x == INT32_MIN) return 0;
+    const int64_t dx = static_cast<int64_t>(cx) - last_player_chunk_x;
+    const int64_t dy = static_cast<int64_t>(cy) - last_player_chunk_y;
+    const int64_t dz = static_cast<int64_t>(cz) - last_player_chunk_z;
+    const int64_t d = dx * dx + dy * dy + dz * dz;
+    return d > INT32_MAX ? INT32_MAX : static_cast<int32_t>(d);
 }
 
 float MeshManager::compute_chunk_detail_level(int32_t cx, int32_t cy, int32_t cz) const {

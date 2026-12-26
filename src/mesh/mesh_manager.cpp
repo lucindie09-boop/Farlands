@@ -255,11 +255,13 @@ void MeshManager::process_queue(int32_t max_immediate, int32_t max_rebuilds, dou
     ScopedTimer chunk_timer(*perf_timer, TimerID::MeshQueueChunks);
     processed = mesh_queue.process(
         [this, mesh_rd_sq, pcx, pcz](int32_t cx, int32_t cy, int32_t cz) -> bool {
-            int32_t dx = cx - pcx;
-            int32_t dz = cz - pcz;
-            // Horizontal-only: no vertical render distance.
-            if (dx*dx + dz*dz > mesh_rd_sq) {
-                return false;
+            if (pcx != INT32_MIN) {
+                const int64_t dx = static_cast<int64_t>(cx) - pcx;
+                const int64_t dz = static_cast<int64_t>(cz) - pcz;
+                // Horizontal-only: no vertical render distance.
+                if (dx * dx + dz * dz > mesh_rd_sq) {
+                    return false;
+                }
             }
             rebuild_chunk_mesh(cx, cy, cz, async_epoch ? async_epoch->load(std::memory_order_acquire) : 0);
             return true;

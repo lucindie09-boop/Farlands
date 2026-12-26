@@ -233,6 +233,10 @@ TEST_CASE("soak: sustained flight simulation") {
 // =========================================================================
 
 static constexpr size_t kSoakShards = 64;
+// File scope, not function-local constexpr: MSVC wants a block-scope constexpr
+// captured while clang calls the capture unused, and -Werror rejects both.
+static constexpr int kSoakMaxChunks = 500;
+static constexpr int kSoakNumChunks = 64;
 struct SoakShard {
     mutable std::shared_mutex mutex;
     std::unordered_map<uint64_t, std::unique_ptr<ChunkData>> chunks;
@@ -258,15 +262,14 @@ static void run_shard_hammer() {
     BlockRegistry::get_instance().initialize_default_blocks();
 
     constexpr int kTotalOps = 50000;
-    constexpr int kMaxChunks = 500;
 
     ThreadPool pool(std::max(std::size_t(2), static_cast<std::size_t>(std::thread::hardware_concurrency()) - 1));
 
     for (int i = 0; i < kTotalOps; i++) {
-        pool.fire_and_forget([shards, insert_count, read_count, erase_count, error_count, i, kMaxChunks]() {
-            int32_t x = i % kMaxChunks;
+        pool.fire_and_forget([shards, insert_count, read_count, erase_count, error_count, i]() {
+            int32_t x = i % kSoakMaxChunks;
             int32_t y = 0;
-            int32_t z = (i / kMaxChunks) % 8;
+            int32_t z = (i / kSoakMaxChunks) % 8;
             uint64_t k = soak_key(x, y, z);
             size_t s = k % 64;
 
@@ -325,11 +328,10 @@ TEST_CASE("soak: shard map concurrent insert/erase/read") {
 TEST_CASE("soak: mesh builder concurrent stress") {
     BlockRegistry::get_instance().initialize_default_blocks();
 
-    constexpr int kNumChunks = 64;
-    auto chunks = std::make_shared<std::vector<ChunkData>>(kNumChunks);
-    auto chunk_ptrs = std::make_shared<std::vector<ChunkData*>>(kNumChunks);
+    auto chunks = std::make_shared<std::vector<ChunkData>>(kSoakNumChunks);
+    auto chunk_ptrs = std::make_shared<std::vector<ChunkData*>>(kSoakNumChunks);
 
-    for (int i = 0; i < kNumChunks; i++) {
+    for (int i = 0; i < kSoakNumChunks; i++) {
         (*chunks)[i].clear();
         for (int z = 0; z < CHUNK_DEPTH; z++) {
             for (int y = 0; y < CHUNK_HEIGHT; y++) {
@@ -353,10 +355,10 @@ TEST_CASE("soak: mesh builder concurrent stress") {
     ThreadPool pool(std::max(std::size_t(2), static_cast<std::size_t>(std::thread::hardware_concurrency()) - 1));
 
     constexpr int kBuildsPerChunk = 20;
-    for (int i = 0; i < kNumChunks * kBuildsPerChunk; i++) {
-        pool.fire_and_forget([chunk_ptrs, builds_completed, errors, i, kNumChunks]() {
-            int chunk_idx = i % kNumChunks;
-            int neighbor_idx = (i + 1) % kNumChunks;
+    for (int i = 0; i < kSoakNumChunks * kBuildsPerChunk; i++) {
+        pool.fire_and_forget([chunk_ptrs, builds_completed, errors, i]() {
+            int chunk_idx = i % kSoakNumChunks;
+            int neighbor_idx = (i + 1) % kSoakNumChunks;
 
             MeshBuilder mb;
             mb.build_mesh(
@@ -386,7 +388,7 @@ TEST_CASE("soak: mesh builder concurrent stress") {
     INFO("Builds completed: ", builds_completed->load());
     INFO("Errors:           ", errors->load());
 
-    CHECK(builds_completed->load() == kNumChunks * kBuildsPerChunk);
+    CHECK(builds_completed->load() == kSoakNumChunks * kBuildsPerChunk);
     CHECK(errors->load() == 0);
 }
 

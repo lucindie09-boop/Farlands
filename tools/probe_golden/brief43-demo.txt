@@ -1,5 +1,5 @@
 [v1] shapes: read data/block_shapes.json
-[v1] blocks: 177 from data/block_definitions.json, 136 with their own shape
+[v1] blocks: 180 from data/block_definitions.json, 136 with their own shape
 [v1] wand: a hit on 3,65,7 from below anchors the ghost at 3,64,7
 [v1] wand: outline 3,64,7 to 10,71,12 for 245 cells
 [v1] wand: middle opens the menu, right anchors, right again moves, left places, Escape drops the ghost

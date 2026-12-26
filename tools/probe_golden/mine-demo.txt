@@ -1,5 +1,5 @@
 [v1] shapes: read data/block_shapes.json
-[v1] blocks: 177 from data/block_definitions.json, 136 with their own shape
+[v1] blocks: 180 from data/block_definitions.json, 136 with their own shape
 [v1] mine-demo: stone (hardness 1.50, tool pickaxe, speed 3.00), 120 ticks at 60 Hz
 [v1] mine-demo: tick 1 stage 1/10 progress 0.03
 [v1] mine-demo: tick 2 stage 1/10 progress 0.07

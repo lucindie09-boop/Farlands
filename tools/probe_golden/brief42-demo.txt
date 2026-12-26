@@ -1,5 +1,5 @@
 [v1] shapes: read data/block_shapes.json
-[v1] blocks: 177 from data/block_definitions.json, 136 with their own shape
+[v1] blocks: 180 from data/block_definitions.json, 136 with their own shape
 [v1] passes: 3 -- invert, sepia, anime (the file's order)
 [v1] invert: amount 1.00, a channel is mix(here, 1 - here, amount)
 [v1] sepia: amount 1.00, tone chroma 1.50, weights 0.39/0.69/0.13
@@ -22,6 +22,6 @@
        World bend off: the ground is flat again.
 [v1] chat> /squish 2
        Usage: /squish [0..1]
-[v1] items: 34 sprites on layers 222..255 from assets/textures/items/
+[v1] items: 38 sprites on layers 218..255 from assets/textures/items/
 [v1] chat> /testicons
-       Wrote 176 block icon(s) to user://icons/
+       Wrote 179 block icon(s) to user://icons/

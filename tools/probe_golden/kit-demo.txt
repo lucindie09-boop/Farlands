@@ -1,5 +1,5 @@
 [v1] shapes: read data/block_shapes.json
-[v1] blocks: 177 from data/block_definitions.json, 136 with their own shape
+[v1] blocks: 180 from data/block_definitions.json, 136 with their own shape
 [v1] kit: torch id 1037
 [v1] kit: no use action
 [v1] kit: tool torch, tier 0, speed 1.00

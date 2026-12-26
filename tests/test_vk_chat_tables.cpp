@@ -33,5 +33,8 @@ TEST_CASE("vk chat tables: the copy of the game's completion names has the game'
         mobs.emplace_back(mob.name);
         mobs.emplace_back(mob.tool);
     }
-    CHECK(mobs == std::vector<std::string>({"goblin", "goblin", "zombie", "goblin"}));
+    // The game's two mobs, plus the skeleton this build adds -- every mob's tool stays
+    // the goblin's.
+    CHECK(mobs == std::vector<std::string>({"goblin", "goblin", "zombie", "goblin",
+                                            "skeleton", "goblin"}));
 }

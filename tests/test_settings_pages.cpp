@@ -225,14 +225,16 @@ TEST_CASE("a kind with no shader is not a section, and a bad file is refused") {
 }
 
 TEST_CASE("the tools page keeps every row and says which ones this build answers") {
-    // Five rows, in the game's order: the three makers and the two spawns.
-    CHECK(farlands::ui::tools_page::kEntryCount == 5);
+    // Six rows, in the game's order plus the skeleton's own spawn: the three makers and the
+    // three spawns.
+    CHECK(farlands::ui::tools_page::kEntryCount == 6);
     CHECK(std::string(farlands::ui::tools_page::kEntries[0].key) == "tool_skin_maker");
     CHECK(std::string(farlands::ui::tools_page::kEntries[3].key) == "tool_spawn_goblin");
     CHECK(std::string(farlands::ui::tools_page::kEntries[4].key) == "tool_spawn_zombie");
-    // All five answer: the three makers are screens and the spawns print their sentence. A row
+    CHECK(std::string(farlands::ui::tools_page::kEntries[5].key) == "tool_spawn_skeleton");
+    // All six answer: the three makers are screens and the spawns print their sentence. A row
     // is refused by name rather than dropped if a build ever loses one.
-    CHECK(farlands::ui::tools_page::available_count() == 5);
+    CHECK(farlands::ui::tools_page::available_count() == 6);
     CHECK(farlands::ui::tools_page::kEntries[1].available);
     CHECK(std::string(farlands::ui::tools_page::kEntries[1].answer).find("block tools") !=
           std::string::npos);

@@ -38,7 +38,7 @@ inline constexpr int32_t kMaxBodyRows = 8;
 // One body's row: what the crowd in hand knows without asking the body's own sim.
 struct BodyRow {
     bool used = false;
-    char name[12] = {};   // "goblin", "zombie"
+    char name[12] = {};   // "goblin", "zombie", "skeleton"
     float distance = 0.0f;  // blocks to the player, the same measure as `nearest`
 };
 

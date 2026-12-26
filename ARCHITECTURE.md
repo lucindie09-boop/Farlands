@@ -1145,7 +1145,7 @@ See [docs/gui-notes.md](docs/gui-notes.md) for the inventory, crafting and viewm
   - `assets/textures/Archive (Unused)/` — Archived/deprecated textures (old versions kept for reference)
 
 ### Testing
-- `tests/` — 155 `.cpp` files (1,369 test cases / 412,408 assertions, declared across 206 of them:
+- `tests/` — 155 `.cpp` files (1,369 test cases / 412,431 assertions, declared across 206 of them:
   `test_main.cpp` is the doctest entry point; `src/world` and `src/mesh` link into the suite through
   `farlands_core`, so ChunkWorld and MeshManager run with no engine),
   auto-discovered via `Glob("tests/*.cpp")`. A split test file keeps the original name for its

@@ -197,9 +197,11 @@ Every field is optional (the struct's default applies), and a file that cannot b
 refused with the field named: no health, a negative blow, a zero speed, an `anger_window` that
 runs backwards, a negative step height, fall distance, fall multiplier or armor, a
 `knockback_resistance` outside 0 to 1, a `height` of zero (a body with no box), or an
-`offhand_chance` with no item to roll for. Two entries ship: `goblin` — 12, 2, 1.4375, 0.30,
-35, 32, `[400, 799]`, 0.6, 3.0, 1.0, 0, 0, a quarter-chance torch and kicks — and `zombie` —
-20, 3, 2.0, 0.23, 35, 35, the same window, 0.6, 3.0, 1.0, 0, 0 and nothing in hand. Both are pinned by
+`offhand_chance` with no item to roll for. Three entries ship: `goblin` — 12, 2, 1.4375, 0.30,
+35, 32, `[400, 799]`, 0.6, 3.0, 1.0, 0, 0, a quarter-chance torch and kicks — `zombie` —
+20, 3, 2.0, 0.23, 35, 35, the same window, 0.6, 3.0, 1.0, 0, 0 and nothing in hand — and
+`skeleton` — 20, 2, 1.90625, 0.23, 35, 35, the same window and step, nothing in hand and no
+kicks. All three are pinned by
 `tests/test_mob_attributes.cpp`, and `probes/probe_mob_attributes.gd` shows a body spawned in
 the world running with those numbers, and with a reloaded file's.
 

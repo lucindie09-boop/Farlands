@@ -160,8 +160,8 @@ TEST_CASE("a mob entry that cannot be a body is refused, naming the field") {
 TEST_CASE("the shipped data/mobs.json describes the mobs the game spawns") {
     // The file is the contract: these are the numbers scripts/goblin.gd used as constants
     // (MAX_HEALTH, MOB_ATTACK_DAMAGE, MOVEMENT_SPEED, CHASE_LEASH, ALERT_RADIUS, the
-    // ANGER_* pair and BODY_HEIGHT), and the zombie is a second entry with no constants
-    // behind it at all. Tuning one is a diff here, and this test is what makes the diff a
+    // ANGER_* pair and BODY_HEIGHT), and the zombie and skeleton are entries with no
+    // constants behind them at all. Tuning one is a diff here, and this test is what makes the diff a
     // deliberate one rather than a silent behaviour change.
     const std::string text = read_data_file("data/mobs.json");
     CHECK_FALSE(text.empty());
@@ -187,9 +187,9 @@ TEST_CASE("the shipped data/mobs.json describes the mobs the game spawns") {
     CHECK(goblin->armor == doctest::Approx(0.0f));           // a bare goblin
     CHECK(goblin->knockback_resistance == doctest::Approx(0.0f));
 
-    // The second mob is a data entry and nothing else: ten hearts, a heavier blow, a
+    // The other mobs are data entries and nothing else: ten hearts, a heavier blow, a
     // taller body and a slower walk than the goblin, all read off the same table.
-    CHECK(registry.mob_count() == 2);
+    CHECK(registry.mob_count() == 3);
     const MobAttributes* zombie = registry.find("zombie");
     CHECK(zombie != nullptr);
     if (zombie == nullptr) return;
@@ -208,10 +208,36 @@ TEST_CASE("the shipped data/mobs.json describes the mobs the game spawns") {
     CHECK(zombie->armor == doctest::Approx(0.0f));
     CHECK(zombie->knockback_resistance == doctest::Approx(0.0f));
 
+    // The skeleton shares the zombie's frame -- same bar, same pace, same window -- with a
+    // lighter blow and its model's own top, a touch under two blocks.
+    const MobAttributes* skeleton = registry.find("skeleton");
+    CHECK(skeleton != nullptr);
+    if (skeleton == nullptr) return;
+    CHECK(skeleton->name == "skeleton");
+    CHECK(skeleton->health == doctest::Approx(20.0f));
+    CHECK(skeleton->damage == doctest::Approx(2.0f));
+    CHECK(skeleton->height == doctest::Approx(1.90625f));
+    CHECK(skeleton->speed == doctest::Approx(0.23f));
+    CHECK(skeleton->follow_range == doctest::Approx(35.0f));
+    CHECK(skeleton->alert_box == doctest::Approx(35.0f));
+    CHECK(skeleton->anger_min_ticks == 400);
+    CHECK(skeleton->anger_max_ticks == 799);
+    CHECK(skeleton->step_height == doctest::Approx(0.6f));
+    CHECK(skeleton->safe_fall_distance == doctest::Approx(3.0f));
+    CHECK(skeleton->fall_damage_multiplier == doctest::Approx(1.0f));
+    CHECK(skeleton->armor == doctest::Approx(0.0f));
+    CHECK(skeleton->knockback_resistance == doctest::Approx(0.0f));
+
     // Equipment is a mob's own too: the goblin's quarter-chance torch is its entry's, and the
-    // zombie's entry names none, so a zombie spawns empty-handed and its table is its whole drop.
+    // zombie's and skeleton's entries name none, so they spawn empty-handed and their tables
+    // are their whole drops. Only the goblin kicks.
     CHECK(goblin->offhand_item == "torch");
     CHECK(goblin->offhand_chance == doctest::Approx(0.25f));
+    CHECK(goblin->kicks);
     CHECK(zombie->offhand_item.empty());
     CHECK(zombie->offhand_chance == doctest::Approx(0.0f));
+    CHECK_FALSE(zombie->kicks);
+    CHECK(skeleton->offhand_item.empty());
+    CHECK(skeleton->offhand_chance == doctest::Approx(0.0f));
+    CHECK_FALSE(skeleton->kicks);
 }

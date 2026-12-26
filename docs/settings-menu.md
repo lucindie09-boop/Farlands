@@ -27,7 +27,7 @@ Measured from the tree, not remembered:
 | the page's shape | a two-column grid of 150-unit options, per-row reset icons, a 6-unit pill scrollbar, per-category export/import/reset icons, a per-category hint line, a search field over the pane, and a column of six section buttons beside it on a soft black plate |
 | rows | sliders, cycle buttons, toggles, colour pickers, all 20 units tall with 8-unit labels |
 | scale | 57 option widgets are built on the Settings page |
-| other pages | Controls is 14 bindings in one column; Shaders is one row per `data/shaders.json` entry plus a page per shader; Tools is five rows |
+| other pages | Controls is 14 bindings in one column; Shaders is one row per `data/shaders.json` entry plus a page per shader; Tools is six rows |
 
 So the structure is two levels — pause, then Settings — with the six areas as
 *headings inside one long pane*. Nothing is hidden behind a press; everything is

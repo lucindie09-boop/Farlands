@@ -367,8 +367,8 @@ TEST_CASE("the shipped data/behaviors.json describes the goblin the script was t
     CHECK(error.empty());
 
     // The assignment is the mob's own: each body states its profile in the shipped
-    // file, and there are the two the game spawns.
-    CHECK(BehaviorRegistry::get_instance().active().mobs.size() == 2);
+    // file, and there are the three the game spawns.
+    CHECK(BehaviorRegistry::get_instance().active().mobs.size() == 3);
     const BehaviorProfile* goblin = BehaviorRegistry::get_instance().for_mob("goblin");
     CHECK(goblin != nullptr);
     if (goblin == nullptr) return;
@@ -418,6 +418,13 @@ TEST_CASE("the shipped data/behaviors.json describes the goblin the script was t
         CHECK_FALSE(zombie->flee);
         CHECK(zombie->aggro_range == doctest::Approx(35.0f));
     }
+
+    // The skeleton binds the same pursuer profile: it is a second body on the zombie's
+    // axes, its own numbers living in data/mobs.json like the zombie's do.
+    const BehaviorProfile* skeleton =
+        BehaviorRegistry::get_instance().for_mob("skeleton");
+    CHECK(skeleton != nullptr);
+    if (skeleton != nullptr) CHECK(skeleton->name == "zombie_pursuer");
 
     // The other profiles are the combinations the axes are for: each states one
     // disposition and nothing that contradicts it.

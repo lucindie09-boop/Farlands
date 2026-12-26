@@ -2,14 +2,15 @@
 #define FARLANDS_UI_TOOLS_PAGE_HPP
 
 // -----------------------------------------------------------------------------
-// The Tools page as data: the buttons that open a maker, and the two that spawn a mob.
+// The Tools page as data: the buttons that open a maker, and the rows that spawn a mob.
 //
 // The game's half is `SettingsMenu::build_tools_page` (`settings_menu_pages.cpp`): five
 // buttons -- Skin Maker, Block Maker, Liquid Texture Lab, Spawn Goblin, Spawn Zombie, in that
-// order -- and the page's own Back and Done. All five answer in V1: the three makers are
-// screens (`vk_tools_screen.cpp`), and a spawn row's sentence is printed by the page. A row
-// that is not there is refused with a sentence rather than dropped, which is the same rule
-// the chat's commands follow: nothing is silently missing.
+// order -- and the page's own Back and Done. All of them answer in V1: the three makers are
+// screens (`vk_tools_screen.cpp`), and a spawn row's sentence is printed by the page, plus a
+// Spawn Skeleton row this build adds for the third mob. A row that is not there is refused
+// with a sentence rather than dropped, which is the same rule the chat's commands follow:
+// nothing is silently missing.
 //
 // The rows are data, so a test can pin them without a window, and the menu draws them through
 // the same row widgets every other page uses.
@@ -29,14 +30,15 @@ struct Entry {
     const char* answer;
 };
 
-// The page's rows, in the game's order: the skin maker, the block maker, the lab, then the two
-// spawns.
+// The page's rows, in the game's order: the skin maker, the block maker, the lab, then the
+// spawns -- the game's two and the skeleton's own.
 inline constexpr Entry kEntries[] = {
     {"tool_skin_maker", "Skin Maker", true, "Opening the skin maker"},
     {"tool_block_maker", "Block Maker", true, "Opening the block tools"},
     {"tool_liquid_lab", "Liquid Texture Lab", true, "Opening the liquid lab"},
     {"tool_spawn_goblin", "Spawn Goblin", true, "Summoned 1 goblin"},
     {"tool_spawn_zombie", "Spawn Zombie", true, "Summoned 1 zombie"},
+    {"tool_spawn_skeleton", "Spawn Skeleton", true, "Summoned 1 skeleton"},
 };
 
 inline constexpr int32_t kEntryCount = static_cast<int32_t>(sizeof(kEntries) / sizeof(kEntries[0]));

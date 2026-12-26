@@ -180,8 +180,9 @@ void ToolsScreen::pointer(Window& window, float px, float py) {
             break;
         default: {
             // The crowd lives in the world, which the page does not own: it asks the driver's
-            // spawn path and prints what it says, the game's own `Summoned 1 goblin`.
-            const std::string mob = hover_ == 3 ? "goblin" : "zombie";
+            // spawn path and prints what it says, the game's own `Summoned 1 goblin`. The mob
+            // is the row's own name -- `tool_spawn_skeleton` spawns the skeleton.
+            const std::string mob = entry.key + 11;
             if (!summon_) {
                 said = "the world's spawn path is not installed in this run";
                 break;

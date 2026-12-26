@@ -552,8 +552,14 @@ jobs:
           cmake --build --preset coverage --parallel
 
       - name: Run tests
-        timeout-minutes: 5
-        run: ./bin/run_tests
+        timeout-minutes: 10
+        run: |
+          # The cache is supposed to exclude .gcda, but a restore-keys prefix
+          # match can still bring an older entry's runtime data back; stale
+          # counters mismatch the fresh .gcno checksums and gcov spends the
+          # exit flush erroring per file. Fresh data is the only correct data.
+          find build/coverage -name '*.gcda' -delete
+          ./bin/run_tests
 
       - name: Generate coverage report
         run: |

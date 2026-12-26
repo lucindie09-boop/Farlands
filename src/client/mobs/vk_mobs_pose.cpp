@@ -43,6 +43,19 @@ Rigid rotation_y_raw(double angle) {
     return m;
 }
 
+// `turn_about_z`'s own numbers: x' = x c - y s, y' = x s + y c -- the strike's roll, which
+// the limb's X swing has no helper for.
+Rigid rotation_z(double angle) {
+    const double c = std::cos(angle);
+    const double s = std::sin(angle);
+    Rigid m;
+    m.r[0] = c;
+    m.r[1] = -s;
+    m.r[3] = s;
+    m.r[4] = c;
+    return m;
+}
+
 // A rotation about `joint`: translate the joint to the origin, turn, translate back.
 Rigid about(const Rigid& turn, const double joint[3]) {
     Rigid m = turn;
@@ -52,6 +65,11 @@ Rigid about(const Rigid& turn, const double joint[3]) {
         m.t[row] = joint[row] - moved;
     }
     return m;
+}
+
+Rigid rotation_z_about(double angle, double joint_x, double joint_y) {
+    const double joint[3] = {joint_x, joint_y, 0.0};
+    return about(rotation_z(angle), joint);
 }
 
 } // namespace
@@ -245,6 +263,13 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
                 // arm's.
                 angle += -blow.other;
             }
+            if (striking && info.ordinal == body.attack_arm) {
+                // The blow's pitch sums into the swing's own X turn -- the player's
+                // additive split -- so the walk swing and the idle clip keep playing
+                // under the punch; the yaw and roll are separate turns about the
+                // shoulder below, instead of one rigid quaternion swallowing them.
+                angle += -blow.pitch;
+            }
             if (kicking) {
                 // Both arms pull back through the kick -- the counterweight that keeps
                 // the lunge from reading as a leg swinging from standing height.
@@ -275,13 +300,17 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
                                                                 info.joint_z));
         }
         if (striking && is_arm && info.ordinal == body.attack_arm) {
-            // The blow itself: the stroke's one quaternion about the shoulder, under the
-            // idle clip like the swing is.
+            // The stroke's yaw then roll about the shoulder -- roll innermost, the game's
+            // own Qx * Qy * Qz order -- the pitch already inside the swing's turn above.
+            // `rotation_y` grows the other way from the stroke's yaw, so it enters negated.
             m = mob_pose::compose(
-                m, mob_pose::quaternion_about(strike_q,
+                m, mob_pose::rotation_y_about(-blow.yaw,
                                               static_cast<double>(info.shoulder_x),
-                                              static_cast<double>(info.joint_y),
                                               static_cast<double>(info.joint_z)));
+            m = mob_pose::compose(m, mob_pose::rotation_z_about(
+                                             -blow.roll,
+                                             static_cast<double>(info.shoulder_x),
+                                             static_cast<double>(info.joint_y)));
         }
         if (kicking && info.kind == mob_pose::PartInfo::Kind::Leg &&
             info.ordinal == body.attack_kick) {

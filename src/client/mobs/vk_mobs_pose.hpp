@@ -39,6 +39,9 @@ struct PartInfo {
     // An arm's front face (the model's -Z side): with `joint_z` it gives the arm's
     // half-depth, which the arms-up stance uses to drop its pivot under the shoulder line.
     float front_z = 0.0f;
+    // The part's own centre on X: with `joint_z` it is the vertical axis a torso part's
+    // chest twist turns about.
+    float centre_x = 0.0f;
     float shoulder_x = 0.0f;
     float tint = 0.0f;
 };
@@ -52,9 +55,9 @@ struct ModelPose {
     bool arms_up = false;
 };
 
-// How long a landed blow keeps the arms-up pump playing, seconds: long enough to read as a
+// How long a landed blow keeps the attack swing playing, seconds: long enough to read as a
 // strike, short enough to be done before the next blow's clock can land one.
-inline constexpr double kAttackPumpSeconds = 1.0 / 3.0;
+inline constexpr double kAttackSwingSeconds = 1.0 / 3.0;
 
 struct Rigid {
     double r[9] = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};

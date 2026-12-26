@@ -77,6 +77,46 @@ inline Quat euler_turn(double pitch, double yaw, double roll) {
     return multiply(multiply(axis_turn(0, pitch), axis_turn(1, yaw)), axis_turn(2, roll));
 }
 
+// The strike's five angles for a progress, a strength and an aim pitch -- the game's own
+// curve (`PlayerModel::apply_hand_swing`), term for term: the rise snaps to its peak about a
+// sixth of the way in on `1 - (1 - t)^4`, the aim bell rides `carry`, the roll's bell carries
+// the elbow inward and its start-out lobe opens the arm, the yaw is one turn of a sine on the
+// square root of the progress, and the chest's twist answers it. `aim_pitch` is the game's own
+// sign -- the aim's elevation with the camera's flipped, so a level aim is 0.
+//
+// It is a free function and not a read of the body because a mob's blow plays the same stroke:
+// `ThirdPersonBody::stroke` hands it the press's own progress and the aim, a mob's pose hands
+// it the attack clock's.
+struct Angles {
+    double pitch = 0.0;  // about X: the rise, and the aim the blow is made at
+    double yaw = 0.0;    // about Y: the body's twist, which the attacking arm takes twice
+    double roll = 0.0;   // about Z: the elbow leading through the middle of the stroke
+    double chest = 0.0;  // the chest's twist, which the other arm answers
+    double other = 0.0;  // the other arm's own pitch
+};
+
+inline Angles strike(double progress, double strength, double aim_pitch) {
+    // `PlayerModel::inspect_sign()`: -1, the main hand's side. Every sign of the stroke runs
+    // through it, so a rig that faces the other way punches forward on the same turn the other way.
+    const double towards = kInspectSign;
+    const double snap = std::sin((1.0 - std::pow(1.0 - progress, 4.0)) * kPi);
+    const double carry = std::sin(progress * kPi);
+    const double hold = 1.0 - smoothstep(kReleaseStart, kReleaseEnd, progress);
+    const double rise =
+        std::clamp(kPitch * snap + (kAimLevel - aim_pitch) * kAim * carry, kRiseMin, kRiseMax) *
+        strength;
+    const double turn = std::sin(std::sqrt(progress) * 2.0 * kPi);
+    Angles out;
+    out.pitch = rise * towards;
+    out.yaw = kYaw * turn * 2.0 * -towards * kLateral * strength;
+    out.roll = (kRoll * carry * hold * kLateral +
+                kStartOut * std::sin(std::min(progress / kStartSpan, 1.0) * kPi)) *
+               towards * strength;
+    out.chest = kChestTwist * turn * -towards * kLateral * strength;
+    out.other = -out.chest * towards;
+    return out;
+}
+
 // Those three angles back out of that quaternion, which is exact while cos(yaw) is not zero -- a
 // body part's yaw never comes near a quarter turn. The slots are the rotation about X (the
 // pitch), about Y (the yaw) and about Z (the roll): `pitch` is atan2(-m12, m22), `yaw` is

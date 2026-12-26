@@ -29,37 +29,19 @@ void ThirdPersonBody::swing_hand(double strength) {
     punch_strength_ = std::clamp(strength, 0.0, 1.0);
 }
 
-// The game's stroke, term for term (`PlayerModel::apply_hand_swing`): the rise snaps to its peak
-// about a sixth of the way in on `1 - (1 - t)^4`, the aim bell rides `carry`, the roll's bell
-// carries the elbow inward and its start-out lobe opens the arm, the yaw is one turn of a sine on
-// the square root of the progress, and the chest's twist answers it. `punch_` counts down from the
-// press, so `progress` counts up from it.
+// The game's stroke, term for term (`PlayerModel::apply_hand_swing`): the curve itself is
+// `stroke::strike`'s, fed here with the press's progress, its strength and the aim's own
+// elevation -- `pitch_` is positive up and the curve's `aim_pitch` is the game's flipped sign,
+// so a strike made while looking up rises further.
 ThirdPersonBody::Stroke ThirdPersonBody::stroke() const {
-    const double progress = 1.0 - punch_;
-    const double strength = punch_strength_;
-    // `PlayerModel::inspect_sign()`: -1, the main hand's side. Every sign of the stroke runs
-    // through it, so a rig that faces the other way punches forward on the same turn the other way.
-    const double towards = stroke::kInspectSign;
-    const double snap = std::sin((1.0 - std::pow(1.0 - progress, 4.0)) * stroke::kPi);
-    const double carry = std::sin(progress * stroke::kPi);
-    const double hold = 1.0 - stroke::smoothstep(stroke::kReleaseStart, stroke::kReleaseEnd, progress);
-    // The game's `aim_pitch()` is the aim's elevation with the sign flipped, because `pitch_` is
-    // the camera's own, positive up: a strike made while looking up rises further.
-    const double aim_pitch = -static_cast<double>(pitch_);
-    const double rise =
-        std::clamp(stroke::kPitch * snap + (stroke::kAimLevel - aim_pitch) * stroke::kAim * carry,
-                   stroke::kRiseMin, stroke::kRiseMax) *
-        strength;
-    const double turn = std::sin(std::sqrt(progress) * 2.0 * stroke::kPi);
+    const stroke::Angles blow =
+        stroke::strike(1.0 - punch_, punch_strength_, -static_cast<double>(pitch_));
     Stroke out;
-    out.pitch = rise * towards;
-    out.yaw = stroke::kYaw * turn * 2.0 * -towards * stroke::kLateral * strength;
-    out.roll = (stroke::kRoll * carry * hold * stroke::kLateral +
-                stroke::kStartOut *
-                    std::sin(std::min(progress / stroke::kStartSpan, 1.0) * stroke::kPi)) *
-               towards * strength;
-    out.chest = stroke::kChestTwist * turn * -towards * stroke::kLateral * strength;
-    out.other = -out.chest * towards;
+    out.pitch = blow.pitch;
+    out.yaw = blow.yaw;
+    out.roll = blow.roll;
+    out.chest = blow.chest;
+    out.other = blow.other;
     return out;
 }
 

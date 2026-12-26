@@ -41,6 +41,7 @@ mob_pose::ModelPose build_model_pose(const VoxelEngine::obj::Model& model) {
         mob_pose::PartInfo info;
         info.joint_y = part.max.y;
         info.joint_z = 0.5f * (part.min.z + part.max.z);
+        info.centre_x = 0.5f * (part.min.x + part.max.x);
         info.tint = 0.86f + 0.14f * static_cast<float>(part_index % 3);
         if (part.name == "head") {
             pose.neck[0] = 0.5f * (part.min.x + part.max.x);

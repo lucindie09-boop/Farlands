@@ -284,9 +284,10 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     const bool was_fleeing = body.fleeing;
     body.fleeing = step.flee;
     if (step.hit) {
-        // The blow's own tell: the arms-up stance pumps through the strike. Set whether or
-        // not a player is there to take it -- the animation is the body's, not the hit's.
-        body.attack_anim_left = mob_pose::kAttackPumpSeconds;
+        // The blow's own tell: the stance's strike animation plays through it -- the
+        // arms-up pump, or the main hand's punch. Set whether or not a player is there
+        // to take it -- the animation is the body's, not the hit's.
+        body.attack_anim_left = mob_pose::kAttackSwingSeconds;
     }
     if (step.hit && player != nullptr) {
         // The game's own receiving entry (`take_mob_hit`): the health chain, and the shove away

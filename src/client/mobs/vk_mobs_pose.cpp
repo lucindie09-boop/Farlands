@@ -3,6 +3,7 @@
 #include "src/client/mobs/vk_mobs_pose.hpp"
 
 #include "src/client/mobs/vk_mobs.hpp"
+#include "src/client/player/vk_player_body_strike.hpp"
 
 #include "core/mob_rig.hpp"
 #include "render/player_animation.hpp"
@@ -169,6 +170,21 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
     const mob_pose::Rigid base =
         mob_pose::compose(mob_pose::translation(feet.x, feet.y, feet.z),
                           mob_pose::rotation_y(body.facing));
+    // A landed blow plays the third-person body's own stroke on the mob that threw it: the
+    // main hand takes the arm's turn about its shoulder, the off hand answers, and the torso
+    // twists. The arms-up stance keeps its own pump instead. The stroke is authored for a
+    // rig that faces the other way, so its X and Z turns enter negated here and its Y turn
+    // as it is; the blow is made at the head's own look, the same elevation the player's
+    // strike reads off its aim.
+    stroke::Angles blow;
+    stroke::Quat strike_q{0.0f, 0.0f, 0.0f, 1.0f};
+    const bool striking = !pose.arms_up && body.attack_anim_left > 0.0;
+    if (striking) {
+        const double progress =
+            1.0 - body.attack_anim_left / mob_pose::kAttackSwingSeconds;
+        blow = stroke::strike(progress, 1.0, -static_cast<double>(body.head.pitch));
+        strike_q = stroke::euler_turn(-blow.pitch, blow.yaw, -blow.roll);
+    }
     for (int32_t part_index = 0; part_index < count; ++part_index) {
         const mob_pose::PartInfo& info = pose.parts[static_cast<size_t>(part_index)];
         const bool is_leg = info.kind == mob_pose::PartInfo::Kind::Leg;
@@ -200,12 +216,16 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
                     // the two-humped curve the game's own attack tell uses -- f rises and
                     // f1 trails it, so the lift peaks mid-swing and returns to the stance.
                     const double s = 1.0 - body.attack_anim_left /
-                                                 mob_pose::kAttackPumpSeconds;
+                                                 mob_pose::kAttackSwingSeconds;
                     const double f = std::sin(s * kPi);
                     const double f1 =
                         std::sin((1.0 - (1.0 - s) * (1.0 - s)) * kPi);
                     angle += f * 1.2 - f1 * 0.4;
                 }
+            } else if (striking && info.ordinal == 0) {
+                // The stroke's answer: the off hand takes its own small pitch while the
+                // main hand plays the blow, negated into this rig's frame like the arm's.
+                angle += -blow.other;
             }
         }
         mob_pose::Rigid m = base;
@@ -230,6 +250,26 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
             }
             m = mob_pose::compose(m, mob_pose::rotation_x_about(angle, pivot_y,
                                                                 info.joint_z));
+        }
+        if (striking && is_arm && info.ordinal == 1) {
+            // The blow itself: the stroke's one quaternion about the shoulder, under the
+            // idle clip like the swing is.
+            const float q[4] = {static_cast<float>(strike_q.x),
+                                static_cast<float>(strike_q.y),
+                                static_cast<float>(strike_q.z),
+                                static_cast<float>(strike_q.w)};
+            m = mob_pose::compose(
+                m, mob_pose::quaternion_about(q, static_cast<double>(info.shoulder_x),
+                                              static_cast<double>(info.joint_y),
+                                              static_cast<double>(info.joint_z)));
+        }
+        if (striking && info.kind == mob_pose::PartInfo::Kind::Body) {
+            // The chest's twist, about the torso part's own centre line -- the player's
+            // stroke subtracts it from the body's turn, so it enters negated here.
+            m = mob_pose::compose(m, mob_pose::rotation_y_about(
+                                             -blow.chest,
+                                             static_cast<double>(info.centre_x),
+                                             static_cast<double>(info.joint_z)));
         }
         if (is_arm && (info.ordinal == 0 || info.ordinal == 1)) {
             const int idle_part = info.ordinal == 0 ? 3 : 4;

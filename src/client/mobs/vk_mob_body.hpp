@@ -216,8 +216,8 @@ struct MobBody {
     // at 80 degrees, 0 at the side. Advanced once a frame in `Mobs::drive`, 0.2 s up and
     // 0.28 s down (`kInspectRaiseSeconds`/`kInspectLowerSeconds`).
     double inspect_share = 0.0;
-    // The attack pump's own clock, in seconds: a landed blow refills it and the frame pass
-    // spends it, so the arms-up stance can lift through the strike (`mob_pose::kAttackPumpSeconds`).
+    // The attack swing's own clock, in seconds: a landed blow refills it and the frame pass
+    // spends it, so the stance can play its strike (`mob_pose::kAttackSwingSeconds`).
     double attack_anim_left = 0.0;
     // The packed light word of the cell this body was last drawn in, and the cell itself. A
     // cell's word only changes when the body crosses into another one, so the draw asks the

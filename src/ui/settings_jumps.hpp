@@ -24,6 +24,7 @@
 #include "ui/settings_table.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 

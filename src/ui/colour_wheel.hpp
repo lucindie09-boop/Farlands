@@ -8,6 +8,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 
 namespace farlands::ui::colour_wheel {
@@ -133,7 +134,7 @@ inline void fill_wheel_rgba(uint8_t* out, int32_t size) {
             const float dx = (static_cast<float>(x) + 0.5f) - half;
             const float dy = (static_cast<float>(y) + 0.5f) - half;
             const float dist = std::sqrt(dx * dx + dy * dy);
-            uint8_t* texel = out + (static_cast<size_t>(y) * size + x) * 4;
+            uint8_t* texel = out + (static_cast<std::size_t>(y) * size + x) * 4;
             if (dist >= half) {
                 texel[0] = texel[1] = texel[2] = texel[3] = 0;
                 continue;

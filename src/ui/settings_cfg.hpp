@@ -25,6 +25,7 @@
 // fixed, and a `.cpp` here would compile into the extension only.
 // -----------------------------------------------------------------------------
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>

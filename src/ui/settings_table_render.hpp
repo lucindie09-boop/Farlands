@@ -18,6 +18,8 @@
 
 #include "ui/settings_schema.hpp"
 
+#include <cstddef>
+
 namespace farlands::ui::table {
 
 // `build_render_sections`, the Atmosphere section. One row: the fog mode, cycled through

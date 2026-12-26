@@ -26,6 +26,8 @@
 #include "ui/settings_table_general.hpp"
 #include "ui/settings_table_render.hpp"
 
+#include <cstddef>
+
 namespace farlands::ui::table {
 
 // The two `gui` sections as one page. A page holds a contiguous run of sections, so this

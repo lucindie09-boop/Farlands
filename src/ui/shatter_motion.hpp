@@ -19,6 +19,7 @@
 // -----------------------------------------------------------------------------
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 
 namespace farlands::ui::shatter {

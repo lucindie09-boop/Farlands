@@ -21,6 +21,8 @@
 
 #include "ui/settings_schema.hpp"
 
+#include <cstddef>
+
 namespace farlands::ui::table {
 
 // `build_general_sections`: the interface scale, then the three performance numbers.

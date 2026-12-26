@@ -16,7 +16,6 @@ namespace {
 
 constexpr BlockID AIR_BLOCK = 0;
 constexpr BlockID GENERATED = 40;
-constexpr BlockID LIVE = 41;
 constexpr BlockID STONE = 42;
 
 // A shore: stone where the player edited, a two-deep strip of generated water

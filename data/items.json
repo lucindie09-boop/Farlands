@@ -219,6 +219,11 @@
 				"frame": 0,
 				"cell": 16
 			}
+		},
+		{
+			"name": "coal",
+			"texture": "coal",
+			"pose": "item2"
 		}
 	]
 }

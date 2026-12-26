@@ -511,6 +511,7 @@
   },
   {
     "name": "coal_ore",
+    "drops": "coal",
     "preferred_tool": "pickaxe",
     "min_tier": 1,
     "hardness": 3,

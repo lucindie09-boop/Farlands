@@ -212,7 +212,7 @@
     {
       "type": "shaped",
       "pattern": ["C", "S"],
-      "key": { "C": "coal_ore", "S": "stick" },
+      "key": { "C": "coal", "S": "stick" },
       "result": { "block": "torch", "count": 4 }
     },
     {

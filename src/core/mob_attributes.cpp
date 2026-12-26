@@ -81,7 +81,7 @@ constexpr FloatAttribute kFloatAttributes[] = {
 // The keys of a mob's entry that are not float attributes: the behaviour profile's
 // own (read from the same text by `MobBehaviors::load`), the anger window's pair and
 // the offhand item's name. With the table above, this is every key the file may state.
-constexpr const char* kOtherMobKeys[] = {"behavior", "anger_window", "offhand_item"};
+constexpr const char* kOtherMobKeys[] = {"behavior", "anger_window", "offhand_item", "kicks"};
 
 bool is_known_mob_key(const std::string& key) {
     for (const char* other : kOtherMobKeys) {
@@ -123,6 +123,13 @@ bool read_mob(const std::string& name, const JsonValue& value, MobAttributes& ou
             return false;
         }
         out.offhand_item = offhand->as_string();
+    }
+    if (const JsonValue* kicks = value.member("kicks"); kicks != nullptr) {
+        if (!kicks->is_bool()) {
+            if (error != nullptr) *error = where + ": \"kicks\" must be true or false";
+            return false;
+        }
+        out.kicks = kicks->as_bool();
     }
 
     // The ranges that make a body rather than a number: no health at all is a corpse

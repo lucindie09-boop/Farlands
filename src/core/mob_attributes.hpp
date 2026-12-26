@@ -57,6 +57,10 @@ struct MobAttributes {
     // mob inherits neither the torch nor the quarter chance by sharing the body.
     std::string offhand_item;
     float offhand_chance = 0.0f;
+    // Whether a landed blow can land as a kick: half the hits jump the body forward
+    // and extend a leg instead of playing the arm stroke. The pose reads the same
+    // flag off the model, so the two never disagree about which mob kicks.
+    bool kicks = false;
     int32_t anger_min_ticks = 400;
     int32_t anger_max_ticks = 799;
 };

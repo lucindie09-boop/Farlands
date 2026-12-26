@@ -222,6 +222,9 @@ struct MobBody {
     // Which strike the clock is playing: -1 the arm's, 0 or 1 the leg it kicks with. Rolled
     // on the blow itself, so a re-hit mid-swing picks a fresh answer.
     int32_t attack_kick = -1;
+    // Which arm the arm's strike plays on, 0 or 1 -- the off hand punches as often as the
+    // main hand does. Rolled on the same blow.
+    int32_t attack_arm = 1;
     // The packed light word of the cell this body was last drawn in, and the cell itself. A
     // cell's word only changes when the body crosses into another one, so the draw asks the
     // map once a cell instead of once a body a frame; a mismatch is the only thing that

@@ -85,6 +85,24 @@ bool in_liquid(const VoxelEngine::ChunkMap& map, const farlands::Vec3& at) {
         .is_liquid();
 }
 
+// The kick's lunge, in blocks a tick: the push a kicking blow gives the body toward its
+// target, on top of the jump it takes. Tuned to read as a hop, not a dash.
+constexpr float kKickLunge = 0.3f;
+// What a kick adds to the blow, in half-hearts: the extension lands harder than the arm's
+// answer does.
+constexpr float kKickDamageBonus = 1.0f;
+
+// A kicking blow is a real jump, not a pose: the body leaves the ground and lunges the way
+// it was already walking, so the extension lands a pace in front.
+void kick_lunge(MobBody& body, const farlands::Vec3& feet, const farlands::Vec3& target) {
+    body.sim.queue_jump();
+    const float flat = std::hypot(target.x - feet.x, target.z - feet.z);
+    if (flat > 1e-4f) {
+        body.sim.push(farlands::Vec3{(target.x - feet.x) / flat * kKickLunge, 0.0f,
+                                     (target.z - feet.z) / flat * kKickLunge});
+    }
+}
+
 } // namespace
 
 // The route's own clocks, for EVERY role (`_advance_ticks`' route branch in the game): the
@@ -285,19 +303,25 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     body.fleeing = step.flee;
     if (step.hit) {
         // The blow's own tell: the stance's strike animation plays through it -- the
-        // arms-up pump, the arm stroke, or the kick a kicking model rolls for half its
-        // blows. Set whether or not a player is there to take it -- the animation is the
-        // body's, not the hit's.
+        // arms-up pump, the arm stroke, or the kick a kicking model rolls one blow in
+        // five for. Set whether or not a player is there to take it -- the animation is
+        // the body's, not the hit's.
         body.attack_anim_left = mob_pose::kAttackSwingSeconds;
-        const int32_t kick_roll = std::uniform_int_distribution<int32_t>(0, 3)(rng_);
-        body.attack_kick = kick_roll < 2 ? kick_roll : -1;
+        body.attack_arm = std::uniform_int_distribution<int32_t>(0, 1)(rng_);
+        const int32_t kick_roll = std::uniform_int_distribution<int32_t>(0, 4)(rng_);
+        body.attack_kick = attributes.kicks && kick_roll == 0
+                               ? std::uniform_int_distribution<int32_t>(0, 1)(rng_)
+                               : -1;
+        if (body.attack_kick >= 0) kick_lunge(body, feet, target);
     }
     if (step.hit && player != nullptr) {
         // The game's own receiving entry (`take_mob_hit`): the health chain, and the shove away
         // from the attacker. Sending only `hurt` gave the player no knockback at all.
-        player->mob_hit(step.hit_damage, feet);
+        const float blow_damage =
+            step.hit_damage + (body.attack_kick >= 0 ? kKickDamageBonus : 0.0f);
+        player->mob_hit(blow_damage, feet);
         std::printf("[v1] mob: %s hits the player for %.1f, the player has %.1f\n",
-                    body.name.c_str(), static_cast<double>(step.hit_damage),
+                    body.name.c_str(), static_cast<double>(blow_damage),
                     static_cast<double>(player->health()));
         std::fflush(stdout);
     }

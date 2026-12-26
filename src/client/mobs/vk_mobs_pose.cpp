@@ -154,6 +154,9 @@ constexpr double kInspectArmPitch = 80.0 * kPi / 180.0;
 // The zombie's stance: both arms pitched forward to shoulder height. The walk swing does
 // not touch them -- arms already out should not flap.
 constexpr double kArmsUpPitch = 80.0 * kPi / 180.0;
+// The kick's brace: how far both arms pull back for balance through the strike, in
+// radians. The hop itself is the sim's -- a real jump and a lunge, not a pose offset.
+constexpr double kKickBrace = 0.55;
 
 } // namespace
 
@@ -166,13 +169,10 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
     const double arm = VoxelEngine::mob_rig::arm_angle(body.swing);
     const double idle_phase =
         body.idle_time / static_cast<double>(VoxelEngine::player_anim::kIdleLength);
-    // The body's own turn, applied to every part last: the sim's yaw with the feet under it.
-    const mob_pose::Rigid base =
-        mob_pose::compose(mob_pose::translation(feet.x, feet.y, feet.z),
-                          mob_pose::rotation_y(body.facing));
     // A landed blow plays the third-person body's own stroke on the mob that threw it: the
-    // main hand takes the arm's turn about its shoulder, the off hand answers, and the torso
-    // twists. The arms-up stance keeps its own pump instead. The stroke is authored for a
+    // striking arm takes the arm's turn about its shoulder, the other arm answers, and the
+    // torso twists. The arms-up stance keeps its own pump instead. The stroke is authored
+    // for a
     // rig that faces the other way, so its X and Z turns enter negated here and its Y turn
     // as it is; the blow is made at the head's own look, the same elevation the player's
     // strike reads off its aim.
@@ -183,16 +183,25 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
     // takes the same curve about its hip. `attack_kick` is -1 for the arm's answer.
     const bool kicking = attacking && pose.kicks && body.attack_kick >= 0;
     const bool striking = attacking && !kicking;
+    const double attack_progress =
+        attacking ? 1.0 - body.attack_anim_left / mob_pose::kAttackSwingSeconds : 0.0;
+    // The kick's brace, one hump over the strike: both arms pull back as the leg extends.
+    // The hump is the sine squared -- flat at both ends, so the brace eases in and out
+    // instead of snapping. The hop itself is the sim's jump, not something the pose draws.
+    const double kick_wave = std::sin(attack_progress * kPi);
+    const double kick_hump = kicking ? kick_wave * kick_wave : 0.0;
     if (attacking) {
-        const double progress =
-            1.0 - body.attack_anim_left / mob_pose::kAttackSwingSeconds;
-        blow = stroke::strike(progress, 1.0, -static_cast<double>(body.head.pitch));
+        blow = stroke::strike(attack_progress, 1.0, -static_cast<double>(body.head.pitch));
         const stroke::Quat turn = stroke::euler_turn(-blow.pitch, blow.yaw, -blow.roll);
         strike_q[0] = static_cast<float>(turn.x);
         strike_q[1] = static_cast<float>(turn.y);
         strike_q[2] = static_cast<float>(turn.z);
         strike_q[3] = static_cast<float>(turn.w);
     }
+    // The body's own turn, applied to every part last: the sim's yaw with the feet under it.
+    const mob_pose::Rigid base =
+        mob_pose::compose(mob_pose::translation(feet.x, feet.y, feet.z),
+                          mob_pose::rotation_y(body.facing));
     for (int32_t part_index = 0; part_index < count; ++part_index) {
         const mob_pose::PartInfo& info = pose.parts[static_cast<size_t>(part_index)];
         const bool is_leg = info.kind == mob_pose::PartInfo::Kind::Leg;
@@ -230,10 +239,16 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
                         std::sin((1.0 - (1.0 - s) * (1.0 - s)) * kPi);
                     angle -= f * 1.2 - f1 * 0.4;
                 }
-            } else if (striking && info.ordinal == 0) {
-                // The stroke's answer: the off hand takes its own small pitch while the
-                // main hand plays the blow, negated into this rig's frame like the arm's.
+            } else if (striking && info.ordinal == 1 - body.attack_arm) {
+                // The stroke's answer: the arm that isn't throwing takes its own small
+                // pitch while the strike plays, negated into this rig's frame like the
+                // arm's.
                 angle += -blow.other;
+            }
+            if (kicking) {
+                // Both arms pull back through the kick -- the counterweight that keeps
+                // the lunge from reading as a leg swinging from standing height.
+                angle -= kKickBrace * kick_hump;
             }
         }
         mob_pose::Rigid m = base;
@@ -259,7 +274,7 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
             m = mob_pose::compose(m, mob_pose::rotation_x_about(angle, pivot_y,
                                                                 info.joint_z));
         }
-        if (striking && is_arm && info.ordinal == 1) {
+        if (striking && is_arm && info.ordinal == body.attack_arm) {
             // The blow itself: the stroke's one quaternion about the shoulder, under the
             // idle clip like the swing is.
             m = mob_pose::compose(

@@ -191,14 +191,15 @@ its model is the small split-and-skin subclass `src/godot_bindings/zombie_model.
 | `knockback_resistance` | number, 0 to 1 | a share | how much of a hit's HORIZONTAL push it shrugs off (1.0 is none of it); the vertical hop is never reduced |
 | `offhand_item` | string | an item name from `data/items.json` | the item the body may spawn holding; absent or empty is empty-handed |
 | `offhand_chance` | number, 0 to 1 | a share | the chance of that roll; refused without an `offhand_item` to roll for |
+| `kicks` | boolean | true or false | whether a landed blow can land as a kick: half the hits jump the body toward its target and extend a leg instead of playing the arm stroke |
 
 Every field is optional (the struct's default applies), and a file that cannot be a body is
 refused with the field named: no health, a negative blow, a zero speed, an `anger_window` that
 runs backwards, a negative step height, fall distance, fall multiplier or armor, a
 `knockback_resistance` outside 0 to 1, a `height` of zero (a body with no box), or an
 `offhand_chance` with no item to roll for. Two entries ship: `goblin` — 12, 2, 1.4375, 0.30,
-35, 32, `[400, 799]`, 0.6, 3.0, 1.0, 0, 0 and a quarter-chance torch — and `zombie` — 20, 3,
-2.0, 0.23, 35, 35, the same window, 0.6, 3.0, 1.0, 0, 0 and nothing in hand. Both are pinned by
+35, 32, `[400, 799]`, 0.6, 3.0, 1.0, 0, 0, a quarter-chance torch and kicks — and `zombie` —
+20, 3, 2.0, 0.23, 35, 35, the same window, 0.6, 3.0, 1.0, 0, 0 and nothing in hand. Both are pinned by
 `tests/test_mob_attributes.cpp`, and `probes/probe_mob_attributes.gd` shows a body spawned in
 the world running with those numbers, and with a reloaded file's.
 

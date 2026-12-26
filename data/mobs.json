@@ -16,7 +16,8 @@
 			"armor": 0.0,
 			"knockback_resistance": 0.0,
 			"offhand_item": "torch",
-			"offhand_chance": 0.25
+			"offhand_chance": 0.25,
+			"kicks": true
 		},
 		"zombie": {
 			"behavior": "zombie_pursuer",

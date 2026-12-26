@@ -22,6 +22,6 @@
        World bend off: the ground is flat again.
 [v1] chat> /squish 2
        Usage: /squish [0..1]
-[v1] items: 39 sprites on layers 217..255 from assets/textures/items/
+[v1] items: 40 sprites on layers 216..255 from assets/textures/items/
 [v1] chat> /testicons
        Wrote 179 block icon(s) to user://icons/

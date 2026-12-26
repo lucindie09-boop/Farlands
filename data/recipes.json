@@ -165,6 +165,13 @@
     },
     {
       "type": "shaped",
+      "_comment": "The iron shovel: one ingot over two sticks in a column, the vanilla layout.",
+      "pattern": ["I", "S", "S"],
+      "key": { "I": "iron_ingot", "S": "stick" },
+      "result": { "block": "iron_shovel", "count": 1 }
+    },
+    {
+      "type": "shaped",
       "_comment": "The empty bucket, the third thing the iron ingot buys: three ingots in a V, the classic shape, because an empty bucket has no other way to exist and the fill/pour loop needs one.",
       "pattern": ["I I", " I "],
       "key": { "I": "iron_ingot" },

@@ -99,7 +99,7 @@ its home.
 
 ## data/items.json
 
-`{"items": [...]}`, 36 entries. Read by `src/core/item_registry.cpp`; the
+`{"items": [...]}`, 37 entries. Read by `src/core/item_registry.cpp`; the
 `texture` name resolves under `res://assets/textures/items/`, because an item is not
 part of the block texture array.
 

@@ -398,8 +398,10 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
             item_layer = item_art::layer_for_item_frame(shown, held_frame);
         }
     }
+    // ITEM2 art (buckets, torch, ingots) stands upright and has no handle diagonal.
+    const bool turned = std::strcmp(shown_prev ? prev_pose_ : pose_, "ITEM2") != 0;
     const std::vector<float>* held = shown_is_item
-                                         ? viewmodel_rig::item_vertices(shown, held_frame)
+                                         ? viewmodel_rig::item_vertices(shown, held_frame, turned)
                                          : viewmodel_rig::shaped_vertices(shown);
     const bool held_is_mesh = held != nullptr;
 

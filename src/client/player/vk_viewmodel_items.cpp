@@ -16,6 +16,7 @@
 #include "src/client/render/vk_texture_sources.hpp"
 #include "src/client/ui/vk_item_art.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <unordered_map>
@@ -34,12 +35,27 @@ std::unordered_map<int64_t, std::vector<float>>& item_cache() {
     return cache;
 }
 
+// Half a turn about the handle, which runs bottom-left to top-right in the sprite, so the
+// hand poses see the head facing forward. A rotation, not a mirror: winding and UVs hold.
+// The mesh is centred half a texel off the origin, hence the one-texel shift.
+void turn_about_handle(std::vector<float>& vertices, float texel) {
+    for (std::size_t v = 0; v + 8 < vertices.size(); v += 9) {
+        const float x = vertices[v];
+        vertices[v] = vertices[v + 1] - texel;
+        vertices[v + 1] = x + texel;
+        vertices[v + 2] = -vertices[v + 2];
+        std::swap(vertices[v + 3], vertices[v + 4]);
+        vertices[v + 5] = -vertices[v + 5];
+    }
+}
+
 } // namespace
 
-const std::vector<float>* item_vertices(int32_t id, int32_t frame) {
+const std::vector<float>* item_vertices(int32_t id, int32_t frame, bool turned) {
     auto& cache = item_cache();
-    const int64_t key =
-        (static_cast<int64_t>(id) << 8) | static_cast<int64_t>(frame & 0xff);
+    const int64_t key = (static_cast<int64_t>(id) << 9) |
+                        (static_cast<int64_t>(turned) << 8) |
+                        static_cast<int64_t>(frame & 0xff);
     const auto found = cache.find(key);
     if (found != cache.end()) {
         return found->second.empty() ? nullptr : &found->second;
@@ -57,6 +73,9 @@ const std::vector<float>* item_vertices(int32_t id, int32_t frame) {
             // item layer into all three slots, so the selector is moot -- but 2
             // ("a side") is the slot the block path already means "the texture".
             built = pack_geometry(geometry, 2.0f);
+            if (turned) {
+                turn_about_handle(built, 1.0f / static_cast<float>(std::max(width, height)));
+            }
         }
     } else {
         std::fprintf(stderr, "viewmodel: item %d's art did not decode\n", id);

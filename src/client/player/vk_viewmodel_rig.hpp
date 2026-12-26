@@ -104,7 +104,7 @@ bool arm_vertices(std::vector<float>& out);
 // item's own PNG alpha -- cropped to the cell for a sheet -- by
 // `core/viewmodel_meshes.cpp`'s build_sprite_mesh and cached per (id, frame). Null
 // when the id is not an item or its art cannot be read.
-const std::vector<float>* item_vertices(int32_t id, int32_t frame);
+const std::vector<float>* item_vertices(int32_t id, int32_t frame, bool turned);
 
 // The held block's mesh for a block id: "" (full cube -> the caller's cube), or the
 // packed shaped mesh for the block's `block_definitions.json` "shape" after the game's

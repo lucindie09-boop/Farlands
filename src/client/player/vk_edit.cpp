@@ -363,7 +363,7 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
     if (break_down && wand_in_hand) {
         // A wand's left click confirms the ghost; it does not swing (`use_wand_place`).
         if (actions.pressed(Action::kMouseLeft)) {
-            use_wand_place(editor, state);
+            use_wand_place(editor);
         }
         // No mining and no punch while a wand is in hand: the tool owns the button.
         VoxelEngine::mining_reset(state.mining);

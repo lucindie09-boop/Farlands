@@ -100,6 +100,8 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
                 state.filled = true;
                 state.filled_item = fill.item;
                 state.filled_item_id = fill.item_id;
+                // A fill is a `block_placed` in the game: the same weaker place stroke.
+                state.placed = true;
                 std::printf("[v1] used (fill): emptied %s at %d,%d,%d -> %s\n",
                             fill.liquid_name, fill.x, fill.y, fill.z, fill.item);
             } else {
@@ -132,6 +134,8 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
             if (!dummy_spawn(where, facing)) {
                 std::printf("[v1] use (dummy egg): the dummy could not be placed there\n");
             }
+            // A spawn is a use, and a use moves the arm: the game's `block_placed`.
+            state.placed = true;
             std::fflush(stdout);
         } else if (use->is_goblin_egg()) {
             // The goblin egg is answered by the same runner the run's own bodies come from:
@@ -148,6 +152,8 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
             } else {
                 std::printf("[v1] use (goblin egg): the mob table has no goblin to place\n");
             }
+            // Same as the dummy egg: the game's spawn signals carry `block_placed`.
+            state.placed = true;
             std::fflush(stdout);
         } else {
             std::printf("[v1] use: %s is not ported to V1\n", VoxelEngine::use_description(*use));
@@ -200,7 +206,7 @@ void update_item_draw(const ActionMap& actions, int held_block, float delta, Edi
     }
 }
 
-void use_wand_place(VoxelEngine::BlockEditor& editor, EditInput& state) {
+void use_wand_place(VoxelEngine::BlockEditor& editor) {
     // The wand's left click confirms the ghost; it does not swing. The ghost is what gets
     // written, which is `wand_ghost::answer_for`'s own answer for a left click with one.
     std::string error;
@@ -208,7 +214,8 @@ void use_wand_place(VoxelEngine::BlockEditor& editor, EditInput& state) {
     std::printf("[v1] wand: %s%s%s\n", placed ? "placed the ghost" : "no write",
                 error.empty() ? "" : ": ", error.c_str());
     std::fflush(stdout);
-    state.placed = placed;
+    // No `state.placed`: the wand's answer is `wand_use`, not `block_placed`, so the
+    // confirm writes blocks with no arm stroke.
 }
 
 } // namespace detail

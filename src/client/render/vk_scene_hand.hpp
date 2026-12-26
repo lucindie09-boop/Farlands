@@ -44,8 +44,8 @@ struct SceneBounds;
 struct SceneResources;
 struct AimResult;
 
-// The hand's own per-frame inputs: the look's delta (its sway) and the two buttons' edges
-// (its punch and its place stroke).
+// The hand's own per-frame inputs: the look's delta (its sway) and the break button's edge
+// (its punch; the place stroke answers the use signals, not a button).
 struct HandState {
     // This frame's mouse movement in pixels -- what `step_sway` was written for. The camera's
     // yaw/pitch delta is the same motion after sensitivity, which shrinks it ~300x and left
@@ -53,7 +53,6 @@ struct HandState {
     double look_dx = 0.0;
     double look_dy = 0.0;
     bool prev_break = false;
-    bool prev_place = false;
     // The player's signals, as the game's own: a press, a place, a break, a hit taken, a
     // death, a respawn and a slot change.
     VoxelEngine::PlayerEvents events;

@@ -78,6 +78,12 @@ void compute_swing_transform(double s, double angle,
 // cubic smoothstep 0->1 (previously smoothstep_01 in GDScript).
 double smoothstep_01(double x);
 
+// The `swung(strength)` weights the two hands share: a hit, a break-crack or a
+// throw is the full stroke; a placement, a table use, a bucket fill or a spawn
+// egg is the weaker 0.75 endpoint (the game's SWING_PUNCH / SWING_PLACE).
+inline constexpr double kSwingPunchStrength = 1.0;
+inline constexpr double kSwingPlaceStrength = 0.75;
+
 } // namespace VoxelEngine
 
 #endif // FARLANDS_CORE_VIEWMODEL_MATH_HPP

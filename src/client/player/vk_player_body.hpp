@@ -25,6 +25,7 @@
 
 #include "core/item_pose_table.hpp"
 #include "core/skin_manager.hpp"
+#include "core/viewmodel_math.hpp"
 #include "src/client/ui/vk_overlay.hpp"
 #include "src/client/player/vk_player_body_motion.hpp"
 
@@ -59,6 +60,9 @@ public:
     // A punch at the signal's own strength: the third-person strike the hand's `swung` signal
     // plays, one curve over the game's 0.3 s (`PlayerModel::on_swung` / `apply_hand_swing`).
     void punch() { swing_hand(1.0); }
+    // The weaker stroke a `block_placed` / `crafting_table_used` signal plays: the same
+    // curve at the place weight, as `Viewmodel::place` does for the first-person hand.
+    void place() { swing_hand(VoxelEngine::kSwingPlaceStrength); }
     void swing_hand(double strength);
     // A hit's lean: `amount` is 0..1, the same number `Hud::set_hurt` takes, and it restarts the
     // ten-tick hurt window. The body tips back along its own axis and settles, by

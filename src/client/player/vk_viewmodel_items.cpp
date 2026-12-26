@@ -35,26 +35,33 @@ std::unordered_map<int64_t, std::vector<float>>& item_cache() {
     return cache;
 }
 
-// Half a turn about the handle, which runs bottom-left to top-right in the sprite, so the
-// hand poses see the head facing forward. A rotation, not a mirror: winding and UVs hold.
-// The mesh is centred half a texel off the origin, hence the one-texel shift.
-void turn_about_handle(std::vector<float>& vertices, float texel) {
+// Half a turn so the hand poses see the sprite's other edge facing forward: about the
+// handle (bottom-left to top-right) for tools, about the vertical for upright art. Both are
+// rotations, so winding and UVs hold. The mesh sits half a texel off the origin in x and y,
+// hence the one-texel shift.
+void turn_sprite(std::vector<float>& vertices, float texel, SpriteTurn turn) {
+    if (turn == SpriteTurn::kNone) return;
     for (std::size_t v = 0; v + 8 < vertices.size(); v += 9) {
-        const float x = vertices[v];
-        vertices[v] = vertices[v + 1] - texel;
-        vertices[v + 1] = x + texel;
+        if (turn == SpriteTurn::kHandle) {
+            const float x = vertices[v];
+            vertices[v] = vertices[v + 1] - texel;
+            vertices[v + 1] = x + texel;
+            std::swap(vertices[v + 3], vertices[v + 4]);
+        } else {
+            vertices[v] = -vertices[v] - texel;
+            vertices[v + 3] = -vertices[v + 3];
+        }
         vertices[v + 2] = -vertices[v + 2];
-        std::swap(vertices[v + 3], vertices[v + 4]);
         vertices[v + 5] = -vertices[v + 5];
     }
 }
 
 } // namespace
 
-const std::vector<float>* item_vertices(int32_t id, int32_t frame, bool turned) {
+const std::vector<float>* item_vertices(int32_t id, int32_t frame, SpriteTurn turn) {
     auto& cache = item_cache();
-    const int64_t key = (static_cast<int64_t>(id) << 9) |
-                        (static_cast<int64_t>(turned) << 8) |
+    const int64_t key = (static_cast<int64_t>(id) << 10) |
+                        (static_cast<int64_t>(turn) << 8) |
                         static_cast<int64_t>(frame & 0xff);
     const auto found = cache.find(key);
     if (found != cache.end()) {
@@ -73,9 +80,7 @@ const std::vector<float>* item_vertices(int32_t id, int32_t frame, bool turned) 
             // item layer into all three slots, so the selector is moot -- but 2
             // ("a side") is the slot the block path already means "the texture".
             built = pack_geometry(geometry, 2.0f);
-            if (turned) {
-                turn_about_handle(built, 1.0f / static_cast<float>(std::max(width, height)));
-            }
+            turn_sprite(built, 1.0f / static_cast<float>(std::max(width, height)), turn);
         }
     } else {
         std::fprintf(stderr, "viewmodel: item %d's art did not decode\n", id);

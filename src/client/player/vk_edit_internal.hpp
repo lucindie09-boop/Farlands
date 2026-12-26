@@ -40,7 +40,7 @@ void update_item_draw(const ActionMap& actions, int held_block, float delta, Edi
 
 // A wand's left click: the ghost the tool drew is written, and the frame's `placed` says whether
 // the world changed.
-void use_wand_place(VoxelEngine::BlockEditor& editor, EditInput& state);
+void use_wand_place(VoxelEngine::BlockEditor& editor);
 
 // The left button while a dummy stands under the crosshair (`vk_dummy.hpp`): the same swing
 // cadence a body gets, the held item's own number, and no mining -- the block behind the dummy

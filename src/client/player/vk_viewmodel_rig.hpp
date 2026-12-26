@@ -99,12 +99,15 @@ std::vector<float> pack_geometry(const VoxelEngine::MeshGeometry& geometry, floa
 // 52/64, top and bottom swapped by matching XZ). False when the file cannot be read.
 bool arm_vertices(std::vector<float>& out);
 
+// Which half turn an item's sprite gets before its pose.
+enum class SpriteTurn : uint8_t { kNone, kHandle, kUpright };
+
 // The held item's extruded sprite for item `id` (an ItemRegistry id >=
 // FIRST_ITEM_ID) and sheet `frame` (-1 or 0 for a plain sprite), built once from the
 // item's own PNG alpha -- cropped to the cell for a sheet -- by
 // `core/viewmodel_meshes.cpp`'s build_sprite_mesh and cached per (id, frame). Null
 // when the id is not an item or its art cannot be read.
-const std::vector<float>* item_vertices(int32_t id, int32_t frame, bool turned);
+const std::vector<float>* item_vertices(int32_t id, int32_t frame, SpriteTurn turn);
 
 // The held block's mesh for a block id: "" (full cube -> the caller's cube), or the
 // packed shaped mesh for the block's `block_definitions.json` "shape" after the game's

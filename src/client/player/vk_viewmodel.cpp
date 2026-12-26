@@ -30,7 +30,6 @@ namespace detail {
 namespace {
 
 constexpr double kSwingSeconds = 0.225;
-constexpr double kSwingPunch = 1.0;
 VkShaderModule load_shader(VkDevice device, const char* path) {
     std::FILE* file = std::fopen(path, "rb");
     if (file == nullptr) {
@@ -170,10 +169,15 @@ void Viewmodel::update(const VoxelEngine::Inventory& inventory, const Camera& ca
 
     VoxelEngine::step_sway(dt, mouse_dx, mouse_dy, sway_, sway_);
 
+    // The active swing is whichever timer is further along; the place stroke reaches a
+    // weaker endpoint than a full punch (the game's SWING_PLACE).
+    const double swing_strength = swing_place_ > swing_
+                                      ? VoxelEngine::kSwingPlaceStrength
+                                      : VoxelEngine::kSwingPunchStrength;
     VoxelEngine::SwingPose pose;
     const double peak_rot[3] = {10.0, 30.0, -5.0};
     const double peak_pos[3] = {0.1, 0.19, -1.59};
-    VoxelEngine::compute_swing_pose(swing_, swing_place_, kSwingPunch, equip_, is_swapping_,
+    VoxelEngine::compute_swing_pose(swing_, swing_place_, swing_strength, equip_, is_swapping_,
                                     arm_rest_rot_[0], arm_rest_rot_[1], arm_rest_rot_[2],
                                     arm_rest_pos_[0], arm_rest_pos_[1], arm_rest_pos_[2],
                                     bob_offset_, peak_rot, peak_pos, pose);
@@ -398,10 +402,15 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
             item_layer = item_art::layer_for_item_frame(shown, held_frame);
         }
     }
-    // ITEM2 art (buckets, torch, ingots) stands upright and has no handle diagonal.
-    const bool turned = std::strcmp(shown_prev ? prev_pose_ : pose_, "ITEM2") != 0;
+    // Tools turn about their handle and upright art (ITEM2) about the vertical. The
+    // rods (ITEM3) already face the right way.
+    const char* shown_pose = shown_prev ? prev_pose_ : pose_;
+    const viewmodel_rig::SpriteTurn turn =
+        std::strcmp(shown_pose, "ITEM3") == 0   ? viewmodel_rig::SpriteTurn::kNone
+        : std::strcmp(shown_pose, "ITEM2") == 0 ? viewmodel_rig::SpriteTurn::kUpright
+                                                : viewmodel_rig::SpriteTurn::kHandle;
     const std::vector<float>* held = shown_is_item
-                                         ? viewmodel_rig::item_vertices(shown, held_frame, turned)
+                                         ? viewmodel_rig::item_vertices(shown, held_frame, turn)
                                          : viewmodel_rig::shaped_vertices(shown);
     const bool held_is_mesh = held != nullptr;
 

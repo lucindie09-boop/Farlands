@@ -163,27 +163,34 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
             static_cast<int32_t>(std::floor(camera.y)),
             static_cast<int32_t>(std::floor(camera.z))));
     }
-    // The press edges: one swing per press, as the game's own buttons do.
-    if (edit.break_down && !state.prev_break) {
+    // The press edges: one swing per press, as the game's own buttons do. A wand owns
+    // its buttons -- its left click confirms the ghost and does not swing.
+    if (edit.break_down && !state.prev_break && !edit.wand_held) {
         viewmodel.punch();
         body_view.punch();
         report_event(state, VoxelEngine::PlayerEvent::kPunch);
     }
-    if (edit.place_down && !state.prev_place) {
-        // A swap is the game's `item_swapped` -> `punch()`; every other use placed or filled,
-        // which is `block_placed` -> `place()`.
-        if (edit.swapped) {
-            viewmodel.punch();
-            // `on_item_swapped` also marks the slot instant: the swap lands with no equip.
-            viewmodel.note_instant_swap();
-        } else {
-            viewmodel.place();
-        }
+    // The use signals, not the button: `block_placed` (a block, a pour, a fill, a
+    // spawn) and `crafting_table_used` play the weaker place stroke on both hands,
+    // `item_swapped` plays the full punch, and a right press that wrote nothing
+    // swings nothing.
+    if (edit.placed || edit.table_used) {
+        viewmodel.place();
+        body_view.place();
         report_event(state, VoxelEngine::PlayerEvent::kPlace);
     }
+    if (edit.swapped) {
+        // A swap is the game's `item_swapped` -> `punch()`; every other use placed or filled,
+        // which is `block_placed` -> `place()`.
+        viewmodel.punch();
+        // `on_item_swapped` also marks the slot instant: the swap lands with no equip.
+        viewmodel.note_instant_swap();
+        body_view.punch();
+    }
     edit.swapped = false;
+    edit.placed = false;
+    edit.table_used = false;
     state.prev_break = edit.break_down;
-    state.prev_place = edit.place_down;
     chips.update(dt);
     if (edit.broke) {
         chips.spawn(edit.broke_id, edit.broke_x, edit.broke_y, edit.broke_z);

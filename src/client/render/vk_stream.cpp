@@ -23,7 +23,7 @@ namespace vk1 {
 namespace detail {
 
 StreamedWorld::StreamedWorld()
-    : session_(std::make_unique<VoxelEngine::WorldSession>()) {}
+    : owned_(std::make_unique<VoxelEngine::WorldSession>()), session_(owned_.get()) {}
 
 StreamedWorld::~StreamedWorld() = default;
 
@@ -31,11 +31,23 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance,
                           std::string& why, int32_t region_size_xz,
                           int32_t lod0_min_distance,
                           int32_t far2_lod_distance, float far2_lod_detail_level) {
+    owned_ = std::make_unique<VoxelEngine::WorldSession>();
+    session_ = owned_.get();
+    return attach(*owned_, device, render_distance, why, region_size_xz,
+                  lod0_min_distance, far2_lod_distance, far2_lod_detail_level);
+}
+
+bool StreamedWorld::attach(VoxelEngine::WorldSession& world, VulkanRenderDevice& device,
+                           int32_t render_distance, std::string& why,
+                           int32_t region_size_xz, int32_t lod0_min_distance,
+                           int32_t far2_lod_distance, float far2_lod_detail_level) {
     // The built-in table, the same fallback bootstrap the fixed-region build uses:
     // V1 has no .pck to read data/block_definitions.json from, and the world code
     // needs a registry before it can generate anything. The session builds its fluid
     // states out of whatever table this leaves loaded.
     load_block_table();
+    owned_.reset();
+    session_ = &world;
     device_ = &device;
     return session_->start(device, device.water_material(), render_distance, why,
                            region_size_xz, lod0_min_distance,

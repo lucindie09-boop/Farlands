@@ -20,6 +20,7 @@
 #include "src/client/render/vk_frame_passes.hpp"
 #include "src/client/platform/vk_input_script.hpp"
 #include "engine/item_drops.hpp"
+#include "world/game_session.hpp"
 #include "src/client/ui/vk_launcher.hpp"
 #include "src/client/mobs/vk_mobs.hpp"
 #include "src/client/player/vk_paste.hpp"
@@ -83,7 +84,14 @@ struct GameSession {
 
     // Declared in the old block's construction order, so they die in its reverse:
     // the device last of the GPU objects, the inventory and the launcher after it.
-    VoxelEngine::Inventory inventory;
+    //
+    // `sim` is the game session's simulation half -- the streamed world, the
+    // inventory, the drops and the mobs as one engine-free object
+    // (src/world/game_session.hpp). The three named members below are references
+    // onto it, so every per-frame pointer the loop already wires keeps working
+    // while the state itself lives in one place a headless run could own.
+    VoxelEngine::GameSession sim;
+    VoxelEngine::Inventory& inventory = sim.inventory;
     RunLauncher run_launcher;
     std::unique_ptr<VulkanRenderDevice> device;
     std::unique_ptr<StreamedWorld> streamed;
@@ -92,8 +100,8 @@ struct GameSession {
     Camera camera;
     // The hour and the fog, from the world's own radius (the fog ends inside the ring).
     std::unique_ptr<Environment> env;
-    ItemDrops drops;
-    MobSim mobs;
+    ItemDrops& drops = sim.drops;
+    MobSim& mobs = sim.mobs;
     MobDraw mob_draw;
     std::unique_ptr<PlayerBody> body;
     PlayerBody::DriveOptions player_drive;

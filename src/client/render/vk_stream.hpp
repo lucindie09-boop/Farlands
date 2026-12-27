@@ -52,9 +52,17 @@ public:
     // starts. `far2_lod_distance` / `far2_lod_detail_level` are the fourth LOD tier's
     // start and detail (a distance at or below the far tier's disables it).
     // False with a reason when the device will not take a material.
+    //
+    // The owned-session form: the world lives inside this object. `attach` is the
+    // shared-session form a `VoxelEngine::GameSession` uses, where the world is a
+    // member of the session and this object is only the Vulkan half of the seam.
     bool start(VulkanRenderDevice& device, int32_t render_distance, std::string& why,
                int32_t region_size_xz = 0, int32_t lod0_min_distance = 0,
                int32_t far2_lod_distance = 50, float far2_lod_detail_level = 0.125f);
+    bool attach(VoxelEngine::WorldSession& world, VulkanRenderDevice& device,
+                int32_t render_distance, std::string& why,
+                int32_t region_size_xz = 0, int32_t lod0_min_distance = 0,
+                int32_t far2_lod_distance = 50, float far2_lod_detail_level = 0.125f);
 
     // One frame: the camera's eye reaches the session, which moves the world's idea
     // of the player to it and runs the game's own update -- generation, installs,
@@ -149,7 +157,10 @@ public:
     void set_far2_lod_detail_level(float level);
 
 private:
-    std::unique_ptr<VoxelEngine::WorldSession> session_;
+    // The world this object drives: either the one `start` made or the one `attach`
+    // borrowed from a `VoxelEngine::GameSession`. `owned_` stays null in attach mode.
+    std::unique_ptr<VoxelEngine::WorldSession> owned_;
+    VoxelEngine::WorldSession* session_ = nullptr;
     // Kept for the two things the session cannot see: the water material id `start`
     // hands over, and the drawn-surface count `totals` reports.
     VulkanRenderDevice* device_ = nullptr;

@@ -105,7 +105,7 @@ void GameSession::setup_world() {
     if (options->stream) {
         streamed = std::make_unique<StreamedWorld>();
         std::string why;
-        if (!streamed->start(*device, stream_rd, why, options->region_size,
+        if (!streamed->attach(sim.world, *device, stream_rd, why, options->region_size,
                              options->lod0_distance, options->far2_distance,
                              options->far2_detail)) {
             std::fprintf(stderr, "vulkan_v1: %s\n", why.c_str());

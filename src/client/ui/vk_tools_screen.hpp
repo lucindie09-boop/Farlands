@@ -18,6 +18,7 @@
 
 #include "src/client/ui/vk_ui.hpp"
 
+#include "ui/tools_page.hpp"
 #include "ui/widgets.hpp"
 
 #include <cstdint>
@@ -71,7 +72,8 @@ private:
     // and the footer band, all in pixels, filled by `layout`.
     farlands::ui::Rect box_{};
     farlands::ui::Rect section_{};
-    farlands::ui::Rect rows_[5] = {};
+    farlands::ui::Rect
+        rows_[farlands::ui::tools_page::kEntryCount] = {};
     farlands::ui::Rect footer_[2] = {};
 };
 

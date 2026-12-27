@@ -66,6 +66,8 @@ void ItemDrops::substep(float delta) {
 
     for (size_t i = 0; i < count; ++i) {
         ItemDrop& drop = drops_[i];
+        // The pair the draw blends between: this substep's start is the last one's end.
+        drop.prev_position = drop.position;
         drop.position = positions_[i];
         drop.rotation = rotations_[i];
         drop.velocity = velocities_[i];

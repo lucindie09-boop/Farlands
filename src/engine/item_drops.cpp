@@ -151,6 +151,7 @@ void ItemDrops::spawn(int32_t block_id, int32_t count, const farlands::Vec3& at,
     drop.block_id = block_id;
     drop.count = count;
     drop.position = at;
+    drop.prev_position = at;
     drop.velocity = velocity;
     // The caller's spin: a throw's lever arm, a scatter's dice, or the small default that keeps a
     // pile from landing perfectly square.
@@ -325,19 +326,36 @@ void ItemDrops::step(VoxelEngine::CollisionResolver& resolver, double delta) {
     if (delta <= 0.0) {
         return;
     }
+    // The fixed-step half of the frame: wall delta accrues and whole kMaxSubstep
+    // slices run, so the solver's step is the same 1/120 s at 60 fps and at 144 --
+    // the frame-rate independence the player and mob sims already have. The cap is
+    // the player's own shape: a hitch runs at most kMaxSlices and the debt is
+    // dropped rather than paid back as a burst that would tunnel a pile through a
+    // wall. With no piles there is nothing to simulate, so no debt accrues.
+    sim_accum_ += delta;
+    int32_t slices = 0;
     if (!drops_.empty()) {
         if (!solver_ || resolver_ != &resolver) {
             solver_ = std::make_unique<VoxelEngine::ItemBodySolver>(&resolver);
             resolver_ = &resolver;
         }
-        const int32_t wanted =
-            static_cast<int32_t>(std::ceil(delta / VoxelEngine::item_body::kMaxSubstep));
-        const int32_t slices = std::clamp(wanted, 1, kMaxSlices);
-        const float slice = static_cast<float>(delta) / static_cast<float>(slices);
-        for (int32_t i = 0; i < slices; ++i) {
-            substep(slice);
+        const double step_seconds = static_cast<double>(VoxelEngine::item_body::kMaxSubstep);
+        while (sim_accum_ >= step_seconds && slices < kMaxSlices) {
+            substep(VoxelEngine::item_body::kMaxSubstep);
+            sim_accum_ -= step_seconds;
+            ++slices;
         }
+        if (slices == kMaxSlices && sim_accum_ >= step_seconds) {
+            sim_accum_ = 0.0;
+        }
+    } else {
+        sim_accum_ = 0.0;
     }
+    // The world's own seconds this frame: what the piles' ages and pops advance by,
+    // so a stall that capped the slices slows the world timers with the motion
+    // instead of letting a pile fade out while it stood still.
+    const double sim_delta = static_cast<double>(slices) *
+                             static_cast<double>(VoxelEngine::item_body::kMaxSubstep);
     // The collect flights next: a pile on its way to the chest is out of `drops_` already, so
     // nothing below can touch it.
     for (size_t i = flights_.size(); i > 0; --i) {
@@ -356,10 +374,11 @@ void ItemDrops::step(VoxelEngine::CollisionResolver& resolver, double delta) {
     // The merges come after the move, where the pairs actually are, and before the pickup, so
     // walking over a pair that has just met collects one pile and not two.
     merge_pass();
-    // Age once a frame, not once a slice: the pickup's delay is in seconds of the world.
+    // Age once a frame, in the sim's own seconds: the pickup's delay is in seconds
+    // of the world, and a capped frame is less world, not a slower fade.
     for (size_t i = drops_.size(); i > 0; --i) {
         ItemDrop& drop = drops_[i - 1];
-        drop.age += delta;
+        drop.age += sim_delta;
         // The cell light eases toward the pile's own cell, the game's `ease_light`
         // (`kLightEaseTime` 0.15 s): the first step takes the cell outright, as the game's
         // `item.get("light", cell_light)` does.
@@ -375,7 +394,7 @@ void ItemDrops::step(VoxelEngine::CollisionResolver& resolver, double delta) {
             drop.light.w += (target.w - drop.light.w) * k;
         }
         if (drop.pop > 0.0) {
-            drop.pop = std::max(0.0, drop.pop - delta);
+            drop.pop = std::max(0.0, drop.pop - sim_delta);
         }
         const float fade = VoxelEngine::item_body::fade_of(drop.age);
         if (fade < 1.0f && !drop.fade_reported) {

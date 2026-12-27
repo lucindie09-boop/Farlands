@@ -70,6 +70,10 @@ struct ItemDrop {
     int32_t count = 1;
     // The body's origin in cell space, and its orientation as a quaternion (x, y, z, w).
     farlands::Vec3 position;
+    // The position one substep back: `position` only ever moves inside `substep`, so the
+    // pair is the last two tick states the draw blends between -- the same two-position
+    // interpolation `PlayerSim::get_render_position` and a mob's `drawn_position` give.
+    farlands::Vec3 prev_position;
     farlands::Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
     farlands::Vec3 velocity;
     farlands::Vec3 spin;
@@ -95,6 +99,12 @@ struct ItemDrop {
     // 0.15 s): the raw cell is a step function, so a pile crossing a boundary would snap.
     farlands::Vec4 light{1.0f, 1.0f, 1.0f, 1.0f};
     bool light_valid = false;
+
+    // Where it is drawn: the last two substeps' positions blended by the accumulator
+    // fraction, so a pile glides between ticks instead of stepping at the substep rate.
+    [[nodiscard]] farlands::Vec3 drawn_position(float alpha) const {
+        return prev_position.lerp(position, alpha);
+    }
 };
 
 // The drops of one run, and the shape table the solver reads them through.
@@ -124,9 +134,11 @@ public:
     void spawn_scattered(int32_t block_id, int32_t count, const farlands::Vec3& at,
                          float scatter = 1.1f);
 
-    // One frame, in slices no longer than the game's own substep (a fast drop must not
-    // pass through a block between two frames). `resolver` is the streamed world's, so a
-    // drop collides with exactly the world this run draws.
+    // One frame: `delta` joins the fixed-step accumulator and whole `kMaxSubstep`
+    // slices run, capped per frame the way the player's own tick cap is, so the
+    // solver's step size never depends on the frame rate (a fast drop must not pass
+    // through a block between two frames either way). `resolver` is the streamed
+    // world's, so a drop collides with exactly the world this run draws.
     void step(VoxelEngine::CollisionResolver& resolver, double delta);
 
     // Takes every pile a body standing at `feet` may reach, through the core's own reach
@@ -271,6 +283,14 @@ private:
     std::unique_ptr<VoxelEngine::ItemBodySolver> solver_;
     VoxelEngine::CollisionResolver* resolver_ = nullptr;
     const VoxelEngine::ChunkMap* light_map_ = nullptr;
+    // The fixed-step accumulator `step` feeds: wall delta in, whole `kMaxSubstep`
+    // slices out, the remainder is what `drawn_position` blends toward.
+    double sim_accum_ = 0.0;
+    // The blend the draw uses: where between the last two substeps the wall clock sits.
+    [[nodiscard]] float render_fraction() const {
+        return static_cast<float>(sim_accum_ /
+                                  static_cast<double>(VoxelEngine::item_body::kMaxSubstep));
+    }
     // The dice the scatter and the throw's speed roll on: one seed, so two runs of a demo are the
     // same run. The game's own rolls are its node's; this is the same kind of generator.
     std::mt19937 rng_{0x1D20A5u};

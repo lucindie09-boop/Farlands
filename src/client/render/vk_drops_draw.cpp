@@ -87,6 +87,9 @@ void ItemDrops::draw_world(vk1::Overlay& overlay, vk1::SkinPass& skins, const Vo
     (void)overlay;
     (void)eye;
     (void)world;
+    // Between the last two substeps, by the accumulator's own fraction -- the same
+    // blend the player body and the mobs draw with, so a pile glides at any fps.
+    const float alpha = render_fraction();
     for (const ItemDrop& drop : drops_) {
         // The cell light is the textured pass's own now (`skin.frag` reads the packed word of
         // the cell each quad's middle is in), so a pile in a dark room is dark and one at
@@ -117,7 +120,8 @@ void ItemDrops::draw_world(vk1::Overlay& overlay, vk1::SkinPass& skins, const Vo
         } else {
             q = farlands::Vec4{q.x / length, q.y / length, q.z / length, q.w / length};
         }
-        const farlands::Vec3 origin{drop.position.x, drop.position.y, drop.position.z};
+        const farlands::Vec3 drawn = drop.drawn_position(alpha);
+        const farlands::Vec3 origin{drawn.x, drawn.y, drawn.z};
         // The pile's own eased cell light, the game's `item_light`: every primitive of the
         // drop reads it, so a merged pile cannot half-change brightness across a cell edge.
         const float drop_light[4] = {drop.light.x, drop.light.y, drop.light.z, drop.light.w};

@@ -40,6 +40,7 @@ void Context::destroy() {
     active_slot_ = 0;
     current_image_ = 0;
     last_frame_ms_ = 0.0;
+    device_lost_ = false;
 }
 
 } // namespace vk1

@@ -56,11 +56,56 @@ bool Context::create(Window* window, uint32_t width, uint32_t height) {
     return true;
 }
 
+bool Context::fail(const char* what, VkResult result) {
+    if (result == VK_ERROR_DEVICE_LOST && !device_lost_) {
+        device_lost_ = true;
+        std::fprintf(stderr, "vulkan_v1: the graphics device was lost (%s)\n", what);
+    } else {
+        context_detail::log_failure(what);
+    }
+    return false;
+}
+
+void Context::reset_acquire_semaphore(uint32_t slot) {
+    const VkDevice device = device_.device();
+    if (device == VK_NULL_HANDLE || slot >= context_detail::kFrameSlots ||
+        image_available_[slot] == VK_NULL_HANDLE) {
+        return;
+    }
+    // Create the replacement first: a device too sick to make a semaphore keeps
+    // the old one, which is no worse off than before the call.
+    VkSemaphoreCreateInfo semaphore{};
+    semaphore.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+    VkSemaphore fresh = VK_NULL_HANDLE;
+    if (vkCreateSemaphore(device, &semaphore, nullptr, &fresh) == VK_SUCCESS &&
+        fresh != VK_NULL_HANDLE) {
+        vkDestroySemaphore(device, image_available_[slot], nullptr);
+        image_available_[slot] = fresh;
+    }
+}
+
 void Context::wait_frame() {
-    if (device_.device() != VK_NULL_HANDLE) {
-        // Both slots: a rebuild may touch what either in-flight frame still reads.
-        vkWaitForFences(device_.device(), context_detail::kFrameSlots, in_flight_, VK_TRUE,
-                       UINT64_MAX);
+    if (device_.device() == VK_NULL_HANDLE) {
+        return;
+    }
+    // Both slots: a rebuild may touch what either in-flight frame still reads.
+    // The result is not ignored: a lost device answers DEVICE_LOST here too.
+    // A null fence is one a failed submit could not recreate; it has nothing
+    // in flight, so it is left out rather than waited on.
+    VkFence pending[context_detail::kFrameSlots];
+    uint32_t count = 0;
+    for (VkFence fence : in_flight_) {
+        if (fence != VK_NULL_HANDLE) {
+            pending[count++] = fence;
+        }
+    }
+    if (count == 0) {
+        return;
+    }
+    const VkResult waited =
+        vkWaitForFences(device_.device(), count, pending, VK_TRUE, UINT64_MAX);
+    if (waited != VK_SUCCESS) {
+        fail("vkWaitForFences", waited);
     }
 }
 

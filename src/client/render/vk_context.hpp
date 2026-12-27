@@ -145,6 +145,14 @@ public:
     // Timestamp queries are created when the device supports them; when they are
     // not, `FrameTarget::gpu_ms` stays zero rather than lying.
     bool has_gpu_timestamps() const { return timing_.has_timestamps(); }
+    // Sticky once any queue, swapchain, acquire or fence call answers
+    // VK_ERROR_DEVICE_LOST: the device is gone for good, so the frame loop leaves
+    // and the run saves what it can and exits nonzero rather than spin on a dead
+    // device. `begin_frame`'s false still means only "skip this frame".
+    [[nodiscard]] bool device_lost() const { return device_lost_; }
+    // The test hook for the above: `--lose-device N` sets it on the Nth presented
+    // frame so the exit path can be exercised on a healthy driver.
+    void debug_lose_device() { device_lost_ = true; }
     // "name (driver version)" of the chosen device, for the run record: GPU-bound
     // numbers do not travel between parts.
     [[nodiscard]] std::string device_description() const {
@@ -290,6 +298,14 @@ private:
     // ordering semaphores and fences. The present semaphores belong to the
     // swapchain (`ContextTargets`), because their number follows the image count.
     bool create_frame_objects();
+    // One failure line for a Vulkan call that returned `result`; on
+    // VK_ERROR_DEVICE_LOST it also raises the sticky flag `device_lost()`
+    // reports. Always returns false, so a call site stays `return fail(...)`.
+    bool fail(const char* what, VkResult result);
+    // A frame that fails after its acquire leaves `image_available_[slot]`
+    // signaled with no submit left to wait on it; the slot's next acquire would
+    // then reuse a signaled semaphore, which is invalid. Recreate it unsignaled.
+    void reset_acquire_semaphore(uint32_t slot);
 
     VkCommandPool command_pool_ = VK_NULL_HANDLE;
     // One command buffer, one acquire semaphore and one fence a slot: `begin_frame`
@@ -310,6 +326,9 @@ private:
     // before the first frame. The next submit waits exactly that semaphore, so
     // each one is signalled once and waited once.
     int last_submit_slot_ = -1;
+    // Set by `fail` on VK_ERROR_DEVICE_LOST and never cleared: the device cannot
+    // come back inside this Context's lifetime.
+    bool device_lost_ = false;
     // `next_slot_` is the slot the next `begin_frame` records into; `active_slot_` is the one
     // the frame being recorded owns, and `frame_slot()` answers it.
     uint32_t next_slot_ = 0;

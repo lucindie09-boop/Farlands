@@ -110,16 +110,21 @@ bool Context::begin_frame(FrameTarget& out) {
         if (presented == VK_ERROR_OUT_OF_DATE_KHR || presented == VK_SUBOPTIMAL_KHR) {
             targets_.set_rebuild_wanted(true);
         } else if (presented != VK_SUCCESS) {
-            context_detail::log_failure("vkQueuePresentKHR");
-            return false;
+            return fail("vkQueuePresentKHR", presented);
         }
     }
     // The slot this frame records into. Its fence covers the frame two submissions
     // back, so waiting it is what makes every per-slot host write below safe.
     const uint32_t slot = next_slot_;
-    if (vkWaitForFences(device, 1, &in_flight_[slot], VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
-        context_detail::log_failure("vkWaitForFences");
-        return false;
+    // A null fence means an earlier submit failure could not recreate it; the
+    // device is already marked lost and the run is on its way out, so there is
+    // nothing to wait for.
+    if (in_flight_[slot] != VK_NULL_HANDLE) {
+        const VkResult waited =
+            vkWaitForFences(device, 1, &in_flight_[slot], VK_TRUE, UINT64_MAX);
+        if (waited != VK_SUCCESS) {
+            return fail("vkWaitForFences", waited);
+        }
     }
     // That slot's last frame's timestamps are only readable once its fence has
     // signalled, which is exactly here. Each slot has its own pending pair, so
@@ -141,20 +146,32 @@ bool Context::begin_frame(FrameTarget& out) {
 
     // The desktop compositor can keep a swapchain's images while the window is minimized or
     // fully covered by another window. An acquire that waits for one forever is a window that
-    // comes back frozen, with no event looked at: the wait is bounded, and a timeout is a frame
-    // that is not drawn. The loop polls the window's events and asks again, so a window that
-    // comes back to the front acquires its next image and carries on.
-    constexpr uint64_t kAcquireTimeoutNs = 250'000'000ull;
+    // comes back frozen, with no event looked at. The wait must NOT sit inside the call
+    // mutex, though: the presenter needs that mutex for vkQueuePresentKHR, and an acquire
+    // parked on a queued present would hold it until the timeout while the present it waits
+    // on cannot run -- the ~270 ms freezes. So each try is a non-blocking acquire under the
+    // mutex, released before the retry sleep: the presenter slips in between attempts.
+    constexpr auto kAcquireBudget = std::chrono::milliseconds(250);
+    const auto acquire_deadline = std::chrono::steady_clock::now() + kAcquireBudget;
     VkCommandBuffer slot_cmd = command_buffers_[slot];
-    // The swapchain object is externally synchronized against the presenter's
-    // vkQueuePresentKHR, so the acquire takes the same call mutex.
-    VkResult acquired = VK_SUCCESS;
+    VkResult acquired = VK_NOT_READY;
     uint32_t image_index = 0;
-    {
-        std::lock_guard<std::mutex> call(presenter_.call_mutex);
-        acquired = vkAcquireNextImageKHR(
-            device, targets_.swapchain(), kAcquireTimeoutNs, image_available_[slot],
-            VK_NULL_HANDLE, &image_index);
+    for (;;) {
+        {
+            // The swapchain object is externally synchronized against the presenter's
+            // vkQueuePresentKHR, so the acquire takes the same call mutex -- briefly.
+            std::lock_guard<std::mutex> call(presenter_.call_mutex);
+            acquired = vkAcquireNextImageKHR(device, targets_.swapchain(), 0,
+                                           image_available_[slot], VK_NULL_HANDLE,
+                                           &image_index);
+        }
+        if (acquired != VK_NOT_READY && acquired != VK_TIMEOUT) {
+            break;
+        }
+        if (std::chrono::steady_clock::now() >= acquire_deadline) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
     }
     if (acquired == VK_TIMEOUT || acquired == VK_NOT_READY) {
         static bool told = false;
@@ -171,28 +188,30 @@ bool Context::begin_frame(FrameTarget& out) {
         return false;
     }
     if (acquired != VK_SUCCESS && acquired != VK_SUBOPTIMAL_KHR) {
-        context_detail::log_failure("vkAcquireNextImageKHR");
-        return false;
+        return fail("vkAcquireNextImageKHR", acquired);
     }
     if (acquired == VK_SUBOPTIMAL_KHR) {
         targets_.set_rebuild_wanted(true);  // present this one, rebuild before the next
     }
 
-    if (vkResetFences(device, 1, &in_flight_[slot]) != VK_SUCCESS) {
-        context_detail::log_failure("vkResetFences");
-        return false;
-    }
-    if (vkResetCommandBuffer(slot_cmd, 0) != VK_SUCCESS) {
-        context_detail::log_failure("vkResetCommandBuffer");
-        return false;
+    // The fence is NOT reset here: it stays signaled from begin_frame's wait until
+    // end_frame resets it immediately before the submit that needs it unsignaled.
+    // A frame that dies between the two (a failed end or a rejected submit) then
+    // leaves the fence signaled, and the slot's next wait returns instead of
+    // hanging the run on a fence nothing will ever signal.
+    const VkResult reset = vkResetCommandBuffer(slot_cmd, 0);
+    if (reset != VK_SUCCESS) {
+        reset_acquire_semaphore(slot);
+        return fail("vkResetCommandBuffer", reset);
     }
 
     VkCommandBufferBeginInfo begin{};
     begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    if (vkBeginCommandBuffer(slot_cmd, &begin) != VK_SUCCESS) {
-        context_detail::log_failure("vkBeginCommandBuffer");
-        return false;
+    const VkResult began = vkBeginCommandBuffer(slot_cmd, &begin);
+    if (began != VK_SUCCESS) {
+        reset_acquire_semaphore(slot);
+        return fail("vkBeginCommandBuffer", began);
     }
     command_buffer_ = slot_cmd;
     active_slot_ = slot;
@@ -282,9 +301,10 @@ bool Context::end_frame() {
     // `--shot` copies here, after the timestamp so the capture is not in the frame's GPU time,
     // and before present so the image is still ours: `PRESENT_SRC` back after the copy.
     const bool captured = targets_.record_capture_copy(command_buffer_, current_image_);
-    if (vkEndCommandBuffer(command_buffer_) != VK_SUCCESS) {
-        context_detail::log_failure("vkEndCommandBuffer");
-        return false;
+    const VkResult ended = vkEndCommandBuffer(command_buffer_);
+    if (ended != VK_SUCCESS) {
+        reset_acquire_semaphore(slot);
+        return fail("vkEndCommandBuffer", ended);
     }
 
     VkSubmitInfo submit{};
@@ -293,6 +313,7 @@ bool Context::end_frame() {
     // engine may still be waiting on the semaphore of a frame whose fence has already signalled.
     const VkSemaphore present_done = targets_.present_semaphore(current_image_);
     if (present_done == VK_NULL_HANDLE) {
+        reset_acquire_semaphore(slot);
         context_detail::log_failure("present semaphore for the acquired image");
         return false;
     }
@@ -317,9 +338,36 @@ bool Context::end_frame() {
     submit.pCommandBuffers = &command_buffer_;
     submit.signalSemaphoreCount = 2;
     submit.pSignalSemaphores = signals;
-    if (this->submit(submit, in_flight_[slot]) != VK_SUCCESS) {
-        context_detail::log_failure("vkQueueSubmit");
-        return false;
+    // The fence goes unsignaled here, not in begin_frame: every early return
+    // above then leaves it signaled from the slot's last completed frame, so a
+    // frame that dies mid-record cannot hang the slot's next wait. Only the
+    // submit below needs it unsignaled.
+    if (in_flight_[slot] != VK_NULL_HANDLE) {
+        const VkResult reset = vkResetFences(device, 1, &in_flight_[slot]);
+        if (reset != VK_SUCCESS) {
+            reset_acquire_semaphore(slot);
+            return fail("vkResetFences", reset);
+        }
+    }
+    const VkResult submitted = this->submit(submit, in_flight_[slot]);
+    if (submitted != VK_SUCCESS) {
+        reset_acquire_semaphore(slot);
+        // The fence was reset and nothing will signal it: left unsignaled it
+        // would hang this slot's next begin_frame forever. Recreate it signaled,
+        // the state creation left it in; a device too sick for even that is
+        // marked lost so the run exits instead of waiting on it.
+        if (in_flight_[slot] != VK_NULL_HANDLE) {
+            vkDestroyFence(device, in_flight_[slot], nullptr);
+            in_flight_[slot] = VK_NULL_HANDLE;
+            VkFenceCreateInfo fence{};
+            fence.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+            fence.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+            if (vkCreateFence(device, &fence, nullptr, &in_flight_[slot]) != VK_SUCCESS) {
+                context_detail::log_failure("vkCreateFence");
+                device_lost_ = true;
+            }
+        }
+        return fail("vkQueueSubmit", submitted);
     }
     last_submit_slot_ = slot;
 

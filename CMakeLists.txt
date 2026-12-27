@@ -26,6 +26,7 @@ option(FARLANDS_BUILD_TESTS "Build the test suite" ON)
 option(FARLANDS_BUILD_TOOLS "Build the small tools" ON)
 option(FARLANDS_BUILD_FUZZ "Build the libFuzzer harnesses" OFF)
 option(FARLANDS_WERROR "Treat compiler warnings as errors" OFF)
+option(FARLANDS_FETCH_DEPS "Fetch GLFW and VulkanMemoryAllocator with CMake FetchContent" ON)
 
 function(farlands_enable_warnings target)
     if(MSVC)
@@ -345,8 +346,25 @@ if(FARLANDS_BUILD_CLIENT)
                  HINTS ${_vk_lib_hints} /usr/lib /usr/local/lib)
     find_program(GLSLC_EXECUTABLE NAMES glslc glslc.exe
                  HINTS "$ENV{GLSLC}" ${_vk_bin_hints})
-    find_path(VMA_INCLUDE_DIR vk_mem_alloc.h
-              HINTS ${_vk_inc_hints} /usr/include /usr/local/include)
+    # VMA is a single header (include/vk_mem_alloc.h): fetching it is the whole
+    # dependency, no build and no link. FARLANDS_FETCH_DEPS=OFF -- or a machine
+    # without the other SDK pieces -- keeps the old find_path discovery, so an
+    # offline or vendored tree still configures.
+    set(_vma_fetched FALSE)
+    if(FARLANDS_FETCH_DEPS AND VULKAN_INCLUDE_DIR AND VULKAN_LIBRARY AND GLSLC_EXECUTABLE)
+        include(FetchContent)
+        FetchContent_Declare(farlands_vma
+            GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
+            GIT_TAG v3.4.0
+            GIT_SHALLOW TRUE)
+        FetchContent_MakeAvailable(farlands_vma)
+        set(VMA_INCLUDE_DIR "${farlands_vma_SOURCE_DIR}/include")
+        set(_vma_fetched TRUE)
+    endif()
+    if(NOT _vma_fetched)
+        find_path(VMA_INCLUDE_DIR vk_mem_alloc.h
+                  HINTS ${_vk_inc_hints} /usr/include /usr/local/include)
+    endif()
     set(_window "$ENV{VK_WINDOW}")
     if(NOT _window)
         set(_window glfw)
@@ -371,18 +389,26 @@ if(FARLANDS_BUILD_CLIENT)
             set(_have_window FALSE)
         endif()
     else()
-        set(_glfw_dir "$ENV{GLFW_DIR}")
-        if(NOT _glfw_dir)
-            if(WIN32)
-                set(_glfw_dir "C:/glfw-3.5.1")
-            else()
-                set(_glfw_dir "/usr/local/glfw-3.5.1")
-            endif()
+        # FetchContent supplies the window library, so no local checkout is needed;
+        # GLFW_DIR still wins when it is set, for a vendored or patched tree.
+        set(_fetch_glfw FALSE)
+        if(FARLANDS_FETCH_DEPS AND "$ENV{GLFW_DIR}" STREQUAL "")
+            set(_fetch_glfw TRUE)
         endif()
         set(_have_window TRUE)
-        if(NOT EXISTS "${_glfw_dir}/include/GLFW/glfw3.h" OR
-           NOT EXISTS "${_glfw_dir}/src/init.c")
-            set(_have_window FALSE)
+        if(NOT _fetch_glfw)
+            set(_glfw_dir "$ENV{GLFW_DIR}")
+            if(NOT _glfw_dir)
+                if(WIN32)
+                    set(_glfw_dir "C:/glfw-3.5.1")
+                else()
+                    set(_glfw_dir "/usr/local/glfw-3.5.1")
+                endif()
+            endif()
+            if(NOT EXISTS "${_glfw_dir}/include/GLFW/glfw3.h" OR
+               NOT EXISTS "${_glfw_dir}/src/init.c")
+                set(_have_window FALSE)
+            endif()
         endif()
     endif()
     set(_have_vk TRUE)
@@ -400,6 +426,27 @@ if(FARLANDS_BUILD_CLIENT)
             set(_glfw_defs "")
             set(_window_libs "")
         else()
+            if(_fetch_glfw)
+                # Upstream's own CMake builds the window library for every
+                # platform it supports -- including the Objective-C backend the
+                # manual file list below never named.
+                set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+                set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+                set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+                set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
+                include(FetchContent)
+                FetchContent_Declare(farlands_glfw
+                    GIT_REPOSITORY https://github.com/glfw/glfw.git
+                    GIT_TAG 3.4
+                    GIT_SHALLOW TRUE)
+                FetchContent_MakeAvailable(farlands_glfw)
+                # glfw's vulkan.c includes <vulkan/vulkan.h>; the SDK's include
+                # dir is a find_path result, not a package target.
+                target_include_directories(glfw SYSTEM PUBLIC "${VULKAN_INCLUDE_DIR}")
+                # The loader itself: the manual build reached it through
+                # _window_libs, and the fetched target does not link it.
+                set(_window_libs "${VULKAN_LIBRARY}")
+            else()
             set(_glfw_common
                 context.c egl_context.c osmesa_context.c init.c input.c monitor.c
                 null_init.c null_joystick.c null_monitor.c null_window.c platform.c
@@ -433,6 +480,7 @@ if(FARLANDS_BUILD_CLIENT)
             add_library(glfw STATIC ${_glfw_sources})
             target_include_directories(glfw PUBLIC "${_glfw_dir}/include")
             target_compile_definitions(glfw PUBLIC ${_glfw_defs})
+            endif()
             set(_window_backend "vk_window_glfw.cpp")
         endif()
 

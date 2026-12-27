@@ -149,6 +149,19 @@ int run(Window* window, int argc, char** argv) {
         integrity_drops = session.device->integrity_drops();
     }
 
+    // The device died mid-run: the save above already ran on the CPU's own state,
+    // so all that is left is to say so and leave a code a script can tell apart
+    // from a normal quit.
+    if (context.device_lost()) {
+        std::fprintf(stderr,
+                     "vulkan_v1: the graphics device was lost during the run; the world "
+                     "was saved (%s)\n",
+                     context.device_description().c_str());
+        if (code == 0) {
+            code = 6;
+        }
+    }
+
     resources.destroy();
     context.destroy();
     return detail::validation_exit_code(code, options.validation_strict, integrity_drops);

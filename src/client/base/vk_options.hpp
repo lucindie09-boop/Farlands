@@ -403,6 +403,10 @@ struct Options {
     farlands::Vec3 mob_walk{0.0f, 0.0f, 0.0f};
     // Auto-respawn tick delay after death (-1 waits for the death screen's Respawn button).
     int32_t respawn_after_ticks = -1;
+    // `--lose-device N`: pretend the GPU reported VK_ERROR_DEVICE_LOST once N frames have
+    // been presented, so the device's exit path -- stop the loop, save, say so, exit
+    // nonzero -- can be exercised on a driver that never loses anything. 0 is off.
+    int32_t lose_device = 0;
     // Settings set before the first frame (`--set key=value`), applied through the same path
     // the menu's keys take. A menu a person has to press is a menu no script can check.
     struct SettingEdit {

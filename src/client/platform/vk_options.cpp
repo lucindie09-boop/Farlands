@@ -337,6 +337,7 @@ constexpr Spec kSpecs[] = {
     {"--resize-after", Kind::Int32, offsetof(Options, resize_after)},
     {"--pause", Kind::True, offsetof(Options, pause)},
     {"--respawn-after", Kind::Int32, offsetof(Options, respawn_after_ticks)},
+    {"--lose-device", Kind::Int32, offsetof(Options, lose_device)},
     {"--ui-demo", Kind::True, offsetof(Options, ui_demo)},
     {"--launcher", Kind::True, offsetof(Options, launcher)},
     {"--launcher-demo", Kind::True, offsetof(Options, launcher_demo)},

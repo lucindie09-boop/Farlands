@@ -239,7 +239,16 @@ void GameSession::setup_frame() {
 }
 
 void GameSession::run() {
-    while (have_world && !window->should_close()) {
+    // `device_lost` is the loop's third exit: begin_frame's false only ever means
+    // "skip this frame", so a dead device is the flag, not the return value.
+    while (have_world && !window->should_close() && !context->device_lost()) {
+        // `--lose-device N`: raise the flag the way a real DEVICE_LOST would, on the
+        // Nth presented frame, so the save-and-exit path can be exercised anywhere.
+        if (options->lose_device > 0 &&
+            static_cast<int32_t>(presented_frames) >= options->lose_device) {
+            context->debug_lose_device();
+            continue;
+        }
         update();
         draw();
     }

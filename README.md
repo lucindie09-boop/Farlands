@@ -15,8 +15,10 @@ Godot 4 + C++ GDExtension implementation was removed once the port was finished;
 
 ## Build and play
 
-Requires Python 3 + CMake 3.25+ with Ninja, a C++17 compiler, and for V1 a Vulkan SDK,
-`glslc` and GLFW 3.5.1 (`VULKAN_SDK`, `GLSLC`, `GLFW_DIR`; defaults `C:/glfw-3.5.1`).
+Requires Python 3 + CMake 3.25+ with Ninja, a C++17 compiler, and for V1 a Vulkan SDK
+and `glslc` (`VULKAN_SDK`, `GLSLC`). GLFW and Vulkan Memory Allocator are fetched by
+CMake (`FARLANDS_FETCH_DEPS`, on by default); `-DFARLANDS_FETCH_DEPS=OFF` or `GLFW_DIR`
+uses a local GLFW 3.5.1 checkout instead (default `C:/glfw-3.5.1`).
 
 ```bash
 cmake --workflow --preset debug   # configure and build tests, tools, client and probes

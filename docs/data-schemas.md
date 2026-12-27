@@ -25,7 +25,7 @@ Two rules apply to all of them:
 written by the current build carry a name→id dictionary (`src/core/save_names.hpp`),
 so they survive entries being reordered; saves in the older positional layouts
 still decode by position, so **append new blocks, never insert one** — an insert
-shifts every later id and corrupts those. 181 entries today, against
+shifts every later id and corrupts those. 183 entries today, against
 `MAX_BLOCK_TYPES` = 256 (`src/core/block_types.hpp`). Read by
 `src/core/block_types_load.cpp` (`parse_block_entry` and its per-group helpers),
 with the cross-block references resolved in `src/core/block_types_families.cpp`.
@@ -47,6 +47,8 @@ with the cross-block references resolved in `src/core/block_types_families.cpp`.
 | `top_face_offset` | number | Lowering of the drawn top face, for a block whose surface sits below the cell top |
 | `slipperiness` | number | Ice-like friction; 0.6 is the default |
 | `shape` | string | A key in `block_shapes.json`. A name that does not resolve leaves the block a full cube and only logs |
+| `model` | string | A key in `block_models.json`: baked geometry (textured boxes with per-face UVs, plus free quads) the mesher draws instead of the shape's boxes. The model's boxes still become the selection/collision set, so raycast and outline work unchanged. A name that does not resolve only logs |
+| `toggle_block` | string | A block name a right-click on this one swaps it for (`BlockEditor::place_block` with `replace_occupied`): the campfire's lit state is reached by using the fire, not by a second item. `0`/absent is none |
 | `hidden` | bool | Not offered by `/give` or its autocomplete |
 | `drops` | string | What mining yields — a block name, or an **item** name. A crush wins over it |
 | `crush_result` | string | A hammer yields this block instead of the block itself (cobblestone → gravel) |
@@ -100,9 +102,30 @@ each shape IS — the rules, the geometry and the traps — is
 [shapes.md](shapes.md) and [shapes-notes.md](shapes-notes.md), where every entry here already has
 its home.
 
+## data/block_models.json
+
+An object keyed by **model name**, for blocks whose geometry the shape
+vocabulary cannot spell — the campfire is the first. Written by
+`tools/bake_block_model.py` from Wavefront OBJs; read by
+`src/core/block_models.cpp` (`BlockRegistry::load_models_from_json`, called
+from `src/core/block_table.cpp` between the shapes and the definitions, so a
+block's `model` key resolves the way `shape` does).
+
+| Key | Type | Meaning |
+|---|---|---|
+| `texture` | string | Bare name resolved to `assets/models/<name>.png` — the model's own 64 px atlas, kept out of the 16 px block array |
+| `boxes[]` | list | `{min, max, uv}`: an AABB in cell units plus `uv[6][4][2]` — the four corner texcoords of each of the six faces, in `FaceDirection` order and `compute_aabb_face_corners` corner order, so a face a sibling box splits keeps interpolated UVs rather than a re-scaled AABB mapping |
+| `quads[]` | list | `{v, uv}`: a free four-corner quad (`v[4][3]` cell-local positions, `uv[4][2]`) for what is not a box — the lit campfire's flames. Emitted on both windings, since the terrain material culls back faces |
+
+A model block's vertices carry `Vertex::normal_pad`, which the stream packer
+turns into the material byte's high bit: the fragment shader then samples the
+model texture array (binding 2) instead of the block one. At LOD stride the
+model is not drawn — the block falls back to the full-cube path like every
+other non-full shape.
+
 ## data/items.json
 
-`{"items": [...]}`, 37 entries. Read by `src/core/item_registry.cpp`; the
+`{"items": [...]}`, 38 entries. Read by `src/core/item_registry.cpp`; the
 `texture` name resolves under `res://assets/textures/items/`, because an item is not
 part of the block texture array.
 

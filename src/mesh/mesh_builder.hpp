@@ -365,6 +365,13 @@ const BlockRegistry& registry) const;
     void add_cross_quads(const ChunkNeighborAccessor& accessor, int32_t x, int32_t y, int32_t z,
                          BlockID block_id, const BlockRegistry& registry);
 
+    // A block's baked model (BlockType::model, data/block_models.json): textured
+    // boxes with per-face UVs plus free quads, emitted at full detail only --
+    // at LOD stride the block draws as a full cube like every other shape.
+    // Defined in mesh/mesh_builder_model.cpp.
+    void add_model_geometry(const ChunkNeighborAccessor& neighbors, int32_t x, int32_t y,
+                            int32_t z, BlockID block_id, const BlockRegistry& registry);
+
     void add_greedy_face(const ChunkData& chunk, const ChunkNeighborAccessor& accessor,
                          const Face& face, uint16_t face_light_key, int rotation,
                          const float ao[4], const BlockRegistry& registry);

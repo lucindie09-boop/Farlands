@@ -27,6 +27,15 @@ void TextureArray::destroy_layer_images() {
         emissive_image_ = VK_NULL_HANDLE;
         emissive_allocation_ = VK_NULL_HANDLE;
     }
+    if (model_view_ != VK_NULL_HANDLE) {
+        vkDestroyImageView(device, model_view_, nullptr);
+        model_view_ = VK_NULL_HANDLE;
+    }
+    if (model_image_ != VK_NULL_HANDLE) {
+        vmaDestroyImage(context_->allocator(), model_image_, model_allocation_);
+        model_image_ = VK_NULL_HANDLE;
+        model_allocation_ = VK_NULL_HANDLE;
+    }
     if (view_ != VK_NULL_HANDLE) {
         vkDestroyImageView(device, view_, nullptr);
         view_ = VK_NULL_HANDLE;

@@ -230,6 +230,12 @@
 			"texture": "iron_shovel",
 			"attack_damage": 3,
 			"tool": { "class": "shovel", "tier": 3, "speed": 5.0 }
+		},
+		{
+			"name": "campfire",
+			"texture": "campfire",
+			"pose": "item2",
+			"place": { "block": "campfire" }
 		}
 	]
 }

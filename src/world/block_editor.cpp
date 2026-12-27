@@ -15,7 +15,8 @@ int BlockEditor::query_block(int32_t world_x, int32_t world_y, int32_t world_z) 
     return chunk_world->get_block_world(world_x, world_y, world_z);
 }
 
-void BlockEditor::place_block(int32_t world_x, int32_t world_y, int32_t world_z, BlockID new_block) {
+void BlockEditor::place_block(int32_t world_x, int32_t world_y, int32_t world_z, BlockID new_block,
+                              bool replace_occupied) {
     int32_t chunk_x, chunk_y, chunk_z, local_x, local_y, local_z;
     world_to_chunk_local(world_x, world_y, world_z, chunk_x, chunk_y, chunk_z, local_x, local_y, local_z);
 
@@ -66,7 +67,7 @@ void BlockEditor::place_block(int32_t world_x, int32_t world_y, int32_t world_z,
                                && (old_block == new_slab_fam->bottom || old_block == new_slab_fam->top))
                            || (new_wall_fam && old_wall_fam == new_wall_fam
                                && new_block == new_wall_fam->full);
-        if (old_block != BlockIDs::AIR && new_block != BlockIDs::AIR && !is_merge) return;
+        if (!replace_occupied && old_block != BlockIDs::AIR && new_block != BlockIDs::AIR && !is_merge) return;
         if (old_block == new_block) return;
 
         const BlockRegistry& registry = BlockRegistry::get_instance();

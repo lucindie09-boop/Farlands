@@ -32,6 +32,11 @@ namespace {
 constexpr uint32_t kLayerSize = 16;
 constexpr uint32_t kLayerCount = 256;
 
+// The baked-model array: the models' own 64 px art, one layer per model texture
+// name, still one layer per value the material byte can hold.
+constexpr uint32_t kModelLayerSize = 64;
+constexpr uint32_t kModelLayerCount = 256;
+
 // The world's liquid faces show the generated strip, not the shipped still: the preset's own
 // first frame goes into the layer the liquid blocks' faces name (`water`, `lava`, `acid` in
 // `data/block_definitions.json`). This is the frame the array starts on; the strip then steps in
@@ -162,6 +167,35 @@ bool TextureArray::build_layer_images(Context& context) {
                 "an index\n",
                 emissive.real_layers, emissive.named_faces);
 
+    // The model array, in the same format settings as the block one: a model's
+    // UVs address texels of a 64 px atlas, which the 16 px array cannot hold.
+    BlockModelTextures model_textures;
+    if (!load_block_model_textures(kModelLayerSize, kModelLayerCount, model_textures)) {
+        std::fprintf(stderr, "texture array: no model layers could be built\n");
+        return false;
+    }
+    const VkDeviceSize model_layer_bytes =
+        static_cast<VkDeviceSize>(kModelLayerSize) * kModelLayerSize * 4u;
+    const VkDeviceSize model_image_bytes = model_layer_bytes * kModelLayerCount;
+    std::vector<uint8_t> model_pixels(model_image_bytes);
+    for (uint32_t layer = 0; layer < kModelLayerCount; ++layer) {
+        const std::vector<uint8_t>& source = model_textures.layers[layer];
+        if (source.size() != model_layer_bytes) {
+            std::fprintf(stderr, "texture array: model layer %u is the wrong size\n", layer);
+            return false;
+        }
+        std::memcpy(model_pixels.data() + layer * model_layer_bytes, source.data(),
+                    model_layer_bytes);
+    }
+    ArrayFormat model_format = format;
+    model_format.size = kModelLayerSize;
+    model_format.count = kModelLayerCount;
+    if (!create_array_image(context, model_format, model_pixels, model_image_,
+                            model_allocation_, model_view_)) {
+        return false;
+    }
+    model_levels_ = model_format.levels();
+
     // What the array actually ended up as: `create_array_image` may have refused BC1 on a device
     // that cannot sample it, and the row's own state follows the image rather than the request.
     format_ = format;
@@ -186,10 +220,10 @@ bool TextureArray::create(Context& context) {
 
     const VkDevice device = context.device();
 
-    // Two bindings, one sampler: 0 is the albedo array and 1 the emissive one, the
-    // same pair the game's terrain shader declares.
-    VkDescriptorSetLayoutBinding bindings[2]{};
-    for (int i = 0; i < 2; ++i) {
+    // Three bindings, one sampler: 0 is the albedo array, 1 the emissive one and
+    // 2 the baked-model array -- the same trio the terrain shader declares.
+    VkDescriptorSetLayoutBinding bindings[3]{};
+    for (int i = 0; i < 3; ++i) {
         bindings[i].binding = static_cast<uint32_t>(i);
         bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         bindings[i].descriptorCount = 1;
@@ -197,7 +231,7 @@ bool TextureArray::create(Context& context) {
     }
     VkDescriptorSetLayoutCreateInfo set_info{};
     set_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    set_info.bindingCount = 2;
+    set_info.bindingCount = 3;
     set_info.pBindings = bindings;
     if (vkCreateDescriptorSetLayout(device, &set_info, nullptr, &set_layout_) != VK_SUCCESS) {
         std::fprintf(stderr, "texture array: vkCreateDescriptorSetLayout failed\n");
@@ -206,7 +240,7 @@ bool TextureArray::create(Context& context) {
 
     VkDescriptorPoolSize pool_size{};
     pool_size.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    pool_size.descriptorCount = 2;
+    pool_size.descriptorCount = 3;
     VkDescriptorPoolCreateInfo pool_info{};
     pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     pool_info.maxSets = 1;
@@ -253,6 +287,15 @@ void TextureArray::destroy() {
     if (emissive_view_ != VK_NULL_HANDLE) {
         vkDestroyImageView(device, emissive_view_, nullptr);
         emissive_view_ = VK_NULL_HANDLE;
+    }
+    if (model_view_ != VK_NULL_HANDLE) {
+        vkDestroyImageView(device, model_view_, nullptr);
+        model_view_ = VK_NULL_HANDLE;
+    }
+    if (model_image_ != VK_NULL_HANDLE) {
+        vmaDestroyImage(context_->allocator(), model_image_, model_allocation_);
+        model_image_ = VK_NULL_HANDLE;
+        model_allocation_ = VK_NULL_HANDLE;
     }
     if (emissive_image_ != VK_NULL_HANDLE) {
         vmaDestroyImage(context_->allocator(), emissive_image_, emissive_allocation_);

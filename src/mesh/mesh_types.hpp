@@ -33,7 +33,8 @@ enum class FaceDirection : uint8_t {
 struct Vertex {
     uint16_t x, y, z;    // 6 bytes (Q8.8 fixed-point: 8 int + 8 frac)
     int8_t nx, ny, nz;    // 3 bytes
-    uint8_t normal_pad = 0;  // 1 byte, kept for the layout: nothing reads it
+    uint8_t normal_pad = 0;  // nonzero marks a baked-model vertex (mesh_streams.hpp
+                             // turns it into the material byte's high bit)
     uint8_t reserved0 = 0;   // the two bytes the compiler used to leave alone
     uint8_t reserved1 = 0;
     float u, v;           // 8 bytes

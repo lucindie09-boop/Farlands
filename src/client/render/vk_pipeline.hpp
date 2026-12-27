@@ -130,6 +130,12 @@ private:
     VkImage emissive_image_ = VK_NULL_HANDLE;
     VmaAllocation emissive_allocation_ = VK_NULL_HANDLE;
     VkImageView emissive_view_ = VK_NULL_HANDLE;
+    // The baked-model array (data/block_models.json): 64 px layers, sampled by
+    // the material byte's high bit instead of the texture byte's array.
+    VkImage model_image_ = VK_NULL_HANDLE;
+    VmaAllocation model_allocation_ = VK_NULL_HANDLE;
+    VkImageView model_view_ = VK_NULL_HANDLE;
+    uint32_t model_levels_ = 1;
 
     // The two arrays' pixels and images, from the active source. `create` and `reload`
     // are the same upload; only what surrounds it differs.

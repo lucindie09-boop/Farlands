@@ -64,6 +64,21 @@ struct BlockEmissive {
 [[nodiscard]] bool load_block_emissive_textures(uint32_t layer_size, uint32_t layer_count,
                                                 BlockEmissive& out);
 
+// The third array: the baked block models' own art (data/block_models.json), one
+// layer per distinct model texture name at the models' own resolution -- 64 px,
+// not the block array's 16. A model vertex's texture byte indexes THIS array and
+// its normal byte's high bit says so (mesh_streams.hpp). Layer 0 is the same
+// checker the block array keeps, so an unresolved name is loud rather than black.
+struct BlockModelTextures {
+    std::vector<std::string> names;            // layer index -> texture name
+    std::vector<std::vector<uint8_t>> layers;  // RGBA8, layer_size * layer_size * 4 each
+    uint32_t layer_size = 0;
+    uint32_t real_layers = 0;  // decoded from assets/models
+};
+
+[[nodiscard]] bool load_block_model_textures(uint32_t layer_size, uint32_t layer_count,
+                                             BlockModelTextures& out);
+
 // RGBA8 pixels of one image on disk, at its own size (the caller fits them to the
 // layer). False for a missing, unreadable or unsupported file.
 [[nodiscard]] bool decode_image_rgba8(const std::string& path, int& width, int& height,

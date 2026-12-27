@@ -43,6 +43,8 @@ namespace {
 
 // The shape table a block's "shape" field is looked up in.
 using ShapeTable = std::unordered_map<std::string, BlockShape>;
+// The baked-model table a block's "model" field is looked up in.
+using ModelTable = std::unordered_map<std::string, BlockModel>;
 
 // "name": the pointer a BlockType keeps has to stay valid for the process lifetime,
 // and a deque's element addresses are stable across pushes, so bt.name keeps
@@ -261,7 +263,7 @@ void parse_fluid_state(const JsonValue& d, BlockType& bt, const std::string& nam
 // logs — the block stays a full cube, which is the same fallback an absent "shape"
 // gets.
 void parse_geometry(const JsonValue& d, BlockType& bt, const std::string& name_str,
-                    const ShapeTable& shapes) {
+                    const ShapeTable& shapes, const ModelTable& models) {
     // Resolve shape reference from block_shapes.json
     if (block_json::member(d, "shape") != nullptr) {
         const std::string shape_key = block_json::text(d, "shape");
@@ -270,6 +272,28 @@ void parse_geometry(const JsonValue& d, BlockType& bt, const std::string& name_s
             apply_shape_to_block(it->second, bt, name_str, shape_key);
         } else {
             block_json::log_error("BlockRegistry: unknown shape \"" + shape_key +
+                                  "\" for block \"" + name_str + "\"");
+        }
+    }
+
+    // "model" resolves against block_models.json (tools/bake_block_model.py's
+    // output): the baked geometry the mesher draws instead of the shape's boxes.
+    // Selection still comes from the shape path -- the model's box list feeds it
+    // below so raycast/outline/collision see one box per model box.
+    if (block_json::member(d, "model") != nullptr) {
+        const std::string model_key = block_json::text(d, "model");
+        auto it = models.find(model_key);
+        if (it != models.end()) {
+            bt.model = &it->second;
+            bt.selection_boxes.clear();
+            bt.selection_boxes.reserve(it->second.boxes.size());
+            for (const BlockModelBox& box : it->second.boxes) {
+                bt.selection_boxes.push_back(
+                    {{box.min[0], box.min[1], box.min[2]},
+                     {box.max[0], box.max[1], box.max[2]}});
+            }
+        } else {
+            block_json::log_error("BlockRegistry: unknown model \"" + model_key +
                                   "\" for block \"" + name_str + "\"");
         }
     }
@@ -310,7 +334,8 @@ void parse_geometry(const JsonValue& d, BlockType& bt, const std::string& name_s
 
 // One entry of the top-level array, in field groups. `hidden` is the one field the
 // registry stores out of line: it is per id, not on the BlockType.
-BlockType parse_block_entry(const JsonValue& d, const ShapeTable& shapes, bool& hidden) {
+BlockType parse_block_entry(const JsonValue& d, const ShapeTable& shapes,
+                            const ModelTable& models, bool& hidden) {
     BlockType bt{};
 
     // name
@@ -326,7 +351,7 @@ BlockType parse_block_entry(const JsonValue& d, const ShapeTable& shapes, bool& 
     parse_tool(d, bt);
     parse_hazard(d, bt);
     parse_fluid_state(d, bt, name_str);
-    parse_geometry(d, bt, name_str, shapes);
+    parse_geometry(d, bt, name_str, shapes, models);
 
     return bt;
 }
@@ -344,13 +369,14 @@ bool BlockRegistry::load_from_json(const std::string& text, std::string* error) 
     }
 
     const ShapeTable& shape_table = shapes;
+    const ModelTable& model_table = models_;
     const auto& entries = document.items();
     // "aliases" wait for the second pass: a canonical name registered later in
     // the file must win over an earlier entry's alias for the same spelling.
     std::vector<std::pair<size_t, std::string>> pending_aliases;
     for (size_t i = 0; i < entries.size(); ++i) {
         bool hidden = false;
-        const BlockType bt = parse_block_entry(entries[i], shape_table, hidden);
+        const BlockType bt = parse_block_entry(entries[i], shape_table, model_table, hidden);
         hidden_[static_cast<BlockID>(i)] = hidden;
         register_block(bt);
         if (const JsonValue* aliases = block_json::array(entries[i], "aliases")) {

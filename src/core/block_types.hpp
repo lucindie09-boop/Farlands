@@ -16,6 +16,7 @@
 namespace VoxelEngine {
 
 namespace schematic { class JsonValue; }
+struct BlockModel;
 
 // -----------------------------------------------------------------------------
 // Block Type Definition
@@ -115,6 +116,19 @@ struct BlockType {
     float cross_height = 0.0f;
 
     [[nodiscard]] bool is_cross() const noexcept { return cross_height > 0.0f; }
+
+    // A baked model (data/block_models.json, "model" in block_definitions.json):
+    // textured boxes and free quads for geometry the shape vocabulary cannot
+    // spell. When set, the mesher draws THIS instead of the shape's boxes; the
+    // selection/collision boxes still come from the shape path, so raycast,
+    // outline and collision are unchanged. Null for every ordinary block.
+    const BlockModel* model = nullptr;
+
+    // The block a right-click on this one swaps it for (block_definitions.json
+    // "toggle_block"; 0 = none). The campfire's on/off pair is the first user:
+    // the aimed cell's id is replaced by this one, which is also what makes the
+    // lit state reachable without a second item.
+    BlockID toggle_with = 0;
 
     // The rule this block is recognised BY, for a neighbour asking "are you the
     // same kind of thing I am?": two fence woods connect, a fence and a pane do

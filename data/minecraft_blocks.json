@@ -278,7 +278,7 @@
     "minecraft:scaffolding":            { "block": "oak_pole", "substitute": true, "note": "a pole has no climbing face here" },
 
     "minecraft:brewing_stand":          { "skip": true, "note": "a partial shape; inventing one reads worse than a gap" },
-    "minecraft:campfire":               { "skip": true, "note": "a partial shape; inventing one reads worse than a gap" },
+    "minecraft:campfire":               { "block": "campfire", "note": "the baked model is the same fire unlit" },
     "minecraft:soul_campfire":          { "skip": true, "note": "a partial shape; inventing one reads worse than a gap" },
     "minecraft:decorated_pot":          { "skip": true, "note": "a partial shape" },
     "minecraft:flower_pot":             { "skip": true, "note": "a partial shape" },

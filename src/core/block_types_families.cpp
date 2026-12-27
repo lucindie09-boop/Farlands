@@ -72,6 +72,11 @@ void BlockRegistry::resolve_block_references(const JsonValue& blocks) noexcept {
         }
         const std::string crush_error = resolve_ref("crush_result", bt->crush_result);
         if (!crush_error.empty()) block_json::log_error(crush_error);
+        // "toggle_block" (the campfire's on/off pair): right-click swaps the aimed
+        // cell to this id. Same pass as drops/crush_result because the target is
+        // normally declared later in the file.
+        const std::string toggle_error = resolve_ref("toggle_block", bt->toggle_with);
+        if (!toggle_error.empty()) block_json::log_error(toggle_error);
     }
 }
 

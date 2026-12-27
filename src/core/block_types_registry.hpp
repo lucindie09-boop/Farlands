@@ -16,6 +16,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "core/block_model.hpp"
 #include "core/block_types.hpp"
 
 namespace VoxelEngine {
@@ -147,7 +148,19 @@ public:
 
     void initialize_default_blocks() noexcept;
     bool load_shapes_from_json(const std::string& text, std::string* error = nullptr) noexcept;
+    // data/block_models.json: the baked geometry "model" keys resolve against.
+    // Called between the shapes and the definitions, like load_shapes_from_json.
+    bool load_models_from_json(const std::string& text, std::string* error = nullptr) noexcept;
     bool load_from_json(const std::string& text, std::string* error = nullptr) noexcept;
+
+    // The baked model a name resolves to, or null -- the "model" key's lookup.
+    [[nodiscard]] const BlockModel* find_model(const std::string& name) const noexcept;
+    // Every model whose "texture" is this name takes the layer index the model
+    // texture array gave it (vk_texture_sources.cpp's walk).
+    void set_model_texture_index(const std::string& texture, int index) noexcept;
+    [[nodiscard]] const std::unordered_map<std::string, BlockModel>& models() const noexcept {
+        return models_;
+    }
 
 private:
     BlockRegistry() = default;
@@ -163,6 +176,9 @@ private:
     std::array<BlockType, MAX_BLOCK_TYPES> block_types{};
     size_t count = 0;
     std::unordered_map<std::string, BlockShape> shapes{};
+    // Baked models by name (data/block_models.json): BlockType::model points
+    // into this map, whose node addresses outlive any rehash.
+    std::unordered_map<std::string, BlockModel> models_{};
 
     // Name -> id (canonical names and "aliases" alike): a map, not a scan.
     std::unordered_map<std::string, BlockID> name_index_;

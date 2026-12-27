@@ -51,7 +51,11 @@ class BlockEditor {
 public:
     BlockEditor(ChunkWorld* cw, MeshManager* mm, LightPropagator* lp);
 
-    void place_block(int32_t world_x, int32_t world_y, int32_t world_z, BlockID block_id);
+    // `replace_occupied` is the toggle path (the campfire's lit state): the same
+    // write, light and undo bookkeeping as a placement, but allowed to overwrite
+    // a cell that already holds a block.
+    void place_block(int32_t world_x, int32_t world_y, int32_t world_z, BlockID block_id,
+                     bool replace_occupied = false);
     int query_block(int32_t world_x, int32_t world_y, int32_t world_z) const;
 
     // Writes a whole planned paste in one pass. Per cell this is place_block's

@@ -136,6 +136,7 @@ set(FARLANDS_CORE_SOURCES
     "src/core/block_types_shapes.cpp"
     "src/core/block_types_load.cpp"
     "src/core/block_types_families.cpp"
+    "src/core/block_models.cpp"
     "src/core/block_types_defaults.cpp"
     "src/core/shape_resolver.cpp"
     "src/core/shape_resolver_rules.cpp"
@@ -167,6 +168,7 @@ set(FARLANDS_CORE_SOURCES
     "src/mesh/mesh_builder_solid_faces.cpp"
     "src/mesh/mesh_builder_solid_emit.cpp"
     "src/mesh/mesh_builder_cross.cpp"
+    "src/mesh/mesh_builder_model.cpp"
     "src/mesh/mesh_builder_fluid.cpp"
     "src/mesh/mesh_builder_helpers.cpp"
     "src/mesh/mesh_builder_greedy_vertical.cpp"
@@ -676,6 +678,7 @@ if(FARLANDS_BUILD_FUZZ)
         src/mesh/mesh_builder_faces_aabb.cpp src/mesh/mesh_builder_greedy.cpp
         src/mesh/mesh_builder_solid.cpp src/mesh/mesh_builder_solid_faces.cpp
         src/mesh/mesh_builder_solid_emit.cpp src/mesh/mesh_builder_cross.cpp
+        src/mesh/mesh_builder_model.cpp
         src/mesh/mesh_builder_fluid.cpp src/mesh/mesh_builder_helpers.cpp
         src/mesh/mesh_builder_greedy_vertical.cpp
         src/mesh/chunk_neighbor_accessor.cpp

@@ -17,6 +17,7 @@
 // The egg's feet are the body's own when a body drives the run, so the player's definition is
 // needed here and not only in the file that declares the pointer.
 #include "src/client/player/vk_player.hpp"
+#include "world/block_editor.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -157,6 +158,29 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
             std::fflush(stdout);
         }
         return;
+    }
+    // A block naming a toggle partner swaps the aimed cell for it on right-click:
+    // the campfire's lit state is reached by using the fire itself, not by a
+    // second item. This runs only on the plain-placement path -- a held item with
+    // a `use` action above keeps its own answer.
+    if (aim.hit) {
+        const VoxelEngine::BlockType& aimed =
+            VoxelEngine::BlockRegistry::get_instance().get_block(
+                static_cast<VoxelEngine::BlockID>(aim.block_id));
+        if (aimed.toggle_with != 0) {
+            const int32_t tx = static_cast<int32_t>(aim.position.x);
+            const int32_t ty = static_cast<int32_t>(aim.position.y);
+            const int32_t tz = static_cast<int32_t>(aim.position.z);
+            editor.place_block(tx, ty, tz, aimed.toggle_with, true);
+            EditOutcome outcome;
+            outcome.ok = true;
+            outcome.before = aim.block_id;
+            outcome.after = static_cast<int>(aimed.toggle_with);
+            outcome.written = outcome.after;
+            print_edit("placed", aim, outcome);
+            state.placed = true;
+            return;
+        }
     }
     const EditOutcome outcome = place_block(editor, aim, held_block, body,
                                             farlands::Vec3{camera.x, camera.y, camera.z},

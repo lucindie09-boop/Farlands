@@ -50,6 +50,22 @@ bool load_block_table() {
         error.clear();
     }
 
+    // The baked models next, for the same reason: a block's "model" key is
+    // resolved while block_definitions.json is read. Missing file means no model
+    // blocks -- an absent "model" key is what every other block carries anyway.
+    std::ifstream models_file("data/block_models.json", std::ios::binary);
+    if (!models_file) {
+        // silent: most worlds have no model blocks
+    } else {
+        std::ostringstream models_bytes;
+        models_bytes << models_file.rdbuf();
+        if (!registry.load_models_from_json(models_bytes.str(), &error)) {
+            std::fprintf(stderr, "[v1] models: %s, model keys fall back to cube geometry\n",
+                         error.empty() ? "the models file could not be read" : error.c_str());
+        }
+        error.clear();
+    }
+
     std::ifstream file("data/block_definitions.json", std::ios::binary);
     if (!file) {
         std::fprintf(stderr, "[v1] blocks: data/block_definitions.json not found, "

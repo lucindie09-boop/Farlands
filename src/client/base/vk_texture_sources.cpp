@@ -14,6 +14,7 @@
 #include "render/texture_pack_files.hpp"
 #include "render/texture_array_pixels.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdio>
@@ -32,6 +33,8 @@ namespace {
 // shader directory makes in vk_scene.cpp.
 constexpr const char* kBlockDefinitionsPath = "data/block_definitions.json";
 constexpr const char* kTextureRootDir = "assets/textures/blocks";
+// Baked models keep their PNGs beside the OBJs they were baked from.
+constexpr const char* kModelTextureRootDir = "assets/models";
 constexpr int kFaces = 6;
 
 // The pack a run named, and the root it is looked for under. Function-local statics of std
@@ -281,6 +284,67 @@ bool load_block_textures(uint32_t layer_size, uint32_t layer_count, BlockTexture
         std::fflush(stdout);
     }
 
+    return true;
+}
+
+bool load_block_model_textures(uint32_t layer_size, uint32_t layer_count,
+                               BlockModelTextures& out) {
+    out = BlockModelTextures{};
+    if (layer_size == 0 || layer_count == 0) return false;
+
+    std::vector<uint8_t> checker;
+    if (!VoxelEngine::render::checker_rgba8(static_cast<int>(layer_size),
+                                            static_cast<int>(layer_size), checker)) {
+        return false;
+    }
+    const std::size_t layer_bytes =
+        static_cast<std::size_t>(layer_size) * static_cast<std::size_t>(layer_size) * 4u;
+    out.layer_size = layer_size;
+    out.names.assign(layer_count, std::string());
+    out.layers.assign(layer_count, checker);
+
+    VoxelEngine::BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();
+    registry.initialize_default_blocks();
+
+    // Same walk as the block array: the sorted distinct names take layers in
+    // order, and a name past the layer count keeps the checkered layer 0.
+    std::vector<std::string> unique;
+    for (const auto& [name, model] : registry.models()) {
+        if (std::find(unique.begin(), unique.end(), model.texture) == unique.end()) {
+            unique.push_back(model.texture);
+        }
+    }
+    std::sort(unique.begin(), unique.end());
+
+    VoxelEngine::texture_packs::Pack selected;
+    const VoxelEngine::texture_packs::Pack* pack = active_pack(selected, false);
+    int next_layer = 0;
+    for (const std::string& name : unique) {
+        if (next_layer >= static_cast<int>(layer_count)) break;
+        const std::string path = VoxelEngine::texture_packs::resolve_face(
+            farlands::active_platform(), pack, name, kModelTextureRootDir);
+        std::vector<uint8_t> image;
+        int width = 0;
+        int height = 0;
+        if (decode_image_rgba8(path, width, height, image)) {
+            std::vector<uint8_t>& destination = out.layers[static_cast<std::size_t>(next_layer)];
+            if (width == static_cast<int>(layer_size) &&
+                height == static_cast<int>(layer_size) && image.size() == layer_bytes) {
+                destination = image;
+            } else {
+                fit_nearest(image, width, height, layer_size, destination);
+            }
+            ++out.real_layers;
+        } else {
+            std::fprintf(stderr, "models: %s.png did not decode; layer %d stays the checker\n",
+                         name.c_str(), next_layer);
+        }
+        out.names[static_cast<std::size_t>(next_layer)] = name;
+        registry.set_model_texture_index(name, next_layer);
+        ++next_layer;
+    }
+    std::printf("[v1] models: %d texture layer(s) at %u px, %u decoded\n", next_layer,
+                layer_size, out.real_layers);
     return true;
 }
 

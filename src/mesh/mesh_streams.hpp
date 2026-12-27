@@ -164,7 +164,12 @@ public:
 
         material_[material_base + 0] = static_cast<uint8_t>(v.texture_index);
         material_[material_base + 1] = v.ao;
-        material_[material_base + 2] = encode_normal_direction(v.nx, v.ny, v.nz);
+        // The normal byte's high bit is the model-atlas flag: the six direction
+        // codes fill only the low three bits, and a baked-model vertex (the
+        // campfire's) sets Vertex::normal_pad so the fragment shader samples the
+        // 64 px model array instead of the 16 px block one.
+        material_[material_base + 2] = static_cast<uint8_t>(
+            encode_normal_direction(v.nx, v.ny, v.nz) | (v.normal_pad != 0 ? 0x80 : 0));
         material_[material_base + 3] = v.emissive_index;
 
         uint8_t uv[4];

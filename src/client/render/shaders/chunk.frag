@@ -33,8 +33,12 @@ layout(location = 3) in vec3 v_world;
 
 // One layer per value a texture index byte can hold (see vk_texture.cpp). Binding 1 is
 // the emissive array, layer 0 black: what the block glows with, not what it looks like.
+// Binding 2 is the baked-model array (data/block_models.json): a vertex whose
+// material byte's high bit is set samples it instead -- the flag mesh_streams.hpp
+// packs from Vertex::normal_pad, and the six direction codes live below it.
 layout(set = 0, binding = 0) uniform sampler2DArray u_textures;
 layout(set = 0, binding = 1) uniform sampler2DArray u_emissive;
+layout(set = 0, binding = 2) uniform sampler2DArray u_model_textures;
 
 layout(location = 0) out vec4 out_color;
 
@@ -50,6 +54,15 @@ vec3 decode_normal(float encoded) {
     return vec3(0.0, 0.0, -1.0);
 }
 
+// The material byte's two halves: the low seven bits are the normal's direction
+// code, the high bit marks a baked-model vertex (the campfire's), whose texture
+// byte indexes the 64 px model array rather than the 16 px block one.
+vec3 decode_material_normal(float encoded, out bool model_face) {
+    float raw = encoded * 255.0;
+    model_face = raw >= 128.0;
+    return decode_normal(model_face ? (raw - 128.0) / 255.0 : encoded);
+}
+
 // Static directional darkening: top 1.0,
 // bottom 0.5, east/west 0.6, north/south 0.8.
 float face_shade(vec3 normal) {
@@ -60,8 +73,11 @@ float face_shade(vec3 normal) {
 }
 
 void main() {
-    // The texture index, as the byte it was written as.
+    // The texture index, as the byte it was written as -- and the material byte's
+    // high bit, decoded once here because it picks WHICH array the index names.
     float layer = v_material.r * 255.0;
+    bool model_face = false;
+    vec3 world_normal = decode_material_normal(v_material.b, model_face);
     // Textures off is the generator's magenta-and-black checker, the fallback:
     // four cells across a tile, so the picture still shows where the block is.
     vec4 texel;
@@ -70,7 +86,8 @@ void main() {
         texel = mod(cell.x + cell.y, 2.0) < 0.5 ? vec4(1.0, 0.0, 1.0, 1.0)
                                                 : vec4(0.0, 0.0, 0.0, 1.0);
     } else {
-        texel = texture(u_textures, vec3(v_uv, layer));
+        texel = model_face ? texture(u_model_textures, vec3(v_uv, layer))
+                           : texture(u_textures, vec3(v_uv, layer));
     }
 
     // Alpha cutout: what gives a plant's crossed planes their silhouette, and what
@@ -80,8 +97,6 @@ void main() {
     // Noisy Blocks, added before any light touches the texel, so the grain is lit with
     // the block instead of glowing over it.
     texel.rgb += block_noise_delta(v_uv, layer);
-
-    vec3 world_normal = decode_normal(v_material.b);
 
     // The AO curve, then the face shade, in the lighting order: applying the shade
     // first would double-process the corners.

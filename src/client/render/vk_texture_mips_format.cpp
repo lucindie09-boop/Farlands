@@ -34,8 +34,12 @@ bool TextureArray::build_sampler(Context& context, bool announce) {
     vkGetPhysicalDeviceProperties(context.physical_device(), &properties);
     const float max_bias = properties.limits.maxSamplerLodBias;
     const float bias = std::clamp(mipmap_bias_, -max_bias, max_bias);
+    // The sampler is shared by all three arrays, so its last level is the deepest
+    // chain any of them has: the 64 px model array's chain is longer than the
+    // block array's, and a maxLod that stopped short would strand its mips.
+    const uint32_t deepest = std::max(levels_, model_levels_);
     const float last_level =
-        static_cast<float>(levels_ > 1 ? levels_ - 1 : 0);
+        static_cast<float>(deepest > 1 ? deepest - 1 : 0);
 
     // Whether the format can be filtered linearly decides the mipmap mode: a block-compressed
     // format on a device without the feature is sampled nearest, which is a harder switch between
@@ -80,15 +84,18 @@ bool TextureArray::build_sampler(Context& context, bool announce) {
 
 void TextureArray::update_descriptor_set() {
     if (set_ == VK_NULL_HANDLE || sampler_ == VK_NULL_HANDLE || context_ == nullptr) return;
-    VkDescriptorImageInfo image_descriptors[2]{};
+    VkDescriptorImageInfo image_descriptors[3]{};
     image_descriptors[0].sampler = sampler_;
     image_descriptors[0].imageView = view_;
     image_descriptors[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     image_descriptors[1].sampler = sampler_;
     image_descriptors[1].imageView = emissive_view_;
     image_descriptors[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    VkWriteDescriptorSet writes[2]{};
-    for (int i = 0; i < 2; ++i) {
+    image_descriptors[2].sampler = sampler_;
+    image_descriptors[2].imageView = model_view_;
+    image_descriptors[2].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    VkWriteDescriptorSet writes[3]{};
+    for (int i = 0; i < 3; ++i) {
         writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[i].dstSet = set_;
         writes[i].dstBinding = static_cast<uint32_t>(i);
@@ -96,7 +103,7 @@ void TextureArray::update_descriptor_set() {
         writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         writes[i].pImageInfo = &image_descriptors[i];
     }
-    vkUpdateDescriptorSets(context_->device(), 2, writes, 0, nullptr);
+    vkUpdateDescriptorSets(context_->device(), 3, writes, 0, nullptr);
 }
 
 bool TextureArray::set_mip_filter(bool enabled, float bias) {

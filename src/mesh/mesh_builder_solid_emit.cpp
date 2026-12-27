@@ -129,6 +129,13 @@ void MeshBuilder::emit_faces(const ChunkData& chunk, const BlockRegistry& regist
                         if (is_fluid_drawn(block_id, registry)) continue;
                         const BlockType& bt = registry.get_block_fast(block_id);
                         if (bt.greedy_mergeable) continue;
+                        // A baked model replaces the shape's boxes entirely: its
+                        // own UVs and free quads cannot come out of the AABB
+                        // emitter. Full detail only, like every shape.
+                        if (bt.model != nullptr) {
+                            add_model_geometry(accessor, x, y, z, block_id, registry);
+                            continue;
+                        }
                         if (bt.is_cross()) {
                             add_cross_quads(accessor, x, y, z, block_id, registry);
                             continue;
@@ -241,6 +248,15 @@ void MeshBuilder::emit_faces(const ChunkData& chunk, const BlockRegistry& regist
                         if (stride_xz_ <= 1 && is_fluid_drawn(block_id, registry)) continue;
 
                         const BlockType& bt = registry.get_block_fast(block_id);
+
+                        // A baked model (BlockType::model): the shape's boxes are
+                        // only its selection/collision answer; the mesher draws
+                        // the model's own textured geometry instead. At LOD stride
+                        // it falls through to the full-cube path like every shape.
+                        if (bt.model != nullptr && stride_xz_ <= 1) {
+                            add_model_geometry(accessor, x, y, z, block_id, registry);
+                            continue;
+                        }
 
                         // A plant is two crossed planes, not a box: drawn here at full
                         // detail, and skipped at LOD rather than becoming a full cube

@@ -5,6 +5,7 @@
 #include "src/client/app/vk_hud.hpp"
 #include "src/client/mobs/vk_mobs.hpp"
 #include "src/client/platform/vk_monitor.hpp"
+#include "src/client/render/vk_scene_stats.hpp"
 #include "src/client/render/vk_stream.hpp"
 
 #include "core/shard_lock.hpp"
@@ -16,7 +17,8 @@ namespace vk1 {
 namespace detail {
 
 void fill_debug_pages(Hud& hud, const MobSim& mobs, const Camera& camera, double frame_ms,
-                      double gpu_ms, int32_t draws, StreamedWorld* streamed) {
+                      double gpu_ms, int32_t draws, StreamedWorld* streamed,
+                      const std::vector<GpuPassTime>& gpu_passes) {
     // The P page is the game's report page (`debug_screen_internal.hpp` kReportInterval): it is
     // refreshed every 2 s while it is up, never while it is hidden, and at once when it opens.
     // Every row comes from one refresh, so no two rows change at different intervals.
@@ -92,6 +94,17 @@ void fill_debug_pages(Hud& hud, const MobSim& mobs, const Camera& camera, double
         report.lock_waits = lock_waits;
         report.lock_worst_us = static_cast<double>(lock_worst_ns) / 1000.0;
         report.locks_measured = true;
+    }
+    // The GPU pass split, capped at the page's own row bound: a pass the run did
+    // not time (a device without timestamp queries) leaves the count at zero.
+    report.pass_count = 0;
+    for (const GpuPassTime& pass : gpu_passes) {
+        if (report.pass_count >= farlands::ui::debug_report::kMaxPassRows) {
+            break;
+        }
+        report.pass_names[report.pass_count] = pass.name;
+        report.pass_ms[report.pass_count] = pass.ms;
+        ++report.pass_count;
     }
     hud.set_debug_report(report);
 }

@@ -13,6 +13,7 @@
 #include "src/client/makers/vk_liquid.hpp"
 #include "src/client/platform/vk_monitor.hpp"
 #include "src/client/render/vk_pipeline.hpp"
+#include "src/client/render/vk_scene_stats.hpp"
 #include "src/client/player/vk_paste.hpp"
 #include "src/client/app/vk_scene_pages.hpp"
 #include "src/client/app/vk_scene_report.hpp"
@@ -222,9 +223,12 @@ struct DebugReadoutPace {
     double window_frame_ms = 0.0;
     double window_gpu_ms = 0.0;
     int32_t window_gpu_samples = 0;
+    double window_cpu_ms = 0.0;
+    int32_t window_cpu_samples = 0;
     double fps = 0.0;
     double frame_ms = 0.0;
     double gpu_ms = 0.0;
+    double cpu_ms = -1.0;
     // Speed: the last published position and the wall clock of that publish.
     farlands::Vec3 speed_from{};
     std::chrono::steady_clock::time_point speed_at{};
@@ -242,8 +246,8 @@ constexpr double kDebugFpsWindow = 1.0;
 } // namespace
 
 void feed_debug(Hud& hud, const Camera& camera, const Context* context, int32_t render_distance,
-                double frame_ms, double gpu_ms, int32_t entities, StreamedWorld* streamed,
-                double day_time) {
+                double frame_ms, double gpu_ms, double cpu_ms, int32_t entities,
+                StreamedWorld* streamed, double day_time) {
     // The machine and adapter facts: read once, because none can change while the run lasts
     // (`debug_screen_sections.cpp::build_specs_lines`).
     static const std::string cpu_name = [] {
@@ -287,6 +291,7 @@ void feed_debug(Hud& hud, const Camera& camera, const Context* context, int32_t 
                               : (frame_ms > 0.0 ? 1000.0 / frame_ms : 0.0);
         pace.frame_ms = frame_ms;
         pace.gpu_ms = gpu_ms > 0.0 ? gpu_ms : 0.0;
+        pace.cpu_ms = cpu_ms;
         pace.readout_timer = kDebugReadoutInterval;
     }
 
@@ -299,17 +304,29 @@ void feed_debug(Hud& hud, const Camera& camera, const Context* context, int32_t 
             pace.window_gpu_ms += gpu_ms;
             ++pace.window_gpu_samples;
         }
+        // The CPU half is a wall-clock measure of the frame's own work, so it
+        // is always there to average; a negative reading (no measurement yet)
+        // is skipped rather than averaged in as zero.
+        if (cpu_ms >= 0.0) {
+            pace.window_cpu_ms += cpu_ms;
+            ++pace.window_cpu_samples;
+        }
         if (pace.window_seconds >= kDebugFpsWindow) {
             pace.fps = static_cast<double>(pace.window_frames) / pace.window_seconds;
             pace.frame_ms = pace.window_frame_ms / static_cast<double>(pace.window_frames);
             pace.gpu_ms = pace.window_gpu_samples > 0
                               ? pace.window_gpu_ms / static_cast<double>(pace.window_gpu_samples)
                               : 0.0;
+            pace.cpu_ms = pace.window_cpu_samples > 0
+                              ? pace.window_cpu_ms / static_cast<double>(pace.window_cpu_samples)
+                              : -1.0;
             pace.window_seconds = 0.0;
             pace.window_frames = 0;
             pace.window_frame_ms = 0.0;
             pace.window_gpu_ms = 0.0;
             pace.window_gpu_samples = 0;
+            pace.window_cpu_ms = 0.0;
+            pace.window_cpu_samples = 0;
         }
         pace.readout_timer += dt;
     }
@@ -322,6 +339,7 @@ void feed_debug(Hud& hud, const Camera& camera, const Context* context, int32_t 
     readings.fps = static_cast<int32_t>(std::llround(pace.fps));
     readings.frame_ms = pace.frame_ms;
     readings.gpu_ms = pace.gpu_ms;
+    readings.cpu_time_ms = pace.cpu_ms;
     readings.x = camera.x;
     readings.y = camera.y;
     readings.z = camera.z;
@@ -393,9 +411,9 @@ void feed_debug(Hud& hud, const Camera& camera, const Context* context, int32_t 
 
 void feed_pages(Hud& hud, const MobSim& mobs, const Camera& camera, double frame_ms, double gpu_ms,
                 int32_t draws, StreamedWorld* streamed, double seconds, Environment& env,
-                int32_t held_block) {
+                int32_t held_block, const std::vector<GpuPassTime>& gpu_passes) {
     // Both debug pages, from what this frame already counted (`src/client/render/vk_scene_pages.cpp`).
-    fill_debug_pages(hud, mobs, camera, frame_ms, gpu_ms, draws, streamed);
+    fill_debug_pages(hud, mobs, camera, frame_ms, gpu_ms, draws, streamed, gpu_passes);
 
     // The carried torches reach the world's light: the four nearest, as the chunk shader takes
     // them, so a torch in a body's offhand throws a pool on the ground.

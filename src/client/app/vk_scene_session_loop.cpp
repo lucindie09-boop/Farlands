@@ -27,6 +27,7 @@
 
 #include "ui/boot_phase.hpp"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -249,12 +250,23 @@ void GameSession::run() {
             context->debug_lose_device();
             continue;
         }
-        update();
-        draw();
+        {
+            const auto iter_start = std::chrono::steady_clock::now();
+            update();
+            const auto update_end = std::chrono::steady_clock::now();
+            draw();
+            const auto iter_end = std::chrono::steady_clock::now();
+            update_ms_ = std::chrono::duration<double, std::milli>(update_end - iter_start).count();
+            iter_ms_ = std::chrono::duration<double, std::milli>(iter_end - iter_start).count();
+        }
+        // After the iteration's wall is known, so the entry watch's record pairs
+        // this frame's cpu/flush/gpu readings with the iteration they belong to.
+        note_entry_frame();
     }
 }
 
 void GameSession::update() {
+    cpu_start_ = std::chrono::steady_clock::now();
     frame_start_s = window->now();
     // The pump is ~14% of the frame at ~1000 fps; every fourth frame
     // still polls at ~250 Hz, faster than any panel.
@@ -412,10 +424,12 @@ void GameSession::draw() {
     const int32_t entities = mobs.alive_count() + drops.count();
     detail::feed_debug(resources->passes.hud(), camera, context,
                        streamed ? streamed->render_distance() * 2 + 1 : 0, frame.delta_ms,
-                       frame.gpu_ms, entities, streamed.get(), env->cycle().get_time());
+                       frame.gpu_ms, cpu_ms_, entities, streamed.get(),
+                       env->cycle().get_time());
     detail::feed_pages(resources->passes.hud(), mobs, camera, frame.delta_ms, frame.gpu_ms,
                        drawn, streamed.get(), now, *env,
-                       static_cast<int32_t>(inventory.get_selected_block()));
+                       static_cast<int32_t>(inventory.get_selected_block()),
+                       context->last_gpu_passes());
 
     // Warm-up and the fill are not the flight's worst case. `--measure-delay` then skips
     // a run of settled frames before the stats count, so a benchmark's window is the
@@ -442,8 +456,18 @@ void GameSession::draw() {
         second = FrameStats{};
         if (streamed) streamed->print_perf_window();
     }
+    // The frame's CPU wall so far: update()'s start to here, before the pace
+    // sleep. `frame.delta_ms` is the previous iteration's whole wall, so the
+    // two readouts differ by exactly the limiter's share.
+    cpu_ms_ = std::chrono::duration<double, std::milli>(
+                  std::chrono::steady_clock::now() - cpu_start_).count();
+    frame_gpu_ms_ = frame.gpu_ms;
     if (flight->finished ||
         (options->frames > 0 && static_cast<int32_t>(total.frames) >= options->frames)) {
+        // A run that ends inside the watch window still gets its record.
+        if (entry_watch_ && !entry_printed_) {
+            print_entry_frame();
+        }
         window->request_close();
     }
     detail::pace_frame(frame_start_s, resources->passes.hud().menu().frame_cap(fps_cap), *window);

@@ -19,10 +19,18 @@ remaining mob work lives in [docs/mob-plan.md](docs/mob-plan.md).
   of the frame, so a test can tell it apart from the sky by colour.
 
 - The mesh-rebuild tail: a clean rebuild still waits about 23 ms behind a worker's shared
-  band. Add a mesher-versus-tail split timer before editing the lock.
+  band. The mesher-versus-tail split timer is in (`MeshWorkerBand`/`MeshWorkerTail`,
+  printed as the `worker task=… band=… mesh=… tail=…` suffix on `stream 1s` lines): the
+  hold is ~82% mesher, ~12% band acquisition, ~4.5% tail, so an earlier band release
+  buys ~5% of the convoy window — the lever is a narrower band or a faster build.
+  Numbers and reasoning: [docs/rendering-notes.md](docs/rendering-notes.md).
 
 - The one-time frame at world entry: about 105 ms when the world becomes visible, flat in the
-  load, about half of it the renderer.
+  load, about half of it the renderer. The breakdown instrument is in (`[v1] entry-frame:`,
+  worst of the streamed run's first 1200 iterations, wall split into update-half / cpu-work /
+  flush upload+record / gpu and per-pass timestamps); on the dev machine the worst entry
+  iteration measured ~21-24 ms wall with the GPU under 0.3 ms of it — the spike here is
+  CPU-side in the update half, not the renderer the original note guessed.
 
 - Footfall sound: nothing in the client steps on a tick boundary yet, so the step sound event
   has no caller. Positional audio is also not built.

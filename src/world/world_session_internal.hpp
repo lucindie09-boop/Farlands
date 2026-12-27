@@ -90,6 +90,10 @@ struct WorldSession::Impl {
     // `print_perf_window`'s last snapshot of the timer's cumulative totals, so each
     // call reports the window's delta rather than the run's sum.
     std::array<double, static_cast<size_t>(TimerID::Count)> perf_window_prev{};
+    // The same snapshot for the mesh worker's own timer (MeshBuilder's static
+    // PerformanceTimer, which the session's `perf_timer` never sees): the four
+    // task-phase timers a build's hold splits into.
+    std::array<double, 4> worker_window_prev{};
 };
 
 } // namespace VoxelEngine

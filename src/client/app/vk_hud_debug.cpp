@@ -96,6 +96,18 @@ void draw_report_page(const DebugText& text, const farlands::ui::debug_screen::R
                   kNameColour);
         y += pitch;
     }
+    // The GPU pass split, one row a pass the frame's timestamps named, under the
+    // fixed rows: the same `Label: value` shape, ending where the passes do.
+    for (int32_t row = 0; row < farlands::ui::debug_report::kMaxPassRows; ++row) {
+        const char* label = farlands::ui::debug_report::pass_label(row, report);
+        if (label[0] == '\0') {
+            break;
+        }
+        text.left(place.left_x, y,
+                  ds::format_row(label, farlands::ui::debug_report::pass_value(row, report)),
+                  kNameColour);
+        y += pitch;
+    }
     if (!mobs_on) {
         return;
     }
@@ -289,7 +301,9 @@ void HudEffects::draw_debug_panel(VkExtent2D extent) {
 
     std::snprintf(buffer, sizeof buffer, "%.2f ms", debug_.frame_ms);
     performance[0] = buffer;
-    // CPU time has no process clock on this side yet: it stays a dash, not a zero nobody took.
+    // CPU time is the frame loop's own wall measure of the frame's work (update
+    // through the last submit, the pace sleep excluded); a run that never measured
+    // one leaves it a dash, not a zero nobody took.
     if (debug_.cpu_time_ms >= 0.0) {
         std::snprintf(buffer, sizeof buffer, "%.3f ms", debug_.cpu_time_ms);
         performance[1] = buffer;

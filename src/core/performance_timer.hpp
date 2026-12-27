@@ -46,7 +46,9 @@ X(LightPropagation) \
 X(FluidMesh) \
     X(MeshQueueOverhead) \
     X(MeshQueuePops) \
-    X(MeshQueueBuilds)
+    X(MeshQueueBuilds) \
+    X(MeshWorkerBand) \
+    X(MeshWorkerTail)
 
 // `MeshQueueOverhead`, `MeshQueuePops` and `MeshQueueBuilds` split the mesh queue's
 // own budget: how much of `DirtyMeshQueue` was NOT inside a rebuild (`MeshPopCallback`

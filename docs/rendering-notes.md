@@ -1056,3 +1056,22 @@ and 4-5 ms worst frames when the baseline was taken. An old build cannot be slow
 new locking code, so the desktop is the variable: every frame-time figure measured across
 this window, including the A/B pair that showed no change, is noise-bound and wants
 re-taking with the machine quiet before anything is concluded from the tail.
+
+### The worker's hold, split by phase
+
+The convoy fix sketched above — copy what the build needs, release the band, then do the
+tail — only pays if the tail is a real share of the hold. `MeshBuildTask::execute` now
+times its halves on MeshBuilder's own timer (`TimerID::MeshWorkerBand` for the 27-key
+shared acquisition and the neighbour probes, `MeshWorkerTail` for the vertex packs, the
+content hash and the queue push; `MeshWorkerTask` already wrapped the whole task and
+`BuildMesh` the mesher). Because those timers live on worker threads they never reach the
+session's `perf_timer`, so `WorldSession` prints them itself: a `worker task=… band=…
+mesh=… tail=…` suffix on each `stream 1s` line, and a `mesh workers` totals line beside
+the run's `timings` block.
+
+First reading, 20 s of `--fly-seconds` at rd 32 on 15 workers (~950 ms of worker time a
+second, ~1,000 builds): **band ≈ 12%, mesh ≈ 82%, tail ≈ 4.5%**, the few-percent remainder
+the neighbour-pointer plumbing between the phases. The hold is the mesher, not the tail:
+releasing the band before the packs would shrink the convoy window by ~5%, where the
+build itself is four fifths of it. The lever the 23 ms wait actually points at is a
+narrower band or a faster build, not an earlier release.

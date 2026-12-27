@@ -74,7 +74,8 @@ RAN = re.compile(
     r"\[v1\] ran (\d+) frames: ([\d.]+) ms avg, ([\d.]+) ms worst, "
     r"gpu ([\d.]+) ms avg, gpu ([\d.]+) ms worst")
 HITCHES = re.compile(
-    r"wall p95 ([\d.]+) ms, p99 ([\d.]+) ms; gpu p95 ([\d.]+) ms, p99 ([\d.]+) ms")
+    r"wall p95 ([\d.]+) ms, p99 ([\d.]+) ms"
+    r"(?:, worst-1% avg ([\d.]+) ms)?; gpu p95 ([\d.]+) ms, p99 ([\d.]+) ms")
 
 
 def find_binary(explicit):
@@ -118,7 +119,7 @@ def parse_summary(out, name, log):
         sys.exit("v1_bench: %s printed no run summary\n%s\n(log: %s)" %
                  (name, out[-1500:], log))
     frames, avg, worst, gpu_avg, gpu_worst = ran[-1]
-    wall_p95, wall_p99, gpu_p95, gpu_p99 = hitches[-1]
+    wall_p95, wall_p99, top1_avg, gpu_p95, gpu_p99 = hitches[-1]
     return {
         "frames": int(frames),
         "avg_ms": float(avg),
@@ -127,6 +128,8 @@ def parse_summary(out, name, log):
         "gpu_worst_ms": float(gpu_worst),
         "wall_p95_ms": float(wall_p95),
         "wall_p99_ms": float(wall_p99),
+        # Empty on a binary that predates the field; the print shows it as n/a.
+        "top1_avg_ms": float(top1_avg) if top1_avg else -1.0,
         "gpu_p95_ms": float(gpu_p95),
         "gpu_p99_ms": float(gpu_p99),
     }
@@ -143,9 +146,11 @@ def gate_values(results):
 
 def print_run(name, run):
     fps = 1000.0 / run["avg_ms"] if run["avg_ms"] > 0.0 else 0.0
-    print("    %-5s %5d frames  avg %6.2f ms (%5.0f fps)  p99 %6.2f ms  worst %7.2f ms  "
+    top1 = ("%.2f" % run["top1_avg_ms"]) if run["top1_avg_ms"] >= 0.0 else "n/a"
+    print("    %-5s %5d frames  avg %6.2f ms (%5.0f fps)  p99 %6.2f ms  "
+          "worst-1%% avg %6s ms  worst %7.2f ms  "
           "| gpu avg %5.2f  p99 %5.2f  worst %6.2f"
-          % (name, run["frames"], run["avg_ms"], fps, run["wall_p99_ms"],
+          % (name, run["frames"], run["avg_ms"], fps, run["wall_p99_ms"], top1,
              run["worst_ms"], run["gpu_avg_ms"], run["gpu_p99_ms"],
              run["gpu_worst_ms"]))
 
@@ -197,17 +202,17 @@ def main():
                "gpu 2.00 ms worst; 32 columns, 64 chunks, 100 surfaces, 50 draw calls, "
                "1000 vertices, 500 triangles\n"
                "[v1] hitches: 3 of 600 frames over 16.7 ms (0.5%, 1.00/s), 0 over 33.3 ms "
-               "(0.0%), worst 9.00 ms; wall p95 2.00 ms, p99 4.00 ms; gpu p95 2.50 ms, "
-               "p99 3.00 ms\n"
+               "(0.0%), worst 9.00 ms; wall p95 2.00 ms, p99 4.00 ms, worst-1% avg 5.50 ms; "
+               "gpu p95 2.50 ms, p99 3.00 ms\n"
                "[v1] ran 1800 frames: 1.50 ms avg, 8.00 ms worst, gpu 1.30 ms avg, "
                "gpu 2.10 ms worst; 32 columns, 64 chunks, 100 surfaces, 50 draw calls, "
                "1000 vertices, 500 triangles\n"
                "[v1] hitches: 5 of 1800 frames over 16.7 ms (0.3%, 0.50/s), 1 over 33.3 ms "
-               "(0.1%), worst 8.00 ms; wall p95 1.80 ms, p99 3.50 ms; gpu p95 2.20 ms, "
-               "p99 2.80 ms\n")
+               "(0.1%), worst 8.00 ms; wall p95 1.80 ms, p99 3.50 ms, worst-1% avg 4.25 ms; "
+               "gpu p95 2.20 ms, p99 2.80 ms\n")
         parsed = parse_summary(log, "selftest", Path("selftest.log"))
         expected = {"frames": 1800, "avg_ms": 1.5, "wall_p99_ms": 3.5,
-                    "worst_ms": 8.0, "gpu_p99_ms": 2.8}
+                    "worst_ms": 8.0, "gpu_p99_ms": 2.8, "top1_avg_ms": 4.25}
         for key, want in expected.items():
             if parsed[key] != want:
                 print("FAILED: parse_summary %s = %r, want %r" % (key, parsed[key], want))

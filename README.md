@@ -32,6 +32,26 @@ cmake --preset release && cmake --build --preset release  # release client
 benchmark and probe surface — [docs/archive/v1-plan.md](docs/archive/v1-plan.md) and
 [docs/archive/v1-runs.md](docs/archive/v1-runs.md) record what each run proved.
 
+### Minimum target machine
+
+The declared floor, from what the renderer and streamer actually require:
+
+- **GPU**: a Vulkan 1.2 device with a swapchain and the indirect-draw feature set
+  (`multiDrawIndirect`, `robustBufferAccess`, `shaderDrawParameters`, non-uniform
+  storage-buffer indexing — `vk_context_device_pick.cpp` rejects anything less).
+  In practice that is any Vulkan 1.2 card: GTX 700-series / RX 400-series /
+  Intel HD 520 era or newer. Integrated GPUs qualify; the device picker prefers
+  discrete, then integrated, then virtual.
+- **CPU**: 4 physical cores. The worker pool is `hardware_concurrency - 1`
+  (`FARLANDS_WORKER_COUNT` overrides it for measurement); at rd 32 the fill and
+  flight streaming are worker-bound, so fewer cores means a slower fill and a
+  lower sustainable render distance, not a broken run.
+- **RAM**: 8 GB.
+
+Development and benchmarking run on a Ryzen 7 5700X3D / RTX 5060 Ti / 32 GB
+machine; the floor above is derived from the code's requirements, and a run on
+real minimum-spec hardware is still owed before it is a promise.
+
 ## Controls
 
 WASD move, mouse look, Space jump, Ctrl sneak, F fly, Shift sprint, 1–9 hotbar,

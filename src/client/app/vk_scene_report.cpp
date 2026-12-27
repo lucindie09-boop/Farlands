@@ -68,11 +68,11 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
     const double hitches_per_second =
         wall_seconds > 0.0 ? static_cast<double>(stats.over_60hz) / wall_seconds : 0.0;
     std::printf("[v1] hitches: %u of %u frames over 16.7 ms (%.1f%%, %.2f/s), %u over 33.3 ms "
-                "(%.1f%%), worst %.2f ms; wall p95 %.2f ms, p99 %.2f ms; gpu p95 %.2f ms, "
-                "p99 %.2f ms\n",
+                "(%.1f%%), worst %.2f ms; wall p95 %.2f ms, p99 %.2f ms, worst-1%% avg %.2f ms; "
+                "gpu p95 %.2f ms, p99 %.2f ms\n",
                 stats.over_60hz, stats.frames, over_60, hitches_per_second, stats.over_30hz,
-                over_30, stats.worst_ms, stats.wall_p95(), stats.wall_p99(), stats.gpu_p95(),
-                stats.gpu_p99());
+                over_30, stats.worst_ms, stats.wall_p95(), stats.wall_p99(),
+                stats.worst_1pct_avg_ms(), stats.gpu_p95(), stats.gpu_p99());
     // Each render pass's share of the GPU frame: scene, then any post-chain pass in its order,
     // then the present pass (composite and HUD). A pass that did not run is absent rather than
     // printed as zero, and a device without timestamp queries has no line at all.

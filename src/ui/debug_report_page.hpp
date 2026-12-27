@@ -27,6 +27,10 @@
 namespace farlands::ui::debug_report {
 
 inline constexpr int32_t kRowCount = 11;
+// The GPU pass split under the fixed rows: one row a render pass the frame's
+// timestamp queries named ("scene:opaque", "present", a post pass), capped so
+// the column cannot outgrow the screen. `pass_count` is how many are filled.
+inline constexpr int32_t kMaxPassRows = 8;
 
 [[nodiscard]] inline const char* row_label(int32_t row) {
     static constexpr const char* kLabels[kRowCount] = {
@@ -56,7 +60,28 @@ struct Readings {
     // False until something has measured a lock: a run with no contention still held shards, but a
     // page that printed "0 waits" before the first frame would be claiming a measurement.
     bool locks_measured = false;
+    // The frame's GPU time split into its render passes, in recording order.
+    int32_t pass_count = 0;
+    std::string pass_names[kMaxPassRows];
+    double pass_ms[kMaxPassRows] = {};
 };
+
+// One pass row's label: the pass's own name ("scene", "present", "blur@2"), empty
+// past `pass_count` so the column ends where the measurements do.
+[[nodiscard]] inline const char* pass_label(int32_t row, const Readings& readings) {
+    return row >= 0 && row < readings.pass_count && row < kMaxPassRows
+               ? readings.pass_names[row].c_str()
+               : "";
+}
+
+[[nodiscard]] inline std::string pass_value(int32_t row, const Readings& readings) {
+    if (pass_label(row, readings)[0] == '\0') {
+        return std::string();
+    }
+    char buffer[32] = {};
+    std::snprintf(buffer, sizeof buffer, "%.2f ms", readings.pass_ms[row]);
+    return std::string(buffer);
+}
 
 [[nodiscard]] inline std::string row_value(int32_t row, const Readings& readings) {
     char buffer[64] = {};

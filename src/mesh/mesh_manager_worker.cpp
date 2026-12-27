@@ -84,21 +84,28 @@ void MeshBuildTask::execute() {
         // light-source blocks triggered a recompute worker that mutated a
         // neighbor's section palettes while this build read them.
         std::optional<ChunkMap::ShardLock> build_lock;
-        if (chunk_map) {
-            uint64_t build_keys[27] = {};
-            build_keys[0] = chunk_map->get_chunk_key(chunk_x, chunk_y, chunk_z);
-            for (int i = 0; i < 26; i++) {
-                build_keys[i + 1] = chunk_map->get_chunk_key(
-                    chunk_x + kNeighborOffsets[i][0],
-                    chunk_y + kNeighborOffsets[i][1],
-                    chunk_z + kNeighborOffsets[i][2]);
-            }
-            build_lock.emplace(chunk_map->lock_keys(build_keys));
-            for (int i = 0; i < 26; i++) {
-                all_neighbors[i] = chunk_map->get_chunk_render_data_fast(
-                    chunk_x + kNeighborOffsets[i][0],
-                    chunk_y + kNeighborOffsets[i][1],
-                    chunk_z + kNeighborOffsets[i][2]);
+        {
+            // The band half of the task: the 27-key shared acquisition and the
+            // neighbour probes under it. `MeshWorkerTask` minus `BuildMesh` minus
+            // `MeshWorkerTail` is the mesher's own frame around them, and this is
+            // the part a "copy then release" fix would have to shrink.
+            ScopedTimer band_timer(MeshBuilder::get_perf_timer(), TimerID::MeshWorkerBand);
+            if (chunk_map) {
+                uint64_t build_keys[27] = {};
+                build_keys[0] = chunk_map->get_chunk_key(chunk_x, chunk_y, chunk_z);
+                for (int i = 0; i < 26; i++) {
+                    build_keys[i + 1] = chunk_map->get_chunk_key(
+                        chunk_x + kNeighborOffsets[i][0],
+                        chunk_y + kNeighborOffsets[i][1],
+                        chunk_z + kNeighborOffsets[i][2]);
+                }
+                build_lock.emplace(chunk_map->lock_keys(build_keys));
+                for (int i = 0; i < 26; i++) {
+                    all_neighbors[i] = chunk_map->get_chunk_render_data_fast(
+                        chunk_x + kNeighborOffsets[i][0],
+                        chunk_y + kNeighborOffsets[i][1],
+                        chunk_z + kNeighborOffsets[i][2]);
+                }
             }
         }
         auto data_or_null = [](ChunkRenderData* rd) -> const ChunkData* {
@@ -167,6 +174,13 @@ void MeshBuildTask::execute() {
             );
         }
 
+        // The tail half of the task, still inside the shared band: the vertex
+        // packs, the content hash, the queue push and the pending-count release.
+        // If this is a large share of MeshWorkerTask, releasing the band before
+        // it (the data the build needs is already copied into `builder`) is the
+        // cheap half of the 23 ms convoy fix; if BuildMesh dominates, the hold
+        // is the mesher and only a narrower band helps.
+        ScopedTimer tail_timer(MeshBuilder::get_perf_timer(), TimerID::MeshWorkerTail);
         ChunkSurfaceStreams packed_mesh = pack_vertex_array(builder.get_vertices(), builder.get_indices());
         ChunkSurfaceStreams water_mesh = pack_vertex_array(builder.get_water_vertices(), builder.get_water_indices());
 

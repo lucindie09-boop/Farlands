@@ -30,8 +30,10 @@
 #include "src/client/app/vk_scene_session.hpp"
 #include "src/client/render/vk_scene_stats.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 namespace vk1 {
 
@@ -143,6 +145,33 @@ struct GameSession {
     double frame_start_s = 0.0;
     double now = 0.0;
     double dt = 0.0;
+    // The frame's own CPU clock: stamped at update()'s start, read in draw()
+    // before the pace sleep, so `cpu_ms_` is the frame's work and not the
+    // limiter's. `iter_ms_`/`update_ms_` are the last completed iteration's
+    // wall and its update half, kept for the entry watch's record.
+    std::chrono::steady_clock::time_point cpu_start_{};
+    double cpu_ms_ = -1.0;
+    double iter_ms_ = 0.0;
+    double update_ms_ = 0.0;
+    double frame_gpu_ms_ = 0.0;
+    // The world-entry watch (vk_scene_entry.cpp): armed on a streamed run's
+    // first iteration, it keeps the worst of the next kEntryWatchFrames
+    // iterations and prints that frame's breakdown once.
+    bool entry_watch_ = false;
+    bool entry_printed_ = false;
+    int32_t entry_frames_ = 0;
+    double entry_worst_wall_ms_ = 0.0;
+    double entry_worst_update_ms_ = 0.0;
+    double entry_worst_cpu_ms_ = 0.0;
+    double entry_worst_flush_upload_ms_ = 0.0;
+    double entry_worst_flush_record_ms_ = 0.0;
+    double entry_worst_gpu_ms_ = 0.0;
+    uint32_t entry_worst_surfaces_ = 0;
+    std::vector<GpuPassTime> entry_worst_passes_;
+    // Samples the watch and prints its record when the window closes or the
+    // run ends early. Called from run() after the iteration completes.
+    void note_entry_frame();
+    void print_entry_frame();
     // After the loop this still holds the last frame's view-projection.
     float view_projection[16] = {};
 };

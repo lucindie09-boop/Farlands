@@ -211,7 +211,8 @@ struct TooltipLine {
 struct HudDebugReadings {
     int32_t fps = 0;
     double frame_ms = 0.0;
-    // The frame's measured GPU time (timestamp queries), and its CPU cost when measured.
+    // The frame's measured GPU time (timestamp queries) and its CPU-side wall
+    // time (the loop's own clock, pace sleep excluded); negative until measured.
     double gpu_ms = 0.0;
     double cpu_time_ms = -1.0;
     float x = 0.0f;

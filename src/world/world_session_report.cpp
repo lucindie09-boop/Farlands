@@ -9,6 +9,7 @@
 #include "core/chunk_map.hpp"
 #include "core/frustum_planes.hpp"
 #include "fluids/fluid_sim.hpp"
+#include "mesh/mesh_builder.hpp"
 #include "mesh/mesh_fluid.hpp"
 #include "mesh/mesh_manager.hpp"
 #include "world/chunk_world.hpp"
@@ -50,6 +51,36 @@ void print_perf_timings(const PerformanceTimer& timer, const char* label) {
         at = end + 1;
     }
     std::fflush(stdout);
+}
+
+// The mesh worker's own timer lives on MeshBuilder (its ScopedTimers are taken on
+// worker threads, which never see the session's `perf_timer`). These are the four
+// phases a build's shared-band hold splits into, in print order: the whole task,
+// the band acquisition and neighbour probes, the mesher itself, and the tail
+// (packs, hash, queue push) still inside the band. Worker-CPU ms summed across
+// the pool -- the convoy question is what share of the hold each phase owns.
+inline constexpr TimerID kWorkerPhaseTimers[] = {
+    TimerID::MeshWorkerTask, TimerID::MeshWorkerBand,
+    TimerID::BuildMesh, TimerID::MeshWorkerTail,
+};
+inline constexpr const char* kWorkerPhaseNames[] = {"task", "band", "mesh", "tail"};
+
+// One `name=delta` pair per worker phase whose window delta reached the noise
+// floor, appended to a `stream 1s` line; empty when the pool built nothing.
+std::string worker_window_text(std::array<double, 4>& prev) {
+    PerformanceTimer& timer = MeshBuilder::get_perf_timer();
+    std::string out;
+    for (size_t i = 0; i < 4; ++i) {
+        const double total = timer.get_total_ms(kWorkerPhaseTimers[i]);
+        const double delta = total - prev[i];
+        prev[i] = total;
+        if (delta >= 0.05) {
+            char buf[48];
+            std::snprintf(buf, sizeof buf, " %s=%.1f", kWorkerPhaseNames[i], delta);
+            out += buf;
+        }
+    }
+    return out;
 }
 
 // Walks the ring on a 4-block grid and prints the highest water surface in it, with the
@@ -137,6 +168,19 @@ void WorldSession::print_timings(const char* label) {
     // different ones -- a fill rate asks where the generation and meshing went, a frame
     // time asks what the frame still pays.
     print_perf_timings(impl_->perf_timer, label);
+    // The worker pool's phases live on MeshBuilder's own timer, so they get their
+    // own line: cumulative ms and build counts for the run so far.
+    {
+        PerformanceTimer& worker_timer = MeshBuilder::get_perf_timer();
+        std::printf("[v1] mesh workers %s:", label);
+        for (size_t i = 0; i < 4; ++i) {
+            const TimerID id = kWorkerPhaseTimers[i];
+            std::printf(" %s=%.1fms(x%llu)", kWorkerPhaseNames[i],
+                        worker_timer.get_total_ms(id),
+                        static_cast<unsigned long long>(worker_timer.get_count(id)));
+        }
+        std::printf("\n");
+    }
     // The region ledger beside the timer block: how many merged draws are live,
     // how many chunk instances still draw their own mesh, and the member detail
     // split -- the numbers that say whether the far-field merge is actually
@@ -187,7 +231,12 @@ void WorldSession::print_perf_window() {
               [](const Row& a, const Row& b) { return a.ms > b.ms; });
     std::printf("[v1] stream 1s:");
     if (count == 0 && counter_delta[0] <= 0.0 && counter_delta[1] <= 0.0) {
-        std::printf(" idle\n");
+        std::printf(" idle");
+        const std::string workers = worker_window_text(impl_->worker_window_prev);
+        if (!workers.empty()) {
+            std::printf(" worker%s", workers.c_str());
+        }
+        std::printf("\n");
     } else {
         for (size_t i = 0; i < count && i < 10; ++i) {
             std::printf(" %s %.2fms", rows[i].name, rows[i].ms);
@@ -195,6 +244,13 @@ void WorldSession::print_perf_window() {
         if (counter_delta[0] > 0.0 || counter_delta[1] > 0.0) {
             std::printf(" builds=%d pops=%d", static_cast<int>(counter_delta[0]),
                         static_cast<int>(counter_delta[1]));
+        }
+        // The worker pool's own split, on the same window: `task` is every build's
+        // whole shared-band hold summed over the pool, and band/mesh/tail are the
+        // phases inside it -- the numbers the 23 ms convoy question is asked in.
+        const std::string workers = worker_window_text(impl_->worker_window_prev);
+        if (!workers.empty()) {
+            std::printf(" worker%s", workers.c_str());
         }
         std::printf("\n");
     }

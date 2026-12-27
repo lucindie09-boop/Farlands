@@ -211,6 +211,10 @@ struct FrameStats {
     // double the cost, and the budget a frame is paced to is a p95 question.
     TimeHistogram wall_histogram;
     TimeHistogram gpu_histogram;
+    // Every wall sample, so the worst-1% MEAN can be reported: p99 is the boundary
+    // the top 1% starts at, and how bad that slice is on average is the number a
+    // hitch budget is actually written against. Bounded by the run's frame count.
+    std::vector<double> wall_samples;
 
     void add_pass(const GpuPassTime& pass) {
         if (pass.name.empty()) {
@@ -282,6 +286,7 @@ struct FrameStats {
         ++frames;
         wall_ms += frame_ms;
         wall_histogram.add(frame_ms);
+        wall_samples.push_back(frame_ms);
         worst_ms = std::max(worst_ms, frame_ms);
         if (frame_ms > 16.67) ++over_60hz;
         if (frame_ms > 33.33) ++over_30hz;
@@ -304,6 +309,24 @@ struct FrameStats {
     double wall_p99() const { return wall_histogram.percentile(0.99); }
     double gpu_p95() const { return gpu_histogram.percentile(0.95); }
     double gpu_p99() const { return gpu_histogram.percentile(0.99); }
+    // The mean of the worst ceil(frames/100) wall samples -- the average cost of
+    // the slice p99 bounds. Zero on an empty window.
+    double worst_1pct_avg_ms() const {
+        if (wall_samples.empty()) {
+            return 0.0;
+        }
+        std::vector<double> sorted = wall_samples;
+        const size_t tail = std::max<size_t>(1, sorted.size() / 100);
+        // Ascending order, nth at size - tail: every sample from nth on is one
+        // of the largest `tail`, the slice the p99 boundary starts.
+        const auto nth = sorted.end() - static_cast<std::ptrdiff_t>(tail);
+        std::nth_element(sorted.begin(), nth, sorted.end());
+        double sum = 0.0;
+        for (auto it = nth; it != sorted.end(); ++it) {
+            sum += *it;
+        }
+        return sum / static_cast<double>(tail);
+    }
 };
 
 } // namespace vk1

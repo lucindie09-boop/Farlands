@@ -17,6 +17,10 @@ namespace mob_head {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
+// Below this horizontal pace (blocks a tick) the sim's velocity is drift or a
+// press against a wall, and the wish is the better answer for which way the
+// body means to face.
+constexpr double kFaceSpeedMin = 0.02;
 
 } // namespace
 
@@ -258,14 +262,24 @@ void MobSim::update_look(MobBody& body, const farlands::Vec3& eye, bool look_at_
 
     // The body's turn: toward what it is walking at, this sets the TARGET; `drive` eases the
     // drawn yaw toward it every frame (`goblin_frame.cpp`'s `turn`), because the game's yaw is
-    // not stepped once per tick. The target is the SIM's own yaw (`input.yaw` below), from the
-    // same wish, so the parts and the movement agree about which way the body faces. A body
-    // with nowhere to walk keeps the facing it had -- unless its head is on something, in
-    // which case the body is dragged round after it, but never more than kBodyMaxYaw off
-    // (`_advance_ticks`' own clamp).
-    if (wish_flat > 1.0e-3) {
+    // not stepped once per tick. A body with nowhere to walk keeps the facing it had -- unless
+    // its head is on something, in which case the body is dragged round after it, but never
+    // more than kBodyMaxYaw off (`_advance_ticks`' own clamp). What it walks at is the sim's
+    // own velocity once the body is really moving: the wish is only the intent, and a corner
+    // press or a wall slide leaves it aimed into the block the body is sliding along.
+    const farlands::Vec3 vel = body.sim.get_velocity();
+    const double vel_flat =
+        std::hypot(static_cast<double>(vel.x), static_cast<double>(vel.z));
+    farlands::Vec3 face = body.wish;
+    if (vel_flat > mob_head::kFaceSpeedMin) {
+        face = farlands::Vec3{static_cast<float>(vel.x / vel_flat), 0.0f,
+                              static_cast<float>(vel.z / vel_flat)};
+    }
+    const bool have_walk =
+        std::hypot(static_cast<double>(face.x), static_cast<double>(face.z)) > 1.0e-3;
+    if (have_walk) {
         body.facing_target =
-            std::atan2(static_cast<double>(body.wish.x), -static_cast<double>(body.wish.z));
+            std::atan2(static_cast<double>(face.x), -static_cast<double>(face.z));
     }
     if (body.looking && body.route_at >= body.route.size()) {
         const double dx = static_cast<double>(body.look_point.x) - feet.x;

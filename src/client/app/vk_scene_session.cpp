@@ -225,10 +225,13 @@ struct DebugReadoutPace {
     int32_t window_gpu_samples = 0;
     double window_cpu_ms = 0.0;
     int32_t window_cpu_samples = 0;
+    double window_gpu_wait_ms = 0.0;
+    int32_t window_gpu_wait_samples = 0;
     double fps = 0.0;
     double frame_ms = 0.0;
     double gpu_ms = 0.0;
     double cpu_ms = -1.0;
+    double gpu_wait_ms = -1.0;
     // Speed: the last published position and the wall clock of that publish.
     farlands::Vec3 speed_from{};
     std::chrono::steady_clock::time_point speed_at{};
@@ -246,8 +249,8 @@ constexpr double kDebugFpsWindow = 1.0;
 } // namespace
 
 void feed_debug(Hud& hud, const Camera& camera, const Context* context, int32_t render_distance,
-                double frame_ms, double gpu_ms, double cpu_ms, int32_t entities,
-                StreamedWorld* streamed, double day_time) {
+                double frame_ms, double gpu_ms, double cpu_ms, double gpu_wait_ms,
+                int32_t entities, StreamedWorld* streamed, double day_time) {
     // The machine and adapter facts: read once, because none can change while the run lasts
     // (`debug_screen_sections.cpp::build_specs_lines`).
     static const std::string cpu_name = [] {
@@ -292,6 +295,7 @@ void feed_debug(Hud& hud, const Camera& camera, const Context* context, int32_t 
         pace.frame_ms = frame_ms;
         pace.gpu_ms = gpu_ms > 0.0 ? gpu_ms : 0.0;
         pace.cpu_ms = cpu_ms;
+        pace.gpu_wait_ms = gpu_wait_ms;
         pace.readout_timer = kDebugReadoutInterval;
     }
 
@@ -311,6 +315,10 @@ void feed_debug(Hud& hud, const Camera& camera, const Context* context, int32_t 
             pace.window_cpu_ms += cpu_ms;
             ++pace.window_cpu_samples;
         }
+        if (gpu_wait_ms >= 0.0) {
+            pace.window_gpu_wait_ms += gpu_wait_ms;
+            ++pace.window_gpu_wait_samples;
+        }
         if (pace.window_seconds >= kDebugFpsWindow) {
             pace.fps = static_cast<double>(pace.window_frames) / pace.window_seconds;
             pace.frame_ms = pace.window_frame_ms / static_cast<double>(pace.window_frames);
@@ -320,6 +328,10 @@ void feed_debug(Hud& hud, const Camera& camera, const Context* context, int32_t 
             pace.cpu_ms = pace.window_cpu_samples > 0
                               ? pace.window_cpu_ms / static_cast<double>(pace.window_cpu_samples)
                               : -1.0;
+            pace.gpu_wait_ms = pace.window_gpu_wait_samples > 0
+                                   ? pace.window_gpu_wait_ms /
+                                         static_cast<double>(pace.window_gpu_wait_samples)
+                                   : -1.0;
             pace.window_seconds = 0.0;
             pace.window_frames = 0;
             pace.window_frame_ms = 0.0;
@@ -327,6 +339,8 @@ void feed_debug(Hud& hud, const Camera& camera, const Context* context, int32_t 
             pace.window_gpu_samples = 0;
             pace.window_cpu_ms = 0.0;
             pace.window_cpu_samples = 0;
+            pace.window_gpu_wait_ms = 0.0;
+            pace.window_gpu_wait_samples = 0;
         }
         pace.readout_timer += dt;
     }
@@ -340,6 +354,7 @@ void feed_debug(Hud& hud, const Camera& camera, const Context* context, int32_t 
     readings.frame_ms = pace.frame_ms;
     readings.gpu_ms = pace.gpu_ms;
     readings.cpu_time_ms = pace.cpu_ms;
+    readings.gpu_wait_ms = pace.gpu_wait_ms;
     readings.x = camera.x;
     readings.y = camera.y;
     readings.z = camera.z;

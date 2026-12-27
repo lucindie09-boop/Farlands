@@ -155,8 +155,8 @@ void frame_debug(Hud& hud, Window* window, double dt);
 // changes in the same frame. `streamed` may be null (a run without a world), `context` may be
 // null in a probe, and the rows they cannot answer print a dash.
 void feed_debug(Hud& hud, const Camera& camera, const Context* context, int32_t render_distance,
-                double frame_ms, double gpu_ms, double cpu_ms, int32_t entities,
-                StreamedWorld* streamed, double day_time);
+                double frame_ms, double gpu_ms, double cpu_ms, double gpu_wait_ms,
+                int32_t entities, StreamedWorld* streamed, double day_time);
 
 // The F3 mob page, the P page and the spike logger's frame sample: the crowd's numbers, the
 // engine's report and the frame time, handed over once a frame. `streamed` is null in a run

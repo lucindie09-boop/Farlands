@@ -146,14 +146,23 @@ struct GameSession {
     double now = 0.0;
     double dt = 0.0;
     // The frame's own CPU clock: stamped at update()'s start, read in draw()
-    // before the pace sleep, so `cpu_ms_` is the frame's work and not the
-    // limiter's. `iter_ms_`/`update_ms_` are the last completed iteration's
-    // wall and its update half, kept for the entry watch's record.
+    // before the pace sleep, minus the GPU/present waits Context accounts
+    // (`frame_gpu_wait_ms`), so `cpu_ms_` is the frame's CPU work and not the
+    // limiter's or the device's. `iter_ms_`/`update_ms_` are the last completed
+    // iteration's wall and its update half, kept for the entry watch's record.
     std::chrono::steady_clock::time_point cpu_start_{};
     double cpu_ms_ = -1.0;
+    // The share of `cpu_ms_`'s wall that was the host blocked on the GPU or the
+    // present (`Context::frame_gpu_wait_ms`): CPU work + this wait + the pace
+    // sleep is the frame, so the F3 row can show a split that sums to it.
+    double gpu_wait_ms_ = -1.0;
     double iter_ms_ = 0.0;
     double update_ms_ = 0.0;
     double frame_gpu_ms_ = 0.0;
+    // The per-second CPU-work window printed beside the frame stats: cpu_ms_
+    // summed over the frames the window counted.
+    double cpu_window_ms_ = 0.0;
+    uint32_t cpu_window_frames_ = 0;
     // The world-entry watch (vk_scene_entry.cpp): armed on a streamed run's
     // first iteration, it keeps the worst of the next kEntryWatchFrames
     // iterations and prints that frame's breakdown once.

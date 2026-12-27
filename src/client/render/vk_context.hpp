@@ -277,6 +277,23 @@ public:
         return device_.graphics_family();
     }
     double last_frame_ms() const { return last_frame_ms_; }
+    // The milliseconds this frame's CPU spent blocked on the GPU or the present:
+    // begin_frame's slot-fence wait and swapchain-acquire retries, and end_frame's
+    // presenter backpressure. The frame loop subtracts it from its CPU-work measure
+    // so "CPU time" and "GPU time" on the debug screen do not count the same stall
+    // twice -- the wait IS the GPU's busy time seen from the host.
+    double frame_gpu_wait_ms() const { return frame_gpu_wait_ms_; }
+    // The device adds its own GPU-bound stalls to the same ledger: the upload
+    // path's fence waits live in VulkanRenderDevice, outside begin/end_frame.
+    void add_frame_gpu_wait_ms(double ms) { frame_gpu_wait_ms_ += ms; }
+    // Read-and-clear: the frame loop takes the ledger once per iteration, after
+    // end_frame, so waits raised anywhere in the window -- update()'s mesh clears
+    // included -- are this frame's, not the next begin_frame's to wipe.
+    double take_frame_gpu_wait_ms() {
+        const double waited = frame_gpu_wait_ms_;
+        frame_gpu_wait_ms_ = 0.0;
+        return waited;
+    }
     // The device-local heaps' budget and this process's usage on them, in MiB,
     // from VK_EXT_memory_budget (enabled at device creation when the device
     // offers it). False when the extension is absent or reports no budget --
@@ -338,6 +355,9 @@ private:
 
     std::chrono::steady_clock::time_point last_frame_time_{};
     double last_frame_ms_ = 0.0;
+    // Accumulated across the frame's update/begin/end until the loop's
+    // `take_frame_gpu_wait_ms` clears it. See `frame_gpu_wait_ms()`.
+    double frame_gpu_wait_ms_ = 0.0;
 
     // Presents run on the presenter's thread; `call_mutex` inside it serializes them
     // against submits on a shared queue and against swapchain teardown.

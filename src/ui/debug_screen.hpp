@@ -61,7 +61,7 @@ inline constexpr float kSectionGapUnits = 5.0f;
 // Every section's headers are fixed even when a run has no reading for one: the row prints a
 // dash rather than disappearing, because a row that vanishes changes what the screen says.
 inline constexpr int32_t kGeneralRowCount = 7;
-inline constexpr int32_t kPerformanceRowCount = 7;
+inline constexpr int32_t kPerformanceRowCount = 6;
 inline constexpr int32_t kSpecsRowCount = 4;
 
 [[nodiscard]] inline int32_t row_count(Section section) {
@@ -85,7 +85,7 @@ inline constexpr int32_t kSpecsRowCount = 4;
         }
         case Section::kPerformance: {
             static constexpr const char* kLabels[kPerformanceRowCount] = {
-                "Frame", "CPU time", "GPU time", "CPU", "GPU", "VRAM", "Mem"};
+                "Frame", "CPU/GPU frame", "CPU", "GPU", "VRAM", "Mem"};
             return row >= 0 && row < kPerformanceRowCount ? kLabels[row] : "";
         }
         case Section::kSpecs: {

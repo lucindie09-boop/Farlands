@@ -35,15 +35,17 @@ inline constexpr std::uint64_t kMonitorIntervalUsec = 500'000;
 class ProcessMonitor {
 public:
     // `proc_percent` and `mem_mb` are left as they were when the platform cannot answer, so a
-    // caller's dash survives a failed read rather than becoming a zero nobody measured.
+    // caller's dash survives a failed read rather than becoming a zero nobody measured. Between
+    // samples the LAST share is answered, not a dash: the readout publishes on its own interval,
+    // and a fresh -1 every other publish is what made the CPU row flash.
     void read(double& proc_percent, double& mem_mb) {
         read_memory(mem_mb);
         const std::uint64_t now = monitor_now_usec();
-        if (seeded_ && now - last_usec_ < kMonitorIntervalUsec) {
-            return;
+        if (!seeded_ || now - last_usec_ >= kMonitorIntervalUsec) {
+            last_usec_ = now;
+            sample_cpu();
         }
-        last_usec_ = now;
-        sample_cpu(proc_percent);
+        proc_percent = proc_percent_;
     }
 
     // One reading now, whatever the interval: the report line asks for it after the run, where
@@ -51,7 +53,8 @@ public:
     void read_now(double& proc_percent, double& mem_mb) {
         read_memory(mem_mb);
         last_usec_ = monitor_now_usec();
-        sample_cpu(proc_percent);
+        sample_cpu();
+        proc_percent = proc_percent_;
     }
 
     // Open the platform's GPU counters once, at startup, behind the loading screen: the first
@@ -91,19 +94,20 @@ private:
         }
     }
 
-    void sample_cpu(double& proc_percent) {
+    void sample_cpu() {
         farlands::CpuSample current;
         if (!farlands::platform_cpu_sample(current)) {
             return;
         }
         if (seeded_) {
-            proc_percent = static_cast<double>(current.percent_since(previous_));
+            proc_percent_ = static_cast<double>(current.percent_since(previous_));
         }
         previous_ = current;
         seeded_ = true;
     }
 
     farlands::CpuSample previous_{};
+    double proc_percent_ = -1.0;
     std::uint64_t last_usec_ = 0;
     bool seeded_ = false;
     double gpu_percent_ = -1.0;

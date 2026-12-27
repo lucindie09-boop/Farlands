@@ -48,6 +48,7 @@
 #include "src/client/render/vk_liquid_frames.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -148,6 +149,9 @@ void VulkanRenderDevice::destroy_surface(Surface& surface) {
 }
 
 void VulkanRenderDevice::reap_uploads(bool all) {
+    // `all` blocks on real fences -- GPU time the host pays inside the frame, so it
+    // joins the context's wait ledger rather than reading as CPU work on F3.
+    const auto reap_start = std::chrono::steady_clock::now();
     VkDevice device = context_->device();
     for (size_t i = 0; i < in_flight_.size();) {
         InFlight& batch = in_flight_[i];
@@ -173,6 +177,11 @@ void VulkanRenderDevice::reap_uploads(bool all) {
         }
         batch = std::move(in_flight_.back());
         in_flight_.pop_back();
+    }
+    if (all) {
+        context_->add_frame_gpu_wait_ms(
+            std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - reap_start).count());
     }
 }
 

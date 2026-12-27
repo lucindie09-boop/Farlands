@@ -211,10 +211,13 @@ struct TooltipLine {
 struct HudDebugReadings {
     int32_t fps = 0;
     double frame_ms = 0.0;
-    // The frame's measured GPU time (timestamp queries) and its CPU-side wall
-    // time (the loop's own clock, pace sleep excluded); negative until measured.
+    // The frame's measured GPU time (timestamp queries), its CPU-side wall
+    // time (the loop's own clock, pace sleep excluded) and the share of that
+    // wall the host spent blocked on the GPU or the present; negative until
+    // measured. cpu_time + gpu_wait + the pace sleep is the frame.
     double gpu_ms = 0.0;
     double cpu_time_ms = -1.0;
+    double gpu_wait_ms = -1.0;
     float x = 0.0f;
     float y = 0.0f;
     float z = 0.0f;

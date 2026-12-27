@@ -14,7 +14,7 @@ TEST_CASE("debug screen: the three sections keep the game's order") {
     CHECK(std::string(farlands::ui::debug_screen::section_name(Section::kSpecs)) == "SPECS");
     // GENERAL and PERFORMANCE share the left column; SPECS is the right one.
     CHECK(farlands::ui::debug_screen::row_count(Section::kGeneral) == 7);
-    CHECK(farlands::ui::debug_screen::row_count(Section::kPerformance) == 7);
+    CHECK(farlands::ui::debug_screen::row_count(Section::kPerformance) == 6);
     CHECK(farlands::ui::debug_screen::row_count(Section::kSpecs) == 4);
 }
 
@@ -26,12 +26,11 @@ TEST_CASE("debug screen: a row is a label and its reading, in a fixed order") {
     CHECK(std::string(row_label(Section::kGeneral, 5)) == "Entities");
     CHECK(std::string(row_label(Section::kGeneral, 6)) == "RD");
     CHECK(std::string(row_label(Section::kPerformance, 0)) == "Frame");
-    CHECK(std::string(row_label(Section::kPerformance, 1)) == "CPU time");
-    CHECK(std::string(row_label(Section::kPerformance, 2)) == "GPU time");
-    CHECK(std::string(row_label(Section::kPerformance, 3)) == "CPU");
-    CHECK(std::string(row_label(Section::kPerformance, 4)) == "GPU");
-    CHECK(std::string(row_label(Section::kPerformance, 5)) == "VRAM");
-    CHECK(std::string(row_label(Section::kPerformance, 6)) == "Mem");
+    CHECK(std::string(row_label(Section::kPerformance, 1)) == "CPU/GPU frame");
+    CHECK(std::string(row_label(Section::kPerformance, 2)) == "CPU");
+    CHECK(std::string(row_label(Section::kPerformance, 3)) == "GPU");
+    CHECK(std::string(row_label(Section::kPerformance, 4)) == "VRAM");
+    CHECK(std::string(row_label(Section::kPerformance, 5)) == "Mem");
     CHECK(std::string(row_label(Section::kSpecs, 0)) == "CPU");
     CHECK(std::string(row_label(Section::kSpecs, 1)) == "GPU");
     CHECK(std::string(row_label(Section::kSpecs, 2)) == "RAM");

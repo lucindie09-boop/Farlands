@@ -301,39 +301,49 @@ void HudEffects::draw_debug_panel(VkExtent2D extent) {
 
     std::snprintf(buffer, sizeof buffer, "%.2f ms", debug_.frame_ms);
     performance[0] = buffer;
-    // CPU time is the frame loop's own wall measure of the frame's work (update
-    // through the last submit, the pace sleep excluded); a run that never measured
-    // one leaves it a dash, not a zero nobody took.
-    if (debug_.cpu_time_ms >= 0.0) {
-        std::snprintf(buffer, sizeof buffer, "%.3f ms", debug_.cpu_time_ms);
+    // The frame wall splits into CPU work, the host's GPU/present wait and the
+    // pace sleep, so the row shows each engine-side share as a percentage of the
+    // frame and the three sum to it: CPU work%, GPU-wait%, and the idle
+    // remainder. The GPU's own busy time (a parallel engine, not a slice of the
+    // wall) is the P page's `GPU` row in ms.
+    if (debug_.frame_ms > 0.0) {
+        char cpu_part[24];
+        char gpu_part[24];
+        if (debug_.cpu_time_ms >= 0.0) {
+            std::snprintf(cpu_part, sizeof cpu_part, "%.0f%%",
+                          100.0 * debug_.cpu_time_ms / debug_.frame_ms);
+        } else {
+            std::snprintf(cpu_part, sizeof cpu_part, "-");
+        }
+        if (debug_.gpu_wait_ms >= 0.0) {
+            std::snprintf(gpu_part, sizeof gpu_part, "%.0f%%",
+                          100.0 * debug_.gpu_wait_ms / debug_.frame_ms);
+        } else {
+            std::snprintf(gpu_part, sizeof gpu_part, "-");
+        }
+        std::snprintf(buffer, sizeof buffer, "%s / %s", cpu_part, gpu_part);
         performance[1] = buffer;
-    }
-    // GPU time is the measured timestamp value; a device without timestamp queries leaves it 0,
-    // which is not a frame that cost nothing, so the row is a dash instead.
-    if (debug_.gpu_ms > 0.0) {
-        std::snprintf(buffer, sizeof buffer, "%.3f ms", debug_.gpu_ms);
-        performance[2] = buffer;
     }
     if (debug_.cpu_percent >= 0.0) {
         std::snprintf(buffer, sizeof buffer, "%d%%",
                       static_cast<int32_t>(std::llround(debug_.cpu_percent)));
-        performance[3] = buffer;
+        performance[2] = buffer;
     }
     if (debug_.gpu_percent >= 0.0) {
         std::snprintf(buffer, sizeof buffer, "%d%%",
                       static_cast<int32_t>(std::llround(debug_.gpu_percent)));
-        performance[4] = buffer;
+        performance[3] = buffer;
     }
     if (debug_.vram_used_mb > 0.0) {
         format_pair(debug_.vram_used_mb, debug_.vram_total_mb,
                     static_cast<int32_t>(std::llround(debug_.vram_used_mb)), buffer,
                     sizeof buffer);
-        performance[5] = buffer;
+        performance[4] = buffer;
     }
     if (debug_.mem_mb >= 0.0) {
         format_pair(debug_.mem_mb, debug_.mem_total_mb,
                     static_cast<int32_t>(std::llround(debug_.mem_mb)), buffer, sizeof buffer);
-        performance[6] = buffer;
+        performance[5] = buffer;
     }
 
     if (debug_.cpu_cores > 0) {

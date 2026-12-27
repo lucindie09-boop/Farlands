@@ -90,6 +90,18 @@ bool Context::create_frame_objects() {
     return true;
 }
 
+namespace {
+
+// The frame's CPU-blocked-on-GPU ledger (`frame_gpu_wait_ms_`): each wait the host
+// pays for the device is timed here so the loop's CPU-work measure can leave it out.
+inline double waited_ms(std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(
+               std::chrono::steady_clock::now() - start)
+        .count();
+}
+
+} // namespace
+
 bool Context::begin_frame(FrameTarget& out) {
     const VkDevice device = device_.device();
     if (device == VK_NULL_HANDLE) {
@@ -120,8 +132,10 @@ bool Context::begin_frame(FrameTarget& out) {
     // device is already marked lost and the run is on its way out, so there is
     // nothing to wait for.
     if (in_flight_[slot] != VK_NULL_HANDLE) {
+        const auto fence_wait_start = std::chrono::steady_clock::now();
         const VkResult waited =
             vkWaitForFences(device, 1, &in_flight_[slot], VK_TRUE, UINT64_MAX);
+        frame_gpu_wait_ms_ += waited_ms(fence_wait_start);
         if (waited != VK_SUCCESS) {
             return fail("vkWaitForFences", waited);
         }
@@ -153,6 +167,7 @@ bool Context::begin_frame(FrameTarget& out) {
     // mutex, released before the retry sleep: the presenter slips in between attempts.
     constexpr auto kAcquireBudget = std::chrono::milliseconds(250);
     const auto acquire_deadline = std::chrono::steady_clock::now() + kAcquireBudget;
+    const auto acquire_start = std::chrono::steady_clock::now();
     VkCommandBuffer slot_cmd = command_buffers_[slot];
     VkResult acquired = VK_NOT_READY;
     uint32_t image_index = 0;
@@ -173,6 +188,9 @@ bool Context::begin_frame(FrameTarget& out) {
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(4));
     }
+    // However long the acquire took is however long the host waited on the
+    // present/GPU side; a fast acquire adds ~0.
+    frame_gpu_wait_ms_ += waited_ms(acquire_start);
     if (acquired == VK_TIMEOUT || acquired == VK_NOT_READY) {
         static bool told = false;
         if (!told) {
@@ -374,8 +392,10 @@ bool Context::end_frame() {
     // The present itself runs on the presenter's thread; its VkResult is picked
     // up by the next begin_frame. `post` blocks only if the presenter falls
     // kMaxPending requests behind, which is the backpressure the per-slot
-    // semaphores need.
+    // semaphores need -- GPU/present bound, so it joins the wait ledger.
+    const auto post_start = std::chrono::steady_clock::now();
     presenter_.post(targets_.swapchain(), present_done, current_image_);
+    frame_gpu_wait_ms_ += waited_ms(post_start);
 
     targets_.note_capture_ready(captured);
     const auto now = std::chrono::steady_clock::now();

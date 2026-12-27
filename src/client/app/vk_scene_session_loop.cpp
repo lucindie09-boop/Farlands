@@ -27,6 +27,7 @@
 
 #include "ui/boot_phase.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -424,7 +425,7 @@ void GameSession::draw() {
     const int32_t entities = mobs.alive_count() + drops.count();
     detail::feed_debug(resources->passes.hud(), camera, context,
                        streamed ? streamed->render_distance() * 2 + 1 : 0, frame.delta_ms,
-                       frame.gpu_ms, cpu_ms_, entities, streamed.get(),
+                       frame.gpu_ms, cpu_ms_, gpu_wait_ms_, entities, streamed.get(),
                        env->cycle().get_time());
     detail::feed_pages(resources->passes.hud(), mobs, camera, frame.delta_ms, frame.gpu_ms,
                        drawn, streamed.get(), now, *env,
@@ -455,12 +456,29 @@ void GameSession::draw() {
         detail::print_stats("1s:", second, bounds, false, context);
         second = FrameStats{};
         if (streamed) streamed->print_perf_window();
+        if (cpu_window_frames_ > 0) {
+            std::printf("[v1] cpu-work 1s: %.2f ms avg over %u frames\n",
+                        cpu_window_ms_ / static_cast<double>(cpu_window_frames_),
+                        cpu_window_frames_);
+            cpu_window_ms_ = 0.0;
+            cpu_window_frames_ = 0;
+        }
     }
     // The frame's CPU wall so far: update()'s start to here, before the pace
-    // sleep. `frame.delta_ms` is the previous iteration's whole wall, so the
-    // two readouts differ by exactly the limiter's share.
-    cpu_ms_ = std::chrono::duration<double, std::milli>(
-                  std::chrono::steady_clock::now() - cpu_start_).count();
+    // sleep, MINUS the time the host spent blocked on the GPU or the present
+    // (the slot-fence wait, acquire retries, presenter backpressure --
+    // `Context::frame_gpu_wait_ms`). That wait is the GPU's busy time seen from
+    // the host: leaving it in made "CPU time" plus "GPU time" read ~1.8x the
+    // frame on a GPU-bound run. `frame.delta_ms` is the previous iteration's
+    // whole wall, so the readouts still differ by the limiter's share.
+    const double cpu_wall_ms = std::chrono::duration<double, std::milli>(
+                                   std::chrono::steady_clock::now() - cpu_start_)
+                                   .count();
+    const double gpu_wait_ms = context->take_frame_gpu_wait_ms();
+    cpu_ms_ = std::max(0.0, cpu_wall_ms - gpu_wait_ms);
+    gpu_wait_ms_ = gpu_wait_ms;
+    cpu_window_ms_ += cpu_ms_;
+    ++cpu_window_frames_;
     frame_gpu_ms_ = frame.gpu_ms;
     if (flight->finished ||
         (options->frames > 0 && static_cast<int32_t>(total.frames) >= options->frames)) {

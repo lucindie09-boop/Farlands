@@ -44,8 +44,17 @@ public:
     // The most slab buffers the shader's `slabs[]` array can name. At 64 MiB a
     // slab this bounds resident geometry at 16 GiB -- far past anything the
     // streamed worlds here build. The shader's array is declared with the same
-    // number; the two must move together.
+    // number as its MAXIMUM; the device may bind fewer -- `slab_capacity()` is
+    // the count this device's descriptor limits actually allow, and the two
+    // limits are why the shader bound is not a promise.
     static constexpr uint32_t kSlabCapacity = 256;
+    // How many slab descriptors this device's set layout, pool and writes
+    // actually use: kSlabCapacity clamped to what
+    // maxPerStageDescriptorStorageBuffers and maxDescriptorSetStorageBuffers
+    // leave after binding 0's one buffer. Vulkan guarantees only 4 and 8
+    // respectively, so a device that cannot name 256 slabs gets a smaller --
+    // still correct -- array; draws never reference a slab past slab_count_.
+    [[nodiscard]] uint32_t slab_capacity() const { return slab_capacity_; }
     // The shader's `struct PullDraw` is 64 bytes (the origin vec4, four absolute
     // stream word-offsets, a uvec4 of slab/index/size, and padding); the C++
     // side writes the same layout, so the stride is spelled once here.
@@ -98,7 +107,7 @@ public:
     // params buffer -- a valid STORAGE_BUFFER a stray index can safely read.
     // The list is remembered so the other slot's sets get the same write the
     // next time they are bound (`params_set`). Called by the device only when
-    // the slab set changes; `count` must not exceed kSlabCapacity.
+    // the slab set changes; `count` must not exceed slab_capacity().
     void sync_slabs(const VkBuffer* slabs, uint32_t count);
 
 private:
@@ -118,8 +127,10 @@ private:
     void* mapped_[Context::kFrameSlots] = {nullptr, nullptr};
     // The last `sync_slabs` list, kept so a slot whose sets missed that call
     // can be rewritten lazily at bind time. `slab_dirty_` marks the slots whose
-    // binding 1 does not name this list yet.
+    // binding 1 does not name this list yet. `slab_buffers_` is sized for the
+    // shader's maximum; only `slab_capacity_` entries are ever live.
     VkBuffer slab_buffers_[kSlabCapacity] = {};
+    uint32_t slab_capacity_ = 0;
     uint32_t slab_count_ = 0;
     bool slabs_valid_ = false;
     bool slab_dirty_[Context::kFrameSlots] = {true, true};

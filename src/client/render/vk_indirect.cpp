@@ -10,6 +10,7 @@
 
 #include "src/client/render/vk_context.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdio>
 
@@ -52,6 +53,39 @@ bool IndirectParams::create(Context& context) {
     context_ = &context;
     const VkDevice device = context.device();
 
+    // The slab array is kSlabCapacity STORAGE_BUFFER descriptors in one set,
+    // all visible to the vertex stage -- and Vulkan only guarantees 4 per
+    // stage and 8 per set. A device under the shader's maximum gets a smaller
+    // array instead of a failed create; binding 0's single buffer comes out
+    // of the same two budgets. The shader still declares the maximum: draws
+    // only ever index slabs below the synced count, so the unbound tail is
+    // unreachable rather than incorrect.
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(context.physical_device(), &properties);
+    const VkPhysicalDeviceLimits& limits = properties.limits;
+    uint32_t stage_room = limits.maxPerStageDescriptorStorageBuffers;
+    uint32_t set_room = limits.maxDescriptorSetStorageBuffers;
+    slab_capacity_ = kSlabCapacity;
+    if (stage_room > 0) {
+        slab_capacity_ = std::min(slab_capacity_, stage_room - 1u);
+    }
+    if (set_room > 0) {
+        slab_capacity_ = std::min(slab_capacity_, set_room - 1u);
+    }
+    if (slab_capacity_ == 0) {
+        std::fprintf(stderr,
+                     "vulkan_v1: the device allows no slab storage buffers "
+                     "(per-stage %u, per-set %u)\n",
+                     limits.maxPerStageDescriptorStorageBuffers,
+                     limits.maxDescriptorSetStorageBuffers);
+        return false;
+    }
+    if (slab_capacity_ < kSlabCapacity) {
+        std::fprintf(stderr,
+                     "vulkan_v1: slab capacity clamped to %u by descriptor limits\n",
+                     slab_capacity_);
+    }
+
     // Set 2: binding 0 is the per-draw parameter block and binding 1 is the
     // slab array the vertex stage indexes by each draw's slab id. Both are read
     // by the vertex stage only -- the fragment stage never learns which draw a
@@ -63,7 +97,7 @@ bool IndirectParams::create(Context& context) {
     bindings[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
     bindings[1].binding = 1;
     bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    bindings[1].descriptorCount = kSlabCapacity;
+    bindings[1].descriptorCount = slab_capacity_;
     bindings[1].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
     VkDescriptorSetLayoutCreateInfo layout_info{};
     layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -81,7 +115,8 @@ bool IndirectParams::create(Context& context) {
     sizes[0].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     sizes[0].descriptorCount = kPassCount * Context::kFrameSlots;
     sizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    sizes[1].descriptorCount = kPassCount * Context::kFrameSlots * kSlabCapacity;
+    sizes[1].descriptorCount =
+        kPassCount * Context::kFrameSlots * slab_capacity_;
     VkDescriptorPoolCreateInfo pool_info{};
     pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     pool_info.maxSets = kPassCount * Context::kFrameSlots;
@@ -167,7 +202,7 @@ bool IndirectParams::create(Context& context) {
 }
 
 void IndirectParams::sync_slabs(const VkBuffer* slabs, uint32_t count) {
-    if (context_ == nullptr || slabs == nullptr || count > kSlabCapacity) {
+    if (context_ == nullptr || slabs == nullptr || count > slab_capacity_) {
         return;
     }
     for (uint32_t i = 0; i < count; ++i) {
@@ -192,7 +227,7 @@ void IndirectParams::write_slot_slabs(uint32_t slot) {
     }
     const VkDevice device = context_->device();
     VkDescriptorBufferInfo infos[kSlabCapacity]{};
-    for (uint32_t i = 0; i < kSlabCapacity; ++i) {
+    for (uint32_t i = 0; i < slab_capacity_; ++i) {
         infos[i].buffer = i < slab_count_ ? slab_buffers_[i] : buffer_[slot];
         infos[i].offset = 0;
         infos[i].range = VK_WHOLE_SIZE;
@@ -202,7 +237,7 @@ void IndirectParams::write_slot_slabs(uint32_t slot) {
         writes[pass].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[pass].dstSet = sets_[slot][pass];
         writes[pass].dstBinding = 1;
-        writes[pass].descriptorCount = kSlabCapacity;
+        writes[pass].descriptorCount = slab_capacity_;
         writes[pass].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
         writes[pass].pBufferInfo = infos;
     }

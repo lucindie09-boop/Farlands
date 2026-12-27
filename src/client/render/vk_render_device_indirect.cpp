@@ -38,13 +38,18 @@ void VulkanRenderDevice::sync_indirect_slabs() {
     if (indirect_ == nullptr || indirect_slabs_synced_ == slab_serial_) {
         return;
     }
-    if (slabs_.size() > IndirectParams::kSlabCapacity) {
-        // Past the shader's array the extra slabs' surfaces cannot be named;
+    // The shader's array is declared at kSlabCapacity but this device may bind
+    // fewer (`slab_capacity`); both the sync count and the per-surface check
+    // below must use the bound, or a draw would name a slab the set does not
+    // have and a sync over it would be refused wholesale.
+    const uint32_t slab_capacity = indirect_->slab_capacity();
+    if (slabs_.size() > slab_capacity) {
+        // Past the slab array the extra slabs' surfaces cannot be named;
         // they are skipped by `indirect_append` below rather than misdrawn.
         std::fprintf(stderr,
                      "vulkan_v1: %zu slabs exceed the indirect array's %u; surfaces in "
                      "the overflow are not drawn\n",
-                     slabs_.size(), IndirectParams::kSlabCapacity);
+                     slabs_.size(), slab_capacity);
     }
     std::vector<VkBuffer> buffers;
     buffers.reserve(slabs_.size());
@@ -52,7 +57,7 @@ void VulkanRenderDevice::sync_indirect_slabs() {
         buffers.push_back(slab.buffer);
     }
     const uint32_t count = static_cast<uint32_t>(
-        std::min<size_t>(buffers.size(), IndirectParams::kSlabCapacity));
+        std::min<size_t>(buffers.size(), slab_capacity));
     indirect_->sync_slabs(buffers.data(), count);
     indirect_slabs_synced_ = slab_serial_;
 }
@@ -64,7 +69,7 @@ bool VulkanRenderDevice::indirect_append(uint32_t pass, const DrawableSlot& draw
         return false;
     }
     if (surface.slab >= slabs_.size()
-        || surface.slab >= IndirectParams::kSlabCapacity) {
+        || surface.slab >= indirect_->slab_capacity()) {
         // Past the slab array the surface cannot be named; skipping it is the
         // missing-chunks failure mode, so it is counted, not silent.
         ++scratch.integrity_frame[0];

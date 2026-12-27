@@ -338,13 +338,17 @@ void HizOcclusion::record(Context& context, VkCommandBuffer cmd,
         // sync time -- there is no retargeting a bound set between dispatches.
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline_layout_, 0, 1,
                                 &pyramid_sets_[level], 0, nullptr);
-        const uint32_t mw = pyramid_w_ >> level;
-        const uint32_t mh = pyramid_h_ >> level;
-        const uint32_t dims[4] = {pyramid_w_, pyramid_h_, level, 0};
+        // hiz_mip.comp wants the SOURCE level's dims: the mip chain is
+        // ceil-halved, so `base >> level` would describe a smaller image than
+        // the one being written on odd extents.
+        const uint32_t src_w = hiz_mip_extent(pyramid_w_, level - 1u);
+        const uint32_t src_h = hiz_mip_extent(pyramid_h_, level - 1u);
+        const uint32_t dst_w = hiz_mip_extent(pyramid_w_, level);
+        const uint32_t dst_h = hiz_mip_extent(pyramid_h_, level);
+        const uint32_t dims[4] = {src_w, src_h, level, 0};
         vkCmdPushConstants(cmd, pipeline_layout_, VK_SHADER_STAGE_COMPUTE_BIT, 0,
                            sizeof(dims), dims);
-        vkCmdDispatch(cmd, ((mw == 0 ? 1u : mw) + 7u) / 8u,
-                      ((mh == 0 ? 1u : mh) + 7u) / 8u, 1);
+        vkCmdDispatch(cmd, (dst_w + 7u) / 8u, (dst_h + 7u) / 8u, 1);
     }
     // The test reads every level's product; the last mip's writes need the
     // same ordering the chain's interior got.

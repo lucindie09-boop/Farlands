@@ -264,8 +264,11 @@ bool HizOcclusion::sync_pyramid(Context& context, uint32_t width, uint32_t heigh
     pyramid_h_ = height;
     pyramid_mips_ = 0;
     for (uint32_t m = 0; m < 32; ++m) {
-        const uint32_t mw = width >> m;
-        const uint32_t mh = height >> m;
+        // hiz_mip_extent, not a floor shift: the image's mip sizes are
+        // ceil-halved, and counting levels by `>>` would stop early on an odd
+        // extent and leave the chain's real tail unwritten.
+        const uint32_t mw = hiz_mip_extent(width, m);
+        const uint32_t mh = hiz_mip_extent(height, m);
         if ((mw <= 1 && mh <= 1) || m == 31) {
             pyramid_mips_ = m + 1;
             break;

@@ -254,15 +254,20 @@ bool VulkanRenderDevice::flush_uploads() {
                             regions.data());
         }
         // The barrier the per-surface version was missing. A fence orders the transfer
-        // against the HOST; it does not make the writes visible to the vertex fetch in a
-        // later submission. One global memory barrier covers every buffer in the batch.
+        // against the HOST; it does not make the writes visible to the readers in a
+        // later submission. One global memory barrier covers every buffer in the
+        // batch. The slab buffers feed the pull vertex fetch, which reads them as
+        // STORAGE_BUFFERs in the vertex shader -- vertex input alone would leave
+        // those reads unordered (fine on some drivers, garbage on others).
         VkMemoryBarrier barrier{};
         barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
         barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        barrier.dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_INDEX_READ_BIT;
+        barrier.dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_INDEX_READ_BIT
+                              | VK_ACCESS_SHADER_READ_BIT;
         vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                             VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, 0, 1, &barrier, 0, nullptr,
-                             0, nullptr);
+                             VK_PIPELINE_STAGE_VERTEX_INPUT_BIT
+                                 | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT,
+                             0, 1, &barrier, 0, nullptr, 0, nullptr);
         ok = vkEndCommandBuffer(cmd) == VK_SUCCESS;
     }
 

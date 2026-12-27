@@ -32,6 +32,15 @@ class Context;
 
 namespace detail {
 
+// The pixel size of pyramid level `level` of a `base`-wide image. Vulkan sizes
+// a mip chain by ceil-halving (5 -> 3 -> 2 -> 1), which is NOT `base >> level`
+// once a level goes odd: the floor shift drops the edge row/column, and a
+// dropped texel can hold the farthest depth -- the one value that keeps a box
+// visible. ((base - 1) >> level) + 1 is ceil(base / 2^level) for base >= 1.
+[[nodiscard]] inline uint32_t hiz_mip_extent(uint32_t base, uint32_t level) {
+    return base == 0 ? 0u : ((base - 1u) >> level) + 1u;
+}
+
 class HizOcclusion {
 public:
     HizOcclusion() = default;

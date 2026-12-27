@@ -21,8 +21,6 @@
 // icon are in the same batch and the same draw.
 // -----------------------------------------------------------------------------
 
-#include "src/client/render/vk_allocator.hpp"
-#include "src/client/render/vk_context.hpp"
 #include "src/client/ui/vk_ui_font.hpp"
 #include "src/client/ui/vk_ui_image.hpp"
 
@@ -38,6 +36,13 @@ namespace vk1 {
 class Context;
 
 namespace detail {
+
+// The device half of the batcher: pipeline, images, descriptor set and the per-slot vertex
+// buffers, defined in vk_ui_device_internal.hpp (the render layer). `UiRenderer` owns one
+// through `device_`, created by `create` and released by `destroy`; every method that touches
+// it is defined on the render side, so this header -- and every widget built on it -- stays
+// free of render includes.
+struct UiDevice;
 
 // What a quad is painted with.
 enum class UiMode : uint8_t {
@@ -162,7 +167,7 @@ public:
     void draw(VkCommandBuffer cmd, VkDescriptorSet block_set);
 
     [[nodiscard]] uint32_t quad_count() const { return quad_count_; }
-    [[nodiscard]] VkDescriptorSet descriptor_set() const { return set_; }
+    [[nodiscard]] VkDescriptorSet descriptor_set() const;
     [[nodiscard]] bool font_ready() const { return font_.valid; }
     [[nodiscard]] const FontAtlas& font() const { return font_; }
     // The two nine-slice images of the gui atlas: the settings panel (`effect_background.png`) and
@@ -214,27 +219,6 @@ private:
     // shape that `add_solid_quad_colours` hands in.
     void push_colour_quad(const float (&corners)[4][2], const UiColour (&colours)[4]);
 
-    Context* context_ = nullptr;
-    VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
-    VkDescriptorPool pool_ = VK_NULL_HANDLE;
-    VkDescriptorSet set_ = VK_NULL_HANDLE;
-    VkSampler sampler_ = VK_NULL_HANDLE;
-    // The font's own sampler: linear, because a line of text is drawn at sizes the fixed raster
-    // is not (see `vk_ui_device.cpp`).
-    VkSampler font_sampler_ = VK_NULL_HANDLE;
-    VkImageView gui_view_ = VK_NULL_HANDLE;
-    VkImage gui_image_ = VK_NULL_HANDLE;
-    VmaAllocation gui_allocation_ = VK_NULL_HANDLE;
-    VkImageView font_view_ = VK_NULL_HANDLE;
-    VkImage font_image_ = VK_NULL_HANDLE;
-    VmaAllocation font_allocation_ = VK_NULL_HANDLE;
-    VkImageView panel_view_ = VK_NULL_HANDLE;
-    // The colour wheel: generated once at create() from ui/colour_wheel.hpp's own math,
-    // sampled linearly because a hue ramp wants the blend a NEAREST tap would band.
-    VkSampler wheel_sampler_ = VK_NULL_HANDLE;
-    VkImageView wheel_view_ = VK_NULL_HANDLE;
-    VkImage wheel_image_ = VK_NULL_HANDLE;
-    VmaAllocation wheel_allocation_ = VK_NULL_HANDLE;
     // The atlas's own sprites: the hearts (empty, half, full) and the bubble, in atlas units.
     GuiSprite hotbar_;
     std::array<GuiSprite, 3> heart_{};
@@ -257,15 +241,8 @@ private:
     GuiSprite art_out_hover_;
     GuiSprite art_card_button_;
     GuiSprite art_close_button_;
-    VkImage panel_image_ = VK_NULL_HANDLE;
-    VmaAllocation panel_allocation_ = VK_NULL_HANDLE;
-    VkPipelineLayout layout_ = VK_NULL_HANDLE;
-    VkPipeline pipeline_ = VK_NULL_HANDLE;
-    // One vertex buffer a frame slot: the batch is host-written every frame, and a
-    // slot's previous use is fenced two frames back (vk_context.hpp's `frame_slot`).
-    VkBuffer vertex_buffer_[Context::kFrameSlots] = {};
-    VmaAllocation vertex_allocation_[Context::kFrameSlots] = {};
-    void* mapped_[Context::kFrameSlots] = {};
+    // The device half, owned and defined by the render layer's vk_ui_device*.cpp files.
+    UiDevice* device_ = nullptr;
     uint32_t capacity_ = 0;  // quads
     std::vector<UiVertex> vertices_;
     uint32_t quad_count_ = 0;
@@ -282,7 +259,7 @@ private:
 };
 
 // The interface atlas: one PNG on disk, decoded with the same reader the block art
-// uses (`decode_image_rgba8`, src/client/render/vk_texture_sources.hpp).
+// uses (`decode_image_rgba8`, src/client/base/vk_texture_sources.hpp).
 [[nodiscard]] bool load_ui_image(const char* path, UiImage& out);
 
 } // namespace detail

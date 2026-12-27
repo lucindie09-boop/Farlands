@@ -20,7 +20,7 @@
 // -----------------------------------------------------------------------------
 
 #include "core/look.hpp"
-#include "src/client/platform/vk_window.hpp"
+#include "src/client/base/vk_window.hpp"
 
 namespace vk1 {
 

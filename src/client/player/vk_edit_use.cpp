@@ -11,7 +11,7 @@
 #include "core/item_use.hpp"
 #include "core/mob_loop.hpp"
 #include "core/mining_progress.hpp"
-#include "src/client/player/vk_actions.hpp"
+#include "src/client/base/vk_actions.hpp"
 #include "src/client/makers/vk_block_tools.hpp"
 #include "src/client/mobs/vk_dummy.hpp"
 #include "src/client/mobs/vk_mobs.hpp"

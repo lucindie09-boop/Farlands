@@ -6,9 +6,9 @@
 
 #include "core/platform.hpp"
 #include "schematic/mc_palette.hpp"
-#include "src/client/render/vk_blocks.hpp"
+#include "core/block_table.hpp"
 #include "src/client/player/vk_edit.hpp"
-#include "src/client/platform/vk_options.hpp"
+#include "src/client/base/vk_options.hpp"
 #include "src/client/render/vk_scene.hpp"
 #include "world/block_editor.hpp"
 
@@ -37,7 +37,7 @@ bool ensure_paste_palette(std::string& error) {
         return false;
     }
     // The registry the table's names resolve against: the game's own definitions.
-    load_block_table();
+    VoxelEngine::load_block_table();
     std::string text;
     if (!farlands::active_platform().read_text("res://data/minecraft_blocks.json", text)) {
         g_palette_error = "cannot read data/minecraft_blocks.json (no translation table)";

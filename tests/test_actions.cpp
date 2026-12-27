@@ -8,7 +8,7 @@
 
 #include "doctest.h"
 
-#include "src/client/player/vk_actions.hpp"
+#include "src/client/base/vk_actions.hpp"
 
 #include <string>
 

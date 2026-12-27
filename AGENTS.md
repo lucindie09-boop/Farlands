@@ -54,10 +54,12 @@ record; the summary is a claim.
 
 ### Gates and builds
 - **Seven gates run in CI on every push**: `sizecheck`, `funcsize`, `portability`,
-  `enginefree`, `rescheck` and `docscheck` (`cmake --build --preset debug --target gates`
-  runs these six together -- do it before a batch's commit), and
+  `enginefree`, `rescheck`, `docscheck` and `clientlayers` (`cmake --build --preset debug --target gates`
+  runs these seven together -- do it before a batch's commit), and
   clang-tidy, which only CI runs: a finding it reports there is the one to fix. They are text
-  checks; none of them compiles anything. Run one gate with
+  checks; none of them compiles anything. `clientlayers` holds `src/client`'s include
+  direction: app -> render -> ui -> base -> core, with makers/mobs/player/platform/probes
+  on top ([docs/client-layers-plan.md](docs/client-layers-plan.md)). Run one gate with
   `cmake --build --preset debug --target <gate>`. `python tools/check_docs.py --fix` rewrites
   the counts a file-adding change invalidates -- never hand-edit a count.
 - **What stays local on every change**: the build, the test suite, and the probes (CI cannot run

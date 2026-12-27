@@ -5,8 +5,8 @@
 
 #include "src/client/probes/probes.hpp"
 
-#include "src/client/render/vk_blocks.hpp"
-#include "src/client/ui/vk_hud.hpp"
+#include "core/block_table.hpp"
+#include "src/client/app/vk_hud.hpp"
 
 #include "core/block_types.hpp"
 #include "ui/inventory_layout.hpp"
@@ -39,7 +39,7 @@ namespace layout = farlands::ui::inventory_layout;
 int run_shift_demo() {
     // The block table first: a stack's name comes out of the registry, and it is empty
     // until the table is read.
-    load_block_table();
+    VoxelEngine::load_block_table();
     VoxelEngine::Inventory inventory;
     Hud::seed(inventory);
     int32_t held_block = VoxelEngine::BlockIDs::STONE;

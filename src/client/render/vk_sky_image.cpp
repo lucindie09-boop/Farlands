@@ -6,7 +6,7 @@
 #include "src/client/render/vk_sky_image.hpp"
 
 #include "src/client/render/vk_context.hpp"
-#include "src/client/render/vk_texture_sources.hpp"
+#include "src/client/base/vk_texture_sources.hpp"
 
 #include <cstdio>
 #include <cstring>

@@ -117,6 +117,7 @@ set(FARLANDS_CORE_SOURCES
     "src/worldgen/vegetation_config.cpp"
     "src/worldgen/vegetation_generator.cpp"
     "src/core/block_types.cpp"
+    "src/core/block_table.cpp"
     "src/core/item_body_shape.cpp"
     "src/core/item_drop_life.cpp"
     "src/world/block_placement.cpp"
@@ -468,10 +469,18 @@ if(FARLANDS_BUILD_CLIENT)
         endif()
         add_custom_target(vk_shaders ALL DEPENDS ${_shader_outputs})
 
+        # The client is layered: base (shared types and seams) <- ui (widgets and the
+        # batch API) <- render (device passes) <- the rest (app orchestration, makers,
+        # mobs, player, platform). Each lib links only the one below it, so a symbol can
+        # never point up the stack; tools/check_client_layers.py keeps the includes to
+        # the same shape. docs/client-layers-plan.md has the reasoning.
+        file(GLOB_RECURSE _client_base CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/client/base/*.cpp")
+        file(GLOB_RECURSE _client_ui CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/client/ui/*.cpp")
+        file(GLOB_RECURSE _client_render CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/client/render/*.cpp")
         file(GLOB_RECURSE _client_all CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/client/*.cpp")
         set(_client_sources "")
         foreach(_src ${_client_all})
-            if(_src MATCHES "/src/client/probes/" OR
+            if(_src MATCHES "/src/client/(base|ui|render|probes)/" OR
                _src MATCHES "/src/client/platform/main\\.cpp$")
                 continue()
             endif()
@@ -499,6 +508,25 @@ if(FARLANDS_BUILD_CLIENT)
                 list(APPEND _world_extra "${_w}")
             endif()
         endforeach()
+        foreach(_layer base ui render)
+            if(_layer STREQUAL "base")
+                set(_layer_sources ${_client_base})
+            elseif(_layer STREQUAL "ui")
+                set(_layer_sources ${_client_ui})
+            else()
+                set(_layer_sources ${_client_render})
+            endif()
+            add_library(farlands_client_${_layer} STATIC ${_layer_sources})
+            farlands_enable_warnings(farlands_client_${_layer})
+            target_include_directories(farlands_client_${_layer} PUBLIC
+                "${CMAKE_SOURCE_DIR}"
+                "${CMAKE_SOURCE_DIR}/src"
+            )
+            target_include_directories(farlands_client_${_layer} SYSTEM PUBLIC
+                "${VULKAN_INCLUDE_DIR}"
+                "${VMA_INCLUDE_DIR}"
+            )
+        endforeach()
         add_library(farlands_client STATIC ${_client_sources} ${_world_extra})
         farlands_enable_warnings(farlands_client)
         target_include_directories(farlands_client PUBLIC
@@ -509,11 +537,14 @@ if(FARLANDS_BUILD_CLIENT)
             "${VULKAN_INCLUDE_DIR}"
             "${VMA_INCLUDE_DIR}"
         )
-        target_link_libraries(farlands_client PUBLIC glfw farlands_core)
+        target_link_libraries(farlands_client_base PUBLIC farlands_core)
+        target_link_libraries(farlands_client_ui PUBLIC farlands_client_base)
+        target_link_libraries(farlands_client_render PUBLIC farlands_client_ui)
+        target_link_libraries(farlands_client PUBLIC farlands_client_render glfw farlands_core)
         if(_window_libs)
             target_link_libraries(farlands_client PUBLIC ${_window_libs})
         endif()
-        add_dependencies(farlands_client vk_shaders)
+        add_dependencies(farlands_client_render vk_shaders)
 
         add_executable(vulkan_v1 src/client/platform/main.cpp)
         farlands_enable_warnings(vulkan_v1)
@@ -535,7 +566,7 @@ endif()
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
-    foreach(_gate sizecheck funcsize portability enginefree rescheck docscheck reflow)
+    foreach(_gate sizecheck funcsize portability enginefree rescheck docscheck reflow clientlayers)
         if(_gate STREQUAL "sizecheck")
             set(_script check_file_sizes.py)
         elseif(_gate STREQUAL "funcsize")
@@ -548,6 +579,8 @@ if(Python3_Interpreter_FOUND)
             set(_script check_res_paths.py)
         elseif(_gate STREQUAL "docscheck")
             set(_script check_docs.py)
+        elseif(_gate STREQUAL "clientlayers")
+            set(_script check_client_layers.py)
         else()
             set(_script reflow_docs.py)
         endif()
@@ -557,7 +590,7 @@ if(Python3_Interpreter_FOUND)
             VERBATIM)
     endforeach()
     add_custom_target(gates)
-    add_dependencies(gates sizecheck funcsize portability enginefree rescheck docscheck)
+    add_dependencies(gates sizecheck funcsize portability enginefree rescheck docscheck clientlayers)
 endif()
 
 if(FARLANDS_BUILD_FUZZ)

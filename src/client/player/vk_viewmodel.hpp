@@ -15,7 +15,7 @@
 // (`data/items.json`'s pose names, whose Z term is what tells ITEM, ITEM2 and ITEM3 apart), the
 // F12 pose adjuster's live values, and an arm colour a caller can set from the skin.
 // An item is an extruded sprite from the item layers of the same texture array
-// (`src/client/ui/vk_item_art.*`); a block is still its own collision boxes.
+// (`src/client/base/vk_item_art.*`); a block is still its own collision boxes.
 // -----------------------------------------------------------------------------
 
 #include "core/inventory.hpp"

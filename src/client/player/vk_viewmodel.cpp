@@ -6,7 +6,7 @@
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"
 #include "core/viewmodel_math.hpp"
-#include "src/client/ui/vk_item_art.hpp"
+#include "src/client/base/vk_item_art.hpp"
 #include "src/client/render/vk_context.hpp"
 
 #include <algorithm>

@@ -7,7 +7,7 @@
 #include "pathfinding/path_smoother.hpp"
 #include "pathfinding/pathfinder.hpp"
 #include "render/player_model.hpp"
-#include "src/client/ui/vk_overlay.hpp"
+#include "src/client/render/vk_overlay.hpp"
 #include "src/client/player/vk_pose_tools.hpp"
 
 #include <algorithm>

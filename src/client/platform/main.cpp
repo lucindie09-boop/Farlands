@@ -9,13 +9,13 @@
 // this binary plays the game and runs the in-world diagnostics, and nothing here
 // checks a result and exits.
 
-#include "src/client/render/vk_blocks.hpp"
+#include "core/block_table.hpp"
 #include "src/client/player/vk_edit.hpp"
 #include "src/client/platform/vk_launch_dir.hpp"
 #include "src/client/platform/vk_log_sink.hpp"
-#include "src/client/platform/vk_options.hpp"
+#include "src/client/base/vk_options.hpp"
 #include "src/client/render/vk_scene.hpp"
-#include "src/client/platform/vk_window.hpp"
+#include "src/client/base/vk_window.hpp"
 
 #include <cstdio>
 
@@ -63,7 +63,7 @@ int main(int argc, char** argv) {
     // The block table first, before any window or driver exists: the texture array is
     // built from it and the recipes name its blocks, so both have to read the same
     // table -- the game's data/block_definitions.json.
-    vk1::detail::load_block_table();
+    VoxelEngine::load_block_table();
     // The item table too: a `use` action is the item registry's, and the fill path and the
     // hand both ask it. A missing file is said once and the run goes on without items.
     {

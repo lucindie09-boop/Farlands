@@ -1,7 +1,13 @@
 # Plan: split `src/client` into layered libraries
 
-Status: plan, not started. Written after measuring the real include graph; the
-numbers below are the measurement, not an estimate.
+Status: done. The include graph was re-measured to zero upward edges, the
+libraries are split in `CMakeLists.txt` (`farlands_client_base`,
+`farlands_client_ui`, `farlands_client_render`, `farlands_client`), and
+`tools/check_client_layers.py` is the `clientlayers` gate. Two judgement calls
+differ from the text below: `vk_panel_blur.cpp` went to `app/` not `render/`
+(it includes `vk_hud.hpp`), and `vk_menu_draw.cpp` went to `app/` with it
+(its "not applied in V1" label reads the apply-hook table, which is
+platform/app domain).
 
 ## Goal
 
@@ -41,14 +47,14 @@ include anything above it.
 ## Steps
 
 1. **Move the misplaced data helpers out of `render/`.**
-   - `src/client/render/vk_blocks.hpp` and its .cpp are only `load_block_table()` — a JSON data load, not
+   - `src/core/block_table.hpp` and its .cpp are only `load_block_table()` — a JSON data load, not
      rendering. Move the function to `VoxelEngine` in core (e.g. a new
      core source reading `data/block_shapes.json` then
      `data/block_definitions.json` through `BlockRegistry`, same order, same
      stderr lines). Update ~15 callers (ui chat/hud files, makers, player,
      probes, platform main, render stream/scene_chunks). This kills 5 ui->render
      edges outright.
-   - `src/client/render/vk_texture_sources.hpp` and its .cpp are CPU-side RGBA8 layer data (no Vulkan
+   - `src/client/base/vk_texture_sources.hpp` and its .cpp are CPU-side RGBA8 layer data (no Vulkan
      types). Move it next to the other client-shared code or into a new
      `src/client/base/` dir. Update 7 ui includers + render includers.
 
@@ -60,7 +66,7 @@ include anything above it.
    - the `vk_ui_device` files (`vk_ui_device.cpp`,
      `vk_ui_device_images.cpp`, `vk_ui_device_pipeline.cpp`,
      `vk_ui_device_internal.hpp` — all under `src/client/ui/`)
-   - `src/client/ui/vk_panel_blur.cpp` (takes `vk_post`)
+   - `src/client/app/vk_panel_blur.cpp` (takes `vk_post`)
    - Audit `vk_ui`, `vk_icon_art`, `vk_item_art`, `vk_menu_apply`,
      `vk_crosshair_target`, `vk_hud_shatter`, `vk_launcher` and the `vk_chat`
      files individually (each source and header pair where both exist): move the
@@ -98,7 +104,7 @@ include anything above it.
 
 ## Traps
 
-- Includes are full paths from `src/` (`#include "src/client/ui/vk_hud.hpp"`),
+- Includes are full paths from `src/` (`#include "src/client/app/vk_hud.hpp"`),
   so moving a file means updating every includer — do it with a scripted pass
   and let the build find the stragglers.
 - `vk_scene_session_loop.hpp` and friends include many ui headers; the top lib

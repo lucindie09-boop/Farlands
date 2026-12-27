@@ -8,8 +8,8 @@
 #include "src/client/makers/vk_block_maker_internal.hpp"
 
 #include "src/client/makers/vk_maker_rows.hpp"
-#include "src/client/render/vk_texture_sources.hpp"
-#include "src/client/platform/vk_window.hpp"
+#include "src/client/base/vk_texture_sources.hpp"
+#include "src/client/base/vk_window.hpp"
 
 #include <algorithm>
 #include <cstdio>

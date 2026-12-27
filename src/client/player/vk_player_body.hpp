@@ -26,7 +26,7 @@
 #include "core/item_pose_table.hpp"
 #include "core/skin_manager.hpp"
 #include "core/viewmodel_math.hpp"
-#include "src/client/ui/vk_overlay.hpp"
+#include "src/client/render/vk_overlay.hpp"
 #include "src/client/player/vk_player_body_motion.hpp"
 
 #include <array>

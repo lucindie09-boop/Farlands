@@ -7,7 +7,7 @@
 #include "core/chunk_coords.hpp"
 #include "mesh/mesh_builder.hpp"
 #include "mesh/mesh_content_hash.hpp"
-#include "src/client/render/vk_blocks.hpp"
+#include "core/block_table.hpp"
 
 #include <cstdio>
 
@@ -63,7 +63,7 @@ Built build_once(const VoxelEngine::ChunkData& chunk, bool greedy) {
 } // namespace
 
 int run_seam_probe() {
-    if (!load_block_table()) {
+    if (!VoxelEngine::load_block_table()) {
         std::printf("[v1] seam: data/block_definitions.json not read, nothing to build\n");
         std::fflush(stdout);
         return 2;

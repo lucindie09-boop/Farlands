@@ -3,7 +3,7 @@
 #include "core/block_types.hpp"
 #include "engine/body_yaw.hpp"
 #include "render/player_model.hpp"
-#include "src/client/ui/vk_item_art.hpp"
+#include "src/client/base/vk_item_art.hpp"
 #include "src/client/mobs/vk_mobs_shade.hpp"
 #include "src/client/makers/vk_skin_pass.hpp"
 #include "render/player_animation.hpp"

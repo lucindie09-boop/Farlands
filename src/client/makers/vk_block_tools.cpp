@@ -10,7 +10,7 @@
 #include "render/block_icon_math.hpp"
 #include "render/wand_ghost.hpp"
 #include "src/client/render/vk_ghost.hpp"
-#include "src/client/ui/vk_overlay.hpp"
+#include "src/client/render/vk_overlay.hpp"
 #include "src/client/player/vk_paste.hpp"
 
 #include <cmath>

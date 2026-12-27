@@ -7,7 +7,7 @@
 #include "core/platform.hpp"
 #include "render/liquid_animation.hpp"
 #include "render/liquid_texture.hpp"
-#include "src/client/platform/vk_platform.hpp"
+#include "src/client/base/vk_platform.hpp"
 
 #include <cstdint>
 #include <cstdio>

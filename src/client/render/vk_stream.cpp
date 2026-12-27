@@ -9,8 +9,8 @@
 
 #include "src/client/render/vk_stream.hpp"
 
-#include "src/client/render/vk_blocks.hpp"
-#include "src/client/platform/vk_platform.hpp"
+#include "core/block_table.hpp"
+#include "src/client/base/vk_platform.hpp"
 #include "src/client/render/vk_render_device.hpp"
 
 #include "core/base_types.hpp"
@@ -45,7 +45,7 @@ bool StreamedWorld::attach(VoxelEngine::WorldSession& world, VulkanRenderDevice&
     // V1 has no .pck to read data/block_definitions.json from, and the world code
     // needs a registry before it can generate anything. The session builds its fluid
     // states out of whatever table this leaves loaded.
-    load_block_table();
+    VoxelEngine::load_block_table();
     owned_.reset();
     session_ = &world;
     device_ = &device;

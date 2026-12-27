@@ -12,7 +12,7 @@
 #include "src/client/makers/vk_maker_rows.hpp"
 #include "src/client/makers/vk_png_write.hpp"
 #include "src/client/makers/vk_skin.hpp"
-#include "src/client/platform/vk_window.hpp"
+#include "src/client/base/vk_window.hpp"
 
 #include <algorithm>
 #include <cstdio>

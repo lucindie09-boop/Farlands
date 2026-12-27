@@ -5,7 +5,7 @@
 #include "src/client/ui/vk_chat.hpp"
 
 #include "core/item_registry.hpp"
-#include "src/client/render/vk_blocks.hpp"
+#include "core/block_table.hpp"
 #include "src/client/ui/vk_chat_world.hpp"
 
 #include "ui/chat_command.hpp"
@@ -69,7 +69,7 @@ void ChatBox::run_command(const std::string& line, VoxelEngine::Inventory& inven
             say("Inventory cleared.", ChatMessage::Kind::kSuccess);
             return;
         case command::Kind::kGive: {
-            load_block_table();
+            VoxelEngine::load_block_table();
             const VoxelEngine::BlockRegistry& blocks = VoxelEngine::BlockRegistry::get_instance();
             VoxelEngine::BlockID block = blocks.get_block_id_by_name(asked.block.c_str());
             // An ITEM name (a tool, a bucket) is not a block: the game's name table is both, so a

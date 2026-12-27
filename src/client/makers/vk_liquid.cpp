@@ -5,7 +5,7 @@
 #include "core/bucket_fill.hpp"
 #include "core/inventory.hpp"
 #include "core/item_registry.hpp"
-#include "src/client/render/vk_blocks.hpp"
+#include "core/block_table.hpp"
 #include "src/client/player/vk_edit.hpp"
 #include "src/client/render/vk_scene.hpp"
 #include "world/block_editor.hpp"
@@ -17,7 +17,7 @@ namespace detail {
 
 bool run_fill_demo(VoxelEngine::BlockEditor& editor, const Camera& camera,
                    VoxelEngine::Inventory& inventory) {
-    load_block_table();
+    VoxelEngine::load_block_table();
     const AimResult aim = aim_at_blocks(editor, camera, kReach);
     if (!aim.hit) {
         std::printf("[v1] fill demo: no block under the crosshair\n");

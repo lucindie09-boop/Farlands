@@ -1,6 +1,6 @@
 // The command line, in one place. See vk_options.hpp for why it is its own file.
 
-#include "src/client/platform/vk_options.hpp"
+#include "src/client/base/vk_options.hpp"
 
 #include "src/client/render/vk_far_hole_pass.hpp"
 

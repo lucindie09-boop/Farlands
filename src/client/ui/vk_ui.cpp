@@ -3,15 +3,13 @@
 
 #include "src/client/ui/vk_ui.hpp"
 
-#include "src/client/render/vk_context.hpp"
-#include "src/client/render/vk_texture_sources.hpp"
+#include "src/client/base/vk_texture_sources.hpp"
 
 #include "ui/inventory_effects.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <string>
 
 namespace vk1 {
@@ -407,30 +405,9 @@ void UiRenderer::begin(VkExtent2D extent) {
     extent_height_ = static_cast<float>(extent.height);
 }
 
-void UiRenderer::draw(VkCommandBuffer cmd, VkDescriptorSet block_set) {
-    if (pipeline_ == VK_NULL_HANDLE || quad_count_ == 0 || context_ == nullptr) {
-        return;
-    }
-    // Inside the frame window, so `frame_slot()` names the slot this frame owns.
-    const uint32_t slot = context_->frame_slot();
-    if (mapped_[slot] == nullptr) {
-        return;
-    }
-    const std::size_t bytes = vertices_.size() * sizeof(UiVertex);
-    std::memcpy(mapped_[slot], vertices_.data(), bytes);
-
-    const VkDescriptorSet sets[2] = {block_set, set_};
-    const VkDeviceSize offset = 0;
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 2, sets, 0,
-                            nullptr);
-    vkCmdBindVertexBuffers(cmd, 0, 1, vertex_buffer_ + slot, &offset);
-    const float screen[4] = {extent_width_, extent_height_, 0.0f, 0.0f};
-    vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0,
-                       static_cast<uint32_t>(sizeof(screen)), screen);
-    vkCmdDraw(cmd, static_cast<uint32_t>(vertices_.size()), 1, 0, 0);
-}
-
+// `draw` is the batch's one device call and lives with the device half in
+// render/vk_ui_device.cpp: the batch itself never names a Vulkan object beyond the
+// command buffer and descriptor set it is handed.
 
 } // namespace detail
 } // namespace vk1

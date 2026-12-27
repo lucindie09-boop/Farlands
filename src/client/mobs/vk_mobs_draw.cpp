@@ -21,7 +21,7 @@
 #include "src/client/mobs/vk_mobs_pose.hpp"
 #include "src/client/mobs/vk_mobs_shade.hpp"
 #include "src/client/mobs/vk_mobs_skin.hpp"
-#include "src/client/ui/vk_overlay.hpp"
+#include "src/client/render/vk_overlay.hpp"
 #include "src/client/makers/vk_skin_pass.hpp"
 
 #include <algorithm>

@@ -2,7 +2,7 @@
 
 #include "src/client/mobs/vk_dummy.hpp"
 
-#include "src/client/ui/vk_overlay.hpp"
+#include "src/client/render/vk_overlay.hpp"
 
 #include "render/player_model.hpp"
 

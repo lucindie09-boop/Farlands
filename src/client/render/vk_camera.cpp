@@ -11,8 +11,8 @@
 #include "core/look.hpp"
 #include "render/camera_jitter.hpp"
 #include "src/client/render/vk_post.hpp"
-#include "src/client/player/vk_actions.hpp"
-#include "src/client/platform/vk_window.hpp"
+#include "src/client/base/vk_actions.hpp"
+#include "src/client/base/vk_window.hpp"
 #include "world/block_editor.hpp"
 
 #include <algorithm>

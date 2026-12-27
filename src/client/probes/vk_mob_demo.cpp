@@ -17,7 +17,7 @@
 #include "core/mob_behavior.hpp"
 #include "core/mob_pace.hpp"
 #include "pathfinding/nav_types.hpp"
-#include "src/client/render/vk_blocks.hpp"
+#include "core/block_table.hpp"
 #include "engine/item_drops.hpp"
 #include "engine/mobs/mob_route.hpp"
 
@@ -391,7 +391,7 @@ void run_mob_demo() {
 int run_mob_loot_demo() {
     MobSim mobs;
     if (!mobs.load()) return 1;
-    if (!vk1::detail::load_block_table()) return 1;
+    if (!VoxelEngine::load_block_table()) return 1;
     const farlands::Vec3 feet{0.5f, 250.0f, 0.5f};
     if (!mobs.spawn_at("goblin", feet)) return 1;
     const VoxelEngine::BlockID stone = VoxelEngine::BlockRegistry::get_instance()

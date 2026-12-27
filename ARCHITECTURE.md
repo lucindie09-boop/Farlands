@@ -92,7 +92,7 @@ Looking for something else: [which document answers which question](docs/README.
 
 Every frame the main thread walks a wall-clock-budgeted pipeline that turns a missing chunk into
 on-GPU geometry (V1's `GameSession::update` → `StreamedWorld::tick` → `WorldUpdater::update` —
-`src/client/render/vk_scene_session_loop.cpp`, `src/client/render/vk_stream.cpp`). Heavy
+`src/client/app/vk_scene_session_loop.cpp`, `src/client/render/vk_stream.cpp`). Heavy
 stages are handed to the shared worker pool; the `ChunkScheduler` queues between stages decouple
 them, so a slow worker never blocks a frame.
 
@@ -460,7 +460,7 @@ The full write-up, measurements included: [docs/streaming.md](docs/streaming.md)
   previews the strip and saves `.rgba` + `.json` under `user://liquids` (V1's `.rgba` substitute
   for the old `.png`). Its Live row reports from width rather than pushing into a world layer:
   V1's liquid layer is the static atlas row, documented in [docs/v1-open.md](docs/v1-open.md)
-- **The world animates its liquid layers in place.** `src/client/makers/vk_liquid_frames.cpp`
+- **The world animates its liquid layers in place.** `src/client/render/vk_liquid_frames.cpp`
   finds the water, lava and acid layers in the block texture array, generates each strip from
   the same built-in preset (`liquid::style_settings`), steps playback through
   `liquid::Animator` (`src/render/liquid_animation.hpp`, advancing the looping seam from the
@@ -603,7 +603,7 @@ Two layers: the shared simulation and the V1 client body:
   from a `contact_damage` block the body AABB overlaps
   (`CollisionResolver::contact_damage_for_aabb`).
 - **`PlayerBody`** (`src/client/player/vk_player.hpp/cpp`) — V1's body: builds a
-  `PlayerInput` from the action map (`src/client/player/vk_actions.hpp`), ticks the shared
+  `PlayerInput` from the action map (`src/client/base/vk_actions.hpp`), ticks the shared
   `PlayerSim` against the world's `CollisionResolver`, and writes the interpolated eye into the
   `Camera`. It handles grounded spawning (`spawn_on_ground` scans down from `WORLD_HEIGHT_Y` and
   waits until the standing box is clear), `/tp` (`teleport`), fly mode (`F` toggles `set_fly`;
@@ -633,22 +633,22 @@ Two layers: the shared simulation and the V1 client body:
   rule, the head pitches with the aim, and the hands carry the selected block and offhand
   (`set_held` / `set_offhand`) plus the inspect pose. The strike's curve and angles live in
   `vk_player_body_strike.hpp`; the body is visible only outside first person.
-- **Health & air rows** — `Hud::draw_vitals` (`src/client/ui/vk_hud.cpp`) draws both rows through
+- **Health & air rows** — `Hud::draw_vitals` (`src/client/app/vk_hud.cpp`) draws both rows through
   the pure layout in `src/ui/vitals_bar.hpp`: ten 9-texel hearts on an 8-unit pitch above the
   hotbar's left edge (`heart_full.png` / `heart_half.png` / `heart_empty.png`) and ten bubbles
   (`bubble.png`) right-aligned above the bar while breath is below maximum. Health is in
   half-hearts (0–20), air in ticks (0–300); a depleted bubble uses the same art under a dark
-  modulate. When health drops, `HudEffects::shatter_hearts` (`src/client/ui/vk_hud_hurt.cpp`)
+  modulate. When health drops, `HudEffects::shatter_hearts` (`src/client/app/vk_hud_hurt.cpp`)
   takes the red texels freed between the old and new heart states and throws them as shards
   under `src/ui/shatter_motion.hpp`'s physics. The HUD updates its own hurt window and health
   edge from the body each frame, driven by the shared `PlayerEvents` (`damaged`, `died`,
   `respawned`) in `vk_scene_hand.cpp`.
-- **Hurt overlay** — `src/client/ui/vk_hud_hurt.cpp` draws the tinted edge with HUD quads (the
+- **Hurt overlay** — `src/client/app/vk_hud_hurt.cpp` draws the tinted edge with HUD quads (the
   middle wash plus 48 inward bands), reading the body's hurt-window amount through
   `Hud::set_hurt`; the beat and flash arithmetic is `src/ui/hurt_beat.hpp`. A hit flashes the
   edge and low health (two hearts or fewer) runs a two-thump heartbeat that speeds up toward
   zero. The overlay draws under the death sheet and takes no input.
-- **Death & respawn** — `HudEffects::set_dead` (`src/client/ui/vk_hud_death.cpp`,
+- **Death & respawn** — `HudEffects::set_dead` (`src/client/app/vk_hud_death.cpp`,
   `vk_hud.hpp`) shows a dark red sheet, `You died!` and one Respawn button; clicking it (or
   Enter) latches a respawn request that the session loop (`vk_scene_session_loop.cpp`) hands to
   `PlayerBody::respawn()`. `PlayerBody::respawn` restores full health, teleports back to its
@@ -658,7 +658,7 @@ Two layers: the shared simulation and the V1 client body:
 - **Inventory integration** — `GameSession` owns the `VoxelEngine::Inventory` (9 hotbar + 27 main
   slots, 64 stack limit), seeded by `Hud::seed` when no save exists. `Hud::handle_keys` routes the
   digits to the selected slot; `Hud` draws the hotbar and the held item's name from
-  `src/client/ui/vk_hud.cpp` / `vk_hud_inventory.cpp`, laid out by
+  `src/client/app/vk_hud.cpp` / `vk_hud_inventory.cpp`, laid out by
   `src/ui/inventory_layout.hpp`. The 36-slot pack and 2×2 grid live in `HudScreens`
   (`src/client/ui/vk_hud_screens.hpp`): E toggles the inventory, the pointer moves stacks by
   click/drag/drop (`vk_hud_inventory_input.cpp`), shift-quick-moves stacks
@@ -678,13 +678,13 @@ Two layers: the shared simulation and the V1 client body:
   history and `/` command dispatch (`vk_chat_command.cpp`), with completion and parameter hints
   from `src/ui/chat_line.hpp` / `src/ui/chat_command.hpp`. `HudChatPanel`
   (`vk_hud_chat_panel.hpp`) draws the log and clickable copy/teleport spans; `install_chat`
-  (`src/client/render/vk_scene_chat.cpp`, hooks in `vk_chat_world.cpp`) wires the world
+  (`src/client/app/vk_scene_chat.cpp`, hooks in `vk_chat_world.cpp`) wires the world
   commands (`/tp`, `/coords`, `/summon`, `/paste`, `/time`, `/texturepack`, ...). Text input
   reaches the chat via `Window`'s character callback.
 - **Lifecycle hooks** — `GameSession::setup_world` starts `StreamedWorld` (which loads
   `world.meta` before generation and writes one if absent), then loads the saved inventory via
   `StreamedWorld::load_inventory` or seeds a demo pack. The run tail calls
-  `StreamedWorld::save_state(inventory)` (`src/client/render/vk_scene_report.cpp`), which flushes
+  `StreamedWorld::save_state(inventory)` (`src/client/app/vk_scene_report.cpp`), which flushes
   dirty chunks for up to 5 s, writes world metadata and inventory atomically, and logs write
   failures.
 - **Viewmodel & animation** — First-person hand + held item/block live in the V1 `Viewmodel`
@@ -695,7 +695,7 @@ Two layers: the shared simulation and the V1 client body:
   (walk bob `step_walk_bob`, mouse sway `step_sway`, swing/equip pose `compute_swing_pose`,
   held swing transform `compute_swing_transform`, `smoothstep_01`); held-block cube and
   shaped boxes come from `src/core/viewmodel_meshes.hpp/cpp`, and item sprites are extruded
-  from the item texture layers by `src/client/ui/vk_item_art.hpp/cpp`. Item pose names are
+  from the item texture layers by `src/client/base/vk_item_art.hpp/cpp`. Item pose names are
   read by `src/core/item_pose_table.hpp/cpp`. The punch (0.225 s) loops while breaking
   through `set_mining_active(edit.mining.active)`; the weaker place stroke (75% endpoint)
   fires on placement. Walk bobbing uses the player's grounded state and decays in air.
@@ -716,7 +716,7 @@ Two layers: the shared simulation and the V1 client body:
   (`src/client/ui/vk_overlay*.cpp`) draws the selection outline, fill and the active crack:
   `Overlay::add_break_crack()` in `vk_overlay_marks.cpp` draws the current stage from the ten
   pictures `assets/textures/animated/l0_sprite_01..10.png`, loaded by
-  `src/client/ui/vk_overlay_crack.cpp` (a missing picture reports and leaves its stage empty).
+  `src/client/render/vk_overlay_crack.cpp` (a missing picture reports and leaves its stage empty).
 - **Hammer crushing** — a block's optional `crush_result` (`data/block_definitions.json`,
   resolved to an id in a `load_from_json` post-pass) is the hammer's whole contract: a
   hammer-class tool is fast against any block that names one, and `resolve_block_drop()` yields
@@ -726,8 +726,8 @@ Two layers: the shared simulation and the V1 client body:
   tool; it is separate from `crush_result` (a crush wins) and both resolve in the same
   post-pass. Stone -> cobblestone, so stone blocks themselves are no longer obtainable by mining.
 - **Break debris** — `break_block()` / `apply_edit_frame` report the broken block and cell in
-  the frame's edit state; `update_hand` (`src/client/render/vk_scene_hand.cpp`) calls
-  `BreakChips::spawn()` (`src/client/render/vk_break_chips.hpp/cpp`). One block sheds 16 small
+  the frame's edit state; `update_hand` (`src/client/app/vk_scene_hand.cpp`) calls
+  `BreakChips::spawn()` (`src/client/app/vk_break_chips.hpp/cpp`). One block sheds 16 small
   cubes from the block's side texture, thrown upward/sideways under gravity and damping,
   shrinking over the last 30% of a 0.5 s life. At most 16 bursts are alive and the oldest is
   dropped past that; the chips are drawn through the skin pass (`src/client/makers/vk_skin_pass.*`)
@@ -785,7 +785,7 @@ The following code remains in the codebase but is disabled or unused:
   are meshed by the liquid surface pass because `mesh_fluid::family_of` reads the kind off the
   block. Their layers in the texture array start on the preset's first frame
   (`vk_texture.cpp`'s `replace_liquid_layers`) and the step animator in
-  `src/client/makers/vk_liquid_frames.cpp` copies the moving frame into the layer in place,
+  `src/client/render/vk_liquid_frames.cpp` copies the moving frame into the layer in place,
   rebuilding that layer's mips; rebuilding via `/texturepack` starts again from the presets
 
 ## Key Files
@@ -1076,7 +1076,7 @@ See [docs/gui-notes.md](docs/gui-notes.md) for the inventory, crafting and viewm
   environment UBO/descriptor management
 - `src/client/render/vk_texture.cpp` + `vk_texture_mips.cpp` / `vk_texture_mips_bc1.cpp` /
   `vk_texture_mips_format.cpp` / `vk_texture_sources.cpp` / `vk_texture_image.cpp` /
-  `vk_texture_reload.cpp` + `src/client/makers/vk_liquid_frames.cpp` — Texture-array construction
+  `vk_texture_reload.cpp` + `src/client/render/vk_liquid_frames.cpp` — Texture-array construction
   and reload: PNG decode and layer naming, mip generation and BC1 compression, diffuse and
   emissive arrays, preset first-frame liquid replacement, and per-layer in-place animation
 - `src/client/render/vk_context.cpp` + `vk_pipeline.cpp` / `vk_water.cpp` / `vk_sky.cpp` /
@@ -1090,7 +1090,7 @@ See [docs/gui-notes.md](docs/gui-notes.md) for the inventory, crafting and viewm
 - `src/render/world_render_stats.hpp` — `WorldRenderStats` snapshot consumed by `PerfReport`
 
 ### Client
-- `src/client/platform/vk_platform.hpp/cpp` + `vk_window_glfw.cpp` / `vk_window_sdl.cpp` /
+- `src/client/base/vk_platform.hpp/cpp` + `vk_window_glfw.cpp` / `vk_window_sdl.cpp` /
   `vk_options.cpp` / `vk_apply.cpp` — Platform seam, windowing, command-line options and
   settings application; `vk_audio.cpp` owns the miniaudio device and three clips
   (`core/sound_events.hpp` maps Place/Break/Step), opened by `--audio`; `vk_monitor.hpp`
@@ -1194,7 +1194,7 @@ See [docs/gui-notes.md](docs/gui-notes.md) for the inventory, crafting and viewm
   region, and on a standard attribute placed after a decl-specifier. Both compile on MSVC and
   are fatal on GCC/clang, which is exactly why the tree is compiled by something other than MSVC
   before it is accepted
-- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (397 files)
+- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (398 files)
   with `bugprone-*`, `concurrency-*` and `performance-*` minus the four documented exceptions
   (`.github/workflows/build.yml`: `bugprone-easily-swappable-parameters`,
   `bugprone-narrowing-conversions`, `clang-analyzer-optin.core.EnumCastOutOfRange`,

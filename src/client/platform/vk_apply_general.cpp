@@ -11,7 +11,7 @@
 #include "src/client/platform/vk_apply.hpp"
 
 #include "src/client/render/vk_environment.hpp"
-#include "src/client/ui/vk_hud.hpp"
+#include "src/client/app/vk_hud.hpp"
 #include "src/client/render/vk_stream.hpp"
 
 #include <cstdint>

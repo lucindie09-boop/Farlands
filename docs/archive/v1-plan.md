@@ -580,7 +580,7 @@ loop.
 
 | Part | Where | What it says |
 |---|---|---|
-| The seam | `src/client/platform/vk_window.hpp` | `vk1::Window`: create and destroy, the instance extensions it needs, surface creation, poll, should-close and request-close, window and framebuffer size, a resize callback, `now()`, key-down, mouse-button-down, cursor position, and a text callback that delivers one codepoint at a time (what chat takes). It also holds V1's own `Key` and `MouseButton` lists. The handle is opaque: `void*` inside, `Window*` in every signature, no library type in the header. |
+| The seam | `src/client/base/vk_window.hpp` | `vk1::Window`: create and destroy, the instance extensions it needs, surface creation, poll, should-close and request-close, window and framebuffer size, a resize callback, `now()`, key-down, mouse-button-down, cursor position, and a text callback that delivers one codepoint at a time (what chat takes). It also holds V1's own `Key` and `MouseButton` lists. The handle is opaque: `void*` inside, `Window*` in every signature, no library type in the header. |
 | The backend | `src/client/platform/vk_window_glfw.cpp` | The only file in `src/client` that includes a GLFW header. Its key table has no default branch, so a new `Key` does not compile until the backend answers it. |
 | The name | not `vk_platform.*` | That name already holds the `user://` / `res://` path host, which this did not touch. |
 
@@ -623,7 +623,7 @@ key names, the text callback and the resize callback are wired, but wired is not
 
 ## Working rules for this directory
 
-Three files are at the 500-line cap and must be split before they grow: `src/client/render/vk_scene.cpp`,
+Three files are at the 500-line cap and must be split before they grow: `src/client/app/vk_scene.cpp`,
 `src/client/render/vk_stream.cpp` and `src/client/render/scene_chunks.cpp`.
 
 A change here is measured or it is not made: same-session numbers, one significant figure on

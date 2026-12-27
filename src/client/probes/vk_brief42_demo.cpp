@@ -12,7 +12,7 @@
 #include "core/block_types.hpp"
 #include "core/inventory.hpp"
 #include "render/screen_effect_passes.hpp"
-#include "src/client/render/vk_blocks.hpp"
+#include "core/block_table.hpp"
 #include "src/client/ui/vk_chat.hpp"
 #include "src/client/ui/vk_chat_world.hpp"
 #include "ui/sheen_math.hpp"
@@ -128,7 +128,7 @@ void say_line(ChatBox& chat, VoxelEngine::Inventory& inventory, const std::strin
 } // namespace
 
 int run_brief42_demo() {
-    load_block_table();
+    VoxelEngine::load_block_table();
     print_passes();
     print_sheen();
     print_bend();

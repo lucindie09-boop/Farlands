@@ -30,7 +30,7 @@
 
 #include "src/client/render/vk_render_device.hpp"
 
-#include "src/client/render/vk_blocks.hpp"
+#include "core/block_table.hpp"
 #include "world/worldgen_files.hpp"
 #include "core/block_types.hpp"
 #include "core/chunk_coords.hpp"
@@ -150,8 +150,8 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
     const int32_t kColumns = std::clamp(columns > 0 ? columns : kDefaultColumns, 1, kMaxColumns);
 
     // The game's own data: block_definitions, then terrain_config, biomes and vegetation,
-    // each through its loader (src/client/render/vk_blocks.hpp, world/worldgen_files.hpp).
-    detail::load_block_table();
+    // each through its loader (core/block_table.hpp, world/worldgen_files.hpp).
+    VoxelEngine::load_block_table();
     ChunkGenerator generator = VoxelEngine::make_generator();
     MeshBuilder builder;
     // Greedy meshing on, which is the game's setting everywhere except within 16

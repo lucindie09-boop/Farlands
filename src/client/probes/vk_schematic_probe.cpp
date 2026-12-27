@@ -1,9 +1,9 @@
 // `--schematic <file>`: see vk_paste.hpp. One block file decoded, translated and planned,
 // printed; no window and no GPU.
 
-#include "src/client/platform/vk_options.hpp"
+#include "src/client/base/vk_options.hpp"
 #include "src/client/player/vk_paste.hpp"
-#include "src/client/platform/vk_platform.hpp"
+#include "src/client/base/vk_platform.hpp"
 
 #include <cstdio>
 

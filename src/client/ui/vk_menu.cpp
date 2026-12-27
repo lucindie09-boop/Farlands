@@ -1,6 +1,6 @@
 #include "src/client/ui/vk_menu.hpp"
 
-#include "src/client/player/vk_actions.hpp"
+#include "src/client/base/vk_actions.hpp"
 
 #include "src/client/ui/vk_hud_internal.hpp"
 #include "src/client/ui/vk_menu_internal.hpp"

@@ -8,7 +8,7 @@
 // and the box in `vk_chat.cpp` only calls it.
 // -----------------------------------------------------------------------------
 
-#include "src/client/render/vk_blocks.hpp"
+#include "core/block_table.hpp"
 #include "src/client/ui/vk_chat.hpp"
 #include "src/client/ui/vk_chat_internal.hpp"
 #include "src/client/ui/vk_chat_world.hpp"
@@ -57,7 +57,7 @@ inline std::string time_forms_hint() {
 // are not hidden and then the items.
 inline std::vector<std::string> give_pool() {
     std::vector<std::string> names;
-    load_block_table();
+    VoxelEngine::load_block_table();
     const VoxelEngine::BlockRegistry& blocks = VoxelEngine::BlockRegistry::get_instance();
     for (std::size_t i = 1; i < blocks.get_count(); ++i) {
         const VoxelEngine::BlockType& block = blocks.get_block(static_cast<VoxelEngine::BlockID>(i));

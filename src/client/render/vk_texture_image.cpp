@@ -14,7 +14,7 @@
 #define STBI_ONLY_JPEG
 #include "third_party/stb/stb_image.h"
 
-#include "src/client/render/vk_texture_sources.hpp"
+#include "src/client/base/vk_texture_sources.hpp"
 
 #include <cstdint>
 #include <string>

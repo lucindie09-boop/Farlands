@@ -11,7 +11,7 @@
 #include "core/item_use.hpp"
 #include "core/mining.hpp"
 #include "core/mining_progress.hpp"
-#include "src/client/render/vk_blocks.hpp"
+#include "core/block_table.hpp"
 
 #include <cstdio>
 #include <fstream>
@@ -25,7 +25,7 @@ void run_mine_demo(const char* block_name, const char* tool_name, int32_t ticks)
     // The game's own tables, read the way the frame loop reads them: the block file through
     // `vk_blocks.cpp`, the items through the registry. A name that does not resolve is a
     // typo, and saying which one is the whole point of a demo nobody can click.
-    detail::load_block_table();
+    VoxelEngine::load_block_table();
     std::ifstream items_file("data/items.json", std::ios::binary);
     std::ostringstream items_text;
     items_text << items_file.rdbuf();
@@ -93,7 +93,7 @@ void run_mine_demo(const char* block_name, const char* tool_name, int32_t ticks)
 }
 
 void run_kit_demo(const char* item_name) {
-    detail::load_block_table();
+    VoxelEngine::load_block_table();
     VoxelEngine::ItemRegistry& items = VoxelEngine::ItemRegistry::get_instance();
     std::ifstream items_file("data/items.json", std::ios::binary);
     std::ostringstream items_text;

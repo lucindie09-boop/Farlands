@@ -316,7 +316,7 @@ culling off is not that.
 
 A standing world cannot be compared with V1's flying one, so `probes/probe_fly.gd` waits
 for the same fill to drain and then moves the player straight along +X at **32 blocks per
-second** -- the constant `src/client/render/vk_scene.cpp` flies at -- sampling the frame time every
+second** -- the constant `src/client/app/vk_scene.cpp` flies at -- sampling the frame time every
 frame and printing one line a second plus a summary with blocks flown, blocks/s, mean,
 worst, and the frames over 16.7 ms and over 33.3 ms. The step is a function of elapsed
 time, not of the frame count: a per-frame step would let a faster machine cover more

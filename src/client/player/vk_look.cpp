@@ -4,7 +4,7 @@
 
 #include "core/look.hpp"
 #include "src/client/render/vk_scene.hpp"
-#include "src/client/platform/vk_window.hpp"
+#include "src/client/base/vk_window.hpp"
 
 namespace vk1 {
 namespace detail {

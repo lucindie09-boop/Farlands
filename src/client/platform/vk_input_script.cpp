@@ -1,6 +1,6 @@
 #include "src/client/platform/vk_input_script.hpp"
 
-#include "src/client/platform/vk_window.hpp"
+#include "src/client/base/vk_window.hpp"
 
 #include <cstdio>
 

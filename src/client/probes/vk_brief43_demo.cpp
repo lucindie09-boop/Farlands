@@ -8,7 +8,7 @@
 #include "src/client/probes/probes.hpp"
 
 #include "src/client/makers/vk_block_tools.hpp"
-#include "src/client/render/vk_blocks.hpp"
+#include "core/block_table.hpp"
 
 #include "core/block_types.hpp"
 #include "render/block_icon_math.hpp"
@@ -80,7 +80,7 @@ const char* answer_word(ghost::Answer answer) {
 }  // namespace
 
 int run_brief43_demo() {
-    load_block_table();
+    VoxelEngine::load_block_table();
 
     // --- the wand's ghost -----------------------------------------------------
     const ghost::Cell hit{3, 65, 7};

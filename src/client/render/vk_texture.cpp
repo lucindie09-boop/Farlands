@@ -13,7 +13,7 @@
 
 #include "src/client/render/vk_context.hpp"
 #include "src/client/render/vk_texture_mips.hpp"
-#include "src/client/render/vk_texture_sources.hpp"
+#include "src/client/base/vk_texture_sources.hpp"
 
 #include "core/block_types.hpp"
 #include "render/liquid_texture.hpp"

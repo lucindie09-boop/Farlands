@@ -12,7 +12,7 @@
 
 #include "src/client/render/vk_context_device.hpp"
 
-#include "src/client/platform/vk_window.hpp"
+#include "src/client/base/vk_window.hpp"
 
 #include "core/platform.hpp"
 

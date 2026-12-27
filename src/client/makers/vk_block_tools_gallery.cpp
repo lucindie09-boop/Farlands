@@ -13,7 +13,7 @@
 #include "core/block_types.hpp"
 #include "render/block_icon_math.hpp"
 #include "render/block_uv_overlay.hpp"
-#include "src/client/makers/vk_block_icon.hpp"
+#include "src/client/ui/vk_block_icon.hpp"
 
 #include <algorithm>
 #include <cmath>

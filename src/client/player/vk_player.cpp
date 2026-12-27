@@ -4,12 +4,12 @@
 
 #include "src/client/player/vk_player.hpp"
 
-#include "src/client/player/vk_actions.hpp"
+#include "src/client/base/vk_actions.hpp"
 
 #include "core/block_types.hpp"
 #include "engine/collision_resolver.hpp"
 
-#include "src/client/platform/vk_window.hpp"
+#include "src/client/base/vk_window.hpp"
 
 #include <algorithm>
 #include <cmath>

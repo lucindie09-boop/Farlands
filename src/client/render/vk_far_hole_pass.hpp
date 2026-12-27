@@ -24,7 +24,7 @@
 // draw over it.
 // -----------------------------------------------------------------------------
 
-#include "src/client/ui/vk_overlay.hpp"
+#include "src/client/render/vk_overlay.hpp"
 
 #include <cstdint>
 #include <vulkan/vulkan.h>

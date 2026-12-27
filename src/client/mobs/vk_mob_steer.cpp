@@ -330,6 +330,30 @@ farlands::Vec3 standing_cell(const VoxelEngine::ChunkMap& map,
     return best;
 }
 
+bool walk_line_clear(const VoxelEngine::ChunkMap& map, const Vec3& feet,
+                     const Vec3& target, float body_h) {
+    const CollisionResolver r = steer::resolver_for(map);
+    const double dx = static_cast<double>(target.x) - feet.x;
+    const double dz = static_cast<double>(target.z) - feet.z;
+    const double dist = std::hypot(dx, dz);
+    if (dist < 1e-3) return true;
+    const double nx = dx / dist;
+    const double nz = dz / dist;
+    // Under half a block apart, so a one-block wall cannot fall between two samples;
+    // knee, belly and head heights, so a low wall, a step and a head blocker each fail.
+    for (double d = 0.4; d < dist * 0.9; d += 0.4) {
+        const double px = feet.x + nx * d;
+        const double pz = feet.z + nz * d;
+        const int32_t x = static_cast<int32_t>(std::floor(px));
+        const int32_t z = static_cast<int32_t>(std::floor(pz));
+        for (double h = 0.25; h < body_h; h += 0.5) {
+            const int32_t y = static_cast<int32_t>(std::floor(feet.y + h));
+            if (r.is_solid_at(x, y, z)) return false;
+        }
+    }
+    return true;
+}
+
 void route_drop_traced(MobBody& body, const char* reason, const farlands::Vec3& feet) {
     body.giveup.last_reason = reason;
     int32_t left = static_cast<int32_t>(body.route.size() - body.route_at);

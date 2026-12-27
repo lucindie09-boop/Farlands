@@ -45,6 +45,15 @@ struct SteerContext {
 [[nodiscard]] farlands::Vec3 standing_cell(const VoxelEngine::ChunkMap& map,
                                            const farlands::Vec3& feet);
 
+// Whether a body could walk the straight line `feet` -> `target` without meeting a
+// block: the chase's beeline probe. Every cell the body's column would pass through
+// is asked of the same resolver the sim moves with, so a clear answer is a walk the
+// physics takes. Any solid cell means the route -- with its hops and climbs -- is the
+// answer instead of a straight wish.
+[[nodiscard]] bool walk_line_clear(const VoxelEngine::ChunkMap& map,
+                                   const farlands::Vec3& feet,
+                                   const farlands::Vec3& target, float body_h);
+
 // One tick of route walking, the game's `_steer`/`_walk`/`_swim`: eats arrived
 // waypoints, sets `body.wish`, and raises `body.jump_pressed` for the jumps the
 // walk decided on. Called from `step_body` while a route has cells left or the

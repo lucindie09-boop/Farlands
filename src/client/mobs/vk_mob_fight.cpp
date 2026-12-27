@@ -91,6 +91,14 @@ constexpr float kKickLunge = 0.3f;
 // What a kick adds to the blow, in half-hearts: the extension lands harder than the arm's
 // answer does.
 constexpr float kKickDamageBonus = 1.0f;
+// How close a seen target is run down directly instead of by route. Inside it the
+// circling case lives; the beeline's own probe decides whether the ground allows,
+// and past it the route's hops and climbs are worth their stale seconds.
+constexpr float kBeelineGap = 10.0f;
+// The beeline's wish is flat -- it cannot gain height -- so a target more than a
+// jump above or below is the route's problem. Without this the body just stands
+// under a player it can see but never reaches.
+constexpr float kBeelineRise = 1.5f;
 
 // `_give_up`'s shared tail: the target, the anger and every chase clock go together,
 // whether the policy ended the fight or the patience clock below did.
@@ -421,9 +429,17 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     // not along a route that is already there.
     if (step.press) abandon_route(body);
     const bool route_left = body.route_at < body.route.size();
-    const bool routed =
-        !wet_chase && (step.chase || body.strolling || body.looting) && route_left;
-    if (!step.flee && (mob_wet || route_left)) {
+    // A seen target on open ground is run down directly: the route is the answer for
+    // terrain between, and even a fresh one is stale by the time a circling player has
+    // moved -- that lag is the orbit. The beeline's probe is the walk's own question,
+    // every cell the body would pass through asked of the resolver the sim moves with.
+    const bool beeline =
+        step.chase && sees && !mob_wet && gap <= kBeelineGap &&
+        std::fabs(static_cast<double>(target.y) - feet.y) <= kBeelineRise &&
+        walk_line_clear(map, feet, target, body.sim.body_size().y);
+    const bool routed = !wet_chase && !beeline &&
+                        (step.chase || body.strolling || body.looting) && route_left;
+    if (!step.flee && !beeline && (mob_wet || route_left)) {
         // `_steer`: water swims its route or the shore; dry land walks it -- the hop,
         // the corner press, the climb and the give-ups all live in vk_mob_steer.
         SteerContext ctx;

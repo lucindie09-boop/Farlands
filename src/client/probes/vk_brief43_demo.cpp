@@ -117,8 +117,8 @@ int run_brief43_demo() {
     const int32_t laid = gallery_tiles(0.0f, 0.0f, kCard, kGap, card_columns, 12, cards, 12);
     const int32_t gap_pick = gallery_hit(cards, laid, 98.0f, 2.0f);
     const int32_t card_pick = gallery_hit(cards, laid, 102.0f, 2.0f);
-    // The painter's grid, as the page's switch would draw it: the rule's own lines a side, in
-    // `block_uv_overlay.gdshader`'s colour.
+    // The painter's grid, as the page's switch would draw it: the rule's own lines a side,
+    // in the grid's colour.
     std::printf("[v1] uv: block grid %d lines a side at %.1f px, black at 0.90, over the preview "
                 "card\n",
                 VoxelEngine::block_uv::line_count(VoxelEngine::block_uv::kCells),

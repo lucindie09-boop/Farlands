@@ -15,11 +15,8 @@ using namespace VoxelEngine;
 // -----------------------------------------------------------------------------
 // What this pins, and what it does not.
 //
-// `data/block_definitions.json` and `data/block_shapes.json` are read by the game
-// through godot::FileAccess and godot::JSON, and by nothing else: the test binary
-// has no engine to link, so the loader that consumes them cannot run here. What
-// CAN run here is the engine-free reader those files are being moved onto
-// (`core/json_file.hpp` over `schematic::minimal_json`), and the thing a
+// `data/block_definitions.json` and `data/block_shapes.json` are read through
+// `core/json_file.hpp` over `schematic::minimal_json`. The thing a
 // conversion can silently break is the parse -- a key read as a string that was a
 // number, an array flattened, an entry dropped.
 //

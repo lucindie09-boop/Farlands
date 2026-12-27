@@ -8,9 +8,10 @@
 
 namespace VoxelEngine {
 
-// One player action a listener can answer. The names are the game node's own signal names
-// (`player_controller_signals.cpp`); the punch is the exception, because it is the hand's
-// signal, not the controller's: the viewmodel emits `swung(strength)` and the third-person
+// One player action a listener can answer. The names are the game's own signal names;
+// the punch is the exception, because it is the hand's
+// signal, not the controller's: the client's hand update emits it
+// (`src/client/app/vk_scene_hand_update.cpp`) and the third-person
 // model plays its stroke off that one value.
 enum class PlayerEvent : std::uint8_t {
     kPlace = 0,   // "block_placed" (a block landed, a bucket filled, a spawn egg was used)
@@ -24,7 +25,7 @@ enum class PlayerEvent : std::uint8_t {
 };
 
 // The bus the frame loop emits into and a reader counts: one counter per signal, no
-// listener table. V1's two renderers have different listeners, so a count is the one thing
+// listener table. The client's renderers have different listeners, so a count is the one thing
 // both can be held to, and it is what a run prints.
 class PlayerEvents {
 public:
@@ -48,7 +49,7 @@ public:
         return sum;
     }
 
-    // The node's own signal name, for a log line or a listener table. "" for the sentinel.
+    // The game's own signal name, for a log line or a listener table. "" for the sentinel.
     [[nodiscard]] static const char* name(PlayerEvent event) {
         switch (event) {
             case PlayerEvent::kPlace:

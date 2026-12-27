@@ -2,14 +2,14 @@
 #define FARLANDS_RENDER_CROSSHAIR_CONTRAST_HPP
 
 // -----------------------------------------------------------------------------
-// The reticle's colour rule, from `assets/shaders/crosshair_contrast.gdshader`.
+// The reticle's colour rule.
 //
-// The shader does not pick black or white. With `cross_contrast` on it draws
+// It does not pick black or white. With `cross_contrast` on it draws
 // `abs(bg - cross_color.rgb)`: the mark becomes the complement of whatever it sits
 // on, measured against the colour the row chose, so a red reticle on a red block
-// turns cyan and a white one on a white block turns black. The halo (what V1 calls
-// the edge under the mark) is the opposite end of the scale: white on a dark
-// background, black on a light one, at the shader's own 0.45 luminance midpoint.
+// turns cyan and a white one on a white block turns black. The halo (the edge
+// under the mark) is the opposite end of the scale: white on a dark
+// background, black on a light one, at the 0.45 luminance midpoint.
 //
 // Engine-free and header-only: the overlay draws through it and the test binary
 // pins it (`tests/test_crosshair_contrast.cpp`).
@@ -28,7 +28,7 @@ struct Rgb {
     float b = 1.0f;
 };
 
-// The shader's `dot(colour, vec3(...))` weights: Rec. 709, the same numbers the
+// The luminance weights: Rec. 709, the same numbers the
 // post effects use. The sum runs in double and rounds once: the weights total
 // 1.0, so a grey input must come back as its own value -- float intermediates
 // let FMA contraction put the 0.45 midpoint a hair under the halo threshold on
@@ -39,13 +39,13 @@ struct Rgb {
                               0.0722 * static_cast<double>(c.b));
 }
 
-// `abs(bg - chosen)`: the mark the shader draws when contrast is on.
+// `abs(bg - chosen)`: the mark contrast mode draws.
 [[nodiscard]] inline Rgb against(const Rgb& background, const Rgb& chosen) {
     return Rgb{std::fabs(background.r - chosen.r), std::fabs(background.g - chosen.g),
                std::fabs(background.b - chosen.b)};
 }
 
-// The halo: the end of the scale the background is not at. 0.45 is the shader's own
+// The halo: the end of the scale the background is not at. 0.45 is the rule's
 // midpoint, so a block at 0.45 still takes a black halo.
 [[nodiscard]] inline Rgb halo(const Rgb& background) {
     return luminance(background) >= 0.45f ? Rgb{0.05f, 0.05f, 0.05f}

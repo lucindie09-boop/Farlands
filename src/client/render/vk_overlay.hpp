@@ -6,9 +6,8 @@
 // crosshair.
 //
 // Neither shape is invented here. The outline is `render/block_outline_mesh.hpp`'s
-// own edge geometry -- the same builder the Godot outline node uses, so a slab and a
-// full cube outline the way the game outlines them -- and the crosshair is
-// `render/crosshair_shape.hpp`'s span maths, the port of scripts/crosshair.gd. This
+// own edge geometry, so a slab and a full cube outline their real shape, and the
+// crosshair is `render/crosshair_shape.hpp`'s span maths. This
 // file only gets them onto the screen: one pipeline, one vertex buffer, two draws.
 //
 // One shader pair serves both (src/client/render/shaders/overlay.*). The difference between a
@@ -89,11 +88,6 @@ public:
     // run's clock and `unit` the GUI scale in pixels; the rule is `ui/sheen_math.hpp`'s.
     void add_sheen(float x, float y, float w, float h, float seconds, float unit,
                    VkExtent2D extent);
-
-    // The drop shadow behind a block of settings rows, in screen pixels: the plate the rows
-    // stand on, fading out over the blur. `ui/sheen_math.hpp`'s rounded box, sampled on a
-    // grid so all four edges soften.
-    void add_section_shadow(float x, float y, float w, float h, VkExtent2D extent);
 
     // Records the frame's marks. Called AFTER the world's own draws, so the outline
     // tests against the depth the terrain wrote and is hidden by a hill in front of it.

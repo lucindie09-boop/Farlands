@@ -24,10 +24,10 @@
 namespace VoxelEngine {
 
 // The reads the block and shape readers make of one parsed document, in the terms
-// the engine's Dictionary used to answer them: `d.has(key)` was a pointer that may
-// be absent, `d[key]` a value of whatever type the file happened to hold, and
-// `Variant::booleanize` the flag conversion. Naming them once here is what let both
-// readers stop carrying a `godot::` include.
+// the engine's Dictionary used to answer them: `has(key)` was a pointer that may
+// be absent, `d[key]` a value of whatever type the file happened to hold, and a
+// flag conversion the truthiness of. Naming them once here is what let both
+// readers stop carrying an engine include.
 namespace block_json {
 
 using schematic::JsonValue;
@@ -38,8 +38,8 @@ using schematic::JsonValue;
     return object.is_object() ? object.member(key) : nullptr;
 }
 
-// `godot::String(d[key])` for the keys that name things: "" when absent, and also
-// "" for a non-string, where the engine's conversion would have spelled a number
+// The old string conversion for the keys that name things: "" when absent, and also
+// "" for a non-string, where the conversion would have spelled a number
 // out ("5"). No data file stores a name as a number, and the digest test hashes the
 // document rather than this read, so the difference is named in the batch report
 // instead of being papered over with a number-to-text formatter.
@@ -99,7 +99,7 @@ using schematic::JsonValue;
 }
 
 // The two diagnostics these files raise, through the core's log seam: the host
-// decides where a line goes (inside the game the bindings install a Godot sink), so
+// decides where a line goes (the client installs its sink), so
 // the loaders keep saying what happened without knowing the engine exists.
 inline void log_error(const std::string& line) {
     farlands::active_log_sink()->write(farlands::LogLevel::kError, farlands::StringView(line));

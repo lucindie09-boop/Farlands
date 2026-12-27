@@ -13,7 +13,7 @@ layout(location = 3) in vec2 v_px;
 // Set 0 is the world's texture array -- the same set the terrain binds, so an icon is
 // the block's own art and not a second picture of it.
 layout(set = 0, binding = 0) uniform sampler2DArray u_blocks;
-// Set 1 is the interface: the atlas the game's hotbar and slots are drawn from, and
+// Set 1 is the interface: the atlas the hotbar and slots are drawn from, and
 // the font's coverage.
 layout(set = 1, binding = 0) uniform sampler2D u_gui;
 layout(set = 1, binding = 1) uniform sampler2D u_font;
@@ -38,8 +38,8 @@ void main() {
         colour *= vec4(to_srgb(texel.rgb), texel.a);
     } else if (mode == 5u) {
         // One face of a 3D icon, lit in linear light: gain in red (halved), sheen in green.
-        // The game's icon material is opaque -- its StandardMaterial3D never enables
-        // transparency -- so the texture's own alpha neither cuts out nor attenuates:
+        // The icon material is opaque -- transparency is never enabled on it -- so
+        // the texture's own alpha neither cuts out nor attenuates:
         // a glass pane's icon is the lit cube, streaks and all.
         const vec4 texel = texture(u_blocks, vec3(v_uv, float(v_extra.x)));
         const vec3 lit = texel.rgb * (v_colour.r * 2.0) + vec3(v_colour.g / 8.0);
@@ -51,9 +51,9 @@ void main() {
         // so its rounded corners stay rounded instead of taking a rectangle over them.
         colour.a *= texture(u_gui, v_uv).a;
     } else if (mode == 8u) {
-        // A row's own tint on the button art (`TitleScreen::add_row`'s modulate): the game's
+        // A row's own tint on the button art: the
         // factors run past 1, so rgb is the factor on a /56 byte scale (up to ~4.5) and the
-        // result clamps where the canvas clamps.
+        // result clamps where the interface clamps.
         const vec4 texel = texture(u_gui, v_uv);
         colour = vec4(min(texel.rgb * v_colour.rgb * (255.0 / 56.0), vec3(1.0)),
                       texel.a * v_colour.a);
@@ -64,11 +64,11 @@ void main() {
         colour.a *= texture(u_font, v_uv).r;
     } else if (mode == 9u) {
         // The colour wheel's disc: the texture is the v=1 hue/saturation field, the
-        // quad's layer byte is v (as circle_shader's uniform), rgb the tint (1,1,1).
+        // quad's layer byte is v, rgb the tint (1,1,1).
         const vec4 texel = texture(u_wheel, v_uv);
         colour = vec4(texel.rgb * (float(v_extra.x) / 255.0), texel.a * colour.a);
     } else if (mode == 6u) {
-        // The transparency checker, which the game draws as a shader pattern rather than as a
+        // The transparency checker, drawn as a shader pattern rather than as a
         // cell per quad: `v_extra.x` is the cell in pixels, and the pattern comes from the pixel
         // position so a quad cut into slices keeps one continuous checker.
         const float cell = max(1.0, float(v_extra.x));

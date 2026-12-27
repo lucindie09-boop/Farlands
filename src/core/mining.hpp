@@ -23,7 +23,7 @@ inline constexpr const char* kHammerToolClass = "hammer";
 }
 
 // Pure tool-vs-block decision, split out so it can be unit-tested without the
-// registries (which load from JSON on the Godot side).
+// registries (which load from JSON on the client's side).
 //
 // Returns the break-speed multiplier a tool grants against a block:
 //   1.0  — the item is not a tool, its class does not match the block, or it is

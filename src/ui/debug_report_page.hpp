@@ -2,19 +2,19 @@
 #define FARLANDS_UI_DEBUG_REPORT_PAGE_HPP
 
 // -----------------------------------------------------------------------------
-// The P page: the engine's own performance report, mirrored into columns.
+// The P page: the client's own performance report, in columns.
 //
-// The game's page (`src/godot_bindings/debug_screen_report.cpp`) prints the engine's monitors --
+// The client's page (`src/client/app/vk_scene_report.cpp`, `src/client/app/vk_hud_debug.cpp`)
+// prints the device's own counters and the streamer's timings --
 // frame and GPU time, draw calls, surfaces, chunks, the fill and mesh phases, and the lock
-// telemetry -- one row a line, in the same `Label: value` shape as F3. V1 has no engine to ask,
-// so its numbers are the device's own counters and the streamer's timings; the page's shape is
-// what this header pins, so the two screens read the same way.
+// telemetry -- one row a line, in the same `Label: value` shape as F3. The page's shape is
+// what this header pins, so the screens read the same way.
 //
-// Three rows are the engine's own monitors, read in V1 from `src/debug/system_stats.hpp` (both
+// Three rows are process monitors, read from `src/debug/system_stats.hpp` (both
 // platform halves are in the link): `Proc` is this process's share of the CPU, `Mem` its working
 // set. A negative reading is one the run does not have, and it prints as a dash.
 //
-// `Objs` is the objects the frame drew, which V1 does know; `Locks` is every shard wait of the
+// `Objs` is the objects the frame drew; `Locks` is every shard wait of the
 // session and the longest one, from `core/shard_lock.hpp`'s non-draining tally.
 //
 // Engine-free: no window, no device, no clock.

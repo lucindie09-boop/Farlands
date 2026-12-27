@@ -1,10 +1,9 @@
 #version 450
 
-// The cloud shell. The game draws the mask as a closed volume -- a greedy top and bottom
-// plus a wall on every cloud edge -- and V1 now draws the same geometry from
+// The cloud shell. The volume is drawn as closed geometry -- a greedy top and bottom
+// plus a wall on every cloud edge -- built by
 // `render/clouds`, so this vertex shader only places it: the tile origin and the layer
-// height come from the push constant, and the wind moves the whole volume, as the game's
-// node does.
+// height come from the push constant, and the wind moves the whole volume.
 
 layout(push_constant) uniform Push {
     mat4 view_projection;

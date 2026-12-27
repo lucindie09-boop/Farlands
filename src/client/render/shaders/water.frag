@@ -1,20 +1,20 @@
 #version 450
 
 // -----------------------------------------------------------------------------
-// The water surface: the port of `assets/shaders/voxel_shader_water.gdshader`.
+// The water surface.
 //
-// Kept, in the game's order: the texture FLOW (the AO byte of a liquid vertex carries a
+// In order: the texture FLOW (the AO byte of a liquid vertex carries a
 // packed direction and strength, and the surface's texel coordinate drifts along it with
 // the clock), the liquid's own grain, the sky light with no AO (a liquid has no corners
 // to occlude), the shimmer term, the ambient sky add, the sun's glint on water only, the
 // whole fog chain shared with the terrain, and the ALPHA that makes it water: the
-// game's 0.85 base with a view-angle fade at the shoreline, restored to opaque a few
+// 0.85 base with a view-angle fade at the shoreline, restored to opaque a few
 // blocks out so looking across a lake does not fade it to nothing.
 //
-// Not kept here: world bend and the horizon curve, which move vertices and so live in the
-// vertex shaders (`environment.glslinc`'s `bend_world` and `horizon_world`). The game's water
-// shader takes the player's held light and the moving entity lights as well as the terrain
-// does, so both are added here too, and the darkness floor with them.
+// Not here: world bend and the horizon curve, which move vertices and so live in the
+// vertex shaders (`environment.glslinc`'s `bend_world` and `horizon_world`). The water
+// takes the player's held light and the moving entity lights as well as the terrain
+// does, and the darkness floor with them.
 // -----------------------------------------------------------------------------
 
 #include "environment.glslinc"
@@ -40,7 +40,7 @@ vec3 decode_normal(float encoded) {
     return vec3(0.0, 0.0, -1.0);
 }
 
-// The game's own water look: `water_color.a` is the 0.85 base alpha, the fade softens
+// The water look: `water_color.a` is the 0.85 base alpha, the fade softens
 // only the seam at the shore, and lava is opaque where water is translucent.
 const float WATER_ALPHA = 0.85;
 const float WATER_EDGE_FADE = 0.3;
@@ -72,7 +72,7 @@ void main() {
     // The liquid's own grain travels with its flow: the grain is part of the texture.
     texel.rgb += block_noise_delta(water_uv, layer);
 
-    // No AO: a liquid is always drawn unoccluded, which is the game's own note.
+    // No AO: a liquid is always drawn unoccluded.
     vec3 lit_color = texel.rgb;
 
     // The sky term, as on the terrain.
@@ -81,9 +81,8 @@ void main() {
     vec3 sky_contribution = sky_temp * sky_brightness * env.sky_light_color.rgb;
     vec3 combined_light = max(v_light.rgb, sky_contribution);
 
-    // The held item's glow and the moving entity lights: the game's water material was once left
-    // out of the player-light push and liquids rendered black beside lit ground, so a light the
-    // terrain gets is a light the water gets (`voxel_shader_water.gdshader`'s own note).
+    // The held item's glow and the moving entity lights: the water material takes the
+    // same lights the terrain does, so a light the terrain gets is a light the water gets.
     combined_light = max(combined_light, held_item_glow(v_world));
     combined_light = max(combined_light, entity_light(v_world));
     combined_light = max(combined_light, player_light_glow(v_world));
@@ -103,8 +102,8 @@ void main() {
     // The ambient sky add, gated by THIS surface's sky light so buried water stays dark.
     lit_color += env.sky_light_color.rgb * sky_brightness * 0.06;
 
-    // The sun's glint: the tight mirror hotspot, not the broad lobe the game removed
-    // because it put a milky sheen over almost every angle.
+    // The sun's glint: the tight mirror hotspot; the broad lobe put a milky sheen over
+    // almost every angle, so only the tight one is drawn.
     vec3 eye = env.camera.xyz;
     vec3 view_direction = v_world - eye;
     float fog_distance = length(view_direction);
@@ -116,13 +115,13 @@ void main() {
     lit_color += vec3(1.0) * glint;
 
     // The darkness floor, as on the terrain: a face the light cannot reach falls to this tint
-    // instead of to black, and the game's water material has the same term.
+    // instead of to black.
     float light_amount = clamp(max(max(combined_light.r, combined_light.g), combined_light.b),
                                0.0, 1.0);
     lit_color += texel.rgb * env.darkness.rgb * (1.0 - light_amount);
 
-    // No emissive term: the game's water material does not sample the emissive array. The fog
-    // scatter is consumed inside `apply_fog` (`env.sky_warmth.w`, the game's `fog_scatter`), so
+    // No emissive term: the water material does not sample the emissive array. The fog
+    // scatter is consumed inside `apply_fog` (`env.sky_warmth.w`), so
     // the water is warmed by the same sun the terrain is.
     vec3 final_color = apply_fog(lit_color, v_world, world_normal, view_direction, fog_distance,
                                  vec3(0.0));

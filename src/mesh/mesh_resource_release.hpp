@@ -8,11 +8,12 @@ namespace VoxelEngine {
 // operation instead of four lines repeated at every branch that drops geometry
 // (all-air, buried, an empty mesh).
 //
-// The free function is a parameter, not a RenderingServer call, for two
-// reasons: the standalone test build has no RenderingServer, and the branch
+// The free function is a parameter, not a device call, for two
+// reasons: the standalone test build has no render device, and the branch
 // that drops the geometry is worth pinning on its own rather than only through
 // the state that opens it. In production the caller passes
-// `[rs](RID rid) { rs->free_rid(rid); }`.
+// `[device](render::MeshHandle h) { device->destroy_mesh(h); }` and its
+// drawable twin.
 //
 // A handle must default-construct invalid and expose `is_valid()`; both of the
 // render seam's handles do. Returns how many handles were freed.
@@ -22,9 +23,9 @@ namespace VoxelEngine {
 // render::DrawableHandle), so a single `free_one` cannot take both. In production
 // the caller passes a device that destroys each kind.
 //
-// The order is mesh then instance, matching the branches this replaced. Godot
-// may make instance-first cheaper, since the mesh would then have no dependents
-// to notify, but that is unmeasured; do not change the order without an arm of
+// The order is mesh then instance, matching the branches this replaced.
+// Instance-first might be cheaper -- the mesh would then have no dependents
+// to notify -- but that is unmeasured; do not change the order without an arm of
 // the release measurement, and do not let a unit test pin it as an optimum.
 // The handles are taken by non-const reference, so the caller's copies really are
 // cleared: freeing the GPU resource and forgetting the handle are one step, and a

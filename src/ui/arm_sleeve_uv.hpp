@@ -5,8 +5,8 @@
 // The first-person arm's sleeve: which island of the 64x64 skin each face of the arm's
 // box reads, and the way the game turns them.
 //
-// The game's arm is `player.glb`'s arm limb with `_flip_arm_mesh_uvs`
-// (`src/godot_bindings/viewmodel_arm.cpp`) over its own uv: a side face's V is mirrored
+// The game's arm is `player.glb`'s arm limb with its own uv flip
+// (`src/client/player/vk_viewmodel_glb.cpp`) over its own uv: a side face's V is mirrored
 // about the sleeve (`uv.y = 52/64 - uv.y`, the sleeve strip being texels 20..32, so the
 // mirror stays inside the island), and the top and bottom faces take each other's uv
 // (the glb authored both ends the wrong way up, and the game swaps the two).

@@ -1,11 +1,10 @@
-// The two HUD helpers' rules, pinned where an engine cannot be: what a name reads
+// The two HUD helpers' rules, pinned where a renderer cannot be: what a name reads
 // as, and where a slot's icon sits.
 //
-// Both were GDScript (scripts/item_names.gd, scripts/block_icon_art.gd) until the
-// native hotbar stopped loading them by path. probes/probe_hud_helpers.gd holds the
-// whole answers — the registry's own names, the icons' pixels — recorded from the
-// scripts; these are the rules underneath them, which a probe cannot explain when
-// they move.
+// Both live engine-free under src/ui/ now -- item_names.hpp and
+// block_icon_art.hpp -- and this file pins the rules underneath: the title-case
+// and display-override order `name_for` resolves, and the 16-unit box an icon is
+// centred in at every scale.
 #include "doctest.h"
 #include "ui/block_icon_art.hpp"
 #include "ui/item_names.hpp"
@@ -43,7 +42,8 @@ TEST_CASE("item names: underscores become spaces and the first letter is raised"
 
 TEST_CASE("item names: an id no registry knows is still named") {
     CHECK(name_for(250, "", kNoDisplay) == "Block 250");
-    // ChunkManager answers "air" for every item, so an "air" name is no name.
+    // The item lookup answers "air" for every id (items have their own registry),
+    // so an "air" name is no name.
     CHECK(name_for(1024, "air", kNoDisplay) == "Block 1024");
     CHECK(name_for(1024, "AIR", kNoDisplay) == "Block 1024");
 }
@@ -57,7 +57,8 @@ TEST_CASE("item names: a display override is what the player reads, underscores 
     CHECK(name_for(1030, "thrown_rod", display) == "Fishing Rod");
     // Overrides are keyed by registry name: a name with no entry keeps its own.
     CHECK(name_for(6, "water", display) == "Water");
-    // The air fallback is looked up too, exactly as the script ordered it.
+    // The air fallback goes through the same override lookup, in the order name_for
+    // resolves it.
     CHECK(name_for(250, "", display) == "Block 250");
 }
 

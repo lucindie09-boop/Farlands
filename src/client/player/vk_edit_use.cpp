@@ -2,9 +2,8 @@
 //
 // The kinds are `data/items.json`'s own (`core/item_registry.hpp`): `pour` and `fill` write a
 // block or empty a source, `swap` is a rod's cast, the two eggs ask for an entity, and `wand` is
-// its own tool over the paste plan (`src/client/makers/vk_block_tools.cpp`). The game's half is
-// `PlayerController::use_item` (`src/godot_bindings/player_controller_interact.cpp`), which
-// raises a signal for the three that are not world edits.
+// its own tool over the paste plan (`src/client/makers/vk_block_tools.cpp`). The kinds that
+// are not world edits report through `EditInput` instead of writing blocks.
 
 #include "src/client/player/vk_edit_internal.hpp"
 
@@ -67,7 +66,7 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
                EditInput& state, MobSim* mobs, VoxelEngine::Inventory& inventory) {
     if (use != nullptr && use->is_wand()) {
         // A right click anchors the ghost on the cell a block would be placed in, and a second one
-        // moves it there: the game's two answers are one call (`wand_ghost::anchor_from_hit`). A
+        // moves it there: both answers are the one `wand_ghost::anchor` call. A
         // press with nothing under the crosshair has no cell to stand a ghost on.
         if (!aim.hit) {
             std::printf("[v1] wand: no cell under the crosshair to anchor on\n");
@@ -100,7 +99,7 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
                 state.filled = true;
                 state.filled_item = fill.item;
                 state.filled_item_id = fill.item_id;
-                // A fill is a `block_placed` in the game: the same weaker place stroke.
+                // A fill counts as a placement: the same weaker place stroke.
                 state.placed = true;
                 std::printf("[v1] used (fill): emptied %s at %d,%d,%d -> %s\n",
                             fill.liquid_name, fill.x, fill.y, fill.z, fill.item);
@@ -109,8 +108,8 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
             }
             std::fflush(stdout);
         } else if (use->is_swap()) {
-            // A rod and its thrown form are two items, so a cast swaps what is held
-            // (`PlayerController::swap_held_item`). The frame loop already has the one write
+            // A rod and its thrown form are two items, so a cast swaps what is held.
+            // The frame loop already has the one write
             // that changes the selected slot -- a bucket's fill names the item that goes into
             // it -- so the cast borrows it instead of a second slot path being learned.
             state.filled = true;
@@ -119,10 +118,8 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
             std::printf("[v1] used (swap): %s\n", use->item_name.c_str());
             std::fflush(stdout);
         } else if (use->is_dummy()) {
-            // The game's dummy egg opens the pose clone tool, which puts the frozen body down
-            // in front of the player (`tool_loader.cpp`, `pose_clone_debug.cpp`). V1's dummy is
-            // the same figure with no tool around it: the egg is the placement, and a second
-            // one replaces the first.
+            // The dummy egg puts the frozen body down in front of the player: the egg is the
+            // placement, and a second one replaces the first.
             farlands::Vec3 feet{};
             egg_feet(aim, camera, body, feet);
             // Facing back at whoever placed it, so the figure reads as a body and not as a box:
@@ -134,13 +131,13 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
             if (!dummy_spawn(where, facing)) {
                 std::printf("[v1] use (dummy egg): the dummy could not be placed there\n");
             }
-            // A spawn is a use, and a use moves the arm: the game's `block_placed`.
+            // A spawn counts as a placement, so the arm takes the weaker place stroke.
             state.placed = true;
             std::fflush(stdout);
         } else if (use->is_goblin_egg()) {
             // The goblin egg is answered by the same runner the run's own bodies come from:
             // `MobSim::spawn_at` builds one from `data/mobs.json` and the model the rest of the
-            // frame already drives, which is the game's tool loader in one call.
+            // frame already drives.
             farlands::Vec3 feet{};
             egg_feet(aim, camera, body, feet);
             if (mobs == nullptr) {
@@ -152,7 +149,7 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
             } else {
                 std::printf("[v1] use (goblin egg): the mob table has no goblin to place\n");
             }
-            // Same as the dummy egg: the game's spawn signals carry `block_placed`.
+            // Same as the dummy egg: a spawn takes the place stroke.
             state.placed = true;
             std::fflush(stdout);
         } else {
@@ -177,7 +174,7 @@ void dummy_break_press(const ActionMap& actions, const Camera& camera, int held_
     VoxelEngine::mining_reset(state.mining);
     state.has_target = false;
     state.printed_stage = -1;
-    // The game punches on the PRESS, so the first blow lands with the click and the interval is
+    // The punch lands on the PRESS, so the first blow lands with the click and the interval is
     // only the cadence of the button while it is held.
     if (actions.pressed(Action::kMouseLeft)) {
         dummy_swing(eye, look, reach, VoxelEngine::mob_loop::player_swing_damage(held_block));
@@ -208,13 +205,13 @@ void update_item_draw(const ActionMap& actions, int held_block, float delta, Edi
 
 void use_wand_place(VoxelEngine::BlockEditor& editor) {
     // The wand's left click confirms the ghost; it does not swing. The ghost is what gets
-    // written, which is `wand_ghost::answer_for`'s own answer for a left click with one.
+    // written, which is `wand_ghost::answer_for`'s answer for a left click with one.
     std::string error;
     const bool placed = wand_tool().place(editor, &error);
     std::printf("[v1] wand: %s%s%s\n", placed ? "placed the ghost" : "no write",
                 error.empty() ? "" : ": ", error.c_str());
     std::fflush(stdout);
-    // No `state.placed`: the wand's answer is `wand_use`, not `block_placed`, so the
+    // No `state.placed`: the wand's answer is its own, not a placement, so the
     // confirm writes blocks with no arm stroke.
 }
 

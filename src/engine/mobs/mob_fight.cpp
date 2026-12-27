@@ -1,7 +1,8 @@
-// V1's mob fight: the 20 Hz decision, the sight line, the swing and the death. See vk_mobs.hpp.
+// V1's mob fight: the 20 Hz decision, the sight line, the swing and the death. See mob_sim.hpp.
 //
-// Split out of vk_mobs.cpp when that file reached the line cap, along the responsibility the
-// split should follow: vk_mobs.cpp owns the body in the world (its data, its spawn, its walk and
+// Split out of the mob sim's frame file when that file reached the line cap, along the
+// responsibility the
+// split should follow: the sim file owns the body in the world (its data, its spawn, its walk and
 // its parts), and this file owns the fight the body is in -- what it notices, what it swings at,
 // what a player's swing takes off it, and the loot its death rolls.
 
@@ -98,7 +99,7 @@ constexpr float kBeelineGap = 10.0f;
 // under a player it can see but never reaches.
 constexpr float kBeelineRise = 1.5f;
 
-// `_give_up`'s shared tail: the target, the anger and every chase clock go together,
+// The give-up's shared tail: the target, the anger and every chase clock go together,
 // whether the policy ended the fight or the patience clock below did.
 void forget_fight(MobBody& body) {
     body.has_target = false;
@@ -127,7 +128,7 @@ void kick_lunge(MobBody& body, const farlands::Vec3& feet, const farlands::Vec3&
 
 } // namespace
 
-// The route's own clocks, for EVERY role (`_advance_ticks`' route branch in the game): the
+// The route's own clocks, for EVERY role (the tick advance's route branch in the game): the
 // level slip, the gap that has to close, and the persistent re-ask a refused route is owed.
 // They count for a stroll and a loot errand exactly as they do for a chase.
 void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye,
@@ -139,8 +140,8 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     if (profile == nullptr) return;
 
     // A plan that never came back is a body that never asks again, because every
-    // re-ask waits on `route_job == 0`. The job is forgotten and a new plan is owed
-    // (`expire_plan`, `goblin_plan.cpp`); the ask itself happens on the normal clocks.
+    // re-ask waits on `route_job == 0`. The job is forgotten and a new plan is owed;
+    // the ask itself happens on the normal clocks.
     if (body.route_job != 0) {
         const uint64_t now = body.sim.get_tick_count();
         if (now - body.route_job_tick > kPlanTimeoutTicks) {
@@ -163,7 +164,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     // moved-check all measure from it; only the sight ray ends at the eye, which
     // `sees` lifts to `enemy_at + kPlayerEyeHeight` on its own.
     const farlands::Vec3 target = player != nullptr ? player->position() : eye;
-    // Water first: the stroke is the jump control (`goblin_move.cpp:76-79`), and every walking
+    // Water first: the stroke is the jump control, and every walking
     // clock is reset there because a swimmer is never on the ground. The heading is left to the
     // route below.
     VoxelEngine::mob_swim::Query wet;
@@ -193,7 +194,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
                                         profile->close_gap, profile->aggro_range});
     const bool sees = gap <= sight_range && clear_line(map, head, eye);
 
-    // The chase's water rule (`goblin_think.cpp`'s `wet_target_`): a target standing in liquid
+    // The chase's water rule: a target standing in liquid
     // is a cell a route cannot answer -- the goal anchors on dry ground -- so the body wades
     // and swims straight at it instead, and a plan is not asked while either side is wet. A
     // body IN the water keeps its route for the swim; on dry land the route is dropped.
@@ -201,24 +202,25 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     const bool target_wet =
         player != nullptr && in_liquid(map, player->position());
 
-    // The route, when the fight is not already in reach: the game's own clocks
-    // (`goblin_think.cpp`). The gap to the route's NEXT CELL has to close by more
+    // The route, when the fight is not already in reach: the game's own clocks.
+    // The gap to the route's NEXT CELL has to close by more
     // than kStuckProgress a tick or the stuck count runs -- the player gap is not
     // the measure, because a body pressing a wall while the player stands still
     // is not getting closer to anything it walks. Past kStuckTicks the body asks
     // for a new plan -- which itself waits a random kChaseRepathMin..kChaseRepathMax
     // ticks and only when the route is empty, the target moved a block, or a clock
     // above asked. A body whose plans keep answering empty gets kChaseWaitTicks of
-    // patience before `_give_up` ends the fight, checked once the policy has spoken below.
+    // patience before the give-up ends the fight, checked once the policy has spoken below.
     ++body.fight_tick;
-    // A run-away is not a chase: the flee branch owns the repath clock while `fleeing_` is
-    // set, the way `_update_enemy` returns before the chase's clocks ever read it.
+    // A run-away is not a chase: the flee branch owns the repath clock while `fleeing` is
+    // set, the way the enemy update returns before the chase's clocks ever read it.
     const bool chasing_now =
         body.has_target && gap > profile->reach && !body.fleeing;
     route_clocks(body, map, feet);
 
-    // The chase's own clocks (`goblin_think.cpp`): the re-plan delay, the target-moved
-    // check and the escalating budget. One ask at a time per body (`vk_mob_paths.cpp`):
+    // The chase's own clocks: the re-plan delay, the target-moved
+    // check and the escalating budget. One ask at a time per body
+    // (`mob_paths.cpp`):
     // the shared field answers on the spot, a worker job lands on a later frame, and the
     // route is replaced THEN -- the old one is walked while the answer is out. A wet
     // fight never asks: the answer would anchor on dry ground the target is not on.
@@ -238,7 +240,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
             body.repath_ticks = repath(rng_);
             body.planned_goal = target;
             body.has_planned_goal = true;
-            // The escalating budget (`_take_route`'s chase_ms_): expansions and milliseconds
+            // The escalating budget (the route accept's chase_ms_): expansions and milliseconds
             // climb together on chase_search_scale, 1x up to the game's 8x cap, and the
             // answer spends it back down (`route_answered`).
             const int32_t scale = body.chase_search_scale;
@@ -274,7 +276,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     // fights back and answers a pack's shout, but it does not pick a fight on sight. Without
     // this test every body in the file was hostile, which is what made the goblins attack.
     // The sight ray costs, so a body with no target asks every kHuntScanTicks (half a second),
-    // not every tick (`goblin_think.cpp`'s hunt_scan_ticks_).
+    // not every tick (the game's own hunt scan clock).
     if (!body.has_target && profile->hunts) {
         if (body.hunt_sight_ticks > 0) --body.hunt_sight_ticks;
         if (body.hunt_scan_ticks > 0) {
@@ -294,7 +296,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
             if (sees && gap <= profile->aggro_range) {
                 body.has_target = true;
                 state.has_target = true;
-                // A stroll or a loot errand is not a fight: `_cancel_loot` drops the route and
+                // A stroll or a loot errand is not a fight: the loot cancel drops the route and
                 // any item still being looked at.
                 cancel_loot(body, drops);
                 body.strolling = false;
@@ -347,14 +349,14 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
                     static_cast<double>(player->health()));
         std::fflush(stdout);
     }
-    // `_give_up`: the policy's own end-of-fight -- target, anger, route, plan and goal
+    // The give-up: the policy's own end-of-fight -- target, anger, route, plan and goal
     // all go together. Leaving `route_job` set here would let a stale answer land later
     // and install a route nobody is walking.
     if (step.give_up) forget_fight(body);
     if (body.fight.dead) body.has_target = false;
-    // `_give_up`'s patience: plans that keep answering empty get sixty ticks before the fight
+    // The give-up's patience: plans that keep answering empty get sixty ticks before the fight
     // ends -- the target, the anger and the route all go together. A pressing body and one
-    // still in water are walking, not waiting (`goblin_think.cpp`'s chase_wait_ticks_).
+    // still in water are walking, not waiting (the game's own chase-wait clock).
     if (body.has_target && body.route_at >= body.route.size() && !step.press && !swim.stroke) {
         if (++body.chase_wait_ticks > kChaseWaitTicks) {
             forget_fight(body);
@@ -377,7 +379,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     // arithmetic both live in `core/mob_hurt.hpp`.
     VoxelEngine::mob_hurt::tick(body.hurt_window);
 
-    // The idle stroll (`goblin_think.cpp:101-107`): a grounded body with no target, no route, no
+    // The idle stroll: a grounded body with no target, no route, no
     // errand and nothing being looked at rolls 1 in 120 a tick for a walk 4 blocks off, and
     // plans it with the same field the chase uses. Off the fight only; the game's own policy
     // says which bodies wander.
@@ -415,7 +417,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     body.wish = wish;
     body.state = "wandering";
     const float flat = std::hypot(target.x - feet.x, target.z - feet.z);
-    // The wet chase (`_update_enemy`'s liquid branch): a target standing in liquid is a cell a
+    // The wet chase (the enemy update's liquid branch): a target standing in liquid is a cell a
     // route cannot answer -- the goal anchors on dry ground -- so on dry land the route is
     // dropped; in the water itself the swim below walks or swims at it.
     const bool wet_chase = step.chase && (mob_wet || target_wet);
@@ -438,8 +440,8 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     const bool routed = !wet_chase && !beeline &&
                         (step.chase || body.strolling || body.looting) && route_left;
     if (!step.flee && !beeline && (mob_wet || route_left)) {
-        // `_steer`: water swims its route or the shore; dry land walks it -- the hop,
-        // the corner press, the climb and the give-ups all live in vk_mob_steer.
+        // Steering: water swims its route or the shore; dry land walks it -- the hop,
+        // the corner press, the climb and the give-ups all live in the steer (`mob_steer.cpp`).
         SteerContext ctx;
         ctx.enemy_at = body.has_target ? &target : nullptr;
         ctx.wet_target = target_wet;
@@ -458,7 +460,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     if (swim.stroke) body.state = "swimming";
     if (step.press) body.state = "pressing";
 
-    // The loot errand (`goblin_loot.cpp`): the scan, the walk to the pile it named, the take,
+    // The loot errand: the scan, the walk to the pile it named, the take,
     // the look and the keep/throw -- `loot_errand` owns all of it, and its wish overrides the
     // one computed above, exactly as the old inline block did.
     loot_errand(body, map, feet, step, drops);

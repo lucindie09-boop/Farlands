@@ -227,9 +227,9 @@ bool ItemRegistry::load_from_json(const std::string& text, std::string* error) {
                                  name.c_str());
                 }
             } else if (kind == "goblin") {
-                // The other entity this game builds in GDScript: the item asks the goblin spawn
-                // tool, through PlayerController's `goblin_spawn` signal, for one where the
-                // crosshair is aimed. No block, for the same reason a dummy egg has none.
+                // The other entity this client spawns: the item asks the mob spawn
+                // path (`MobSim::spawn_at`) for one where the crosshair is aimed. No
+                // block, for the same reason a dummy egg has none.
                 def.use.kind = "goblin";
                 if (names_block) {
                     std::fprintf(stderr,

@@ -88,7 +88,7 @@ struct ChunkRenderData {
     uint64_t mesh_content_hash = 0;
 
     // What the GPU actually holds for this chunk, per surface. Written on every
-    // real upload and left alone on a deduplicated one (the mesh RID did not
+    // real upload and left alone on a deduplicated one (the mesh did not
     // change either), so this is a mirror of the GPU, not of the last build.
     // The water count is what catches "this chunk has liquid in its data and no
     // liquid geometry on screen".
@@ -99,13 +99,13 @@ struct ChunkRenderData {
     // genuinely water-free build cannot trigger an endless rebuild loop.
     uint32_t liquid_check_version = 0;
 
-    // Whether the shader material has been set on this mesh RID (avoids redundant RS calls)
+    // Whether the shader material has been set on this mesh (avoids redundant device calls)
     bool material_set = false;
 
     // How far the world effects' culling compensation has grown this chunk's
     // instance AABB: the growth sideways and the growth downward (both 0 = the
     // mesh's own box, which is also what a world with both effects switched off
-    // wants). Kept so the per-block refresh can skip the RenderingServer call
+    // wants). Kept so the per-block refresh can skip the device call
     // for every chunk whose margin did not really change - which is all of them
     // while the camera is standing still. See core/world_cull.hpp's
     // `world_cull_growth`; a negative component means never touched.
@@ -116,10 +116,10 @@ struct ChunkRenderData {
 
     // The detail level actually uploaded to the GPU. last_built_detail_level is
     // assigned when a build is enqueued, so it can lead the mesh by a frame or
-    // more; this one follows the mesh RID's surfaces exactly.
+    // more; this one follows the mesh's surfaces exactly.
     float uploaded_detail_level = 0.0f;
 
-    // Our mirror of the instance's RenderingServer visibility. The logical
+    // Our mirror of the instance's visibility on the device. The logical
     // helpers (is_chunk_within_render_distance, is_far_region_active_for_chunk)
     // are not enough to tell what the frame actually draws.
     bool instance_visible = false;

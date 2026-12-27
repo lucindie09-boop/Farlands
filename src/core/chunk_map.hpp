@@ -72,7 +72,7 @@ public:
     // detection is the caller that cares). The integer branch inside
     // world_to_chunk_local is exact; this is the float boundary that was not.
     // The FLOOR is the whole point, so the header takes farlands::Vec3 and stays
-    // engine-free: a caller holding a godot::Vector3 converts at its own boundary,
+    // engine-free: a caller holding engine vectors converts at its own boundary,
     // and nothing downstream of here knows about the engine.
     void get_chunk_coords(const farlands::Vec3& world_pos, int32_t& chunk_x, int32_t& chunk_y, int32_t& chunk_z) const noexcept {
         const int32_t wx = static_cast<int32_t>(std::floor(world_pos.x));

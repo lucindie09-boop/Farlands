@@ -234,30 +234,4 @@ void Overlay::add_sheen(float x, float y, float w, float h, float seconds, float
     }
 }
 
-void Overlay::add_section_shadow(float x, float y, float w, float h, VkExtent2D extent) {
-    if (w <= 0.0f || h <= 0.0f) return;
-    // The panel is the section grown by the blur and dropped by the offset, and the shadow is
-    // sampled on a grid so every edge softens: the game's shader measures per fragment, and a
-    // grid of 8 is the same plate at a section's size.
-    constexpr int32_t kCells = 8;
-    const farlands::ui::sheen::Rect section{x, y, w, h};
-    const farlands::ui::sheen::Rect panel = farlands::ui::sheen::shadow_panel(
-        section, farlands::ui::sheen::kShadowBlur, farlands::ui::sheen::kShadowOffset);
-    const float cell_w = panel.w / static_cast<float>(kCells);
-    const float cell_h = panel.h / static_cast<float>(kCells);
-    for (int32_t row = 0; row < kCells; ++row) {
-        for (int32_t col = 0; col < kCells; ++col) {
-            const float cx = panel.x + (static_cast<float>(col) + 0.5f) * cell_w;
-            const float cy = panel.y + (static_cast<float>(row) + 0.5f) * cell_h;
-            const float alpha = farlands::ui::sheen::shadow_at(
-                cx, cy, panel, farlands::ui::sheen::kShadowBlur,
-                farlands::ui::sheen::kShadowAlpha);
-            if (alpha <= 0.002f) continue;
-            push_screen_quad(verts_, panel.x + static_cast<float>(col) * cell_w,
-                             panel.y + static_cast<float>(row) * cell_h, cell_w, cell_h, 0.0f,
-                             0.0f, 0.0f, alpha, extent);
-        }
-    }
-}
-
 } // namespace vk1

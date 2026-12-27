@@ -1,10 +1,9 @@
-// The share codes: the crosshair's `FC-` and the block outline's `FO-`, in the game's own
+// The share codes: the crosshair's `FC-` and the block outline's `FO-`, in the codec's own
 // byte layout, read from and written to the menu's rows.
 //
-// The layout is the game's (`src/godot_bindings/settings_menu_codec.cpp`): a version byte,
+// The layout: a version byte,
 // one flags byte, the numbers as scaled 16-bit little-endian words, then the colours as
-// four bytes each. The order of the fields is that file's order, and the ranges are its
-// ranges, so a code crosses between the two programs unchanged.
+// four bytes each. The order of the fields is fixed and the ranges are the rows' ranges.
 //
 // An import writes rows, not a node: every field goes through `set_number` and `set_colour`,
 // which record the change in the list the parent already applies. The screen still owns no
@@ -35,12 +34,12 @@ constexpr uint8_t kCodeVersion = 1;
 constexpr size_t kCrosshairBytes = 26;  // version + flags + 8 words + 2 colours
 constexpr size_t kOutlineBytes = 30;    // version + flags + 10 words + 2 colours
 
-// The reach the game stores beside the outline's rows. V1's reach is its edit distance
-// (`kReach` in `vk_edit.hpp`), which is not a settings row, so an export writes that and
-// an import reads the field and leaves the reach where it is.
+// The reach the outline's code carries beside its rows. This client's reach is its edit
+// distance (`kReach` in `vk_edit.hpp`), which is not a settings row, so an export writes
+// that and an import reads the field and leaves the reach where it is.
 constexpr double kOutlineReach = 5.0;
 
-// RFC 4648's alphabet, the game's table.
+// RFC 4648's alphabet.
 constexpr char kBase32[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 void push_word(std::vector<uint8_t>& out, double value, double lo, double hi, double scale) {
@@ -169,7 +168,7 @@ int32_t flag_at(const std::vector<uint8_t>& data, size_t index, int32_t bit) {
 int32_t share_area_of_category(int32_t category) {
     if (category < 0 || category >= kSettingsCategoryCount) return -1;
     const std::string_view title = kSettingsCategories[category].title;
-    // The game hangs a codec on two of its sections, and the titles are the page's own.
+    // The codec covers two of the settings sections, and the titles are the page's own.
     if (title == "Crosshair") return 0;
     if (title == "Block Outline") return 1;
     return -1;

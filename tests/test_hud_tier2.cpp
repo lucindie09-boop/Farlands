@@ -1,10 +1,9 @@
 // The hurt overlay's beat and flash, and the god-ray pass's taps and fades, pinned
-// where an engine cannot be: the numbers a probe can only read back from a shader.
+// where a renderer cannot be: the numbers a draw call only reads back.
 //
-// Both were GDScript (scripts/hurt_overlay.gd, scripts/godrays_overlay.gd) until the
-// nodes became native. probes/probe_hud_tier2.gd pins the wiring (which signal, which
-// uniform, which node); these are the rules underneath, which a probe cannot explain
-// when they move.
+// Both rules live engine-free under src/ui/ now -- hurt_beat.hpp and
+// godrays_math.hpp -- and this file pins the arithmetic underneath: which phase
+// thumps, how hard, how many taps a viewport buys, and where the fades sit.
 #include "doctest.h"
 #include "ui/godrays_math.hpp"
 #include "ui/hurt_beat.hpp"
@@ -81,7 +80,7 @@ TEST_CASE("smoothstep matches the engine's own") {
 }
 
 TEST_CASE("the march's taps scale with the viewport, the quality, and the override") {
-    // 1080p is the reference: 16 taps at 100%.
+    // 1080p is the baseline the tap count is scaled from: 16 taps at 100%.
     CHECK(ray_samples(1080.0, 100, 0) == 16);
     // Half the height doubles the base, then quality scales it.
     CHECK(ray_samples(540.0, 100, 0) == 32);
@@ -90,7 +89,7 @@ TEST_CASE("the march's taps scale with the viewport, the quality, and the overri
     CHECK(ray_samples(1080.0, 1, 0) == 4);
     // The floor of 16 on the base holds a 4K frame at its 1080p count, not below it.
     CHECK(ray_samples(2160.0, 100, 0) == 16);
-    // The override wins outright, which is how the probes pin a count.
+    // The override wins outright, which is how a caller pins a count exactly.
     CHECK(ray_samples(1080.0, 100, 7) == 7);
     CHECK(ray_samples(1080.0, 200, 0) == 32);
 }

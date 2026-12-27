@@ -5,13 +5,13 @@
 // The block maker's preview cube, without a viewport: the orbit a drag makes, the zoom it is
 // held between, the texel a pointer sits on, and the cell a block takes in the gallery.
 //
-// The game's preview (`src/godot_bindings/block_preview.cpp`) is a SubViewport with a unit cube
-// scaled to 12 units, a 16x16 block texture on every face, right-drag zoom held between 12 and
-// 40 by a quarter a step, and a left drag on empty space that orbits it. A face is found by
+// The preview is a cube scaled to 12 units, a 16x16 block texture on every face, right-drag
+// zoom held between 12 and 40 by a quarter a step, and a left drag on empty space that
+// orbits it. A face is found by
 // raycasting the cube's triangles, so the hit's UV corners say which texels a fill paints; the
 // texel itself is a sixteenth of the face.
 //
-// V1 has no maker viewport: `src/client/makers/vk_block_tools.cpp` draws the gallery's cubes in the
+// There is no maker viewport: `src/client/makers/vk_block_tools.cpp` draws the gallery's cubes in the
 // overlay and the painter's page is data (`src/ui/block_maker_page.hpp`). This header is the
 // arithmetic both sides need, so a test can pin the clamp and the cell and no window is needed.
 // -----------------------------------------------------------------------------
@@ -21,7 +21,7 @@
 
 namespace VoxelEngine::block_preview {
 
-// The zoom the game's preview is held between, and how much one step moves it. The cube's side
+// The zoom the preview is held between, and how much one step moves it. The cube's side
 // is in the preview's own units, and 12 is the mid-point the maker opens at.
 inline constexpr double kZoomMin = 12.0;
 inline constexpr double kZoomMax = 40.0;
@@ -53,7 +53,7 @@ struct Orbit {
     return next;
 }
 
-// One zoom step, in or out, held between the game's own two ends. `steps` is positive to zoom
+// One zoom step, in or out, held between the preview's own two ends. `steps` is positive to zoom
 // in; the answer is the cube's side in preview units.
 [[nodiscard]] inline double zoom(double side, double steps) {
     const double wanted = side + steps * kZoomStep;

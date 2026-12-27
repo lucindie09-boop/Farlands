@@ -3,13 +3,13 @@
 // The settings screen's data, without the screen: what a row is, what a value is
 // allowed to be, and the byte layout every stored share code was written against.
 //
-// This lives in src/ui because that directory is held Godot-free by
+// This lives in src/ui because that directory is held engine-free by
 // `cmake --build --preset debug --target enginefree`, and it is header-only because the test binary links a fixed
-// source list -- a new .cpp would compile into the extension and not into
+// source list -- a new .cpp would not reach
 // the test binary, so nothing here would ever be covered.
 //
-// Compatibility is the point of the codec half. The packing below is a port of
-// src/godot_bindings/settings_menu_codec_bits.cpp, kept byte for byte: a code a
+// Compatibility is the point of the codec half. The packing below is kept byte for
+// byte from the format every stored share code was written against: a code a
 // user exported yesterday must import today. See tests/test_settings_schema.cpp
 // for the pinned vectors, which were worked out from the bit layout rather than
 // recorded from the code, because the code is what is being checked.
@@ -30,8 +30,8 @@ namespace farlands::ui {
 // Rows and values
 // ---------------------------------------------------------------------------
 
-// What a row's control is, which decides both how it is drawn (the bindings'
-// business) and how its value is clamped and serialised (this file's).
+// What a row's control is, which decides both how it is drawn (the client's
+// drawing code's business) and how its value is clamped and serialised (this file's).
 enum class RowKind : uint8_t {
     kToggle,   // on/off
     kSlider,   // numeric, min..max, stepped
@@ -86,9 +86,8 @@ struct Row {
     double default_number = 0.0;
     bool default_flag = false;
     farlands::Color default_colour{1.0f, 1.0f, 1.0f, 1.0f};
-    // What the page prints after a slider's number: the game's own suffix (" chunks",
-    // " FPS", " s", " blocks"), empty when the page prints the number alone
-    // (`make_slider`'s last argument in src/godot_bindings/settings_menu_pages_general.cpp).
+    // What the page prints after a slider's number: the suffix (" chunks",
+    // " FPS", " s", " blocks"), empty when the page prints the number alone.
     std::string_view unit{};
     // A choice row's option names, in order, `options` of them: "1x".."4x" for the GUI
     // scale, "Off".."Exponential" for the fog. Null means the row carries no names and the

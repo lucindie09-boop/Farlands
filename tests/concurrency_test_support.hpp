@@ -5,8 +5,8 @@
 // Fixtures for the concurrency tests.
 //
 // The three race patterns the tests below exercise need a subject to race on:
-// TestShardMap is a 64-shard map with the same locking shape as ChunkMap (and
-// without godot::RID, which needs the engine runtime), CrossChunkWriter is the
+// TestShardMap is a 64-shard map with the same locking shape as ChunkMap,
+// CrossChunkWriter is the
 // queue_pending_placement + pending_cross_boundary_remesh pattern from
 // chunk_world.cpp, and PendingLightRemovals is the light_propagator.cpp insert /
 // fixup-erase pattern. Each mirrors the production code it stands in for.
@@ -31,8 +31,7 @@ using namespace VoxelEngine;
 namespace concurrency_test {
 
 // =========================================================================
-// Helper: lightweight shard map that mirrors ChunkMap's 64-shard locking
-// without pulling in godot::RID (which needs the engine runtime).
+// Helper: lightweight shard map that mirrors ChunkMap's 64-shard locking.
 // =========================================================================
 class TestShardMap {
 public:

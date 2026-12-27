@@ -2,83 +2,79 @@
 
 // The game's sixth settings area, "Advanced Rendering", without the page.
 //
-// Pulled out of `src/godot_bindings/settings_menu_render.cpp`
-// (`SettingsMenu::build_lighting_sections`, line 261), which builds each row as a Godot
-// ColorPickerButton, HSlider or Button wired to `on_lighting_color`, `on_lighting_slider`,
-// `on_smooth_lighting_pressed`. What is data here is what the table
+// The game built each row as a colour picker, slider or button wired to its apply
+// callbacks. What is data here is what the table
 // holds: the stored address, the label, the control's kind and the numbers its widget is
-// created with.
+// created with. The client applies the values in `src/client/platform/vk_apply_advanced.cpp`.
 //
-// The area is three lists under one heading (`settings_areas`, settings_menu_pages.cpp:135):
+// The area is three lists under one heading:
 //
 //   Light             6 rows   [lighting]
 //   Image             2 rows   [lighting]
 //   Level of Detail   4 rows   [render]
 //
 // Two prefixes, because the cfg section is the save path's, not the page's: the light and
-// tone knobs are written under `[lighting]` and the detail ladder under `[render]`
-// (`settings_menu_save.cpp:40-56`), so a row's address is its own section's prefix plus its
+// tone knobs are written under `[lighting]` and the detail ladder under `[render]`,
+// so a row's address is its own section's prefix plus its
 // key. A section that claimed one prefix for a row stored under the other would write the
 // wrong address.
 //
-// The keys are the field names the save path writes, and the labels are the page's own
-// (`light_row("Day Ground Light", ...)` at :420-440).
+// The keys are the field names the save path writes, and the labels are the page's own.
 //
-// The two ground lights are the old Sky -> Day/Night Sky Color rows: they tint the ground's
-// sky light rather than the zenith, so they sit here with the other light controls
-// (`settings_menu_render.cpp:266-292`).
+// The two ground lights are the game's old sky day/night colour rows: they tint the ground's
+// sky light rather than the zenith, so they sit here with the other light controls.
 
 #include "ui/settings_schema.hpp"
 
 namespace farlands::ui::table {
 
-// `build_lighting_sections`, the Light section: three colours, a strength, the darkness the
+// The game's Light section: three colours, a strength, the darkness the
 // face falls to, and the smooth-lighting switch.
 //
 // The colour defaults are the world's own: white by day, black by night, black for AO and for
-// darkness (`src/world/day_night_cycle.hpp`, `src/render/environment_controller.hpp`).
+// darkness (`src/world/day_night_cycle.hpp`, `src/client/render/vk_environment.hpp`).
 inline constexpr Row kAdvancedLightRows[] = {
-    // `on_lighting_color("day_ground")` -> ChunkManager::set_day_sky_color.
+    // "day_sky_color" -> the cycle's day ground light.
     {"day_sky_color", "Day Ground Light", RowKind::kColour, 0.0, 1.0, 0.0, 0, 0, 0.0, false,
      farlands::Color{1.0f, 1.0f, 1.0f, 1.0f}},
-    // `on_lighting_color("night_ground")` -> set_night_sky_color.
+    // "night_sky_color" -> the night ground light.
     {"night_sky_color", "Night Ground Light", RowKind::kColour, 0.0, 1.0, 0.0, 0, 0, 0.0,
      false, farlands::Color{0.0f, 0.0f, 0.0f, 1.0f}},
-    // `on_lighting_color("ao_color")` -> set_ao_color.
+    // "ao_color" -> the ambient-occlusion tint.
     {"ao_color", "AO Colour", RowKind::kColour, 0.0, 1.0, 0.0, 0, 0, 0.0, false,
      farlands::Color{0.0f, 0.0f, 0.0f, 1.0f}},
-    // `on_lighting_slider("ao_strength")` -> set_ao_strength, 0..2 on a 0.05 step.
+    // "ao_strength", 0..2 on a 0.05 step.
     {"ao_strength", "AO Strength", RowKind::kSlider, 0.0, 2.0, 0.05, 0, 0, 1.0},
-    // `on_lighting_color("darkness")` -> set_darkness_color.
+    // "darkness_color" -> the darkness tint.
     {"darkness_color", "Darkness Colour", RowKind::kColour, 0.0, 1.0, 0.0, 0, 0, 0.0, false,
      farlands::Color{0.0f, 0.0f, 0.0f, 1.0f}},
-    // `on_smooth_lighting_pressed`: the world's smooth face shading, on by default. It takes
+    // The world's smooth face shading, on by default. It takes
     // effect on the next world load, which is the game's own note on the row.
     {"smooth_lighting", "Smooth Lighting", RowKind::kToggle, 0.0, 1.0, 0.0, 0, 0, 0.0, true},
 };
 
-// `build_lighting_sections`, the Image section: the two knobs of the material's grade.
+// The game's Image section: the two knobs of the material's grade.
 inline constexpr Row kAdvancedImageRows[] = {
-    // `on_lighting_slider("contrast")` -> set_contrast, 0..2 on a 0.05 step.
+    // "contrast", 0..2 on a 0.05 step.
     {"contrast", "Contrast", RowKind::kSlider, 0.0, 2.0, 0.05, 0, 0, 1.0},
-    // `on_lighting_slider("saturation")` -> set_saturation, the same ramp.
+    // "saturation", the same ramp.
     {"saturation", "Saturation", RowKind::kSlider, 0.0, 2.0, 0.05, 0, 0, 1.0},
 };
 
-// `build_lighting_sections`, the Level of Detail section: the chunk ladder and the far
+// The game's Level of Detail section: the chunk ladder and the far
 // ladder. Moved here from Render, which is why their stored prefix is still `[render]`.
 inline constexpr Row kAdvancedLodRows[] = {
-    // `on_lighting_slider("lod_distance")` -> set_lod_distance, whole chunks. The default is
-    // `Main.tscn`'s own 6: a ladder that starts at 0 meshes every chunk at full detail, which
-    // is the picture V1 shipped before the tiers were wired, not the game's.
+    // "lod_distance", whole chunks. The default is
+    // the game's own 6: a ladder that starts at 0 meshes every chunk at full detail, which
+    // is the picture the port shipped before the tiers were wired, not the game's.
     {"lod_distance", "LOD Distance", RowKind::kSlider, 0.0, 64.0, 1.0, 0, 0, 6.0, false,
      farlands::Color{1.0f, 1.0f, 1.0f, 1.0f}, " chunks"},
-    // `on_lighting_slider("lod_detail")` -> set_lod_detail_level, 0.125..1 on 0.005.
+    // "lod_detail_level", 0.125..1 on 0.005.
     {"lod_detail_level", "LOD Detail Level", RowKind::kSlider, 0.125, 1.0, 0.005, 0, 0, 0.5},
-    // `on_lighting_slider("far_lod_distance")` -> set_far_lod_distance, whole chunks.
+    // "far_lod_distance", whole chunks.
     {"far_lod_distance", "Far LOD Distance", RowKind::kSlider, 0.0, 64.0, 1.0, 0, 0, 16.0,
      false, farlands::Color{1.0f, 1.0f, 1.0f, 1.0f}, " chunks"},
-    // `on_lighting_slider("far_lod_detail")` -> set_far_lod_detail_level.
+    // "far_lod_detail" -> the far ladder's detail level.
     {"far_lod_detail_level", "Far LOD Detail Level", RowKind::kSlider, 0.125, 1.0, 0.005, 0,
      0, 0.25},
 };

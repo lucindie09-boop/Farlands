@@ -6,9 +6,9 @@
 // 21-texel pitch (the 3-texel gap is the cells' own outline), the first cell at 48,14, and the
 // output cell at 143,31, 26 texels across so it is bigger than an input cell.
 //
-// The numbers were the native `CraftingTableMenu`'s, and the class keeps them: it names these
-// instead, so a screen that draws the grid and a screen that hit-tests it cannot drift apart.
-// V1 draws the same grid, so the rule lives here rather than in a Godot header.
+// The numbers are the game's, kept here so a screen that draws the grid and a screen that
+// hit-tests it cannot drift apart. V1 draws the same grid, so the rule lives here rather
+// than in a windowing header.
 
 #include <cstdint>
 
@@ -35,8 +35,8 @@ inline constexpr int32_t kOutSize = 26;
 
 // The 36 inventory slots the same panel carries: the pack's three rows of nine from
 // kMainGridTop, the hotbar's row at kHotbarTop, every cell kSlotSizePx across inside a
-// kSlotPitch step -- the game's `slot_screen_rect` constants (crafting_table_menu.hpp).
-// The gap between two cells belongs to neither, so a click there is a miss.
+// kSlotPitch step -- the game's own slot constants. The gap between two cells belongs to
+// neither, so a click there is a miss.
 inline constexpr int32_t kGridLeft = 16;
 inline constexpr int32_t kSlotPitch = kPitch;
 inline constexpr int32_t kSlotSizePx = kCellSize;
@@ -57,7 +57,7 @@ inline constexpr int32_t kTotalSlots = kHotbarSize + kInventorySize;
                : kMainGridTop + ((index - kHotbarSize) / kHotbarSize) * kSlotPitch;
 }
 // The slot under a panel-unit point, or -1. The cells are hit-tested by their own 18-unit
-// boxes, the same rectangles `slot_screen_rect` returns.
+// boxes, the same rectangles the game's slot rects are.
 [[nodiscard]] constexpr int32_t slot_at(double x, double y) {
     for (int32_t i = 0; i < kTotalSlots; ++i) {
         if (x >= slot_x(i) && x < slot_x(i) + kSlotSizePx && y >= slot_y(i) &&
@@ -77,7 +77,7 @@ inline constexpr int32_t kTotalSlots = kHotbarSize + kInventorySize;
 }
 
 // The cell the cursor is over, or -1. `x` and `y` are in panel units from the panel's top left.
-// The game's hit test is the cell's own 18-unit box (`craft_slot_rect`), so the outline gap
+// The game's hit test is the cell's own 18-unit box, so the outline gap
 // between two cells is a miss, not part of either.
 [[nodiscard]] constexpr int32_t cell_at(double x, double y) {
     const double local_x = x - static_cast<double>(kFirstX);

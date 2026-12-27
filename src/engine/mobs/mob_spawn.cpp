@@ -1,4 +1,4 @@
-// The ring search and the clock behind `MobSpawner`: see vk_mob_spawn.hpp.
+// The ring search and the clock behind `MobSpawner`: see mob_spawn.hpp.
 
 #include "engine/mobs/mob_spawn.hpp"
 
@@ -12,12 +12,11 @@
 namespace VoxelEngine {
 namespace {
 
-// The ground scan's band, the game's: `kGroundUp` 4 and `kGroundDown` 8 around the player's own
-// feet (src/godot_bindings/goblin_spawn.hpp:67-68), the reference height being the eye minus the
-// body's own eye height here.
+// The ground scan's band: `kGroundUp` 4 and `kGroundDown` 8 around the player's own
+// feet, the game's height being the eye minus the body's own eye height here.
 constexpr int32_t kGroundUp = 4;
 constexpr int32_t kGroundDown = 8;
-// The game's own exclusion of the player's column, in blocks (`kPlayerRadius` 1.5).
+// The player's own column exclusion, in blocks (`kPlayerRadius` 1.5).
 constexpr double kPlayerRadius = 1.5;
 
 bool solid(const VoxelEngine::ChunkMap& map, int32_t x, int32_t y, int32_t z) {
@@ -39,8 +38,8 @@ bool stand_at(const VoxelEngine::ChunkMap& map, double x, double z, double refer
         if (!solid(map, block_x, y, block_z)) continue;
         if (solid(map, block_x, y + 1, block_z)) continue;
         if (solid(map, block_x, y + 2, block_z)) continue;
-        // The cell's centre, like the game's own placement: a body dropped on a corner stands on
-        // the seam between four cells, half inside a wall.
+        // The cell's centre: a body dropped on a corner would stand on the seam between four
+        // cells, half inside a wall.
         feet = farlands::Vec3{static_cast<float>(block_x) + 0.5f,
                               static_cast<float>(y + 1) + 0.02f,
                               static_cast<float>(block_z) + 0.5f};
@@ -76,7 +75,7 @@ bool MobSpawner::update(const VoxelEngine::ChunkMap& map, const farlands::Vec3& 
         for (const auto& direction : kRing) {
             const double x = static_cast<double>(eye.x) + direction[0] * distance;
             const double z = static_cast<double>(eye.z) + direction[1] * distance;
-            // The player's own column, the game's `kPlayerRadius` exclusion.
+            // The player's own column, the `kPlayerRadius` exclusion.
             if (std::hypot(x - static_cast<double>(eye.x), z - static_cast<double>(eye.z)) <
                 kPlayerRadius) {
                 continue;

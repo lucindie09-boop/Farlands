@@ -44,7 +44,7 @@ layout(location = 3) out float v_source;
 layout(location = 4) out vec4 v_light;
 layout(location = 5) out vec3 v_world;
 
-// The game's face shade (`mob_shade::face_shade`): top 1.0, bottom 0.5, +-X 0.6, +-Z 0.8, as a
+// The face shade (`mob_shade::face_shade`): top 1.0, bottom 0.5, +-X 0.6, +-Z 0.8, as a
 // continuous function of the unit normal.
 float face_shade(vec3 unit) {
     return 0.60 * unit.x * unit.x + 0.80 * unit.z * unit.z +

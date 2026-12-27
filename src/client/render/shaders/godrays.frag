@@ -3,7 +3,7 @@
 // frame and decaying as it goes. Bright sky near the sun is smeared outward behind whatever
 // occludes it.
 //
-// Ported from assets/shaders/godrays.gdshader. p[0] is (sun u, sun v, taps, visibility);
+// p[0] is (sun u, sun v, taps, visibility);
 // `uv` and `visibility` are the driver's, which fades the source behind the camera and at the
 // horizon before the pass ever runs. The march is bounded and rejects off-frame taps, so a
 // sun just outside the frame cannot repeat an edge texel down every ray.

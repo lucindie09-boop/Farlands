@@ -5,7 +5,7 @@
 // item's ART that both hands obey -- where the first-person viewmodel rests it, and how the
 // third-person hand turns and seats it.
 //
-// The rule is the game's (`godot_bindings/item_poses.cpp`): entries are matched by NAME, not by
+// The rule is the game's: entries are matched by NAME, not by
 // id, because item ids are positional and shift when an entry is inserted; the pose is
 // upper-cased on read, because both consumers compare against "ITEM2"; and an item that names
 // no pose is `kNone`, not an error. Blocks are never posed: an id below the item space answers

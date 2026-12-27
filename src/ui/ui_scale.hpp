@@ -2,16 +2,16 @@
 #define FARLANDS_UI_UI_SCALE_HPP
 
 // -----------------------------------------------------------------------------
-// One screen scale for every panel, the game's (`godot_bindings/ui_scale.hpp`):
+// One screen scale for every panel, the game's rule:
 // a whole number of pixels per interface unit, whatever the window's size.
 // "GUI Scale 2x" is two pixels a unit on a 648-pixel window and on a 1440 one.
 //
-// V1 used to derive its scale from the window's height (height / 216, floor 2, and a
+// The client used to derive its scale from the window's height (height / 216, floor 2, and a
 // separate three-quarters-of-the-height rule for the inventory and the settings page), so a
 // 999-pixel window drew the hotbar at 4.6x against the game's 2x. The game's rule is two
 // steps: a chosen value is rounded to a whole number and kept inside the clamp, and a panel
-// asks that one node for its origin, snapped to whole units. This header is both steps,
-// engine-free and header-only, so V1 and its tests read the same arithmetic.
+// asks the one scale for its origin, snapped to whole units. This header is both steps,
+// engine-free and header-only, so the client and its tests read the same arithmetic.
 // -----------------------------------------------------------------------------
 
 #include <algorithm>

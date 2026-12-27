@@ -1,5 +1,6 @@
 // A mob in water: the stroke every tick, the heading kept while there is one, and the float when
-// there is not. The game's answer is `Goblin::_swim()` (src/godot_bindings/goblin_move.cpp:76).
+// there is not. These are the rules core/mob_swim.hpp's `decide` answers for the walker's wet
+// ticks.
 
 #include "doctest.h"
 
@@ -48,7 +49,7 @@ TEST_CASE("the heading is kept while one exists, and the body floats without it"
     const auto floating = decide(still);
     CHECK(floating.stroke);
     CHECK_FALSE(floating.steer);
-    // Nothing to steer at is the game's float in place, not a swim into a wall.
+    // Nothing to steer at is the float-in-place answer, not a swim into a wall.
     CHECK(near(floating.aim_x, 0.0f));
     CHECK(near(floating.aim_z, 0.0f));
 }

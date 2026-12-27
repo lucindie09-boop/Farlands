@@ -29,8 +29,8 @@ bool load_block_table() {
     // The shapes FIRST, and the order is load-bearing: a block's "shape" key is
     // resolved against this table while block_definitions.json is read, so a table
     // that arrives afterwards leaves every slab, stair, wall, fence and torch a full
-    // cube -- in the mesh, in collision and in the held block. The extension's own
-    // bootstrap (`voxel_engine_config_godot.cpp`) reads them in this same order.
+    // cube -- in the mesh, in collision and in the held block. The client's own
+    // bootstrap reads them in this same order.
     //
     // A missing or unreadable file is not fatal: the blocks then keep full-cube
     // geometry, which is what an absent "shape" key gives them anyway.

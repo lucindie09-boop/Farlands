@@ -4,10 +4,10 @@
 // -----------------------------------------------------------------------------
 // A mob's body turn and its head look.
 //
-// The game's mob model is the player's model with two overrides (`goblin_model.cpp`): the body
-// follows what it walks at and the head `track_head_look`s toward what it is looking at, on top of
-// it. Both are a turn with a LIMIT, and both limits are the game's own numbers
-// (`goblin_model_internal.hpp`): the neck turns 1.309 rad (75 degrees) off the body and 0.698 rad
+// The game's mob model is the player's model with two overrides: the body
+// follows what it walks at and the head tracks toward what it is looking at, on top of
+// it. Both are a turn with a LIMIT, and both limits are the game's own numbers:
+// the neck turns 1.309 rad (75 degrees) off the body and 0.698 rad
 // (40 degrees) up or down, and takes at most 0.1745 rad (10 degrees, HEAD_TURN_PER_TICK) a 20 Hz
 // tick. The body's own turn reuses that step: the game's torso lag is the neck catching up with
 // the body's facing, and one step is what this port spends on both.
@@ -29,22 +29,21 @@
 namespace VoxelEngine {
 namespace mob_head {
 
-// The game's own three numbers (goblin_model_internal.hpp's kHeadYawLimit, kHeadPitchLimit and
-// kHeadTurnPerTick). They are copied rather than reached for because that header is the Godot
-// binding's, and a mob in V1 must not depend on the engine the binding is being retired with.
+// The game's own three numbers (its head yaw, pitch and per-tick turn limits). They are
+// copied rather than reached for so a mob here depends on no engine header.
 inline constexpr double kYawLimit = 1.309;
 inline constexpr double kPitchLimit = 0.698;
 inline constexpr double kTurnPerTick = 0.1745;
 
-// The game's body-turn ease (`goblin_config.hpp`'s kTurnEase, 0.3 a tick): the drawn yaw moves
+// The game's body-turn ease (0.3 a tick): the drawn yaw moves
 // this share of the way to its target per TICK, blended by the frame's own share of a tick, so a
 // 144 Hz display turns smoothly instead of stepping at the 20 Hz decisions.
 inline constexpr double kTurnEase = 0.3;
-// `goblin_config.hpp`'s kTurnSettled: how close the drawn yaw must be to its target before a
+// How close the drawn yaw must be to its target before a
 // parked body stops paying for the ease.
 inline constexpr double kTurnSettled = 0.001;
 
-// `goblin_config.hpp`'s idle-look numbers, copied the same way: the glance's chance and hold,
+// The game's idle-look numbers, copied the same way: the glance's chance and hold,
 // the watch's chance, range and hold, the walk look's distance and droop, the sway, and the
 // most the body turns after what the head is on.
 inline constexpr double kLookChance = 1.0 / 120.0;
@@ -64,13 +63,13 @@ inline constexpr double kWalkSwayTicks = 44.0;
 inline constexpr double kWalkLookDistance = 2.0;
 inline constexpr double kWalkLookHeight = 1.0;
 
-// The game's two head eases (`goblin_model_internal.hpp`'s kHeadDrawEase and kHeadRestEase):
+// The game's two head eases:
 // the drawn turn chases the tick-stepped one fast while a look is held and slowly when the
 // head is coming back to rest.
 inline constexpr double kHeadDrawEase = 0.02;
 inline constexpr double kHeadRestEase = 0.12;
 // The step clock (`kHeadStepSeconds`): the limited step turns once every 0.05 s of frame time,
-// not once a 20 Hz tick. `GoblinModel::turn_head` and the crowd pass both count it per frame.
+// not once a 20 Hz tick. The head turn and the crowd pass both count it per frame.
 inline constexpr double kHeadStepSeconds = 0.05;
 
 // The head's turn, relative to the body: yaw positive turns the head to its own left, pitch

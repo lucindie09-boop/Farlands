@@ -1,19 +1,19 @@
 // The hurt overlay: the red edge a hit raises and the low-health beat. See vk_hud.hpp.
 //
-// The game draws this as `hurt_vignette.gdshader` over the frame: `p = UV * 2 - 1`,
-// `edge = pow(clamp(length(p), 0, 1), 2.4)`, and `amount = flash * mix(0.22, 1, edge) +
-// pulse * edge`, over the tint 0.62/0.04/0.03. The middle of the screen is not untinted:
-// `wash` is 0.22, so a heavy blow is felt in the centre as well as at the rim.
+// The vignette over the frame: `p = UV * 2 - 1`, `edge = pow(clamp(length(p), 0, 1),
+// 2.4)`, and `amount = flash * mix(0.22, 1, edge) + pulse * edge`, over the tint
+// 0.62/0.04/0.03. The middle of the screen is not untinted: `wash` is 0.22, so a
+// heavy blow is felt in the centre as well as at the rim.
 //
-// V1 has no screen pass in the HUD's own batch, so the same field is drawn with the quads the
+// V1 has no screen pass in the HUD's own batch, so the field is drawn with the quads the
 // HUD already has. The field is separable: `flash * 0.22` is a constant over the screen, so it
 // is one rect, and the rest is `(flash * 0.78 + pulse) * edge`, which depends on the distance
 // from the centre alone. `edge` is taken on rectangles -- the same normalised distance a
 // screen-space length would give, and the reason a wide window is not oval -- so each step
 // inwards is four rects, with the shader's own alpha at that step's radius.
 //
-// What is not a port: the hit's own flash is the game's, and this reads the window's amount
-// the driver hands in (`set_hurt`), so the rise and the fade are the window's, not a timer
+// What is not decided here: the hit's flash is the window's, and this reads the amount the
+// driver hands in (`set_hurt`), so the rise and the fade are the window's, not a timer
 // invented here.
 
 #include "src/client/app/vk_hud.hpp"
@@ -33,8 +33,8 @@ namespace detail {
 
 namespace {
 
-// The shader's two constants: how sharply the rim fills in, and how much of a hit tints the
-// middle too (`hurt_vignette.gdshader`'s `edge_power` and `wash` defaults).
+// The vignette's two constants: how sharply the rim fills in, and how much of a hit tints the
+// middle too.
 constexpr float kEdgePower = 2.4f;
 constexpr float kWash = 0.22f;
 // Steps from the outer edge inwards: 48 steps is a 6 px band at 648 lines, which reads as a
@@ -186,10 +186,10 @@ void HudEffects::draw_hurt(VkExtent2D extent) {
     hurt_.health_seen = health_for_hurt_;
     if (shard_step > 0.0) farlands::ui::shatter::advance(hurt_.shatter, shard_step);
     // The shards themselves are drawn by `draw_vitals`, after the hearts they broke:
-    // `Healthbar::_draw` calls `shards_->draw` last, so the pixels sit over the row.
-    // The low-health beat is the game's own rule (`ui/hurt_beat.hpp`, transcribed from
-    // hurt_overlay.gd): two thumps a period, the second softer, and harder nearer death. It
-    // was a sine here, which is a metronome -- a heart is told apart by the second thump.
+    // the health row draws its shards last, so the pixels sit over the row.
+    // The low-health beat (`ui/hurt_beat.hpp`): two thumps a period, the second
+    // softer, and harder nearer death. A sine here would be a metronome -- a heart
+    // is told apart by the second thump.
     const double phase = std::fmod(hurt_.seconds, VoxelEngine::kHurtBeatPeriod) /
                          VoxelEngine::kHurtBeatPeriod;
     const double amplitude = VoxelEngine::hurt_beat_amplitude(health_for_hurt_);
@@ -223,15 +223,15 @@ void HudEffects::draw_hurt(VkExtent2D extent) {
     }
     const float w = static_cast<float>(extent.width);
     const float h = static_cast<float>(extent.height);
-    // The game's red, from `hurt_vignette.gdshader`'s tint.
+    // The vignette's red tint.
     constexpr float kR = 0.62f;
     constexpr float kG = 0.04f;
     constexpr float kB = 0.03f;
     const auto red = static_cast<uint8_t>(kR * 255.0f);
     const auto green = static_cast<uint8_t>(kG * 255.0f);
     const auto blue = static_cast<uint8_t>(kB * 255.0f);
-    // The wash first, under the rim: the game adds them, and src-alpha over an opaque frame
-    // adds them here in the same order.
+    // The wash first, under the rim: the vignette adds them, and src-alpha over an opaque
+    // frame adds them here in the same order.
     if (alpha_byte(wash) > 0) {
         hud_->ui_.add_rect(0.0f, 0.0f, w, h, UiColour{red, green, blue, alpha_byte(wash)});
     }

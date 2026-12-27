@@ -13,8 +13,7 @@
 // A body asks the collision resolver which of its own points are inside solid
 // geometry, one body at a time; that answer is what turns it against the ground.
 // This is the other half, and the one a pile of blocks spends its time in: every
-// PAIR of bodies in the same substep. The maths is the maths the GDScript solver
-// used to do here (git history of scripts/dropped_items.gd, now moved wholesale):
+// PAIR of bodies in the same substep:
 //
 //   * a distance broad phase, from each body's own reach;
 //   * a fifteen-axis separating axis test over the two bodies' boxes -- the
@@ -25,10 +24,8 @@
 //   * a sleeping body is an OBSTACLE -- infinite mass -- until something moving
 //     faster than a resting body touches it.
 //
-// What changed is only where it runs. In GDScript every step of that was
-// dictionary lookups and a dictionary allocated per contact per substep, so a
-// pile cost more the more blocks it held; here the same pass is arithmetic over
-// flat arrays, which is what makes a pile of forty blocks affordable.
+// The pass is arithmetic over flat arrays -- no per-contact allocation -- which
+// is what makes a pile of forty blocks affordable.
 //
 // The caller keeps the state: nothing survives a call but this object's scratch,
 // so a pass is one substep and the arrays' contents afterwards are the substep's

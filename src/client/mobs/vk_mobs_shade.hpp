@@ -2,12 +2,11 @@
 #define FARLANDS_VK_MOBS_SHADE_HPP
 
 // -----------------------------------------------------------------------------
-// The light a mob body is drawn with, in the three steps the game's body shader takes.
+// The light a mob body is drawn with, in three steps.
 //
-// `assets/shaders/body_shader.gdshader` (and its batch variant, `body_batch.gdshader`) includes
-// `item_lighting.gdshaderinc`, which lights a body from the CELL it stands in -- the light of the
-// ground under it, never a fixed studio light -- and shades each face with the terrain's own table,
-// written as a continuous function of the normal because a body's normals turn as it walks.
+// A body is lit from the CELL it stands in -- the light of the ground under it, never a
+// fixed studio light -- and each face is shaded with the terrain's own table, written as a
+// continuous function of the normal because a body's normals turn as it walks.
 //
 // `src/client/mobs/vk_mobs.cpp` draws its parts through the overlay, which takes one colour a triangle, so
 // the same three steps happen here on the CPU: read the cell's packed word, turn it into a colour
@@ -49,7 +48,7 @@ void cell_light(uint16_t word, float sky_intensity, const float sky_tint[3], flo
 // instead of the pass reading a cell per triangle.
 void cell_light_word(uint16_t word, float out_light[4]);
 
-// The game's face shade: the terrain's own table -- top 1.0, bottom 0.5, +-X 0.6, +-Z 0.8 -- as a
+// The face shade: the terrain's own table -- top 1.0, bottom 0.5, +-X 0.6, +-Z 0.8 -- as a
 // continuous function of the unit normal, so a face crossing between two of them slides instead of
 // stepping a whole shade. `unit` must be the OUTWARD normal: the caller turns it, because a model's
 // winding is the exporter's business and not the light's.

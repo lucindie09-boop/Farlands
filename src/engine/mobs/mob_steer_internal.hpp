@@ -71,7 +71,7 @@ using VoxelEngine::ChunkMap;
     return v.x == 0.0f && v.y == 0.0f && v.z == 0.0f;
 }
 
-// --- The world's questions (`goblin_ground.cpp`) ---------------------------------------------
+// --- The world's questions (the game's ground probes) ---------------------------------------------
 
 // Solid under the waypoint's own column: the support block it stands on.
 [[nodiscard]] inline bool has_floor_under(const Vec3& w, const CollisionResolver& r) {
@@ -102,7 +102,7 @@ using VoxelEngine::ChunkMap;
 }
 
 // Whether the next route cell is a HOP: two columns over on one axis and level
-// on the other, and not a fall (`_hop_ahead`).
+// on the other, and not a fall (the hop-ahead check).
 [[nodiscard]] inline bool hop_ahead(const Vec3& w, const Vec3& feet) {
     if (static_cast<double>(w.y) < static_cast<double>(feet.y) - 1.0) return false;
     const int32_t dx =
@@ -112,7 +112,7 @@ using VoxelEngine::ChunkMap;
     return (dx == 2 && dz == 0) || (dx == 0 && dz == 2);
 }
 
-// The route's next cell is at this body's level (`_route_level_ok`): a plan
+// The route's next cell is at this body's level (the route-level check): a plan
 // whose next waypoint is not cannot be walked. A DROP up to the slack is a move
 // the planner makes (`max_drop`); a RISE is at most one block (`max_rise`), so the
 // test is not symmetric -- a waypoint blocks above the feet is never a legal next
@@ -168,7 +168,7 @@ using VoxelEngine::ChunkMap;
     return res.on_floor;
 }
 
-// The standable cell in one column, scanning from above the body down (`_stand_over`):
+// The standable cell in one column, scanning from above the body down (the stand-over scan):
 // empty and not liquid in the feet cell, not liquid over the head, solid underneath.
 // The run-away's aim uses it to land on ground rather than inside a hill. ZERO = none.
 [[nodiscard]] inline Vec3 stand_over(int32_t x, int32_t z, double feet_y,

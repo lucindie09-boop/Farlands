@@ -4,16 +4,15 @@
 // -----------------------------------------------------------------------------
 // Item drops in V1: the first entity it has.
 //
-// Nothing here is a rule. What a body IS comes from `core/item_body_shape.hpp` (the
-// same module the game's drop node uses), and how it moves comes from the game's own
-// `engine/item_body_solver.hpp` over the streamed world's `CollisionResolver`. V1 owns
-// the list, the frame's substeps and the drawing -- and the drawing is a projected
-// billboard of the block's top layer or the item's own sprite layer (`src/client/base/vk_item_art.*`),
-// not the game's rotating mesh.
+// Nothing here is a rule. What a body IS comes from `core/item_body_shape.hpp`,
+// and how it moves comes from `engine/item_body_solver.hpp` over the streamed
+// world's `CollisionResolver`. This file owns the list, the frame's substeps and
+// the drawing -- and the drawing is a projected billboard of the block's top
+// layer or the item's own sprite layer (`src/client/base/vk_item_art.*`), not a
+// rotating mesh.
 //
-// What is NOT here yet, and is the game's own rule to port before this is parity: the
-// merge pass, the pickup, the throw's spawn offsets, the collect flight and the fade.
-// A run can drop a pile and watch it land, which is what this step needed.
+// A run can drop a pile and watch it land: the merge pass, the pickup, the
+// throw's spawn offsets, the collect flight and the fade all live here.
 //
 // The piles are drawn in the WORLD, not in the HUD's batch (`draw_world`): a box of the
 // block's own atlas layer, turned by the body's quaternion, with a shadow on the ground
@@ -33,7 +32,7 @@
 
 struct VkExtent2D;
 
-// The picture of a pile is the client's (`src/client/render/vk_drops_draw.cpp`): the
+// The picture of a pile is the client's (`src/client/app/vk_drops_draw.cpp`): the
 // signatures below name its pass types as opaque references so this header stays
 // engine-free while the member definitions stay where the renderer lives.
 namespace vk1 {
@@ -53,18 +52,18 @@ class ItemBodySolver;
 // The art side's answer for an item's body box. `item_art::drop_box` computes it off the
 // sprite mesh, and the sprite's pixels need the PNG decode only the client has, so the
 // client registers the function once at startup (`vk_texture_sources.cpp`). Without one
-// an item keeps the game's no-art box -- the same answer a picture that did not decode
+// an item keeps the no-art box -- the same answer a picture that did not decode
 // gives, so a headless run is not a different shape.
 using ItemDropBoxSource = item_body::Box (*)(int32_t id);
 void set_item_drop_box_source(ItemDropBoxSource source);
 
-// How long a merge's pop lasts, in seconds of the world: the game's `item_body::kPopTime`.
+// How long a merge's pop lasts, in seconds of the world.
 inline constexpr double kMergePopSeconds = 0.2;
 
 // One pile on the ground.
 struct ItemDrop {
-    // The pile's own number, the game's `DroppedItems` id: a mob's errand names a pile by it,
-    // and a merge keeps the survivor's, so the id follows the pile that absorbed another.
+    // The pile's own number: a mob's errand names a pile by it, and a merge keeps
+    // the survivor's, so the id follows the pile that absorbed another.
     int32_t id = 0;
     int32_t block_id = 0;
     int32_t count = 1;
@@ -95,8 +94,7 @@ struct ItemDrop {
     // One line a pile, the first frame it is fading, and once it is taken.
     bool fade_reported = false;
     // The cell light the draw reads (rgb block, w sky), eased toward the pile's own cell
-    // the way the game's `item_light` instance uniform is (`DroppedItems::ease_light`,
-    // 0.15 s): the raw cell is a step function, so a pile crossing a boundary would snap.
+    // over 0.15 s: the raw cell is a step function, so a pile crossing a boundary would snap.
     farlands::Vec4 light{1.0f, 1.0f, 1.0f, 1.0f};
     bool light_valid = false;
 
@@ -121,16 +119,16 @@ public:
                const farlands::Vec3& velocity,
                const farlands::Vec3& spin = farlands::Vec3{0.0f, 1.6f, 0.7f});
 
-    // The game's throw, out of the hand: `DroppedItems::spawn` -- 0.45 blocks along the aim and
-    // 0.12 below the eye, 6 blocks a second with a +-20% roll, a 0.35-of-speed upward kick, and
-    // the hand's own offset from the eye as the spin's lever arm. The direction is the look, so a
-    // throw goes where the crosshair points, up or down.
+    // The throw, out of the hand: 0.45 blocks along the aim and 0.12 below the eye,
+    // 6 blocks a second with a +-20% roll, a 0.35-of-speed upward kick, and the
+    // hand's own offset from the eye as the spin's lever arm. The direction is the
+    // look, so a throw goes where the crosshair points, up or down.
     void spawn_thrown(int32_t block_id, int32_t count, const farlands::Vec3& eye,
                       const farlands::Vec3& direction);
 
-    // The game's `spawn_at` (`DroppedItems::spawn_at`): a random way out at 0.2..1.0 of `scatter`,
-    // a 0.8..1.8 pop, and +-5 spin on every axis. A death's loot and a thrown-back item use it,
-    // so two piles of the same kind do not land the same way.
+    // A scattered spawn: a random way out at 0.2..1.0 of `scatter`, a 0.8..1.8 pop,
+    // and +-5 spin on every axis. A death's loot and a thrown-back item use it, so
+    // two piles of the same kind do not land the same way.
     void spawn_scattered(int32_t block_id, int32_t count, const farlands::Vec3& at,
                          float scatter = 1.1f);
 
@@ -143,12 +141,11 @@ public:
 
     // Takes every pile a body standing at `feet` may reach, through the core's own reach
     // (`item_body::within_pickup`) and the inventory's own `can_add_block`/`add_block`: a pile
-    // the pack cannot hold stays on the ground, which is the game's rule too. Returns how
-    // many piles were taken.
+    // the pack cannot hold stays on the ground. Returns how many piles were taken.
     int32_t take_near(const farlands::Vec3& feet, VoxelEngine::Inventory& inventory);
 
     // The frame's merges, after the bodies have moved so a pair meets where it has come to
-    // rest: the game's own rule (`item_body::can_merge`), and the fuller pile stays.
+    // rest: `item_body::can_merge`, and the fuller pile stays.
     int32_t merge_pass();
 
     // Starts every pile at `age` seconds, for a run that wants to see the fade or the end of a
@@ -170,9 +167,9 @@ public:
                     const VoxelEngine::ChunkMap* world, const farlands::Vec3& eye) const;
 
     // The piles in the world -- resting drops and the collect flights between them -- are
-    // all `draw_world`'s now: the game keeps the flight's own mesh node and arcs it to the
-    // chest, so a HUD quad would be a different picture. Kept for the call site's shape;
-    // it draws nothing. `world` may be null.
+    // all `draw_world`'s now: a flight arcs to the chest in the world pass, so a HUD quad
+    // would be a different picture. Kept for the call site's shape; it draws nothing.
+    // `world` may be null.
     // Returns how many were drawn.
     int32_t draw(vk1::detail::UiRenderer& ui, VkExtent2D extent,
                  const float view_projection[16],
@@ -186,22 +183,21 @@ public:
     // below it: what a body walking to its loot aims at. False when there is none, which is the
     // usual case.
     [[nodiscard]] bool nearest(const farlands::Vec3& from, float reach, farlands::Vec3& out) const;
-    // The game's `DroppedItems::nearest_item` (`src/godot_bindings/dropped_items_merge.cpp`),
-    // for a mob's errand: `radius` is a FLAT distance and `max_dy` the separate height bound,
-    // a pile younger than `item_body::kPickupDelay` is invisible, and one standing in a liquid
-    // cell is skipped when `map` is given. Answers the pile's id and puts its position in
-    // `out`; 0 when nothing qualifies.
+    // The nearest-pile query a mob's errand uses: `radius` is a FLAT distance and `max_dy`
+    // the separate height bound, a pile younger than `item_body::kPickupDelay` is
+    // invisible, and one standing in a liquid cell is skipped when `map` is given.
+    // Answers the pile's id and puts its position in `out`; 0 when nothing qualifies.
     [[nodiscard]] int32_t nearest_item(const farlands::Vec3& at, double radius, double max_dy,
                                        farlands::Vec3& out,
                                        const VoxelEngine::ChunkMap* map = nullptr) const;
-    // `DroppedItems::item_position`: where pile `id` is right now, false when it is gone --
-    // merged into another pile's survivor, taken, or expired. An errand follows the pile, not
-    // the point where it was first seen.
+    // Where pile `id` is right now, false when it is gone -- merged into another pile's
+    // survivor, taken, or expired. An errand follows the pile, not the point where it was
+    // first seen.
     [[nodiscard]] bool item_position(int32_t id, farlands::Vec3& out) const;
-    // `DroppedItems::take_one`: exactly ONE item off the pile `nearest_item` answers -- or off
-    // `id` when the errand named one, so a nearer pile that appeared during the walk is not
-    // taken by mistake. A pile of more than one keeps its place at the smaller count; the last
-    // item removes it. The item goes into `hand`; answers the block id taken, 0 for none.
+    // Takes exactly ONE item off the pile `nearest_item` answers -- or off `id` when the
+    // errand named one, so a nearer pile that appeared during the walk is not taken by
+    // mistake. A pile of more than one keeps its place at the smaller count; the last item
+    // removes it. The item goes into `hand`; answers the block id taken, 0 for none.
     int32_t take_one(const farlands::Vec3& at, double radius, double max_dy,
                      VoxelEngine::Inventory& hand, int32_t id = 0,
                      const VoxelEngine::ChunkMap* map = nullptr);
@@ -213,22 +209,22 @@ public:
 
 private:
     // The shape row for a block at a count, added the first time that pair is dropped:
-    // every body of one kind and count shares one row, exactly as the game's table does.
+    // every body of one kind and count shares one row.
     int32_t shape_row(int32_t block_id, int32_t count);
     // One slice of every body: gather, solve, read back.
     void substep(float delta);
     // The bodies of a merged pile move: its size, inertia, reach and shape row are rebuilt
     // from the new count, exactly as if that many had been dropped at once.
     void rebuild(int32_t index);
-    // `DroppedItems::nearest_index`: which pile the mob queries answer, or -1. `only_id`
-    // narrows it to one named pile; 0 asks for the nearest. Shared by nearest_item and
-    // take_one so the take can never disagree with the search that chose the pile.
+    // Which pile the mob queries answer, or -1. `only_id` narrows it to one named pile;
+    // 0 asks for the nearest. Shared by nearest_item and take_one so the take can never
+    // disagree with the search that chose the pile.
     int32_t nearest_index(const farlands::Vec3& at, double radius, double max_dy, int32_t only_id,
                           const VoxelEngine::ChunkMap* map) const;
     // One pile's body in the world: an item's sprite mesh or a block's shape boxes at
     // `origin`, turned by `q`, grown by `grow` over the shape row's own scale, face-shaded
     // and eased-lit by `light`. `draw_world` calls it for resting drops and collect
-    // flights alike -- the game draws both through the same node.
+    // flights alike.
     void draw_pile(vk1::SkinPass& skins, int32_t block_id, int32_t shape,
                    const farlands::Vec3& origin, const farlands::Vec4& q, float grow,
                    float fade, const float light[4]) const;
@@ -239,7 +235,7 @@ private:
     std::vector<farlands::Vec3> box_halves_;
     std::vector<farlands::Vec3> points_;
     // The draw's own box bounds, flattened beside them: each box's lo/hi in the cell's
-    // UNSCALED 0..1 space -- what the game's `build_box_mesh` reads. The solver's halves
+    // UNSCALED 0..1 space -- what the world pass's box builder reads. The solver's halves
     // are floored for contact, which would inflate a thin face if the picture used them.
     std::vector<farlands::Vec3> box_lo_;
     std::vector<farlands::Vec3> box_hi_;
@@ -252,11 +248,11 @@ private:
     std::vector<int32_t> row_count_;
     // Per shape row: the scale `item_body::build` shrank the boxes by, and the bounds
     // centre they were shrunk about -- what a drawn face's texture slice is measured
-    // against, the way the game's `build_box_mesh` reads its box's own 0..1 cell.
+    // against, the way the world pass reads its box's own 0..1 cell.
     std::vector<float> row_scale_;
     std::vector<farlands::Vec3> row_center_;
-    // The next pile id: `DroppedItems` hands every spawn a fresh one, and a merge keeps the
-    // survivor's, which is how an errand follows the pile it chose.
+    // The next pile id: every spawn takes a fresh one, and a merge keeps the survivor's,
+    // which is how an errand follows the pile it chose.
     int32_t next_id_ = 1;
     // One substep's parallel arrays. Resized by `substep`, not by the caller.
     std::vector<farlands::Vec3> positions_;
@@ -291,8 +287,8 @@ private:
         return static_cast<float>(sim_accum_ /
                                   static_cast<double>(VoxelEngine::item_body::kMaxSubstep));
     }
-    // The dice the scatter and the throw's speed roll on: one seed, so two runs of a demo are the
-    // same run. The game's own rolls are its node's; this is the same kind of generator.
+    // The dice the scatter and the throw's speed roll on: one seed, so two runs of a demo
+    // are the same run.
     std::mt19937 rng_{0x1D20A5u};
 };
 

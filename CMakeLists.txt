@@ -112,6 +112,7 @@ set(FARLANDS_CORE_SOURCES
     "src/worldgen/chunk_generator_terrain.cpp"
     "src/worldgen/chunk_generator_lattice.cpp"
     "src/worldgen/chunk_generator_sampling.cpp"
+    "src/worldgen/chunk_generator_sampling_setup.cpp"
     "src/worldgen/chunk_generator_cleanup.cpp"
     "src/worldgen/biome_config.cpp"
     "src/worldgen/vegetation_config.cpp"
@@ -137,6 +138,7 @@ set(FARLANDS_CORE_SOURCES
     "src/core/shape_resolver.cpp"
     "src/core/shape_resolver_rules.cpp"
     "src/core/inventory.cpp"
+    "src/core/inventory_serialize.cpp"
     "src/core/save_names.cpp"
     "src/core/crafting.cpp"
     "src/core/item_registry.cpp"
@@ -164,6 +166,8 @@ set(FARLANDS_CORE_SOURCES
     "src/mesh/mesh_builder_solid_emit.cpp"
     "src/mesh/mesh_builder_cross.cpp"
     "src/mesh/mesh_builder_fluid.cpp"
+    "src/mesh/mesh_builder_helpers.cpp"
+    "src/mesh/mesh_builder_greedy_vertical.cpp"
     "src/mesh/chunk_neighbor_accessor.cpp"
     "src/mesh/ambient_occlusion.cpp"
     "src/mesh/smooth_lighting.cpp"
@@ -176,6 +180,7 @@ set(FARLANDS_CORE_SOURCES
     "src/engine/entity_push.cpp"
     "src/engine/sleep_policy.cpp"
     "src/engine/player_controller.cpp"
+    "src/engine/player_controller_damage.cpp"
     "src/engine/player_controller_box.cpp"
     "src/engine/item_drops.cpp"
     "src/engine/item_drops_loot.cpp"
@@ -231,18 +236,15 @@ set(FARLANDS_CORE_SOURCES
     "src/core/terrain_cache_writer.cpp"
     "src/lighting/light_propagator.cpp"
     "src/lighting/light_propagator_sky.cpp"
+    "src/lighting/light_propagator_sky_install.cpp"
     "src/render/crosshair_shape.cpp"
     "src/ui/item_names.cpp"
-    "src/world/sim_parity.cpp"
-    "src/world/parity_beyond.cpp"
-    "src/world/parity_beyond_items.cpp"
-    "src/world/parity_beyond_mobs.cpp"
-    "src/world/parity_beyond_anim.cpp"
     "src/mesh/mesh_manager.cpp"
     "src/mesh/mesh_manager_far.cpp"
     "src/mesh/mesh_manager_lifecycle.cpp"
     "src/mesh/mesh_manager_pending.cpp"
     "src/mesh/mesh_manager_rebuild.cpp"
+    "src/mesh/mesh_manager_rebuild_queue.cpp"
     "src/mesh/mesh_manager_region_cull.cpp"
     "src/mesh/mesh_manager_region_spike.cpp"
     "src/mesh/mesh_manager_region_upload.cpp"
@@ -303,10 +305,7 @@ if(FARLANDS_BUILD_TOOLS)
     add_executable(benchmark tools/benchmark.cpp)
     farlands_enable_warnings(benchmark)
     target_link_libraries(benchmark PRIVATE farlands_core)
-    add_executable(parity_sim tools/parity_sim.cpp)
-    farlands_enable_warnings(parity_sim)
-    target_link_libraries(parity_sim PRIVATE farlands_core)
-    add_executable(schematic_report tools/schematic_report.cpp tools/schematic_report_format.cpp)
+    add_executable(schematic_report tools/schematic_report.cpp tools/schematic_report_format.cpp tools/schematic_report_palette.cpp)
     farlands_enable_warnings(schematic_report)
     target_link_libraries(schematic_report PRIVATE farlands_core)
     add_executable(path_cost tools/path_cost.cpp)
@@ -624,7 +623,9 @@ if(FARLANDS_BUILD_FUZZ)
         src/mesh/mesh_builder_faces_aabb.cpp src/mesh/mesh_builder_greedy.cpp
         src/mesh/mesh_builder_solid.cpp src/mesh/mesh_builder_solid_faces.cpp
         src/mesh/mesh_builder_solid_emit.cpp src/mesh/mesh_builder_cross.cpp
-        src/mesh/mesh_builder_fluid.cpp src/mesh/chunk_neighbor_accessor.cpp
+        src/mesh/mesh_builder_fluid.cpp src/mesh/mesh_builder_helpers.cpp
+        src/mesh/mesh_builder_greedy_vertical.cpp
+        src/mesh/chunk_neighbor_accessor.cpp
         src/mesh/ambient_occlusion.cpp src/mesh/smooth_lighting.cpp)
     farlands_fuzz_target(fuzz_mesh_builder tools/fuzz_mesh_builder.cpp ${_fuzz_mesh})
     farlands_fuzz_target(fuzz_gzip_inflate tools/fuzz_gzip_inflate.cpp src/schematic/gzip_inflate.cpp)

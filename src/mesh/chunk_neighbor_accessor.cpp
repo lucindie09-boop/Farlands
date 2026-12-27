@@ -218,12 +218,4 @@ uint8_t ChunkNeighborAccessor::get_sky_light(int32_t x, int32_t y, int32_t z) co
     return neighbor->get_sky_light(sx, sy, sz);
 }
 
-bool ChunkNeighborAccessor::is_occluder(int32_t x, int32_t y, int32_t z) const {
-    BlockID block = get_block(x, y, z);
-    if (block == BlockIDs::AIR) return false;
-    const BlockType& block_type = BlockRegistry::get_instance().get_block(block);
-    return HasProperty(block_type.properties, BlockProperty::Opaque) ||
-           HasProperty(block_type.properties, BlockProperty::Solid);
-}
-
 } // namespace VoxelEngine

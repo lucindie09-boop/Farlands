@@ -1,10 +1,10 @@
 // The install point for the process's render device.
 //
 // This exists because the places that would naturally own the pointer --
-// ChunkManager's header and the controller's header -- are at the 500-line cap,
+// the world's headers -- are at the 500-line cap,
 // and threading a parameter through them to reach the mesh
 // code is a bigger change than the wiring it unblocks. The pointer is set once,
-// by the node that owns the world, and never cleared: the device's lifetime is
+// by the code that owns the world, and never cleared: the device's lifetime is
 // the process's.
 //
 // It is engine-free on purpose (the type is the interface's), so the test binary
@@ -18,8 +18,8 @@ namespace VoxelEngine {
 namespace render {
 namespace {
 
-// A pointer, not an object: a static of a device or a godot type would run its
-// constructor at DLL load, before the gdextension table exists.
+// A pointer, not an object: a static of a device type would run its
+// constructor at load, before the device exists.
 RenderDevice* g_device = nullptr;
 
 } // namespace

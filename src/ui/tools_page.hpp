@@ -4,10 +4,10 @@
 // -----------------------------------------------------------------------------
 // The Tools page as data: the buttons that open a maker, and the rows that spawn a mob.
 //
-// The game's half is `SettingsMenu::build_tools_page` (`settings_menu_pages.cpp`): five
+// The game's Tools page: five
 // buttons -- Skin Maker, Block Maker, Liquid Texture Lab, Spawn Goblin, Spawn Zombie, in that
-// order -- and the page's own Back and Done. All of them answer in V1: the three makers are
-// screens (`vk_tools_screen.cpp`), and a spawn row's sentence is printed by the page, plus a
+// order -- and the page's own Back and Done. All of them answer in the client: the three makers are
+// screens (`src/client/app/vk_tools_screen.cpp`), and a spawn row's sentence is printed by the page, plus a
 // Spawn Skeleton row this build adds for the third mob. A row that is not there is refused
 // with a sentence rather than dropped, which is the same rule the chat's commands follow:
 // nothing is silently missing.

@@ -1,6 +1,6 @@
 // The streaming LOD tiers and the settings rows, in one place.
 //
-// The values are the game's own: `Main.tscn` sets `lod_distance = 6`, and the other
+// The values are the game's own: `lod_distance = 6`, and the other
 // three are the mesh manager's defaults (`lod_detail_level 0.5`, `far_lod_distance
 // 16`, `far_lod_detail_level 0.25`). Past 6 chunks a chunk is meshed at the mid
 // detail level, past 16 at the far one, and every reduced chunk is merged into one

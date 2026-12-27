@@ -2,9 +2,8 @@
 #define FARLANDS_VK_OVERLAY_MARKS_HPP
 
 // What `vk_overlay_marks.cpp` keeps between calls: the frame the reticle sits on, which its
-// contrast rule reads. The game's `crosshair_contrast.gdshader` reads the screen behind every
-// fragment of the mark, so V1 keeps a block of the frame and picks the pixel under each mark
-// pixel -- the same rule, pixel for pixel.
+// contrast rule reads. The rule wants the colour behind every fragment of the mark, so a
+// block of the frame is kept and the pixel under each mark pixel is picked.
 //
 // The reticle is a list of screen rectangles that the HUD's batch draws first in its frame, so
 // it is over the world and under every screen. A mark's colour changes pixel by pixel, so they

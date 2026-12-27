@@ -5,9 +5,9 @@
 // The combat dummy: the rigid body a player can punch, and the first thing in V1 that
 // answers a swing other than a block or a goblin.
 //
-// The game's is `PoseCloneDebug` (`src/godot_bindings/pose_clone_debug.cpp`): the player's own
-// model, frozen, put down by the dummy egg, with its own health and its own going-away. V1's
-// is the same picture from the same table -- `render/player_model.hpp`'s six boxes, the ones
+// It is the player's own
+// model, frozen, put down by the dummy egg, with its own health and its own going-away --
+// `render/player_model.hpp`'s six boxes, the ones
 // the third-person body draws -- with no walk, no aim and no second arm, because a dummy does
 // not move and a body that stood still would only be a slower thing to hit.
 //

@@ -2,7 +2,7 @@
 // Anime: the world's picture drawn as an anime frame -- flattened colours, banded shading,
 // and ink along the bands' edges.
 //
-// Ported from assets/shaders/anime.gdshader, a canvas pass over the finished picture.
+// A canvas pass over the finished picture.
 //
 // The ink has two sources. The first is the picture's own edges, which is all a canvas pass
 // has. The second is the scene pass's depth, which V1 keeps (`scene_depth`, binding 3): a
@@ -15,7 +15,8 @@
 // chain fills from the frame it is drawing.
 //
 // The flatten is Kuwahara's: four windows around the pixel, one per quadrant, and the
-// flattest one's mean colour wins. The game averages every pixel of each window; this walks
+// flattest one's mean colour wins. The full kernel averages every pixel of each window;
+// this walks
 // a 3x3 grid of samples across each window instead, so a radius of 3 costs 36 reads rather
 // than 169. The pick is the same one, and the surfaces either side of an edge come out flat
 // while the edge itself comes out sharper than it went in.

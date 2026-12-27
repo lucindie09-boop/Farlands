@@ -6,8 +6,8 @@
 // They were a near-verbatim pair before this file existed -- the 2x2 grid inside
 // the inventory and the 3x3 grid on the table differ in how many cells they have,
 // not in what a left click, a right click, a single-unit placement or a sweep
-// across a cell does -- so the two nodes are now adapters over these functions and
-// the rules have tests. src/ui is held Godot-free, so nothing here names a node:
+// across a cell does -- so the two screens are now adapters over these functions and
+// the rules have tests. src/ui is held engine-free, so nothing here names a window:
 // a Stack is two ints, and `max_stack` is a parameter because the two screens read
 // it from different places.
 //

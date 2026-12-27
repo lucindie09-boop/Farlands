@@ -1,4 +1,4 @@
-// V1's item drops: see vk_items.hpp. The body is the core's shape rule, the motion is the
+// V1's item drops: see item_drops.hpp. The body is the core's shape rule, the motion is the
 // game's own solver, the life after landing (merge, collect flight, fade) is the core's
 // drop-life rule, and the drawing is a projected billboard of the block's atlas layer.
 
@@ -29,7 +29,7 @@ constexpr int32_t kMaxSlices = 8;
 // headless run, where an item keeps the game's no-art box.
 ItemDropBoxSource g_item_box_source = nullptr;
 
-// The game's no-art answer (`DroppedItems::raw_boxes` on a missing mesh): a 1-block box,
+// The game's no-art answer on a missing mesh: a 1-block box,
 // each half at least `kItemThickness` -- 0.5 here, the same number `item_art::drop_box`
 // computes when its sprite never decoded.
 VoxelEngine::item_body::Box no_art_item_box() {
@@ -66,8 +66,8 @@ farlands::Vec4 cell_light_at(const VoxelEngine::ChunkMap* map, const farlands::V
 std::vector<VoxelEngine::item_body::Box> shape_boxes(int32_t block_id) {
     std::vector<VoxelEngine::item_body::Box> boxes;
     if (VoxelEngine::ItemRegistry::get_instance().is_item(static_cast<VoxelEngine::BlockID>(block_id))) {
-        // The game's body is the sprite mesh's own bounds with the thickness floor
-        // (`DroppedItems::raw_boxes`); the registered art source computes it off the same
+        // The game's body is the sprite mesh's own bounds with the thickness floor;
+        // the registered art source (`item_art::drop_box`) computes it off the same
         // `build_sprite_mesh` the client caches. The flat full-cell plate this replaced
         // gave every item the same box whatever it looked like.
         boxes.push_back(item_box_for(block_id));
@@ -75,7 +75,7 @@ std::vector<VoxelEngine::item_body::Box> shape_boxes(int32_t block_id) {
     }
     const VoxelEngine::BlockType& type = VoxelEngine::BlockRegistry::get_instance().get_block(
         static_cast<VoxelEngine::BlockID>(block_id));
-    // The game's `raw_boxes` reads `get_selection_boxes`, not the collision override:
+    // The drop rule reads the block's selection boxes, not the collision override:
     // a block whose collision differs from its shape still drops with the shape's boxes.
     for (const VoxelEngine::BlockAABB& box : type.selection_boxes) {
         boxes.push_back(VoxelEngine::item_body::Box{
@@ -122,7 +122,7 @@ int32_t ItemDrops::shape_row(int32_t block_id, int32_t count) {
     box_halves_.insert(box_halves_.end(), body.halves.begin(), body.halves.end());
     // The draw's bounds are the input boxes themselves, recovered from the scaled ones:
     // `build` shrank them about `body.centre` by `row_scale`, so the inverse is exact --
-    // and it is the same 0..1 cell list `DroppedItems::raw_boxes` hands `build_box_mesh`.
+    // and it is the same 0..1 cell list the draw side hands `build_box_mesh`.
     const float row_scale = VoxelEngine::item_body::body_scale(count);
     for (const VoxelEngine::item_body::Box& box : body.boxes) {
         box_lo_.push_back(farlands::Vec3{
@@ -157,7 +157,7 @@ void ItemDrops::spawn(int32_t block_id, int32_t count, const farlands::Vec3& at,
     // pile from landing perfectly square.
     drop.spin = spin;
     drop.shape = shape_row(block_id, count);
-    // The game's `item.get("light", cell_light)`: a new pile's first ease starts AT the cell,
+    // A new pile's first ease starts AT the cell,
     // so it is born at the light it lies in rather than easing up from daylight for a frame.
     drop.light = cell_light_at(light_map_, at);
     drop.light_valid = true;
@@ -176,9 +176,9 @@ void ItemDrops::spawn(int32_t block_id, int32_t count, const farlands::Vec3& at,
 
 namespace {
 
-// The game's throw numbers (`dropped_items_internal.hpp`); V1 cannot include that header, so they
-// are copied here with the same values. A mismatch is a throw with a different reach from the
-// game's, which is what this file exists to avoid.
+// The game's throw numbers; they live here beside the throw that uses them, so a
+// mismatch is a throw with a different reach from the game's, which is what this
+// file exists to avoid.
 constexpr float kSpawnForward = 0.45f;
 constexpr float kSpawnDown = 0.12f;
 constexpr float kThrowSpeed = 6.0f;
@@ -209,7 +209,7 @@ void ItemDrops::spawn_thrown(int32_t block_id, int32_t count, const farlands::Ve
     std::uniform_real_distribution<float> vary(1.0f - kThrowVary, 1.0f + kThrowVary);
     const float speed = kThrowSpeed * vary(rng_);
     const farlands::Vec3 velocity{x * speed, y * speed + speed * kThrowUp, z * speed};
-    // The spin is the hand's lever arm against the throw: `DroppedItems::spawn`'s own rule.
+    // The spin is the hand's lever arm against the throw: the game's own rule.
     const farlands::Vec3 lever{from.x - eye.x, from.y - eye.y, from.z - eye.z};
     farlands::Vec3 spin{lever.y * velocity.z - lever.z * velocity.y,
                         lever.z * velocity.x - lever.x * velocity.z,
@@ -259,7 +259,7 @@ void ItemDrops::set_light_map(const VoxelEngine::ChunkMap* map) { light_map_ = m
 
 namespace {
 
-// The four channels `ChunkManager::get_light_at` answers -- rgb the block channels and w
+// The four channels `ChunkMap::get_light_world` answers -- rgb the block channels and w
 // the sky, each through the mesher's brightness curve -- for the cell a pile's middle is
 // in. No map is open sky, the word `SkinPass::light_at` falls back to as well.
 farlands::Vec4 cell_light_at(const VoxelEngine::ChunkMap* map, const farlands::Vec3& at) {
@@ -380,8 +380,7 @@ void ItemDrops::step(VoxelEngine::CollisionResolver& resolver, double delta) {
         ItemDrop& drop = drops_[i - 1];
         drop.age += sim_delta;
         // The cell light eases toward the pile's own cell, the game's `ease_light`
-        // (`kLightEaseTime` 0.15 s): the first step takes the cell outright, as the game's
-        // `item.get("light", cell_light)` does.
+        // (0.15 s): the first step takes the cell outright.
         const farlands::Vec4 target = cell_light_at(light_map_, drop.position);
         if (!drop.light_valid) {
             drop.light = target;

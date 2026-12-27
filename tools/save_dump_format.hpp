@@ -15,12 +15,14 @@
 // them (little-endian everywhere):
 //
 //   chunks/world.meta   [magic u32 "WORL"][meta version u32]
-//                       [seed u32][sea_level f32][bedrock_height u32][cave_threshold f32]
-//                       [cave_scale f32][subsurface u32][temp f32][humidity f32]
+//                       [seed u32][sea_level f32][bedrock_height u32][reserved f32 x2]
+//                       [subsurface u32][temp f32][humidity f32]
 //                       [biome_size f32][chunk format u32]
-//                       Version 1 has three extra floats after sea_level and version 2
-//                       has seven dormant ones after cave_scale; both are skipped the
-//                       way the game skips them, so all three print the same fields.
+//                       The two reserved floats held the removed cave tuning; they are
+//                       still on disk so version 3 files keep their layout. Version 1 has
+//                       three extra floats after sea_level and version 2 has seven
+//                       dormant ones after the reserved pair; both are skipped the way
+//                       the game skips them, so all three print the same fields.
 //
 //   chunks/chunk_X_Y_Z.edit
 //                       [version u32][count u32][crc32 of the body u32]
@@ -321,98 +323,7 @@ inline std::string format_meta(const std::vector<uint8_t>& bytes) {
                cave_scale, subsurface, temp, humidity, biome, chunk_format, bytes.size());
 }
 
-// Where an inventory file's slot body starts and, for version 3, the id->name
-// dictionary between the version and the body. False when either is truncated.
-inline bool inventory_slots_at(const std::vector<uint8_t>& bytes, size_t& slots_at,
-                               std::vector<std::pair<uint32_t, std::string>>& dict) {
-    slots_at = 8;
-    dict.clear();
-    if (bytes.size() < 8) return false;
-    const uint32_t version = read_u32(bytes.data() + 4);
-    if (version != 3) return version == 1 || version == 2;
-    if (bytes.size() < slots_at + 4) return false;
-    const uint32_t dict_count = read_u32(bytes.data() + slots_at);
-    slots_at += 4;
-    for (uint32_t i = 0; i < dict_count; ++i) {
-        if (slots_at + 6 > bytes.size()) return false;
-        const uint32_t old_id = read_u32(bytes.data() + slots_at);
-        const uint16_t name_len = static_cast<uint16_t>(bytes[slots_at + 4] |
-                                                       (bytes[slots_at + 5] << 8));
-        slots_at += 6;
-        if (slots_at + name_len > bytes.size()) return false;
-        dict.emplace_back(old_id,
-            std::string(reinterpret_cast<const char*>(bytes.data() + slots_at), name_len));
-        slots_at += name_len;
-    }
-    return true;
-}
-
-// `inventory ...` one line plus one `slot ...` line per filled slot, in slot order.
-inline std::string format_inventory(const std::vector<uint8_t>& bytes) {
-    if (bytes.size() < 8) {
-        return fmt("inventory error=shorter_than_8 bytes=%zu", bytes.size());
-    }
-    const uint32_t magic = read_u32(bytes.data());
-    const uint32_t version = read_u32(bytes.data() + 4);
-    if (magic != 0x494E5645u) {
-        return fmt("inventory error=bad_magic magic=0x%08X bytes=%zu", magic, bytes.size());
-    }
-    constexpr size_t kHotbar = 9;
-    constexpr size_t kSlots = 27;
-    const size_t body = (kHotbar + kSlots) * 8 + 4;
-    if (version != 1 && version != 2 && version != 3) {
-        return fmt("inventory error=unknown_version version=%u bytes=%zu", version, bytes.size());
-    }
-    size_t slots_at = 0;
-    std::vector<std::pair<uint32_t, std::string>> dict;
-    if (!inventory_slots_at(bytes, slots_at, dict)) {
-        return fmt("inventory error=truncated version=%u bytes=%zu", version, bytes.size());
-    }
-    if (bytes.size() < slots_at + body || (version >= 2 && bytes.size() < slots_at + body + 4)) {
-        return fmt("inventory error=truncated version=%u bytes=%zu", version, bytes.size());
-    }
-    uint32_t stored_crc = 0;
-    bool crc_ok = true;
-    if (version >= 2) {
-        stored_crc = read_u32(bytes.data() + slots_at + body);
-        crc_ok = crc32(bytes.data(), slots_at + body) == stored_crc;
-    }
-    const uint32_t selected = read_u32(bytes.data() + slots_at + body - 4);
-    return fmt("inventory magic=INVE version=%u selected=%u crc=%s crc_ok=%s bytes=%zu",
-               version, selected, version >= 2 ? fmt("0x%08X", stored_crc).c_str() : "none",
-               crc_ok ? "yes" : "no", bytes.size());
-}
-
-// The `slot ...` lines for format_inventory, in slot order, filled slots only. A
-// v3 slot prints the NAME its dictionary gives the id, like the edit lines do.
-inline std::string format_inventory_slots(const std::vector<uint8_t>& bytes) {
-    std::string out;
-    constexpr size_t kHotbar = 9;
-    constexpr size_t kSlots = 27;
-    const size_t body = (kHotbar + kSlots) * 8 + 4;
-    size_t slots_at = 0;
-    std::vector<std::pair<uint32_t, std::string>> dict;
-    if (bytes.size() < 8 || !inventory_slots_at(bytes, slots_at, dict)) return out;
-    const uint32_t version = read_u32(bytes.data() + 4);
-    if (bytes.size() < slots_at + body) return out;
-    for (size_t i = 0; i < kHotbar + kSlots; ++i) {
-        const uint32_t id = read_u32(bytes.data() + slots_at + i * 8);
-        const uint32_t count = read_u32(bytes.data() + slots_at + i * 8 + 4);
-        if (id == 0 && count == 0) continue;
-        std::string token = fmt("id=%u", id);
-        if (version == 3 && id != 0) {
-            for (const auto& pair : dict) {
-                if (pair.first == id && !pair.second.empty()) {
-                    token = "name=" + pair.second;
-                    break;
-                }
-            }
-        }
-        out += fmt("slot %s %zu %s count=%u\n", i < kHotbar ? "hotbar" : "bag",
-                   i < kHotbar ? i : i - kHotbar, token.c_str(), count);
-    }
-    return out;
-}
+#include "save_dump_format_inventory.hpp"
 
 // One `chunk ...` line and one `edit ...` line per cell, in a fixed order. The cell
 // lines carry LOCAL coordinates: the chunk line above them says which chunk, and a
@@ -439,61 +350,7 @@ inline std::string format_edit_file(int32_t cx, int32_t cy, int32_t cz,
     return out;
 }
 
-// A file name of the form `chunk_<x>_<y>_<z>.edit`, or `<nothing>` when it is not one.
-// godot::String::to_int's rule, and the game's own listing rule, kept identical: a name
-// that does not parse as a number is 0.
-struct ChunkName {
-    bool matches = false;
-    int32_t x = 0;
-    int32_t y = 0;
-    int32_t z = 0;
-    bool backup = false;
-};
-
-inline int32_t parse_int(const std::string& text) {
-    size_t i = 0;
-    bool negative = false;
-    if (i < text.size() && (text[i] == '+' || text[i] == '-')) {
-        negative = text[i] == '-';
-        ++i;
-    }
-    int64_t value = 0;
-    bool any = false;
-    while (i < text.size() && text[i] >= '0' && text[i] <= '9') {
-        value = value * 10 + (text[i] - '0');
-        ++i;
-        any = true;
-    }
-    if (!any) return 0;
-    return static_cast<int32_t>(negative ? -value : value);
-}
-
-inline ChunkName parse_chunk_name(const std::string& name) {
-    ChunkName out;
-    if (name.rfind("chunk_", 0) != 0) return out;
-    std::string base = name.substr(6);
-    if (base.size() > 4 && base.compare(base.size() - 4, 4, ".bak") == 0) {
-        out.backup = true;
-        base = base.substr(0, base.size() - 4);
-    }
-    if (base.size() < 5 || base.compare(base.size() - 5, 5, ".edit") != 0) return out;
-    base = base.substr(0, base.size() - 5);
-    std::vector<std::string> parts;
-    size_t start = 0;
-    while (true) {
-        const size_t next = base.find('_', start);
-        parts.push_back(base.substr(start, next == std::string::npos ? std::string::npos
-                                                                    : next - start));
-        if (next == std::string::npos) break;
-        start = next + 1;
-    }
-    if (parts.size() != 3) return out;
-    out.matches = true;
-    out.x = parse_int(parts[0]);
-    out.y = parse_int(parts[1]);
-    out.z = parse_int(parts[2]);
-    return out;
-}
+#include "save_dump_format_chunkname.hpp"
 
 } // namespace save_dump
 

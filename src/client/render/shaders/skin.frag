@@ -2,10 +2,10 @@
 
 // The textured body's fragment stage. `source` 0 reads the skin atlas at the vertex's layer,
 // 1 reads the world's block array (a held block or an item sprite), 2 is the plain colour a
-// face falls back to. Alpha under the game's 0.5 cutout is discarded.
+// face falls back to. Alpha under the 0.5 cutout is discarded.
 //
-// The light is `assets/shaders/item_lighting.gdshaderinc` -- the same arithmetic the game's
-// body, item and viewmodel shaders run: the cell's own light (`v_light`, rgb block and a sky,
+// The light is the model the body, item and viewmodel shaders share: the cell's own light
+// (`v_light`, rgb block and a sky,
 // already through the mesher's brightness curve), the sky half tinted by the hour, the
 // player's glow and the moving entity lights on their quadratic falloffs, the tinted floor
 // where no light reaches, then the world's saturation and contrast. A face shade is NOT here:

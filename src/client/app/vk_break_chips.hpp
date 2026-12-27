@@ -4,16 +4,16 @@
 // -----------------------------------------------------------------------------
 // The chips a broken block throws, for the Vulkan V1 renderer.
 //
-// Ported from `godot_bindings/block_break_particles.cpp`: one block's break sheds 16 tiny
-// cubes through a `CPUParticles3D` -- emitted inside the block's own volume, thrown upward
+// One block's break sheds 16 tiny
+// cubes: emitted inside the block's own volume, thrown upward
 // and sideways, pulled down at 18 blocks/s^2 and damped toward a stop, wearing the block's
 // side texture through the item shader and shrinking out over the last 30% of a half-second
 // life. Sixteen bursts may be alive at once; the oldest is dropped past that.
 //
 // The chips are drawn through the skin pass's textured world-space quads -- the same path a
 // drop's boxes take -- so a chip is lit by the cell it is in and hidden by terrain in front
-// of it, as the game's `item_shader` chips are. The one deliberate difference: the game pins
-// every chip's `item_light` to the cell that broke, where the skin pass reads the cell each
+// of it. The one deliberate choice: every chip's `item_light` pins
+// to the cell that broke, while the skin pass reads the cell each
 // quad is in now; a chip's half-second flight makes that a corner case.
 // -----------------------------------------------------------------------------
 

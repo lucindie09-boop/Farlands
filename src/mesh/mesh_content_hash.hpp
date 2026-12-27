@@ -4,9 +4,8 @@
 // -----------------------------------------------------------------------------
 // Upload deduplication hash.
 //
-// A chunk's mesh RID carries up to two surfaces — opaque terrain and the liquid
-// surface — and they are uploaded together, in one `mesh_add_surface_from_arrays`
-// pair, guarded by a single "did the content change?" comparison. So the hash has
+// A chunk's mesh carries up to two surfaces — opaque terrain and the liquid
+// surface — and they are uploaded together, guarded by a single "did the content change?" comparison. So the hash has
 // to cover BOTH of them. It used to cover only the opaque vertices, and that is
 // the exact shape of a bug that is hard to see: a liquid is transparent, so
 // flowing water changes the water mesh while every opaque vertex stays

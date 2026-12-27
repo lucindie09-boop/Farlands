@@ -5,10 +5,10 @@
 // The field reader every data loader shares.
 //
 // A loader here no longer parses with the engine. It is handed the file's BYTES
-// -- the game reads them through `FileAccess`, because an exported build keeps
-// `data/*.json` inside the .pck where a plain file read cannot reach them; the
-// tools and the test binary read the same file off disk and hand over the same
-// bytes -- and walks `schematic::JsonValue`. This header is the part of that
+// -- the client reads them through the platform's file interface, because a
+// packaged build keeps `data/*.json` inside its pack where a plain file read
+// cannot reach them; the tools and the test binary read the same file off disk
+// and hand over the same bytes -- and walks `schematic::JsonValue`. This header is the part of that
 // walk they all need: is this member here, and give me its number or its text.
 //
 // Two tolerances are deliberate, because the data files were written against the
@@ -124,9 +124,10 @@ using schematic::JsonValue;
 }
 
 // Reads and parses a config file whose root must be an object, off disk. This is
-// the tools' and the test binary's path; the GAME does not use it -- it reads the
-// bytes through FileAccess and hands them to the loader's `load_from_json(text)`,
-// because a file inside an exported .pck has no filesystem path.
+// the tools' and the test binary's path; the CLIENT does not use it -- it reads the
+// bytes through the platform's file interface and hands them to the loader's
+// `load_from_json(text)`, because a file inside a packaged build's pack has no
+// filesystem path.
 [[nodiscard]] inline bool read_object_file(const std::string& path, JsonValue& out,
                                            std::string* error = nullptr) {
     std::string text;

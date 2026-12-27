@@ -21,8 +21,7 @@ FillOutcome fill_bucket(VoxelEngine::BlockEditor& editor, const AimResult& aim,
     FillOutcome outcome;
     if (!aim.hit) return outcome;
     const VoxelEngine::BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();
-    // A source a bucket can take, the game's own rule (`player_controller_place.cpp`'s
-    // `pickable_at`): a fluid state at depth 0 that is not the falling column -- runoff
+    // A source a bucket can take: a fluid state at depth 0 that is not the falling column -- runoff
     // and falls are full strength but they are not sources, and generated ocean water is
     // not a fluid state at all. Two cells can be the one under the crosshair: the hit
     // cell itself, or the free cell in front of the face it struck when the ray crosses
@@ -57,7 +56,7 @@ FillOutcome fill_bucket(VoxelEngine::BlockEditor& editor, const AimResult& aim,
     // What the empty container becomes, by the fluid's KIND and not its block name, so the
     // mapping stays in data: `water` -> `water_bucket`. No matching item means there is
     // nothing to hand back, so the pickup is refused rather than spilling the fluid -- and
-    // refused BEFORE the cell is emptied, as the game does.
+    // refused BEFORE the cell is emptied.
     std::string filled_name(VoxelEngine::fluid_kind_name(source->fluid_kind));
     filled_name += "_bucket";
     const VoxelEngine::BlockID item =
@@ -83,7 +82,7 @@ FillOutcome fill_bucket(VoxelEngine::BlockEditor& editor, const AimResult& aim,
     return outcome;
 }
 
-// The game's swap (`fill_bucket_at_aim`'s tail): a stack of more than one empty bucket
+// The swap a fill makes: a stack of more than one empty bucket
 // gives one back and the filled one joins the pack through `add_block`; a single bucket
 // IS the filled one, so the slot is simply rewritten.
 void apply_bucket_fill(VoxelEngine::Inventory& inventory, VoxelEngine::BlockID filled) {

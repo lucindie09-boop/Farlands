@@ -1,7 +1,7 @@
-// V1's mob steering, walk half: see vk_mob_steer.hpp. This is `goblin_move.cpp`'s
-// `_walk`/`hop_from_lip`/`slide_around`/`_rise_clock` and `goblin_ground.cpp`'s
-// `_standing_cell`/`_abandon_route` onto V1's body. The swim's half is
-// vk_mob_steer_swim.cpp; the shared probes are vk_mob_steer_internal.hpp.
+// V1's mob steering, walk half: see mob_steer.hpp. This is the game's walk rules --
+// the walk, the lip hop, the corner slide, the rise clock, and the ground probes --
+// onto V1's body. The swim's half is
+// mob_steer_swim.cpp; the shared probes are mob_steer_internal.hpp.
 
 #include "engine/mobs/mob_steer.hpp"
 #include "engine/mobs/mob_steer_internal.hpp"
@@ -44,7 +44,7 @@ double lip_distance(const Vec3& dir, const Vec3& feet) {
 }
 
 // The clock on a rise the body is pressing or jumping at, and the give-up when
-// it never gains it (`_rise_clock`): forty ticks at one cell with the gap
+// it never gains it (the rise clock): forty ticks at one cell with the gap
 // barely moving is ten attempts at a wall, and the route's head is then refused
 // so the same answer is not pressed at again.
 bool rise_clock(MobBody& body, const Vec3& w, const Vec3& feet) {
@@ -89,7 +89,7 @@ void hop_from_lip(MobBody& body, const Vec3& dir, const Vec3& feet) {
     }
 }
 
-// Press a rise (`_walk`'s climb branch): the wall's face is the lip, so inside
+// Press a rise (the walk's climb branch): the wall's face is the lip, so inside
 // the lead window the jump is pressed -- at the floor pace too, since the arc
 // carries the body's forward speed onto the block.
 void climb_rise(MobBody& body, const Vec3& dir, const Vec3& feet, const Vec3& w) {
@@ -174,12 +174,12 @@ bool slide_around(MobBody& body, const Vec3& dir, const Vec3& feet, const Vec3& 
     return false;
 }
 
-// This tick's wish from the route (`_walk`): the arrival test, then the moves a
+// This tick's wish from the route (the walk): the arrival test, then the moves a
 // blocked or rising next cell asks for, in the script's order.
 void walk_route(MobBody& body, const Vec3& feet, const CollisionResolver& r) {
     const bool grounded = body.sim.is_on_floor();
     // A corner jump's landing, said once: the arc either carried the body onto the cell it
-    // was aimed at or it did not, and the trace keeps the answer (`_walk`'s LEAP lines).
+    // was aimed at or it did not, and the trace keeps the answer (the walk's LEAP lines).
     if (body.has_leap_target && grounded) {
         const Vec3 landed_on{std::floor(feet.x), std::floor(feet.y) - 1.0f,
                              std::floor(feet.z)};

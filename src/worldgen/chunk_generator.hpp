@@ -32,10 +32,7 @@ class ChunkGenerator {
     friend class ChunkGeneratorLattice;
 
 private:
-    // TEMP: set false to disable cave carving (see is_cave).
-    static constexpr bool kCavesEnabled = false;
     FastNoise terrain_noise;
-    FastNoise cave_noise;
     FastNoise density_noise;    // seed+7000: signed 3D shape field (see sample_shape_3d)
     FastNoise weirdness_noise;  // seed+9000: very-low-frequency 2D shaping gate
     FastNoise temp_noise;          // seed+3000: low-frequency 2D temperature field (~8000-block features)
@@ -126,11 +123,6 @@ private:
     static constexpr float SURFACE_BAND_INNER  = 9.0f;
     static constexpr float SURFACE_BAND_OUTER  = 28.0f;
     static constexpr float DENSITY_MARGIN_SLACK = 2.0f;
-    // Optional: read the 3D shape field through a light 2D domain warp (the
-    // same recursive scheme as the macro height warp, at much smaller scale)
-    // so the craggy micro-detail curves with the terrain instead of reading
-    // as static noise. Vertical shelves are preserved: only x/z are warped.
-    static constexpr bool kShapeDomainWarpEnabled = true;
     static constexpr float SHAPE_FREQUENCY     = 0.026f; // ~38-block horizontal feature scale
     static constexpr float SHAPE_Y_ANISOTROPY  = 1.35f;  // ~0.035 effective vertical scale
     // Remaining tuning — macro/base height, domain-warp amplitudes, the
@@ -138,8 +130,8 @@ private:
     // strength range and the weirdness mask thresholds — lives in
     // TerrainParams and loads from data/terrain_config.json (see
     // TerrainParams::load_from_json). Only structural invariants stay
-    // constexpr here: the density band, lattice spacing, shape field
-    // frequency/anisotropy and the domain-warp enable flag.
+    // constexpr here: the density band, lattice spacing and shape field
+    // frequency/anisotropy.
 
     // The 3D shape noise is stored on a 4x4x4 world-aligned lattice and
     // trilinearly interpolated per voxel. SPACING divides the chunk size, so
@@ -168,100 +160,7 @@ private:
 
     [[nodiscard]] ShapeEnvelope shape_envelope(float weirdness,
                                               float weirdness_size) const;
-    float sample_continentalness(float x, float z) const;
-    // Temperature and humidity share one climate domain warp. The lattice reads
-    // both at every node, and calling the two samplers separately warped the
-    // same point twice - four redundant noise reads a node.
-    void sample_climate_raw(float x, float z, float& out_temperature,
-                            float& out_humidity) const;
-    void warp_climate_point(float x, float z, float& out_x, float& out_z) const;
-    float sample_temperature_raw(float x, float z) const;
-    float sample_humidity_raw(float x, float z) const;
-    float sample_temperature(float x, float z) const;
-    float sample_humidity(float x, float z) const;
-
-    // Blend windows are clamped to this half-extent (in nodes). Each node of
-    // radius is ~4 blocks of transition on each side of a border (full
-    // plateau-to-plateau band of 2R*4 blocks), so 20 = a ~160-block ramp.
-    // The per-node window means are computed with a separable 2D prefix pass
-    // (O(1) per node); the remaining cost is classifying the (2R+5)^2-biome
-    // grid the windows read from once per chunk (~2000 raw climate samples
-    // at R=20). The single-point path shares the same clamp so both paths
-    // always agree.
-    static constexpr int32_t CLIMATE_BLEND_MAX_RADIUS = 20;
-
-    // 3x3 (temperature x humidity) land-biome grid, indexed [temp][hum] with
-    // 0 = cold/dry, 1 = neutral, 2 = hot/humid. Cold and hot bands stay
-    // Hills; the temperate (neutral-temperature) band is Plains. Adding a
-    // biome is a cell entry here plus a BiomeType enum value and a
-    // data/biomes.json entry.
-    static constexpr BiomeType kLandBiomeGrid[3][3] = {
-        //              dry             neutral         humid
-        /* cold     */ {BiomeType::Hills,  BiomeType::Hills,  BiomeType::Hills},
-        /* neutral  */ {BiomeType::Plains, BiomeType::Plains, BiomeType::Plains},
-        /* hot      */ {BiomeType::Hills,  BiomeType::Hills,  BiomeType::Hills},
-    };
-    BiomeType land_biome_from_grid(float temperature, float humidity) const;
-    BiomeType biome_from_climate(float temperature, float humidity, float cont) const;
-    float sample_land_shape_raw(float x, float z) const;
-    float sample_land_shape(float x, float z, float /*temperature*/, float /*humidity*/) const;
-    float sample_small_relief(float x, float z) const;
-    float sample_mid_relief(float x, float z) const;
-    float sample_weirdness(float x, float z) const;
-
-    // -------------------------------------------------------------------------
-    // Amplification blending across biome borders
-    //
-    // Each 4-block climate-lattice node's effective knobs (height /
-    // weirdness / min_weirdness / weirdness_size) are the arithmetic mean over the biome nodes
-    // within climate_blend_radius_nodes (each node of radius = ~4 blocks of
-    // transition on each side of a border). A uniform average makes the knobs
-    // ramp linearly from one biome's plateau to the next across the whole
-    // window, so the blend band genuinely widens with the radius — an
-    // inverse-distance kernel was tried first and it front-loaded almost the
-    // whole transition into the two lattice cells touching the border, which
-    // is why large radii still produced a sharp height step there.
-    // -------------------------------------------------------------------------
-    // Accumulate the blend over a window whose biome at lattice-node offset
-    // (di, dj) is returned by `biome_at`. Used by the single-point path
-    // (raw samplers). The chunk path computes the same window means with a
-    // separable 2D prefix pass over its cached biome grid; both feed the same
-    // node values so the two paths agree to within float rounding. A window
-    // of radius 0 contains only the center node, so the blended knobs reduce
-    // exactly to that node's own biome (no smearing).
-    template <typename BiomeAt>
-    BiomeAmplification blend_amplitudes(BiomeAt biome_at) const {
-        const int32_t R = std::min(std::max(params.climate_blend_radius_nodes, 0),
-                                   CLIMATE_BLEND_MAX_RADIUS);
-        double h_sum = 0.0, w_sum = 0.0, m_sum = 0.0, s_sum = 0.0;
-        double n = 0.0;
-        for (int32_t dj = -R; dj <= R; ++dj) {
-            for (int32_t di = -R; di <= R; ++di) {
-                const BiomeAmplification& a =
-                    biome_config.amplification[static_cast<size_t>(biome_at(di, dj))];
-                h_sum += static_cast<double>(a.height);
-                w_sum += static_cast<double>(a.weirdness);
-                m_sum += static_cast<double>(a.min_weirdness);
-                s_sum += static_cast<double>(a.weirdness_size);
-                n += 1.0;
-            }
-        }
-        BiomeAmplification out;
-        out.height = static_cast<float>(h_sum / n);
-        out.weirdness = static_cast<float>(w_sum / n);
-        out.min_weirdness = static_cast<float>(m_sum / n);
-        out.weirdness_size = static_cast<float>(s_sum / n);
-        return out;
-    }
-    BiomeType biome_at_node_raw(int32_t nx, int32_t nz) const;
-    BiomeAmplification blend_amplification_node(int32_t nx, int32_t nz) const;
-    BiomeAmplification blend_amplification_at(int32_t world_x, int32_t world_z) const;
-    // Returned by value, not by reference: the blended field is often built as a
-    // temporary at the call site, and handing back a reference to it would dangle
-    // the moment the full expression ended. The struct is five floats.
-    BiomeAmplification amplification_for(BiomeType biome,
-                                        const BiomeAmplification& blended) const;
-    float amplified_weirdness(float raw_mask, const BiomeAmplification& a) const;
+#include "worldgen/chunk_generator_sampling.hpp"
 
     // Signed, normalized 3D fBm (FastNoise::fbm_3d already normalizes by the
     // amplitude sum so octave-count changes do not shift overall height).
@@ -434,7 +333,6 @@ float max_water_h = -1.0f;
     // or below it — used for player spawning and structure placement.
     int32_t find_surface_y(int32_t world_x, int32_t world_z) const;
     float quick_height_estimate(int32_t world_x, int32_t world_z) const;
-    bool is_cave(int32_t x, int32_t y, int32_t z) const;
 
     // -------------------------------------------------------------------------
     // Per-column data used during chunk generation (replaces 7 separate arrays)

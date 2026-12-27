@@ -1,10 +1,10 @@
 // The game session's world half: the game's world, mesh and light code behind one
 // object, driven by a caller's eye and drawn through the render-device seam.
 //
-// The wiring in `start` is deliberately the same list `VoxelEngineController`'s
-// constructor runs, minus everything that exists only because an engine owns the
+// The wiring in `start` is deliberately the same list the game's controller
+// ran, minus everything that exists only because an engine owned the
 // scene: no material manager (a driver takes the ids it needs). The fluid state
-// table is built here, as the controller builds it -- from the block table, after it
+// table is built here, as the game builds it -- from the block table, after it
 // is read -- and the edit listeners are pointed at the updater, which is what makes
 // poured water flow instead of sitting where the bucket wrote it. The order matters
 // and is copied: the map and scheduler before the mesh manager that reads them,
@@ -181,7 +181,7 @@ bool WorldSession::start(render::RenderDevice& device, render::MaterialId water_
         }
     }
     // load_world_metadata ends in set_biome_size(params.biome_size): the save's value wins
-    // over the scene's 0.25 and the scales derive from it. Re-derive under the current one.
+    // over the world's default 0.25 and the scales derive from it. Re-derive under the current one.
     set_biome_size(s.worldgen.terrain, s.worldgen.terrain.biome_size);
     if (!s.had_save && !s.world.save_world_metadata(s.worldgen.terrain)) std::fprintf(stderr, "[v1] save: world.meta write failed\n");
     s.updater.set_terrain_params(s.worldgen.terrain);
@@ -213,7 +213,7 @@ bool WorldSession::start(render::RenderDevice& device, render::MaterialId water_
     });
 
     // Every edit that lands in an edit map wakes the fluid simulation, exactly as
-    // `VoxelEngineController`'s constructor wires it: the main-thread form for the
+    // the game's controller wired it: the main-thread form for the
     // editor and a paste, and the POSTED form for a generation worker applying a saved
     // edit map (posting is what keeps that off the simulation's own queue).
     s.world.set_edit_listener([&s](int32_t x, int32_t y, int32_t z) {

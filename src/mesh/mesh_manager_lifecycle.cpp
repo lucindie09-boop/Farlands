@@ -20,7 +20,7 @@ void MeshManager::clear() {
     render_stats_sweep_done_ms_ = 0;
     render_stats_sweep_stats_ = WorldRenderStats();
     render_stats_sweep_far_keys_.clear();
-    // Stop, drain and free in-flight region uploads while the RenderingServer
+    // Stop, drain and free in-flight region uploads while the render device
     // is still up. Without this, an upload finishing after the world reset
     // publishes into a region that no longer exists.
     shutdown_region_uploads();

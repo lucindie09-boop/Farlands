@@ -2,19 +2,18 @@
 
 // The first-person hand's fragment stage: the held block's own atlas layer per face, the
 // player's skin atlas for the arm's sleeve, or a flat skin tone when no skin is loaded, times
-// the light the game's item model gives it.
+// the item's light model.
 //
-// The model is `assets/shaders/item_lighting.gdshaderinc` verbatim, which both the item and
-// the viewmodel shader include in the game: the cell's own light (`vm.item_light`, eased the
+// The model is the one the item and viewmodel shaders share: the cell's own light
+// (`vm.item_light`, eased the
 // way `push_world_lighting` eases it), the smooth face shade, the sky term tinted by the
-// warmth, the player's own glow and the entity lights on the game's quadratic falloff, the
-// darkness floor, then saturation and contrast. The game has no rim and no emission term --
+// warmth, the player's own glow and the entity lights on the quadratic falloff, the
+// darkness floor, then saturation and contrast. There is no rim and no emission term --
 // a held torch is lit by the player glow it claims -- so neither is drawn here.
 //
 // `flags.w` picks the draw: 0 the arm's tone, 1 an item sprite (alpha-scissored at the
-// game's 0.5), 2 the arm's sleeve read from the skin atlas (binding 1), 3 a block's layers.
-// The arm's material is `viewmodel_shader.gdshader` with the skin texture on it
-// (`viewmodel_arm.cpp:apply_skin`), and it runs this same light model.
+// 0.5 cutout), 2 the arm's sleeve read from the skin atlas (binding 1), 3 a block's layers.
+// The arm's sleeve runs this same light model.
 //
 // The hand's vertices are view-space, so the world position the lights measure against is
 // rebuilt here: the camera basis rides the frame UBO (set 0 binding 2) and the eye is
@@ -57,11 +56,11 @@ void main() {
         colour = texel.a < 0.5 ? tone : texel.rgb;
     } else if (mode > 0.5) {
         // 0 is the top face, 1 the bottom, 2 a side: the layers the caller pushed. For a
-        // block the caller pushes the game's one held-block texture (the side's) into all
-        // three, so every face reads it, as the game's item shader does.
+        // block the caller pushes the one held-block texture (the side's) into all
+        // three, so every face reads it, as the item shader does.
         float layer = v_face < 0.5 ? pc.flags.x : (v_face < 1.5 ? pc.flags.z : pc.flags.y);
         vec4 texel = texture(blocks, vec3(v_uv, layer));
-        // The item's sprite silhouette: the game's alpha_scissor, 0.5 for an item (mode 1)
+        // The item's sprite silhouette: the alpha cutout, 0.5 for an item (mode 1)
         // and 0.0 for a block (mode 3), clipping rather than blending.
         if (mode < 1.5 && texel.a < 0.5) {
             discard;
@@ -81,7 +80,7 @@ void main() {
     // The item's face shade, from a normal that TURNS: the squared components are the weights
     // that keep the terrain's own table exact on the six axes (+/-X 0.6, top 1.0, bottom 0.5,
     // +/-Z 0.8) and slide continuously between them, so a swinging hand does not flicker as a
-    // face crosses a threshold (`item_lighting.gdshaderinc`).
+    // face crosses a threshold.
     vec3 normal = normalize(v_normal);
     float face_shade = 0.60 * normal.x * normal.x + 0.80 * normal.z * normal.z
                      + (0.75 + 0.25 * normal.y) * normal.y * normal.y;
@@ -94,11 +93,11 @@ void main() {
     vec3 combined = max(vm.item_light.rgb, sky_temp * sky_brightness * env.sky_light_color.rgb);
 
     // The glow that follows the player (`player_light_*`), on the same falloff the terrain
-    // takes -- a torch in the hand claims it, so the hand lights itself the way the game does.
+    // takes -- a torch in the hand claims it, so the hand lights itself.
     combined = max(combined, player_light_glow(world_pos));
 
     // ...and the moving entity lights, so a hand beside a goblin's torch is lit by it --
-    // `entity_light` maxes each light into the running best, the game's own combine.
+    // `entity_light` maxes each light into the running best.
     combined = max(combined, entity_light(world_pos));
 
     vec3 lit = colour * combined * face_shade;

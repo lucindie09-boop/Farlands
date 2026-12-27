@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // The plate behind the title screen, and the wind that lifts its squares.
 //
-// The game (`src/godot_bindings/title_screen_scrim.cpp`) draws the scrim as a grid of SQUARES:
+// The client (`src/client/ui/vk_launcher_scrim.cpp`) draws the scrim as a grid of SQUARES:
 // one cell size on both axes, a tone sampled once per cell and filled flat, a little per-square
 // noise keyed on (col, row) so the plate reads as a surface, and a wind that every so often
 // lifts one square and carries it right, leaving the world showing through the hole until it
@@ -12,9 +12,9 @@
 //
 // This is that rule as arithmetic: the cell size from the height, the tone's smoothstep ramp,
 // the noise hash, the emit clock, the lifts with their own life and the heal that fades a hole
-// shut. The colours and the drawing are the caller's, because a `Color` is the engine's type.
+// shut. The colours and the drawing are the caller's.
 //
-// The numbers are the game's (`title_screen_internal.hpp`), named as they were.
+// The numbers are the game's, named as they were.
 // -----------------------------------------------------------------------------
 
 #include <cmath>

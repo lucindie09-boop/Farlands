@@ -2,29 +2,27 @@
 #define FARLANDS_UI_INVENTORY_EFFECTS_HPP
 
 // -----------------------------------------------------------------------------
-// The three marks the inventory screen lays over the world, in the order the game draws them:
-// the scrim, the edge vignette and the panel's drop shadow.
+// The three marks the inventory screen lays over the world, in draw order: the
+// scrim, the edge vignette and the panel's drop shadow.
 //
-// The game's halves are two of its shaders and one node:
-//   * `inventory_vignette.gdshader`: black over the outer band, `smoothstep(0.62, 1.05, r)`
-//     of the frame's own `uv * 2 - 1`, at 0.30 of alpha;
-//   * `inventory_shadow.gdshader`: the panel's box dropped by 2 units, black at 0.3375 falling
-//     to nothing over a 10-unit blur, measured by the Euclidean distance to that box so the
-//     corners round off;
-//   * `InventoryDim`, a full-frame ColorRect in black at 0.35.
-// The inventory node's three overlay children are inserted just before it, so the stack runs
-// scrim, vignette, shadow, panel, and the HUD the node comes after -- the hotbar, the bars, the
-// chat -- is under all three.
+//   * the vignette: black over the outer band, `smoothstep(0.62, 1.05, r)` of the
+//     frame's own `uv * 2 - 1`, at 0.30 of alpha;
+//   * the shadow: the panel's box dropped by 2 units, black at 0.3375 falling to
+//     nothing over a 10-unit blur, measured by the Euclidean distance to that box
+//     so the corners round off;
+//   * the scrim: a full-frame black at 0.35.
+// The stack runs scrim, vignette, shadow, panel, so the HUD drawn after -- the
+// hotbar, the bars, the chat -- is over the scrim and under the marks.
 //
-// The settings page's backdrop is the same treatment: `SettingsMenu::_ready` adds the same 35%
-// scrim and its own vignette node at the same two numbers (`kPanelVignetteStart`,
-// `kPanelVignetteAlpha`), both under every page. What it drops over the scrim is the shadow rule
-// again, once per section and with the fill left on (`section_shadow.gdshader`: alpha 0.3375, a
-// 10-unit blur, a 2-unit drop, a 6-unit corner, and the rows stand on the plate).
+// The settings page's backdrop is the same treatment: the same 35% scrim and its
+// own vignette at the same two numbers, both under every page. What it drops over
+// the scrim is the shadow rule again, once per section and with the fill left on
+// (alpha 0.3375, a 10-unit blur, a 2-unit drop, a 6-unit corner, and the rows stand
+// on the plate).
 //
-// V1 has no shaders on the HUD's batch, so `src/client/ui/vk_hud_inventory_effects.cpp` tessellates
-// these two falloffs into rings: the alpha here is what each ring is coloured with, and this
-// header is what a test or a demo can hold without a frame.
+// The HUD's batch draws flat quads, so `src/client/ui/vk_hud_inventory_effects.cpp`
+// tessellates these two falloffs into rings: the alpha here is what each ring is
+// coloured with, and this header is what a test or a demo can hold without a frame.
 // -----------------------------------------------------------------------------
 
 #include <cmath>

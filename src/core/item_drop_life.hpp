@@ -4,10 +4,10 @@
 // What happens to a dropped item after it lands: two piles of one kind become one, a pile
 // the inventory takes flies to the chest, and an old pile fades out before it is removed.
 //
-// All three were rules of `src/godot_bindings/dropped_items_merge.cpp` and
-// `dropped_items.cpp`, written on Godot's `Dictionary`, so a second renderer would have had
+// All three were rules of the old drop bindings, written
+// on the old engine's `Dictionary`, so a second renderer would have had
 // to write them again. They are here as data in and data out -- a pile is four numbers, a
-// flight is two points and a clock -- so the game's drop node and V1 answer with one rule.
+// flight is two points and a clock -- so every renderer answers with one rule.
 //
 // The numbers are the game's own and are part of the rule: two heaps meet at half a block,
 // a merge pops the drawn size for a fifth of a second, the collect takes 0.16 s over a lifted

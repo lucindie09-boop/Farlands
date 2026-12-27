@@ -3,7 +3,7 @@
 
 // Internal header shared by the MeshManager translation units (mesh_manager.cpp,
 // mesh_manager_worker.cpp, mesh_manager_upload.cpp, mesh_manager_rebuild.cpp,
-// mesh_manager_far.cpp, mesh_manager_lifecycle.cpp). Not for public use.
+// mesh_manager_far.cpp, mesh_manager_lifecycle.cpp, mesh_manager_rebuild_queue.cpp). Not for public use.
 
 #include "mesh/mesh_manager.hpp"
 #include "mesh/mesh_streams.hpp"

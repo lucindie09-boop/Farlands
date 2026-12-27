@@ -3,10 +3,10 @@
 // Two of the debug screen's conversions, without the screen: a day fraction as a
 // minute of the day, and a percentage as the whole number its row prints.
 //
-// They were inline in src/godot_bindings/debug_screen_readings.cpp, where the
+// They were inline in the client's debug-screen readings, where the
 // rounding edges -- the last second of a day is midnight, not 24:00, and a
 // negative percentage means "no counter", not "idle" -- were untestable because
-// the screen needs a window and a frame. The text stays in the node, so the
+// the screen needs a window and a frame. The text stays in the screen, so the
 // rows print exactly the strings they printed before.
 
 #include <cmath>

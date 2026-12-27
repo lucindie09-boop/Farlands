@@ -1,9 +1,8 @@
-// The crosshair's geometry, pinned by hand against the script it was ported from.
+// The crosshair's geometry, pinned: which rectangles each arm, gap, dot and line
+// setting produces, from the numbers in render/crosshair_shape.hpp.
 //
-// scripts/crosshair.gd built the same rectangles from the same numbers, and
-// probes/probe_crosshair_shot.gd recorded the frame hash of seventeen settings
-// states before it was deleted. That probe is the real proof; these cases are the
-// ones a hash cannot explain when it moves — which arm started where, and why.
+// A rendered frame can prove a settings state draws; it cannot say which arm
+// started where when the numbers move. These cases are the explanation.
 #include "doctest.h"
 #include "render/crosshair_shape.hpp"
 
@@ -117,7 +116,7 @@ TEST_CASE("crosshair: a turned dot is local too, so the same transform draws it"
 
 TEST_CASE("crosshair: a four-pixel dot takes its lower-right pixel as the extra") {
     // offset floor((4-1)/2) = 1, so a 4-wide square sits one pixel up-left of centre;
-    // that is what the script's floori did and what keeps odd and even sizes apart.
+    // the floor is what keeps odd and even sizes apart.
     const CrosshairShape shape =
         shape_of(kCx, kCy, false, 2, 4, 0, false, true, 4, 0.0, 0.0, true);
     CHECK(shape.dot_x == 99);

@@ -46,7 +46,7 @@ void terrain_cache_publish_manifest(const std::shared_ptr<TerrainCacheWriterStat
 void terrain_cache_write_region(const std::shared_ptr<TerrainCacheWriterState>& state,
                                 const TerrainCacheWriter::ReadyRegion& region);
 
-// Replaces a pack, working around Windows file sharing. FileAccess reads do not
+// Replaces a pack, working around Windows file sharing. The platform's reads do not
 // share delete access, so a rename over an open pack fails there; this closes the
 // shared handle first and leaves it closed after a successful replace because the
 // reader's in-RAM offsets still describe the old pack. The next launch reloads

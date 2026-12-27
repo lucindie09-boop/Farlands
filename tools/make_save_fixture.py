@@ -57,7 +57,7 @@ def put_f32(out, value):
 
 
 def world_meta():
-    """[magic][meta version 3][seed][sea_level][bedrock][cave_threshold][cave_scale]
+    """[magic][meta version 3][seed][sea_level][bedrock][reserved f32 x2]
     [subsurface][temp][humidity][biome_size][chunk format 3], 48 bytes."""
     out = bytearray()
     put_u32(out, 0x574F524C)   # "WORL"
@@ -65,8 +65,8 @@ def world_meta():
     put_u32(out, SEED)
     put_f32(out, 200.0)        # sea level
     put_u32(out, 0)            # bedrock height
-    put_f32(out, 0.5)          # cave threshold
-    put_f32(out, 1.0)          # cave scale
+    put_f32(out, 0.0)          # reserved (removed cave tuning)
+    put_f32(out, 0.0)          # reserved (removed cave tuning)
     put_u32(out, 3)            # subsurface cover depth
     put_f32(out, 1.0)          # climate temperature scale
     put_f32(out, 1.0)          # climate humidity scale

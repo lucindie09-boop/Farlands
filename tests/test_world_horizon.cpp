@@ -1,9 +1,10 @@
 // The Horizon Curve's culling bound: the AABB a chunk is culled against has to
 // contain where the vertex shader will actually put that chunk.
 //
-// The curve's authority is assets/shaders/world_horizon.gdshaderinc; nothing here
-// re-decides what it does. What is tested is the second implementation of it in
-// core/world_cull.hpp — the one culling uses — against the properties culling
+// The curve's GPU side is the horizon warp in
+// src/client/render/shaders/environment.glslinc (`horizon_world`); nothing here
+// re-decides what it does. What is tested is the CPU implementation
+// of it in core/world_cull.hpp — the one culling uses — against the properties culling
 // cannot be wrong about:
 //
 //   1. every point of a box, sunk by the curve, is inside the box the cull AABB
@@ -28,9 +29,10 @@
 //      of each other's order — each is a function of where a point really is —
 //      and this is where that stops being a claim in a comment.
 //
-// What is *not* tested here is that the engine culls with the box: that is
-// `.freebuff/probe_horizon_geo.gd` (and `probe_bend_cull.gd`) with a real world
-// and a real frustum.
+// What is *not* tested here is the wiring — that the render path hands this box
+// to the cull and draws what survives it. This file pins the box itself: that it
+// contains everything the vertex shader sinks, and that it is the mesh's own box
+// again when the effect is off.
 
 #include "doctest.h"
 

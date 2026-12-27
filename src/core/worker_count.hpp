@@ -4,7 +4,7 @@
 // How many worker threads a session's pool gets.
 //
 // The pool is sized exactly the way the game sizes its own
-// (`VoxelEngineController::create_thread_pool`): one worker fewer than the hardware threads,
+// (`create_thread_pool` in the game): one worker fewer than the hardware threads,
 // with `FARLANDS_WORKER_COUNT` as the override, read through `core/platform.hpp` rather than
 // `std::getenv` so every driver agrees on where a setting comes from.
 //

@@ -4,8 +4,8 @@
 // -----------------------------------------------------------------------------
 // A tooltip's box and where it goes, without a window.
 //
-// The game's layer (`src/godot_bindings/tooltips.cpp`) measures the hovered control's own
-// `tooltip_text`, puts the box 14 pixels to the right of the pointer with its BOTTOM edge
+// The client's layer (`src/client/app/vk_hud_overlay.cpp`) measures the hovered item's own
+// tooltip text, puts the box 14 pixels to the right of the pointer with its BOTTOM edge
 // level with the pointer, and then pulls it back inside the screen so a tooltip in the
 // corner is not a tooltip half off it. The box is 90% solid, so what is under it still
 // reads faintly through.
@@ -25,7 +25,7 @@ namespace farlands::ui::tooltip {
 inline constexpr double kFontUnits = 7.0;
 inline constexpr double kLineUnits = 8.0;
 // The game's `kTooltipPad` (4 units), which the stylebox and the drawing both use, so the model
-// of the box agrees with the pixels (`src/godot_bindings/ui_art.cpp`).
+// of the box agrees with the pixels the client draws (`src/client/ui/vk_ui_atlas.cpp`).
 inline constexpr double kPaddingUnits = 4.0;
 // 14 units to the right of the pointer, and its bottom edge level with it: the game's own
 // two numbers, which its probes hold.

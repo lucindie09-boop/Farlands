@@ -217,7 +217,7 @@ void BlockRegistry::initialize_default_blocks() noexcept {
     // depends on these particular values either — it resolves states by name
     // (fluids/fluid_state_table.hpp) — which is why the test registry and the
     // game registry can number them differently and still agree on behaviour.
-    // The surface of a flowing cell drops with its depth — the reference's
+    // The surface of a flowing cell drops with its depth — the game's
     // liquid height, offset = (depth + 1) / 9 rounded to hundredths — which is
     // what makes a stream slope down instead of sitting at one flat height.
     // Depth 0 is not in this table: a source keeps the established 0.12 of the

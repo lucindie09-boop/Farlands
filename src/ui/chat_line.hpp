@@ -4,8 +4,9 @@
 // starts, which candidates complete it, what the command head is, and the history a
 // Tab or an Up walks.
 //
-// It is here rather than in src/godot_bindings because it was the part of the chat
-// node that needed no node: the native `Chat` (chat_complete.cpp) keeps the input
+// It is here rather than in the client's chat box because it is the part of the
+// chat that needs no window: the client's `Chat`
+// (src/client/ui/vk_chat*.cpp) keeps the input
 // box, the ghost label, the fonts and the message log, and asks this header for
 // every decision. The behaviour is lifted from that file line for line, including
 // the two details that are easy to "improve" wrongly:
@@ -34,7 +35,7 @@ namespace farlands::chat {
 using String = std::string;
 using StringView = std::string_view;
 
-// The node's own bound: src/godot_bindings/chat_internal.hpp, detail::kHistorySize.
+// The client's history bound: the chat box keeps one of these and walks it.
 inline constexpr int32_t kHistorySize = 64;
 
 // ---------------------------------------------------------------------------
@@ -43,7 +44,7 @@ inline constexpr int32_t kHistorySize = 64;
 
 [[nodiscard]] inline bool is_space(char c) { return c == ' ' || c == '\t'; }
 
-// `strip_edges()` as the node applies it before anything else happens.
+// `strip_edges()` as the game applies it before anything else happens.
 [[nodiscard]] inline String trim(StringView text) {
     std::size_t start = 0;
     std::size_t end = text.size();
@@ -52,9 +53,9 @@ inline constexpr int32_t kHistorySize = 64;
     return String(text.substr(start, end - start));
 }
 
-// The split the node uses: on spaces, empty parts dropped (String::split(" ", false)).
+// The split the game uses: on spaces, empty parts dropped (String::split(" ", false)).
 // A tab counts as a separator here because a pasted command can carry one and the
-// node's own split would keep it inside the word.
+// game's own split would keep it inside the word.
 [[nodiscard]] inline std::vector<String> split_words(StringView line) {
     std::vector<String> out;
     std::size_t i = 0;
@@ -112,7 +113,7 @@ struct WordSpan {
 
 // The caret is a byte index into `text`; the span is the word it sits in or at the
 // end of. A caret at the start, or right after a space, is an empty word -- which is
-// an argument position, and the node shows a hint there instead of completing.
+// an argument position, and the game shows a hint there instead of completing.
 [[nodiscard]] inline WordSpan word_span(StringView text, int32_t caret) {
     const int32_t size = static_cast<int32_t>(text.size());
     const int32_t at = std::clamp(caret, 0, size);
@@ -154,7 +155,7 @@ struct WordSpan {
     return out;
 }
 
-// The first word of a prefix, lowercased -- how the node decides which command's
+// The first word of a prefix, lowercased -- how the game decides which command's
 // arguments it is looking at (`/give`, `/time`, ...). Empty for an empty prefix.
 [[nodiscard]] inline String command_head(StringView prefix) {
     const std::vector<String> words = split_words(prefix);
@@ -165,7 +166,7 @@ struct WordSpan {
 // Completion
 // ---------------------------------------------------------------------------
 
-// The node's filter: case-sensitive `begins_with`, in the pool's own order, because
+// The game's filter: case-sensitive `begins_with`, in the pool's own order, because
 // the command list is written in the order the help text uses. An empty word matches
 // everything (that is what a first Tab on an empty line shows).
 [[nodiscard]] inline std::vector<String> candidates(StringView word,
@@ -184,14 +185,14 @@ struct WordSpan {
 // History
 // ---------------------------------------------------------------------------
 
-// A bounded list with a cursor into the past. Capacity is the node's 64; adding a
+// A bounded list with a cursor into the past. Capacity is the game's 64; adding a
 // line drops the oldest, and the cursor resets so the next Up starts at the newest.
 class History {
 public:
     explicit History(int32_t capacity = kHistorySize)
         : capacity_(static_cast<std::size_t>(capacity > 0 ? capacity : 1)) {}
 
-    // The node pushes the TRIMMED text it submitted; trimming here as well means a
+    // The game pushes the TRIMMED text it submitted; trimming here as well means a
     // caller cannot store a line with the newline it was typed with.
     void add(StringView line) {
         String text = trim(line);
@@ -209,7 +210,7 @@ public:
     [[nodiscard]] const std::vector<String>& lines() const { return lines_; }
 
     // One step further into the past. False at the oldest line, which stays put
-    // rather than wrapping -- the node clamps there too.
+    // rather than wrapping -- the game clamps there too.
     [[nodiscard]] bool back(String& out) {
         if (lines_.empty()) return false;
         cursor_ = std::min(cursor_ + 1, static_cast<int32_t>(lines_.size()) - 1);

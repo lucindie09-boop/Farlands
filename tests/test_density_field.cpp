@@ -111,16 +111,11 @@ TEST_CASE("generate_chunk: solid geometry matches the density field") {
                         if (gen.sample_terrain_density(wx, topmost, wz, col) <= 0.0f) failures++;
 
                         // Every voxel between topmost and the density boundary that the
-                        // density field marks solid must have been carved by a cave.
+                        // density field marks solid must be solid in the chunk.
                         for (int32_t y = topmost + 1; y <= dtop; y++) {
                             if (gen.sample_terrain_density(wx, y, wz, col) > 0.0f) {
                                 BlockID b = chunk.get_block(lx, y - wy_start, lz);
                                 if (b == BlockIDs::AIR || is_water_block(b)) {
-                                    // Carved: the cave check must agree.
-                                    if (!gen.is_cave(wx, y, wz)) {
-                                        failures++;
-                                    }
-                                } else {
                                     failures++;
                                 }
                             }

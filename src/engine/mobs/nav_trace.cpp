@@ -97,7 +97,7 @@ void frame(const MobSim& mobs) {
 std::vector<TrailCell> trail_cells() {
     // Newest cells first, so a trail longer than the cap loses its tail rather than its head: the
     // cells near the body are the ones a reader is asking about. The client's debug overlay
-    // (`src/client/render/vk_debug_marks.cpp`) draws what this hands back.
+    // (`src/client/app/vk_debug_marks.cpp`) draws what this hands back.
     std::vector<TrailCell> out;
     for (const Body& body : bodies()) {
         for (size_t i = body.trail.size(); i > 0 && out.size() < static_cast<size_t>(kTrailMax);
@@ -143,8 +143,8 @@ void report(int32_t index, const char* name, const char* mode, int32_t cells_lef
 }
 
 // ---------------------------------------------------------------------------
-// The session recorder: the game's `NavTrace` (`src/godot_bindings/nav_trace.*`) in V1's own
-// types. Same file shape, same column formats where the numbers exist, same caps.
+// The session recorder, in this client's own types. The file shape, the column formats and
+// the caps are the trace's own.
 // ---------------------------------------------------------------------------
 namespace {
 
@@ -173,7 +173,7 @@ std::string fixed2(double value) {
     return buf;
 }
 
-// The 3x3 of column tops around a feet position, the game's `column_map`: rows z-1, z, z+1 and
+// The 3x3 of column tops around a feet position: rows z-1, z, z+1 and
 // columns x-1, x, x+1; `0` the floor under the feet, negatives holes, `X` nothing in reach.
 // Anything not air counts as a block -- a liquid is not a floor.
 std::string column_map(const VoxelEngine::ChunkMap& map, const farlands::Vec3& at) {
@@ -185,7 +185,7 @@ std::string column_map(const VoxelEngine::ChunkMap& map, const farlands::Vec3& a
         std::string row;
         for (int32_t dx = -1; dx <= 1; ++dx) {
             int32_t top = 255;
-            // Strictly greater, the game's own band: +6 .. -7.
+            // Strictly greater, the scan's own band: +6 .. -7.
             for (int32_t dy = kPlayerScanUp; dy > -kPlayerScanDown; --dy) {
                 if (map.get_block_world(x + dx, y + dy, z + dz) !=
                     static_cast<int>(VoxelEngine::BlockIDs::AIR)) {
@@ -254,8 +254,8 @@ void track_player(Recorder& r, const VoxelEngine::ChunkMap* map, const farlands:
     append_capped(r.player_lines, line, kMaxPlayerLines);
 }
 
-// `nav_trace_session.cpp::sample`: once a second, the player and the nearest bodies' own state
-// words, the game's `trace_state` read off `body_label`.
+// The once-a-second sample: the player and the nearest bodies' own state
+// words, read off `body_label`.
 void sample(Recorder& r, const MobSim& mobs, const farlands::Vec3* player_feet) {
     std::string at = "none";
     farlands::Vec3 origin{0.0f, 0.0f, 0.0f};
@@ -308,7 +308,7 @@ void tick(const MobSim& mobs, const VoxelEngine::ChunkMap* map,
                      const farlands::Vec3* player_feet, double delta) {
     Recorder& r = rec();
     if (!r.enabled) {
-        // The game's `install_trace`: the recorder exists from the first body on, and only then.
+        // The recorder exists from the first body on, and only then.
         if (mobs.alive_count() <= 0) return;
         r.enabled = true;
         r.start = std::chrono::steady_clock::now();
@@ -334,8 +334,7 @@ int32_t plan_asked(const char* role, const farlands::Vec3& from,
     ++r.plans;
     ++r.job;
     char buf[256];
-    // The game's ASK line; `budget` is the field's node cap where the game prints expansions
-    // and milliseconds -- V1's planner bounds nodes, not clock.
+    // The ASK line; `budget` is the field's node cap -- this planner bounds nodes, not clock.
     std::snprintf(buf, sizeof(buf), "ASK  %4d %-8s from=%s to=%s budget=%d", r.job,
                   role != nullptr ? role : "?", cell_text(from).c_str(), cell_text(to).c_str(),
                   node_cap);
@@ -375,7 +374,7 @@ void plan_answered(const char* role, const std::vector<farlands::Vec3>& route,
     if (route.size() > shown) {
         line += " (+" + std::to_string(route.size() - shown) + ")";
     }
-    // The game's own tail: ` ms=X.X exp=N error="..."`.
+    // The answer's tail: ` ms=X.X exp=N error="..."`.
     char tail[160];
     std::snprintf(tail, sizeof(tail), " ms=%.1f exp=%lld error=\"%s\"", search_ms,
                   static_cast<long long>(expansions), error != nullptr ? error : "");

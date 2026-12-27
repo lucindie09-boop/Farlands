@@ -2,26 +2,25 @@
 #define FARLANDS_VK_LIQUID_SCREEN_HPP
 
 // -----------------------------------------------------------------------------
-// The Liquid Texture Lab, as a screen -- the game's own page, not V1's approximation.
+// The Liquid Texture Lab, as a screen.
 //
-// The game's half is `LiquidTextureLab` (`src/godot_bindings/liquid_texture_lab*.cpp`):
-// a CanvasLayer at z=100, a black 0.55 backdrop, a framed panel filling the window less
-// 16 px, the 18 px title, and a body split 1.0:1.5 -- a scrolling two-column settings
+// The page: a layer over the world, a black 0.55 backdrop, a framed panel filling the
+// window less 16 px, the 18 px title, and a body split 1.0:1.5 -- a scrolling two-column settings
 // list on the left (STYLE/SHAPE/LOOP and AUTOMATON/RAMP) and the preview column on the
 // right (LIVE and TILED 3x3 over SHEET with the eight frame thumbnails, then the
 // status/live/world lines). The footer carries Play/Pause, Step, Regenerate, Reset
 // style, the name field with Save/Delete, the load picker with Load, the "Live onto"
 // target picker with Live and Bind to world, the World anim toggle and Close.
 //
-// The layout is `ui/liquid_lab_panel.hpp`'s arithmetic -- the game's container rules in
-// pixels, scale 1.0 as the game keeps it. The rows are `render/liquid_lab_state.hpp`'s
-// table; the strip comes from the same `liquid::generate` the animator plays, on the
-// game's 0.12 s debounce.
+// The layout is `ui/liquid_lab_panel.hpp`'s arithmetic -- the panel's container rules in
+// pixels, scale 1.0. The rows are `render/liquid_lab_state.hpp`'s
+// table; the strip comes from the same `liquid::generate` the animator plays, on a
+// 0.12 s debounce.
 //
-// What V1 does differently, deliberately: the strip saves as `.rgba` + `.json` (the
-// game's `.png` + `.json`), there is no live push into a world layer (the Live row
-// answers with `lab::live_answer` instead), and the world line reports that V1 samples
-// the static atlas row. The pickers are V1's own dropdowns and the colour stops open
+// What the screen does differently from a live lab: the strip saves as `.rgba` + `.json`,
+// there is no live push into a world layer (the Live row
+// answers with `lab::live_answer` instead), and the world line reports that the lab samples
+// the static atlas row. The pickers are the page's own dropdowns and the colour stops open
 // the shared VHS-circle picker.
 // -----------------------------------------------------------------------------
 
@@ -69,7 +68,7 @@ public:
     [[nodiscard]] bool text_focused() const;
 
     // The panel, its rows, its three previews, its thumbnails, the footer and any open
-    // popup. Also advances playback on the game's clock (frame_time ticks at 20/s).
+    // popup. Also advances playback on the lab's clock (frame_time ticks at 20/s).
     void draw(UiRenderer& ui, VkExtent2D extent, float scale);
 
     // The facts a run has to see, without a window: the layout, one generate's digest,
@@ -87,7 +86,7 @@ private:
 
     using ColumnRow = panel::ColumnRow;
 
-    // The footer's widgets, in the game's order. `kinds` indexes `foot_`.
+    // The footer's widgets, in the footer's order. `kinds` indexes `foot_`.
     enum FootKind : uint8_t {
         kPlay, kStep, kRegenerate, kResetStyle,
         kNameLabel, kNameEdit, kSave, kDelete,
@@ -139,7 +138,7 @@ private:
     void pick_item_rects(std::vector<farlands::ui::Rect>& out) const;
 
     // Files: the `.rgba` strip and `.json` sidecar under user://liquids, the load
-    // list scanned from the sidecars, and the game's own load/delete rules.
+    // list scanned from the sidecars, and the lab's own load/delete rules.
     void save();
     void refresh_load_list();
     void load_selected();
@@ -155,7 +154,7 @@ private:
     bool changed_ = true;
     double changed_at_ = 0.0;
     double generate_ms_ = 0.0;
-    // Flatness, the game's own readout: the share of sampled pixels sitting exactly on
+    // Flatness, the lab's own readout: the share of sampled pixels sitting exactly on
     // the bottom/top ramp stop.
     double flat_low_ = 0.0;
     double flat_high_ = 0.0;
@@ -175,13 +174,13 @@ private:
     // The wall clock the last draw() read, for playback's frame delta.
     double draw_clock_ = -1.0;
 
-    // Playback: the game's `playing_`/`frame_`/`accum_`, frame_time ticks at 20/s.
+    // Playback: `playing_`/`frame_`/`accum_`, frame_time ticks at 20/s.
     bool playing_ = true;
     int32_t frame_ = 0;
     double accum_ = 0.0;
 
-    // Live/world toggles. V1 cannot push frames into a world layer; the toggles keep
-    // the game's state and the labels carry the honest answer.
+    // Live/world toggles. The screen cannot push frames into a world layer; the toggles keep
+    // the lab's state and the labels carry the honest answer.
     bool live_on_ = false;
     bool world_anim_ = false;
     std::string live_line_;

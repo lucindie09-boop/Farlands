@@ -15,7 +15,7 @@
 // Internal, but shared by more than the core: the five parser units
 // (`mob_behavior_parse.cpp`, `mob_behavior_fields.cpp`,
 // `mob_behavior_bindings.cpp`, `mob_behavior_validate.cpp`,
-// `mob_behavior_load.cpp`) read it, and so does the Godot `MobBehaviors`
+// `mob_behavior_load.cpp`) read it, and so does the client's mob-behavior
 // binding, whose profile dictionary walks the same field tables rather than
 // keeping a second list in step.
 

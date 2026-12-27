@@ -1,12 +1,12 @@
 // The cloud mask, without a node: a periodic lattice sampled three times into a 256x256 tile,
 // the tile duplicated to the 512x512 mask, and the threshold picked so an upper layer keeps the
-// share of cover it is meant to. This is the file the generation thread runs, and the file V1
-// links; it creates no Godot object, calls no engine function and includes no engine header.
+// share of cover it is meant to. This is the file the generation thread runs; it creates no
+// engine object, calls no engine function and includes no engine header.
 //
-// Moved here from `src/godot_bindings/` when the extension is retired. The arithmetic is the
-// same text it was, byte for byte, because the mask's bytes are a game constant: the one change
-// is that `HashMapHasherDefault::hash(Vector3i)` is now below, copied from godot-cpp's
-// `templates/hashfuncs.hpp` (MurmurHash3, public domain) instead of included from it.
+// The arithmetic is the same text it was in the old engine bindings, byte for byte, because the
+// mask's bytes are a game constant: `HashMapHasherDefault::hash(Vector3i)` is now below, copied
+// from godot-cpp's `templates/hashfuncs.hpp` (MurmurHash3, public domain) so the file needs no
+// engine header.
 
 #include "render/cloud_layer_generation.hpp"
 
@@ -53,7 +53,7 @@ uint32_t vector3i_hash(int x, int y, int z) {
 double cell_value(int x, int y, int period, int64_t seed_value) {
     const int wx = ((x % period) + period) % period;
     const int wy = ((y % period) + period) % period;
-    // The script built a Vector3i, whose components are 32-bit: a seed beyond that
+    // The game built a three-component integer vector, whose components are 32-bit: a seed beyond that
     // range truncated there too.
     const uint32_t h = vector3i_hash(wx, wy, static_cast<int>(seed_value));
     return static_cast<double>(h & 0xffff) / 65535.0;
@@ -109,7 +109,7 @@ std::vector<float> CloudLayerDetail::cloud_values(int64_t seed_value) {
         }
     }
     // The mask tiles 2x2, so only the 256x256 texels are unique; the expanded array is
-    // byte-identical to sampling the full area and is what the script returned.
+    // byte-identical to sampling the full area and is what the game returned.
     std::vector<float> values(static_cast<size_t>(kMaskSize) * kMaskSize);
     for (int y = 0; y < kMaskSize; ++y) {
         const size_t src_row = static_cast<size_t>(y % kTextureSize) * kTextureSize;

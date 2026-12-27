@@ -767,10 +767,6 @@ The following experimental features were attempted but removed or reverted:
 
 The following code remains in the codebase but is disabled or unused:
 
-- **Cave system**: `kCavesEnabled = false` in `ChunkGenerator` - cave carving code exists but is
-  globally disabled
-- **is_occluder() method**: Defined in `ChunkNeighborAccessor` but never called anywhere in the
-  codebase
 - **mountain_scale parameter**: Read from save files in persistence but ignored in current
   terrain generation
 - **Generated water is inert**: `surface_water` (what worldgen fills every sea, lake and cave
@@ -1106,7 +1102,7 @@ See [docs/gui-notes.md](docs/gui-notes.md) for the inventory, crafting and viewm
   dummy; `src/client/makers/` — Skin Maker, Block Maker, Liquid Texture Lab, shared skin pass and
   makers' row/PNG helpers; `src/client/ui/` — HUD, chat, screens, menu, launcher, overlay,
   widgets and `vk_tools_screen.*`
-- `src/client/probes/` — `main.cpp`, command-line demo/probe entry points and `vk_parity.cpp`
+- `src/client/probes/` — `main.cpp` and the command-line demo/probe entry points
 
 ### Lighting
 - `src/lighting/light_propagator.hpp/cpp` — Block light: public wrappers + `_locked` BFS
@@ -1145,7 +1141,7 @@ See [docs/gui-notes.md](docs/gui-notes.md) for the inventory, crafting and viewm
   - `assets/textures/Archive (Unused)/` — Archived/deprecated textures (old versions kept for reference)
 
 ### Testing
-- `tests/` — 155 `.cpp` files (1,373 test cases / 412,453 assertions, declared across 206 of them:
+- `tests/` — 155 `.cpp` files (1,366 test cases / 412,409 assertions, declared across 206 of them:
   `test_main.cpp` is the doctest entry point; `src/world` and `src/mesh` link into the suite through
   `farlands_core`, so ChunkWorld and MeshManager run with no engine),
   auto-discovered via `Glob("tests/*.cpp")`. A split test file keeps the original name for its
@@ -1194,7 +1190,7 @@ See [docs/gui-notes.md](docs/gui-notes.md) for the inventory, crafting and viewm
   region, and on a standard attribute placed after a decl-specifier. Both compile on MSVC and
   are fatal on GCC/clang, which is exactly why the tree is compiled by something other than MSVC
   before it is accepted
-- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (398 files)
+- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (410 files)
   with `bugprone-*`, `concurrency-*` and `performance-*` minus the four documented exceptions
   (`.github/workflows/build.yml`: `bugprone-easily-swappable-parameters`,
   `bugprone-narrowing-conversions`, `clang-analyzer-optin.core.EnumCastOutOfRange`,

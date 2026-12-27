@@ -60,9 +60,9 @@ void HudEffects::update_compass(double dt) {
 
 namespace {
 
-// The game's `Inventory::stat_number`: a whole number without a decimal point, anything else as
-// it reads. The tooltip's numbers are the item table's, so they print the way the game prints
-// them.
+// The item's stat number: a whole number without a decimal point, anything else as
+// it reads. The tooltip's numbers are the item table's, so they print the way the
+// table prints them.
 std::string stat_number(float value) {
     char buffer[32] = {};
     if (value == std::floor(value)) {
@@ -75,13 +75,12 @@ std::string stat_number(float value) {
 
 } // namespace
 
-// An item under the pointer, as the game's tooltip prints it: its own name, then -- when the
-// item states one -- the attack damage it adds in the main hand (`Inventory::tooltip_for`,
-// `src/godot_bindings/inventory_input.cpp`). An item id is not a block index, so the name comes
-// from the item registry first; only a real block is looked up in the block table.
-// The game's tooltip colours (`inventory_input.cpp`'s kTooltip* constants): the name is
-// white, "When in main hand:" grey, and the stat line blue. Each tag colours a whole
-// line, so a TooltipLine's colour is the line's.
+// An item under the pointer, as the tooltip prints it: its own name, then -- when the
+// item states one -- the attack damage it adds in the main hand. An item id is not a block
+// index, so the name comes from the item registry first; only a real block is looked up in
+// the block table.
+// The tooltip colours: the name is white, "When in main hand:" grey, and the stat line
+// blue. Each colour marks a whole line, so a TooltipLine's colour is the line's.
 std::vector<TooltipLine> HudScreens::tooltip_lines(const VoxelEngine::Inventory& inventory) const {
     // Evidence: the hover run's proof is a line naming what the box would say, once per
     // change of hovered item rather than once a frame.
@@ -125,8 +124,8 @@ std::vector<TooltipLine> HudScreens::tooltip_lines(const VoxelEngine::Inventory&
     lines.push_back({std::move(name), {255, 255, 255, 255}});
     const float damage = items.get_item_attack_damage(id);
     if (damage > 0.0f) {
-        // The game's three lines: the header names the slot the numbers apply from, and the
-        // value keeps its leading space, which is where vanilla's indent comes from.
+        // The three lines: the header names the slot the numbers apply from, and the
+        // value keeps its leading space, which is where the indent comes from.
         lines.push_back({"When in main hand:", {170, 170, 170, 255}});
         lines.push_back({" " + stat_number(damage) + " Attack Damage", {68, 127, 255, 255}});
     }
@@ -145,11 +144,11 @@ void HudEffects::draw_compass(VkExtent2D extent) {
     const std::string text(compass_letter_);
     const float width = static_cast<float>(text_width(hud_->ui_.font(), text.c_str())) * text_scale;
     const float x = (static_cast<float>(extent.width) - width) * 0.5f;
-    // The game's `pos` is the BASELINE (`draw_string` takes one), 7 units below the frame's top
+    // The compass's `pos` is a baseline, 7 units below the frame's top
     // edge; this batch's `add_text` takes the line's top, so the ascent comes off it.
     const float y = static_cast<float>(farlands::ui::compass::kTopUnits) * hud_->scale_ -
                     static_cast<float>(hud_->ui_.font().ascent) * text_scale;
-    // A dark shadow in place of the game's outline: one batch has no outlined text.
+    // A dark shadow in place of an outline: one batch has no outlined text.
     hud_->ui_.add_text(x + text_scale * 0.25f, y + text_scale * 0.25f, text, kShadowColour,
                  text_scale);
     hud_->ui_.add_text(x, y, text, UiColour{255, 255, 255, 217}, text_scale);
@@ -281,13 +280,13 @@ void HudEffects::draw_reticle_card(VkExtent2D extent) {
 }
 
 void HudEffects::draw_overlays(VkExtent2D extent) {
-    // The Tools page and its three makers, while one is open: the game's rows, cards and panels
+    // The Tools page and its three makers, while one is open: rows, cards and panels
     // over the world, each a screen of its own.
     draw_tools_screen(hud_->ui_, extent, hud_->scale_);
     draw_block_maker(hud_->ui_, extent, hud_->scale_);
     draw_skin_maker(hud_->ui_, extent, hud_->scale_);
     draw_liquid_lab(hud_->ui_, extent, hud_->scale_);
-    // The F12 pose adjuster's line, while it is up: the game's own panel, one line of it.
+    // The F12 pose adjuster's line, while it is up: one line of its panel.
     hud_->draw_pose_tune(extent);
     draw_tooltip(extent);
     draw_reticle_card(extent);

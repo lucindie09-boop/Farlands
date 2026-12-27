@@ -277,8 +277,8 @@ void ItemDrops::draw_pile(vk1::SkinPass& skins, int32_t block_id, int32_t shape,
             const farlands::Vec3 normal = turn(
                 q, farlands::Vec3{kFaceNormals[face][0], kFaceNormals[face][1],
                                   kFaceNormals[face][2]});
-            // The game's own face shade, a continuous function of the turned normal --
-            // the same weights `item_lighting.gdshaderinc` gives a tumbling body.
+            // A continuous function of the turned normal, so a tumbling body slides
+            // between the face table's values instead of stepping.
             const float shade = vk1::detail::mob_shade::face_shade(normal) * fade;
             const float colour[3] = {shade, shade, shade};
             // The texture slice the box covers on this face, the partial-block UV

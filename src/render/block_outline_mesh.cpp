@@ -30,7 +30,7 @@ struct EdgeKeyHash {
     }
 };
 
-// Godot-style is_equal_approx (scaled relative tolerance). Only used to pick a
+// The game's is_equal_approx (scaled relative tolerance). Only used to pick a
 // canonical direction for the dedup key, so exact tolerance doesn't matter.
 bool nearly_equal(float a, float b) {
     if (a == b) {
@@ -41,7 +41,7 @@ bool nearly_equal(float a, float b) {
     return std::abs(a - b) < tol;
 }
 
-// Edge accumulator mirroring the GDScript _add_outline_edge/_get_edge_perpendiculars.
+// Edge accumulator mirroring the game's own edge accumulation.
 class EdgeBuilder {
 public:
     EdgeBuilder(float thickness)
@@ -81,7 +81,7 @@ public:
         }
 
         // Cross-section perpendiculars around the edge direction. The original
-        // GDScript normalized the direction first (dir = (p1-p0).normalized());
+        // game normalized the direction first (dir = (p1-p0).normalized());
         // get_perpendiculars()'s axis-aligned fallback (std::abs(y) > 0.99f)
         // only makes sense for a unit-length direction. Without this, an edge
         // parallel to up but shorter than 0.99 (the vertical edges of a

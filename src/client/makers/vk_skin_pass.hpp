@@ -40,8 +40,8 @@ class TextureArray;
 class SkinPass {
 public:
     // `blocks` is the world's array, already built; `env_layout` is the frame environment's
-    // set layout, bound as set 1 so a body takes the world's own light
-    // (`item_lighting.gdshaderinc`) instead of the flat colour it was given. The array is
+    // set layout, bound as set 1 so a body takes the world's own light instead of the
+    // flat colour it was given. The array is
     // kept, not its view: a `/texturepack` or compression reload replaces the image behind
     // the same set layout, and a captured VkImageView would sample freed memory until the
     // next `begin` re-reads it.

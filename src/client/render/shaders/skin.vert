@@ -2,7 +2,7 @@
 
 // The textured body's vertex stage: a world-space triangle or quad, its uv, the colour the
 // CPU already shaded it with, which array the fragment stage reads, and the cell's light --
-// the game's `item_light`, rgb the block channels and a the sky channel through
+// the item's `item_light`, rgb the block channels and a the sky channel through
 // `kBlockBrightness`, computed on the CPU from the cell the primitive's middle is in.
 
 layout(location = 0) in vec3 in_pos;

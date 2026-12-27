@@ -7,7 +7,7 @@ namespace VoxelEngine {
 
 namespace {
 
-// The reference caps each defensive total before it uses it, and the cap is part
+// The game caps each defensive total before it uses it, and the cap is part
 // of the rule rather than something a caller has to remember. Values here match
 // the divisors in the stages below: an armor or protection total of 20 leaves a
 // factor of 5/25, i.e. an 80% reduction, and resistance is measured in points

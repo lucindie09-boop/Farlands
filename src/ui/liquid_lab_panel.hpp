@@ -5,19 +5,20 @@
 // The Liquid Texture Lab's panel as a picture of itself: the game's own container
 // arithmetic, in pixels.
 //
-// The game's half is `liquid_texture_lab_ui.cpp` + `liquid_texture_lab_panel.cpp`:
-// a CanvasLayer at z=100 with a black 0.55 backdrop, a MarginContainer of 16 px, and
-// inside it a PanelContainer wearing `UIArt::panel(1.0, white, 10.0)` -- the framed
+// The client's half is `src/client/makers/vk_liquid_screen*.cpp` +
+// `src/client/makers/vk_liquid_lab.cpp`, which draw the same container
+// arithmetic: a full-window layer with a black 0.55 backdrop, a 16 px margin, and
+// inside it a framed
 // box filling the window. Its column (separation 8) holds the 18 px title, an
-// expanding HBox body (separation 12) and the footer rows (separation 3).
+// expanding body row (separation 12) and the footer rows (separation 3).
 //
-// The body's left share (stretch 1.0) is a ScrollContainer holding two VBox columns
+// The body's left share (stretch 1.0) is a scroll area holding two columns
 // (separation 14 between them, 4 inside each): STYLE/SHAPE/LOOP on the left,
 // AUTOMATON/RAMP on the right. The right share (stretch 1.5) is the preview column
 // (separation 9): a framed live panel with the LIVE/TILED row over the SHEET row and
 // the eight thumbnails, then the status/live/world lines.
 //
-// The lab keeps its own 1:1 unit grid (`scale_ = 1.0` in build_ui), so nothing here
+// The lab keeps its own 1:1 unit grid, so nothing here
 // takes a scale: the numbers are the game's pixels, and a window that is not 1280x720
 // simply gets a smaller panel, the way the game's does.
 // -----------------------------------------------------------------------------
@@ -43,9 +44,9 @@ struct Placement {
     }
 };
 
-// The row kinds the two settings columns are built from, in the game's own order
-// (`build_settings_column`): a section header, the style-cycle button, the seed row,
-// a slider row, a check toggle, the kernel OptionButton row and the ramp-stops row.
+// The row kinds the two settings columns are built from, in the game's own order:
+// a section header, the style-cycle button, the seed row,
+// a slider row, a check toggle, the kernel popup row and the ramp-stops row.
 // `slider` indexes `lab::kSliders`, `check` is 0 flow_box / 1 wrap / 2 loop.
 enum class RowKind : uint8_t { kSection, kPreset, kSeed, kSlider, kCheck, kKernel, kStops };
 
@@ -103,23 +104,23 @@ inline constexpr int32_t kPreviewCount = 3;
 
 // The row heights, in the game's pixels: a section header is its 13 px label, a slider
 // row its 20 px track stack, a button/toggle/edit row the 22 px minimum the house
-// styling gives every control (`style_house_controls`), and the seed/kernel/stops rows
-// the LineEdit/OptionButton height beside it.
+// styling gives every control, and the seed/kernel/stops rows
+// the edit/popup height beside it.
 inline constexpr float kSectionH = 16.0f;
 inline constexpr float kSliderH = 20.0f;
 inline constexpr float kButtonH = 22.0f;
 inline constexpr float kEditH = 24.0f;
 inline constexpr float kColumnSep = 4.0f;
-// The label column every settings row opens with (`kRowLabelW`).
+// The label column every settings row opens with.
 inline constexpr float kRowLabelW = 140.0f;
-// The live panel's own content margin (`UIArt::panel(..., 8.0)`), the gap between the
+// The live panel's own content margin, the gap between the
 // two preview rows (5), between a row's two boxes (5), and the caption band over a
 // preview box (its 11 px line plus the 1 px box separation).
 inline constexpr float kPanelContent = 8.0f;
 inline constexpr float kPreviewSep = 9.0f;
 inline constexpr float kRowSep = 5.0f;
 inline constexpr float kCaptionBand = 15.0f;
-// An OptionButton popup's row height, shared by the draw and the pointer's hit test.
+// A popup row's height, shared by the draw and the pointer's hit test.
 inline constexpr float kDropItemH = 22.0f;
 
 [[nodiscard]] inline float row_height(const ColumnRow& row) {
@@ -160,13 +161,13 @@ inline constexpr float kDropItemH = 22.0f;
 // put the control.
 struct Layout {
     Placement panel;        // the shell: the window less its 16 px margin
-    Placement content;      // inside the stylebox's 10 px content margin
+    Placement content;      // inside the panel's 10 px content margin
     Placement title;        // the title line's band
-    Placement body;         // the HBox: settings scroll + preview column
-    Placement settings;     // the ScrollContainer's viewport
+    Placement body;         // the body row: settings scroll + preview column
+    Placement settings;     // the scroll area's viewport
     Placement preview;      // the preview column
-    Placement footer;       // the footer HBox's band
-    // The settings columns inside the scroll: two VBox columns, 14 px apart.
+    Placement footer;       // the footer row's band
+    // The settings columns inside the scroll: two columns, 14 px apart.
     float column_x[2] = {0.0f, 0.0f};
     float column_w = 0.0f;
     float column_content_h = 0.0f;  // the taller column's height, for the scroll range
@@ -186,15 +187,15 @@ struct Layout {
 
 [[nodiscard]] inline Layout layout_of(float width, float height) {
     Layout out;
-    // MarginContainer: 16 px on every side.
+    // The outer margin: 16 px on every side.
     out.panel = Placement{16.0f, 16.0f, width - 32.0f, height - 32.0f};
-    // UIArt::panel's 10 px content margin.
+    // The panel's 10 px content margin.
     out.content = Placement{out.panel.x + 10.0f, out.panel.y + 10.0f,
                             out.panel.w - 20.0f, out.panel.h - 20.0f};
 
     // The column's three bands: an 18 px title, the expanding body, the footer rows.
-    // Godot's Label at font_size 18 stands about 22 px tall; the footer's tallest
-    // control is the 24 px LineEdit.
+    // The game's title at font_size 18 stands about 22 px tall; the footer's tallest
+    // control is the 24 px edit row.
     constexpr float kTitleH = 22.0f;
     constexpr float kFooterH = 24.0f;
     constexpr float kColumnGap = 8.0f;
@@ -216,7 +217,7 @@ struct Layout {
                             out.body.w - settings_w - kBodySep,
                             out.body.h};
 
-    // Inside the scroll: an HBox, 14 px apart, two expanding VBoxes 4 px apart.
+    // Inside the scroll: a row, 14 px apart, two expanding columns 4 px apart.
     constexpr float kColumnsSep = 14.0f;
     out.column_w = (out.settings.w - kColumnsSep) * 0.5f;
     out.column_x[0] = out.settings.x;
@@ -301,7 +302,7 @@ struct Layout {
 }
 
 // The label a row prints: an integral row has no decimals; a fractional one prints the
-// game's `String::num(value, 3)` -- always three, trailing zeros kept.
+// game's three-decimal format -- always three, trailing zeros kept.
 [[nodiscard]] inline int32_t label_decimals(const lab::SliderRow& row) {
     return row.integral ? 0 : 3;
 }

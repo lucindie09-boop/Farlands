@@ -5,15 +5,13 @@
 // duplicated to the 512x512 mask, and the threshold that keeps the cover an upper layer is
 // meant to have.
 //
-// It lives in `src/render` because two programs run it and neither is a node: the game's
-// `CloudLayer` calls it on its generation thread, and V1 (`src/client/render/vk_clouds.cpp`) links
-// this file rather than writing a second noise field, so the clouds V1 draws are the ones
-// the game draws. Nothing here includes a Godot header: the hash the original took from
-// `HashMapHasherDefault` is copied into the `.cpp` beside this file, arithmetic and all.
+// It lives in `src/render` because it runs on a generation thread with no node
+// in the link: `src/client/render/vk_clouds.cpp` calls it here rather than keeping a second
+// noise field, so the clouds the client draws are the ones this file makes. Nothing here
+// includes an engine header: the hash is copied into the `.cpp` beside this file,
+// arithmetic and all.
 //
-// The mesh half stays with the game, because it returns Godot vectors
-// (`src/godot_bindings/cloud_layer_internal.hpp`); V1 has its own port of it in
-// `src/render/cloud_mesh.hpp`.
+// The mesh half is `src/render/cloud_mesh.hpp`.
 
 #include <cstdint>
 #include <vector>

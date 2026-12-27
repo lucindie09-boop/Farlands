@@ -3,7 +3,7 @@
 // each, over 8, with the level's scale carrying the reach the half- and quarter-resolution
 // targets would have given the same kernel.
 //
-// Ported from assets/shaders/blur_downsample.gdshader. p[0] is (scale, radius, amount, 0):
+// The dual-Kawase downsample half of Screen Blur. p[0] is (scale, radius, amount, 0):
 // amount is the reach (0 leaves the frame untouched), radius the reference offset in
 // pixels, and scale this pass's level (1, 2 or 4).
 

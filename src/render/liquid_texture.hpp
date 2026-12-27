@@ -26,7 +26,7 @@
 // One step: every cell's surface is replaced by a neighbourhood average of the
 // surface field plus a share of flow; each cell's flow gains a share of its
 // surge; each surge decays, and with `excite_chance` probability is reset to
-// `excite_strength` instead. Nothing here knows about Godot, blocks or files,
+// `excite_strength` instead. Nothing here knows about an engine, blocks or files,
 // so the identical simulation drives the lab GUI, the runtime animator and the
 // unit tests.
 namespace VoxelEngine::liquid {

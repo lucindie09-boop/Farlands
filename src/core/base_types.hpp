@@ -1,25 +1,25 @@
 #pragma once
 
-// The types the core needs from the engine, written down once and without it.
+// The math types the engine is written in, written down once and without one.
 //
-// The direction of travel is godot::Vector3 -> farlands::Vec3 in `src/core`,
-// `src/mesh`, `src/world` and the rest of the coupled set, so that a
-// piece of the engine can be built, tested and read without a Godot header. They
-// are deliberately the smallest shapes that carry the same meaning:
+// Every subsystem -- `src/core`, `src/mesh`, `src/world` and the rest -- speaks
+// these shapes, so a piece of the engine can be built, tested and read without
+// an engine header. They are deliberately the smallest shapes that carry the
+// meaning:
 //
-//   Vec3       float x, y, z            godot::Vector3
-//   Quat       float x, y, z, w         godot::Quaternion (same order, same maths)
-//   Transform  origin, rotation, scale  godot::Transform3D, minus the reflection
-//   Color      float r, g, b, a         godot::Color, linear, no sRGB conversion
+//   Vec3       float x, y, z
+//   Quat       float x, y, z, w         (axis * sin(angle/2), w = cos(angle/2))
+//   Transform  origin, rotation, scale
+//   Color      float r, g, b, a         linear, no sRGB conversion
 //
-// Two rules that keep the swap mechanical: the fields are PUBLIC and named as the
-// engine names them (so `v.x` reads the same on both sides), and every operation
-// here is the one the engine's does, including the sign conventions -- a dot
-// product, a cross product and a quaternion rotation must not be re-derived by
-// whoever does the next file.
+// Two rules that keep call sites mechanical: the fields are PUBLIC and named
+// the way the rest of the tree names them (so `v.x` reads the same everywhere),
+// and every operation here is written once, including the sign conventions -- a
+// dot product, a cross product and a quaternion rotation must not be re-derived
+// by whoever does the next file.
 //
-// Nothing here includes a Godot header, and nothing here allocates beyond the
-// strings. It compiles into the test binary, the fuzz harnesses and Godot alike.
+// Nothing here includes an engine header, and nothing here allocates beyond the
+// strings. It compiles into the test binary and the fuzz harnesses.
 
 #include <cmath>
 #include <cstdarg>
@@ -60,9 +60,9 @@ struct Vec3 {
         return len > 0.0f ? Vec3{x / len, y / len, z / len} : *this;
     }
 
-    // The three member operations `src/engine` used from godot::Vector3 by name
+    // The three member operations the call sites need by name
     // (`.lerp`, `.abs`, `.max`). Written here once rather than as local helpers in
-    // each converted file, because a lerp in two places is a lerp that will drift.
+    // each file, because a lerp in two places is a lerp that will drift.
     [[nodiscard]] Vec3 lerp(Vec3 to, float weight) const {
         return Vec3{x + (to.x - x) * weight, y + (to.y - y) * weight, z + (to.z - z) * weight};
     }
@@ -92,8 +92,8 @@ inline Vec3& operator+=(Vec3& a, Vec3 b) {
     return a.x == b.x && a.y == b.y && a.z == b.z;
 }
 
-// Same field order and the same 21-operation convention as godot::Quaternion:
-// (x, y, z) is the axis times sin(angle/2), w is cos(angle/2).
+// Quaternion field order: (x, y, z) is the axis times sin(angle/2), w is
+// cos(angle/2).
 struct Vec2 {
     float x = 0.0f;
     float y = 0.0f;
@@ -108,7 +108,7 @@ struct Vec2 {
 };
 
 // Integer vector, for chunk and cell coordinates where a float would be a
-// rounding bug waiting to happen (godot::Vector3i).
+// rounding bug waiting to happen.
 struct Vec3i {
     int32_t x = 0;
     int32_t y = 0;
@@ -123,7 +123,7 @@ struct Vec3i {
     [[nodiscard]] bool operator!=(Vec3i other) const { return !(*this == other); }
 };
 
-// Four-component vector (godot::Vector4): packed colour/plane data and the scratch
+// Four-component vector: packed colour/plane data and the scratch
 // registers of the mesh math.
 struct Vec4 {
     float x = 0.0f;
@@ -156,7 +156,7 @@ struct Quat {
     }
 
     // Rotates a vector: v' = q * v * q^-1, written out so it costs no temporaries
-    // and agrees with the engine's `xform` to the last bit of a float.
+    // and agrees with `Transform::xform`'s rotation to the last bit of a float.
     [[nodiscard]] Vec3 rotate(Vec3 v) const {
         const Vec3 qv{x, y, z};
         const Vec3 t = qv.cross(v) * 2.0f;
@@ -164,9 +164,8 @@ struct Quat {
     }
 };
 
-// A rotation as a 3x3 matrix, with the BASES as columns named x, y, z exactly as
-// godot::Basis stores them -- so converting one is three field copies and reading
-// a call site stays `basis.x`.
+// A rotation as a 3x3 matrix, with the BASES as columns named x, y, z -- so a
+// call site reads `basis.x` for the first basis vector.
 //
 // Why this and Transform both exist: Transform is origin + rotation + scale, the
 // shape nearly every call site wants, and it carries a Quat. Mat3 is for the places
@@ -190,7 +189,7 @@ struct Mat3 {
         return Mat3{Vec3{x.x, y.x, z.x}, Vec3{x.y, y.y, z.y}, Vec3{x.z, y.z, z.z}};
     }
 
-    // The engine's own basis-from-quaternion, by column: the standard rotation
+    // The standard basis-from-quaternion, by column: the rotation
     // matrix for a unit quaternion, with (x, y, z, w) in this file's order.
     [[nodiscard]] static Mat3 from_quat(const Quat& q) {
         const float xx = q.x * q.x, yy = q.y * q.y, zz = q.z * q.z;
@@ -207,7 +206,7 @@ struct Transform {
     Quat rotation;
     Vec3 scale{1.0f, 1.0f, 1.0f};
 
-    // scale, then rotate, then translate -- godot::Transform3D::xform's order.
+    // scale, then rotate, then translate.
     [[nodiscard]] Vec3 xform(Vec3 v) const {
         return origin + rotation.rotate(Vec3{v.x * scale.x, v.y * scale.y, v.z * scale.z});
     }
@@ -217,8 +216,8 @@ struct Transform {
 // Colour
 // ---------------------------------------------------------------------------
 
-// Linear, 0..1 per channel, no colour-space conversion. The engine's Color has a
-// heap-free POD representation too, which is why this one is copyable and trivial.
+// Linear, 0..1 per channel, no colour-space conversion. A POD on purpose, which
+// is why this one is copyable and trivial.
 struct Color {
     float r = 0.0f;
     float g = 0.0f;
@@ -231,10 +230,8 @@ struct Color {
     }
 };
 
-// A plane and an axis-aligned box: what frustum culling needs, in the engine's own
-// field names (a plane's distance is `d`, as godot::Plane has it). The constructors
-// exist so a caller converting from the engine writes `Plane(normal, d)` in place
-// of `godot::Plane(normal, d)` and nothing else moves.
+// A plane and an axis-aligned box: what frustum culling needs, in field names a
+// plane's distance is `d`.
 struct Plane {
     Vec3 normal{0.0f, 1.0f, 0.0f};
     float d = 0.0f;
@@ -245,8 +242,8 @@ struct Plane {
     [[nodiscard]] float distance_to(Vec3 point) const { return normal.dot(point) - d; }
 
     // Both halves scale: a plane normalised by hand is `distance_to` measured in
-    // world units rather than normal-length units, which is how godot::Plane's
-    // normalized() behaves and what the frustum's radius test assumes.
+    // world units rather than normal-length units, which is what the frustum's
+    // radius test assumes.
     [[nodiscard]] Plane normalized() const {
         const float len = normal.length();
         return len > 0.0f ? Plane{Vec3{normal.x / len, normal.y / len, normal.z / len}, d / len}
@@ -256,8 +253,8 @@ struct Plane {
     // In front of the plane, i.e. on the side the normal points at.
     [[nodiscard]] bool is_point_over(Vec3 point) const { return distance_to(point) > 0.0f; }
 
-    // godot::Plane's unary minus negates both halves, which is what turns an
-    // outward-facing camera plane into the inward one this tree tests against.
+    // Negating both halves turns an outward-facing camera plane into the inward
+    // one this tree tests against.
     [[nodiscard]] Plane operator-() const { return Plane{-normal, -d}; }
 };
 
@@ -284,7 +281,7 @@ struct Aabb {
     }
 
     // Grown on every side by `by`, which is how the world-bend and horizon culls
-    // keep a slack margin (godot::AABB::grow).
+    // keep a slack margin.
     [[nodiscard]] Aabb grow(float by) const {
         return Aabb{Vec3{position.x - by, position.y - by, position.z - by},
                     Vec3{size.x + by * 2.0f, size.y + by * 2.0f, size.z + by * 2.0f}};
@@ -329,8 +326,8 @@ struct Aabb {
 // Strings and formatting
 // ---------------------------------------------------------------------------
 
-// The core keeps std::string: the engine's String is 32-bit code points and a
-// conversion at every boundary is the coupling this header exists to remove.
+// The core keeps std::string: the tree's strings are byte text, and a conversion
+// at every boundary is the coupling this header exists to remove.
 using String = std::string;
 using StringView = std::string_view;
 
@@ -356,7 +353,7 @@ using StringView = std::string_view;
 // Random numbers
 // ---------------------------------------------------------------------------
 
-// xorshift64*: one state word, no godot::RandomNumberGenerator, and the same
+// xorshift64*: one state word, no engine RNG, and the same
 // sequence for the same seed on every platform -- which is what makes a probe's
 // hash reproducible. Seeded 0 is remapped, because a zero state is a fixed point.
 struct Rng {
@@ -404,8 +401,7 @@ public:
 
 // Never null: a default sink drops its input until a host installs one, so core
 // code may log without knowing whether anything is listening. The static holds a
-// POINTER, not a godot-cpp type, which is the rule that keeps a DLL-load crash out
-// of this file.
+// POINTER, not an engine type, which is the rule that keeps this file engine-free.
 inline LogSink* null_sink_ptr() {
     static NullLogSink dropper;
     return &dropper;

@@ -67,8 +67,8 @@ struct HandState {
     double look_dx = 0.0;
     double look_dy = 0.0;
     bool prev_break = false;
-    // The player's signals, as the game's own: a press, a place, a break, a hit taken, a
-    // death, a respawn and a slot change.
+    // The player's signals: a press, a place, a break, a hit taken, a death, a respawn and
+    // a slot change.
     VoxelEngine::PlayerEvents events;
     // What each of those is measured against: the health, whether the body was dead, how many
     // respawns it has had, and the selected slot. -1 means no frame has been seen yet.
@@ -92,10 +92,10 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
                  const Hud* hud = nullptr, const VoxelEngine::ChunkMap* world = nullptr,
                  bool pose_clone_lock = false, bool dummy_ahead = false);
 
-// The pose clone's three keys (`pose_clone_debug.cpp:62-77`, `tool_loader.cpp`), edges
-// tracked inside so the driver calls this once a frame: K toggles the frozen body, P plans
-// a route from it to the player -- or clears the route when one is up -- and L flips the
-// overlay between grid and waypoints. P with F3 held belongs to the debug screen.
+// The pose clone's three keys, edges tracked inside so the driver calls this once a
+// frame: K toggles the frozen body, P plans a route from it to the player -- or clears
+// the route when one is up -- and L flips the overlay between grid and waypoints. P with
+// F3 held belongs to the debug screen.
 void update_pose_clone_keys(Window* window, Hud& hud, const VoxelEngine::ChunkMap* world,
                             const PlayerBody* body, Camera& camera,
                             ThirdPersonBody& clone_body);
@@ -135,7 +135,7 @@ struct StreamedTick {
     bool title_up = false;
     farlands::ui::BootPhase* boot_phase = nullptr;
     bool* pond_done = nullptr;
-    // The hand the drop punches (`Hotbar::drop_selected` calls the viewmodel's `punch`).
+    // The hand the drop punches (a drop throws with the same full-strength swing a hit makes).
     Viewmodel* viewmodel = nullptr;
     ThirdPersonBody* body_view = nullptr;
 };

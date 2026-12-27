@@ -134,10 +134,10 @@ static BenchResult bench_incremental_meshing(int n) {
 // compresses into (pad 0, as WorldUpdater::band_pad() builds it). Same terrain,
 // same column positions, same process: the only difference is the vertical axis.
 // The two shipped macro knobs (data/terrain_config.json: height_base_y 312, sea
-// level 200) are set explicitly so the terrain sits well above the cave band and
-// the chunks under its surface take the solid fast path, as they do in the game;
-// with the struct's default base the terrain would sit in the cave band and the
-// normal side would full-generate a configuration the game never runs.
+// level 200) are set explicitly so the terrain sits deep enough that the chunks
+// under its surface take the solid fast path; with the struct's default base
+// the terrain would sit inside the surface band and the normal side would
+// full-generate a configuration the game never runs.
 struct SquishBench {
     uint64_t full = 0;
     uint64_t fast = 0;

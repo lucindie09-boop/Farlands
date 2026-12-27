@@ -6,7 +6,7 @@
 #include "environment.glslinc"
 
 // -----------------------------------------------------------------------------
-// V1's chunk vertex shader: the engine's four streams, pulled per draw.
+// V1's chunk vertex shader: the draw's four streams, pulled per draw.
 //
 // The layout is `render/render_device.hpp`'s, not this file's invention:
 //   stream 0  float32x3   position
@@ -15,15 +15,14 @@
 //                                     b = face direction, a = emissive layer
 //   stream 3  half2       uv
 // The bytes were written by `mesh_streams.hpp`'s `append_vertex`, and the
-// channels mean exactly what `assets/shaders/voxel_shader.gdshader` reads out of
-// CUSTOM0/CUSTOM1/CUSTOM2 -- the same data through a second renderer is the whole
-// point of V1. `vertex_fetch.glslinc` decodes them; there is no vertex input
+// channels carry the light, material and uv the mesher produced.
+// `vertex_fetch.glslinc` decodes them; there is no vertex input
 // state because the surface's streams are fetched through device addresses.
 //
 // `unorm8x4` arrives as a normalized float, not as `uvec4`: the stream format
 // is unorm, so `unpackUnorm4x8` in the fetch recovers the same [0,1] the
 // pipeline's vertex format used to convert to. Multiplying by 255 in the
-// fragment shader recovers the byte, which is what the engine's shader does too.
+// fragment shader recovers the byte the mesher wrote.
 //
 // THIS FILE ADDS ONE THING: the world position. A chunk mesh is built in its own
 // space and placed by the drawable's transform, so the position alone cannot

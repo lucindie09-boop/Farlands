@@ -7,7 +7,7 @@
 // The registry already resolves the action (its `block` and `item` names are turned
 // into ids at load time). This file is the one place that decides which kinds a
 // renderer can carry out and what a kind is called in a run's own line, so the
-// windowed renderer and the Godot adapter cannot drift on the answer.
+// client and the headless probes cannot drift on the answer.
 //
 // `use_is_supported` answers for a WRITE into the world, so only `pour` is true: that is
 // the one kind whose whole effect is `BlockEditor::place_block`.

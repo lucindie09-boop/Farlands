@@ -83,7 +83,7 @@ MeshGeometry build_box_mesh(const std::vector<float>& boxes) {
 
         // Every quad is wound so the cross product of its first three corners
         // points INTO the box, which is the clockwise-front winding
-        // build_unit_cube_mesh uses (Godot culls the other side). A pair of
+        // build_unit_cube_mesh uses (the other winding is back-facing). A pair of
         // opposite faces cannot share a corner order: mirroring the x or y
         // coordinate reverses the cross, so each side gets its own order. The
         // +X face used to be a straight copy of -X and was back-facing -- a
@@ -178,9 +178,8 @@ MeshGeometry build_sprite_mesh(const uint8_t* rgba, int width, int height) {
         return rgba[(py * width + px) * 4 + 3] > 0;
     };
 
-    // Godot semantics: BACK = (0,0,+1) faces the viewer, FORWARD = (0,0,-1)
-    // faces away. The original GDScript used Vector3.BACK on the front quad and
-    // Vector3.FORWARD on the back quad; keep those exact normals.
+    // BACK = (0,0,+1) faces the viewer, FORWARD = (0,0,-1)
+    // faces away. Keep those exact normals.
     const float back[3] = {0.0f, 0.0f, 1.0f};
     const float fwd[3] = {0.0f, 0.0f, -1.0f};
     const float up[3] = {0.0f, 1.0f, 0.0f};

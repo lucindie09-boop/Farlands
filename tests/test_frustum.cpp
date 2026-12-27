@@ -1,17 +1,17 @@
-// The frustum's plane convention, pinned with numbers the engine itself produced.
+// The frustum's plane convention, pinned with recorded numbers.
 //
-// These six planes are what `Camera3D::get_frustum()` returned for a camera at
-// (500, 100, 500) facing -Z with fov 70, near 0.05, far 2048 (measured by
-// `.freebuff/probe_frustum.gd`, which also asked the engine's own
-// `is_position_in_frustum` what the truth was). Their normals point OUTWARD.
+// These six planes are what a camera API handed back for a camera at
+// (500, 100, 500) facing -Z with fov 70, near 0.05, far 2048. Their normals point
+// OUTWARD.
 //
 // The class assumes the opposite (a point inside has a positive distance to all
 // six), so `Frustum::update` negates them on the way in. Before it did, every
 // box in the world tested as invisible: the generation sweep's frustum pass
 // examined 2,376,704 candidates across one session and passed none, and no mesh
 // was ever queued as `in_frustum`. The assertions below are written from the
-// engine's answers, not from a reading of the docs, so this cannot drift back
-// into passing by assuming the same wrong thing in two places.
+// recorded planes and the answers they imply, not from a reading of any docs, so
+// this cannot drift back into passing by assuming the same wrong thing in two
+// places.
 #include "doctest.h"
 #include "core/frustum.hpp"
 
@@ -19,7 +19,7 @@ using VoxelEngine::Frustum;
 
 namespace {
 
-// Verbatim from the camera probe.
+// The recorded planes, verbatim.
 farlands::Plane near_plane()  { return farlands::Plane(farlands::Vec3(0.0f, 0.0f, 1.0f), 499.95f); }
 farlands::Plane far_plane()   { return farlands::Plane(farlands::Vec3(-0.0f, -0.0f, -1.0f), 1546.05f); }
 farlands::Plane left()        { return farlands::Plane(farlands::Vec3(-0.82f, 0.0f, 0.57f), -122.79f); }
@@ -28,7 +28,7 @@ farlands::Plane right()       { return farlands::Plane(farlands::Vec3(0.82f, 0.0
 farlands::Plane bottom()      { return farlands::Plane(farlands::Vec3(0.0f, -0.82f, 0.57f), 204.87f); }
 
 Frustum camera_frustum() {
-    // In the order `Camera3D::get_frustum()` documents: near, far, left, top,
+    // In the order the camera API documented: near, far, left, top,
     // right, bottom.
     std::array<farlands::Plane, 6> planes{ near_plane(), far_plane(), left(), top(), right(), bottom() };
     Frustum f;
@@ -50,8 +50,8 @@ TEST_CASE("the camera's outward planes become inward ones") {
     // CHECK is the suite's default assertion; REQUIRE compiles too (exceptions
     // are on) but would abort the case, which is more than this needs.
     CHECK(f.is_initialized());
-    // The engine's own words for the same plane: `is_position_in_frustum` says a
-    // box three chunks in front of the camera is visible, so with the class's
+    // The recorded truth for the same plane: a box three chunks in front of the
+    // camera was reported visible, so with the class's
     // convention that box must have a POSITIVE distance — which needs d == -499.95.
     CHECK(near_plane().distance_to(farlands::Vec3(500.0f, 100.0f, 404.0f)) < 0.0f);
     CHECK(visible(f, farlands::Vec3(500.0f, 100.0f, 404.0f)));

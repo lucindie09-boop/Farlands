@@ -11,8 +11,8 @@ namespace VoxelEngine {
 // Chunks whose neighbours received a cross-boundary vegetation write. The
 // producer is a generation worker and the consumer is the main-thread completion
 // drain; the world reset clears it so the next fill cannot mesh the previous
-// world's rim. Kept as a small type so the clear itself is testable without a
-// Godot runtime.
+// world's rim. Kept as a small type so the clear itself is testable without an
+// engine runtime.
 class CrossBoundaryRemeshQueue {
 public:
     void push(const ChunkPos& pos) {

@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // The training dummy's combat movement: vanilla 1.8.8's knockback, gravity and drag.
 //
-// The game's half is `src/godot_bindings/dummy.cpp`, which is the K-key pose clone's host body.
+// The client's half is the K-key pose clone's host body (`src/client/mobs/vk_dummy.cpp`).
 // Its numbers are vanilla's, in blocks a tick at 20 ticks a second, and this header is that
 // arithmetic with the world taken out: the caller resolves the move against the voxels, and this
 // says what the motion becomes.

@@ -15,9 +15,9 @@ class ChunkWorld;
 class MeshManager;
 class LightPropagator;
 
-// farlands::Vec3, not godot::Vector3: the ray walk is core maths and the result is a
-// value the binding turns into a Dictionary once (see chunk_manager_world_api.cpp),
-// so the editor does not carry the engine's vector type through its own header.
+// farlands::Vec3: the ray walk is core maths and the result is a
+// value the caller converts once at its own boundary,
+// so the editor does not carry a client vector type through its own header.
 struct RaycastResult {
     bool success = false;
     farlands::Vec3 position;

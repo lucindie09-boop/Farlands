@@ -5,10 +5,10 @@
 // The three full-frame colour passes' arithmetic, without a frame: the invert, the sepia
 // and the anime.
 //
-// The game's half is three canvas shaders -- `assets/shaders/invert.gdshader`,
-// `sepia.gdshader` and `anime.gdshader` -- each of which reads the screen once and writes it
-// back changed. V1's frame walk (`src/client/render/vk_post.cpp`) gives every enabled effect one
-// full-screen pass, so the same three are three fragment shaders over the chain's targets
+// Three full-frame colour passes, each of which reads the screen once and writes it
+// back changed: the invert, the sepia and the anime. V1's frame walk
+// (`src/client/render/vk_post.cpp`) gives every enabled effect one
+// full-screen pass, so the three are three fragment shaders over the chain's targets
 // (`src/client/render/shaders/invert.frag`, `sepia.frag`, `anime.frag`), and this header is the part
 // of each that is arithmetic rather than a sample: the mix weights, the sepia matrix, the
 // shading bands, the Kuwahara pick and the ink threshold.
@@ -20,10 +20,10 @@
 // Kept engine-free so a test can pin the numbers a shader cannot be asked for, and so the
 // demo `--brief42-demo` can print them with no window.
 //
-// What V1's version does not carry, and why: there is no depth buffer in the frame walk, so
+// What the client's version does not carry, and why: there is no depth buffer in the frame walk, so
 // the anime's ink is the picture's edges (its banded brightness) and not the world's
-// geometry -- the game's pass has the same limit for the same reason, because Godot's canvas
-// built-ins give a 2D shader no depth either.
+// geometry -- the game's pass has the same limit for the same reason, because its 2D canvas
+// built-ins give a shader no depth either.
 // -----------------------------------------------------------------------------
 
 #include <cmath>
@@ -192,11 +192,9 @@ inline constexpr float kInkDarkest = 0.12f;
 // --- the world bend -----------------------------------------------------------------------
 
 // The ground bends around the camera: the world's own vertices move, so the ground curves up
-// and away and the far field climbs over the horizon. Ported from
-// `assets/shaders/world_bend.gdshaderinc`, which the game includes in its terrain and water
-// materials. V1's chunk and water vertex shaders call the same function from
-// `src/client/render/shaders/environment.glslinc`; the numbers below are what a test pins and what the
-// demo prints.
+// and away and the far field climbs over the horizon. The chunk and water vertex shaders
+// call this function from `src/client/render/shaders/environment.glslinc`; the numbers below
+// are what a test pins and what the demo prints.
 //
 // It is not a projection and it is not collision: the vertices move where they are, so
 // walking, culling and the camera's own matrices go on working, and the blocks a player can

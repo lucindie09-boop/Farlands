@@ -2,21 +2,18 @@
 #define FARLANDS_VK_CLOUDS_HPP
 
 // -----------------------------------------------------------------------------
-// The clouds: the game's mask extruded into its own volume, as one indexed draw per
+// The clouds: the coverage mask extruded into its own volume, as one indexed draw per
 // layer.
 //
-// The mask is not V1's: it is `CloudLayerDetail::cloud_values`, `count_above`,
-// `threshold_for_count` and `generate_mask` -- the same functions the game's
-// `CloudLayer` runs on its generation thread, once per layer with the game's own
-// seeds and coverage-scaled thresholds -- linked in from
-// `src/render/cloud_layer_generation.cpp`. That file is in `src/render` and includes no
-// engine header (it carries the hash it used to take from godot-cpp), so V1 gets the
-// same 512x512 tiles the game gets.
+// The mask is `CloudLayerDetail::cloud_values`, `count_above`,
+// `threshold_for_count` and `generate_mask` -- run once per layer with fixed
+// seeds and coverage-scaled thresholds -- from
+// `src/render/cloud_layer_generation.cpp`, which includes no
+// engine header, so the client gets the same 512x512 tiles.
 //
-// What this replaces is the Godot half: the upload and the material. The geometry is
-// `render/clouds`' port of `CloudLayerDetail::build_cloud_mesh` -- the greedy top and
-// bottom and the four walls of every covered edge -- with the game's shader shading
-// the shell's rim darker. One flat sheet was the old shape; the mask now lives in the
+// The geometry is `render/cloud_mesh`'s build -- the greedy top and
+// bottom and the four walls of every covered edge -- with the shell's rim shaded
+// darker. One flat sheet was the old shape; the mask now lives in the
 // vertices, so no texture is sampled.
 // -----------------------------------------------------------------------------
 

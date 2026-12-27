@@ -2,20 +2,19 @@
 
 // What the core needs from the host: files, directories, time and the process.
 //
-// The core reaches for FileAccess / DirAccess / OS / Engine today, which is what
-// keeps `src/core` out of the engine-free gate. This is the seam that replaces
-// them, in the same shape as base_types.hpp's LogSink: an interface, an install
-// point, and a default implementation that needs no engine at all so the test
-// binary and the fuzz harnesses work with nothing installed.
+// This seam is what keeps `src/core` inside the engine-free gate: an interface,
+// an install point, and a default implementation that needs no engine at all so
+// the test binary and the fuzz harnesses work with nothing installed.
 //
 // Paths are plain strings in the host's own spelling -- the std implementation
-// takes OS paths, the Godot one also understands res:// and user://, and a core
-// file passes whatever it was given rather than knowing which is which.
+// takes OS paths, the client's implementation also understands res:// and
+// user://, and a core file passes whatever it was given rather than knowing
+// which is which.
 //
 // Header-only by necessity: the test binary links a fixed source list (CMakeLists.txt
 // is not this package's to edit), so the std implementation is `inline` here. The
-// Godot implementation lives in src/godot_bindings/platform_godot.cpp and is
-// installed from the bindings, exactly like install_godot_log_sink().
+// client implementation lives in `src/client/platform/vk_platform.cpp` and is
+// installed by the client at startup.
 
 #include <algorithm>
 #include <chrono>
@@ -386,7 +385,7 @@ private:
 
 // Never null, and the std implementation until a host says otherwise -- the same
 // contract as the log sink, so core code can read a file without knowing whether
-// it is running in Godot, in the test binary or in a fuzz harness.
+// it is running in the client, in the test binary or in a fuzz harness.
 inline Platform*& platform_slot() {
     static Platform* installed = nullptr;
     if (installed == nullptr) {

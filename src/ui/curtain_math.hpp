@@ -4,16 +4,14 @@
 // -----------------------------------------------------------------------------
 // The screen-change curtain's lattice, without a physics world.
 //
-// The game (`src/godot_bindings/ui_block_curtain_*`) drops a sheet of black blocks on the
+// The curtain drops a sheet of black blocks on the
 // screen, lets 2D physics pile them up, then seals the wall and drops a LATTICE that tiles the
 // viewport exactly. The lattice is the half that can be arithmetic: twelve columns across,
 // however many rows the screen needs, the bottom row leaving first, each square falling with
 // a constant acceleration and its own drift and delay. That is what this header is.
 //
-// What it is not: the pile. The fall of the sheet is the engine's own rigid bodies, and V1 has
-// no 2D physics, so V1 shows the lattice and not the pile. The row says so.
-//
-// Numbers are the Godot node's (`ui_block_curtain_internal.hpp`), named as they were.
+// What it is not: the pile. The fall of the sheet is the engine's own rigid bodies, and there is
+// no 2D physics here, so the curtain shows the lattice and not the pile.
 // -----------------------------------------------------------------------------
 
 #include <cmath>
@@ -68,7 +66,7 @@ struct Cell {
 }
 
 // A deterministic 0..1 roll for one cell and one purpose: the lattice's drift and spin are
-// the game's own `randf_range` rolls, kept per-square so a run repeats.
+// per-square rolls, kept so a run repeats.
 [[nodiscard]] inline double cell_roll(uint32_t index, uint32_t salt) {
     uint32_t h = index * 2654435761u + salt * 2246822519u + 0x9E3779B9u;
     h ^= h >> 16;
@@ -105,8 +103,8 @@ struct Cell {
     return count;
 }
 
-// The press-to-skip: the lattice is thrown away from `press` at `kBlastSpeed` with the game's
-// own speed and spin spreads. The pile is not what the player is looking at -- the lattice
+// The press-to-skip: the lattice is thrown away from `press` at `kBlastSpeed` with the
+// blast's own speed and spin spreads. The pile is not what the player is looking at -- the lattice
 // covers the screen by construction -- so the blast throws the lattice, delays cleared.
 inline void blast_lattice(Cell* cells, int32_t count, double press_x, double press_y) {
     if (cells == nullptr || count <= 0) return;
@@ -137,7 +135,7 @@ inline void blast_lattice(Cell* cells, int32_t count, double press_x, double pre
 }
 
 // How far a square has fallen `age` seconds into the reveal: nothing until its delay is up,
-// then the game's constant acceleration from rest.
+// then constant acceleration from rest.
 [[nodiscard]] inline double fall_offset(double age, double delay) {
     const double t = age - delay;
     if (t <= 0.0) return 0.0;
@@ -152,7 +150,7 @@ inline void blast_lattice(Cell* cells, int32_t count, double press_x, double pre
 }
 
 // The blast: a square is thrown away from the press at `speed`, losing speed to drag rather
-// than to gravity. The offset is the closed form of the damped motion the game integrates.
+// than to gravity. The offset is the closed form of the damped motion.
 [[nodiscard]] inline double blast_offset(double speed, double age, double damp = kBlastDamp) {
     if (age <= 0.0) return 0.0;
     // integral of speed * exp(-damp * t): speed/damp * (1 - exp(-damp * age))

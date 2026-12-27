@@ -52,9 +52,9 @@ struct PostParams {
 // inks like a near one and a slow slope inks neither. `anime.frag` reads it from p[2].z.
 inline constexpr float kAnimeDepthEdge = 0.08f;
 
-// The passes the game declares `filter_nearest` on their screen texture: `anime.gdshader`
-// and `grain.gdshader`. Every other pass in the registry is linear, so this is the whole
-// list, and it lives beside the sampler it chooses (vk_post_setup.cpp).
+// The passes that sample their screen texture with nearest filtering: `anime` and
+// `grain`. Every other pass in the registry is linear, so this is the whole list,
+// and it lives beside the sampler it chooses (vk_post_setup.cpp).
 [[nodiscard]] bool post_pass_nearest(const std::string& shader);
 
 class PostChain {

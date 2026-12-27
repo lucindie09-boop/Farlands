@@ -4,15 +4,13 @@
 // -----------------------------------------------------------------------------
 // The UI art's nine-slice rule, without the art.
 //
-// The game's panels are `assets/textures/gui/*.png` drawn through `src/godot_bindings/
-// ui_art.cpp`: each image has a cap the stretch leaves alone and a middle it repeats.
-// The caps there are measured off the images and written down (`kButtonCap = 4` on a
-// 200 x 20 button, `kPanelCap = 4` on a 32 x 32 panel, `kTooltipCap = 2`), and the
-// stretch itself is the engine's `StyleBox`. V1 has no textures in its HUD: its panels
-// are rectangles. This header is the half that still applies -- where the nine cells go
-// for a destination rectangle, with the caps never crossing each other -- so a panel
-// drawn as nine rectangles has the same frame and the same stretched edges the atlas
-// gives, and a test pins the arithmetic instead of a picture.
+// The game's panels are `assets/textures/gui/*.png`, each image with a cap the stretch leaves
+// alone and a middle it repeats. The client draws them through `src/client/ui/vk_ui_atlas.cpp`:
+// the caps are measured off the images and written down here (`kButtonCap = 4` on a
+// 200 x 20 button, `kPanelCap = 4` on a 32 x 32 panel, `kTooltipCap = 2`).
+// This header is the arithmetic half -- where the nine cells go
+// for a destination rectangle, with the caps never crossing each other -- so the atlas's
+// nine cells and a test's rectangles agree, and a test pins the arithmetic instead of a picture.
 //
 // Engine-free and header-only: the test binary's source list is fixed.
 // -----------------------------------------------------------------------------
@@ -35,8 +33,8 @@ struct Rect {
     [[nodiscard]] float bottom() const { return y + h; }
 };
 
-// The caps measured off the game's images (`ui_art.cpp`). A caller that adds an image
-// adds its cap here, so two screens cannot disagree about how much is a corner.
+// The caps measured off the game's images (used by `src/client/ui/vk_ui_atlas.cpp`). A caller
+// that adds an image adds its cap here, so two screens cannot disagree about how much is a corner.
 inline constexpr float kButtonCap = 4.0f;
 inline constexpr float kPanelCap = 4.0f;   // effect_background.png, 32 x 32
 inline constexpr float kSliderCap = 4.0f;  // slider_button.png, 200 x 20

@@ -19,6 +19,8 @@ namespace VoxelEngine { class ChunkGenerator; }
 #include "world/column_prefetch.hpp"
 #include "world/loading_latch.hpp"
 #include "world/world_updater_types.hpp"
+#include "world/world_updater_radius.hpp"
+#include "world/world_updater_sweep.hpp"
 #include <array>
 #include <deque>
 #include <functional>
@@ -35,24 +37,6 @@ class ChunkWorld;
 class MeshManager;
 class ThreadPool;
 class PerformanceTimer;
-class MaterialManager;
-
-// The hysteresis the unload pass keeps: a chunk survives until it is this many chunks
-// past the render distance (see WorldUpdater::update_unload). It is also what says how far
-// the world DRAWS, because a retained chunk keeps its mesh and its mesh is what is on
-// screen -- so the far mode's inner disc is cut from that drawn radius rather than from
-// the streaming one (see VoxelEngineController::set_render_distance). A disc inside the
-// world's own edge is a disc of far-field cells laid over real terrain, at a height the
-// two agree on only where the coarse sampling happens to cross the real surface, and what
-// that looks like is chunks hidden under a cell and cells cutting through chunks at once.
-inline constexpr int32_t kChunkRetentionChunks = 2;
-
-// The radius the loaded world draws to, in blocks, from a render distance in CHUNKS: the
-// render distance, the retained rings, and one more chunk for the width of the last ring
-// -- a chunk centred on the far edge spans a whole chunk past it.
-inline int32_t world_drawn_radius_blocks(int32_t render_distance_chunks) {
-    return (render_distance_chunks + kChunkRetentionChunks + 1) * CHUNK_WIDTH;
-}
 
 // -------------------------------------------------------------------------
 // WorldUpdater — owns the per-frame chunk scheduling logic.
@@ -77,8 +61,8 @@ public:
     void set_mesh_manager(MeshManager* mm) { mesh_manager = mm; }
     void set_thread_pool(ThreadPool* tp) { thread_pool = tp; }
     void set_performance_timer(PerformanceTimer* pt) { perf_timer = pt; }
-    // Asked for each frame, not stored: turning a ShaderMaterial into a device id is
-    // the engine's job. At the line cap -- a further member needs a split.
+    // Asked for each frame, not stored: resolving the two material handles into
+    // device ids is the client's job.
     void set_surface_materials_source(std::function<MeshSurfaceMaterials()> src) {
         surface_materials_source = std::move(src);
     }
@@ -109,10 +93,10 @@ public:
     // The pass looks wasteful from the counters: in one real session it spent
     // 3,545,274 checks to the distance walk's 196,553 (95% of every check in the
     // sweep), 2,406,288 of its 2,426,296 in-frustum candidates were already
-    // loaded, and it re-armed from ring zero on every frame because ChunkManager
+    // loaded, and it re-armed from ring zero on every frame because the caller
     // feeds the camera in every frame. Gating the re-arm on a real view change
     // (a position/angle threshold on the frustum) was implemented and A/B'd on
-    // one build with `.freebuff/probe_stream_bench.gd`: it removed the idle cost
+    // one build against the stream bench probe: it removed the idle cost
     // exactly (standing still for 10 s: 306,845 checks and 88.5 ms -> 0 checks
     // and 0.6 ms) and cost more than it saved (flight throughput 1,903 ->
     // 1,750-1,798 chunks/s, because this pass is a SECOND, view-ordered consumer
@@ -271,45 +255,9 @@ private:
     // filters. Returns how many generations it enqueued.
     int32_t drain_chain_queue(uint64_t epoch, int32_t budget, int32_t pcy, double budget_ms);
 
-    // One column of the generation sweep: where it sits relative to the player's
-    // chunk, and the only slices of it that can pass the band filter.
-    //
-    // Replacing a flat vector of (dx, dy, dz) offsets — 65 slices per column,
-    // 208,585 entries at render distance 32, ~84% of which the filter rejected
-    // while it walked them — with ~3,200 column entries covering ~18,000
-    // candidate chunks. The slice range is ABSOLUTE in chunk y (the filter is),
-    // so only dx/dz go stale as the player moves, which is why the list is
-    // rebuilt on a horizontal chunk crossing and not on a vertical one.
-    struct SweepColumn {
-        int16_t dx = 0;
-        int16_t dz = 0;
-        sweep::ChunkBand band;
-        // Read on demand by service_sweep_bands, in list order, rather than for
-        // the whole disc in the frame the list was built. Reading one column's
-        // band costs a rigorous chunk height range over its lattice — measured at
-        // ~235 us, so all 3,209 of them is ~755 ms of work that has to be spread
-        // over frames or paid as one stall.
-        bool band_ready = false;
-    };
-
-    // A resumable position in the sweep list: which column, and how far into that
-    // column's slice range. `column == sweep_columns.size()` means the list is
-    // spent.
-    struct SweepCursor {
-        size_t column = 0;
-        uint32_t slice = 0;
-    };
-
-    struct SweepCandidate {
-        int32_t x = 0;
-        int32_t y = 0;
-        int32_t z = 0;
-        bool fill_column = false;
-        // The column's accepted slice range, so a generation task can build the
-        // whole column in one piece and share its column pass (FARLANDS_GEN_BAND).
-        int32_t band_lo = 0;
-        int32_t band_hi = -1;
-    };
+    // (SweepColumn, SweepCursor and SweepCandidate live in
+    // world/world_updater_sweep.hpp at namespace scope; the declarations below
+    // and the definitions in the world_updater_*.cpp units name them as before.)
 
     std::vector<SweepColumn> sweep_columns;
     // A band is a property of an absolute column, not of where the player

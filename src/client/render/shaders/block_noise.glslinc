@@ -1,4 +1,4 @@
-// Noisy Blocks: the port of `assets/shaders/block_noise.gdshaderinc`.
+// Noisy Blocks: the grain the block textures wear.
 //
 // The grain is a hash of the TEXEL the fragment sampled, per atlas layer, so a
 // 16x16 face is a field of 256 of them and two kinds of block never share one field.
@@ -7,10 +7,10 @@
 // with grain rather than with colour speckle.
 //
 // Where one texel covers less than a screen pixel the field is faded out, because a
-// field sampled finer than its own cells crawls with the camera. The game's comment
-// records that as a rule about the picture rather than a compromise.
+// field sampled finer than its own cells crawls with the camera -- a
+// rule about the picture rather than a compromise.
 //
-// The two knobs are the game's own menu values: `block_noise` on the makers' 0..100
+// The two knobs are the menu's own values: `block_noise` on the makers' 0..100
 // scale and `block_noise_on` the switch beside it. Both arrive in the environment's
 // `effects` vec4.
 

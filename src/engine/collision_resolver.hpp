@@ -2,8 +2,8 @@
 #define FARLANDS_COLLISION_RESOLVER_HPP
 
 // Engine-free: the vectors, boxes and the rotation matrix come from
-// `core/base_types.hpp`, so the resolver builds and is tested without Godot. The
-// conversion from the engine's types happens in the binding, not here.
+// `core/base_types.hpp`, so the resolver builds and is tested without an engine. The
+// conversion from the client's types happens at the boundary, not here.
 
 #include "core/base_types.hpp"
 

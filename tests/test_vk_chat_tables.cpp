@@ -1,6 +1,6 @@
-// V1's chat box keeps its own copy of the game's completion tables (src/client/ui/vk_chat_internal.hpp)
-// so that src/client includes no Godot header. This test pins the copy's entries to the
-// game's lists as written here: a second copy is only safe while something compares them.
+// V1's chat box keeps its completion tables in src/client/ui/vk_chat_internal.hpp as
+// plain std types. This test pins the entries as literals written out here: the names a
+// player can complete are a contract, and a silent rename in the table fails here.
 
 #include "doctest.h"
 
@@ -12,7 +12,7 @@
 
 TEST_CASE("vk chat tables: the copy of the game's completion names has the game's entries") {
     using namespace vk1::detail::chat_detail;
-    // The game's own lists (`src/godot_bindings/chat_internal.hpp`).
+    // The expected entries, written out literally so the table cannot drift from them.
     const std::vector<std::string> time = {"dawn", "day", "noon", "dusk", "night", "midnight"};
     std::vector<std::string> mine_time;
     for (const auto& when : kTimeOfDay) mine_time.emplace_back(when.name);
@@ -33,7 +33,7 @@ TEST_CASE("vk chat tables: the copy of the game's completion names has the game'
         mobs.emplace_back(mob.name);
         mobs.emplace_back(mob.tool);
     }
-    // The game's two mobs, plus the skeleton this build adds -- every mob's tool stays
+    // The two original mobs, plus the skeleton this build adds -- every mob's tool stays
     // the goblin's.
     CHECK(mobs == std::vector<std::string>({"goblin", "goblin", "zombie", "goblin",
                                             "skeleton", "goblin"}));

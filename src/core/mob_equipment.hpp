@@ -4,14 +4,13 @@
 // -----------------------------------------------------------------------------
 // The dice for what a mob carries: the offhand, and nothing else.
 //
-// Ported from `MobEquipment::roll_offhand` (src/godot_bindings/mob_equipment.cpp:16-40). The
-// game's rule takes the roll as an argument so a probe can hold both sides of the boundary, and
-// that is kept here: `carries` is the whole rule, `roll` only pairs it with an id.
+// The game's rule, kept argument-first so a probe can hold both sides of the boundary:
+// `carries` is the whole rule, `roll` only pairs it with an id.
 //
 // The chance is the OPEN end of `[0, chance)`: a roll of exactly the chance leaves the hand
 // empty, which is the boundary the game's own comment states and the one a test pins.
 //
-// The main hand is not here. A goblin's main hand is what it picks up (`goblin_loot.cpp`), so the
+// The main hand is not here. A goblin's main hand is what it picks up (the loot run), so the
 // only piece of kit a body carries from its entry is the offhand light.
 //
 // Engine-free and header-only: two functions and one struct.

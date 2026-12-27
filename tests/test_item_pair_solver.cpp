@@ -7,11 +7,11 @@
 #include <vector>
 
 // The dropped items' own pair solve (engine/item_pair_solver.cpp), away from
-// both the world and the script that owns the items: two bodies, one pass, the
-// numbers checked. The scenarios are the GDScript solver's -- a pair that
-// overlaps is pushed apart, a closing pair trades momentum, a sleeping body is
-// an obstacle, a moving one wakes what it hits -- plus the shape tests that say
-// a body is its boxes and not the block around them.
+// both the world and the body solver that owns the items (engine/item_body_solver.cpp):
+// two bodies, one pass, the numbers checked. The scenarios are the solver's own --
+// a pair that overlaps is pushed apart, a closing pair trades momentum, a sleeping
+// body is an obstacle, a moving one wakes what it hits -- plus the shape tests that
+// say a body is its boxes and not the block around them.
 
 using namespace VoxelEngine;
 namespace {
@@ -145,7 +145,7 @@ private:
     std::vector<float> shape_reach;
 };
 
-// The GDScript solver's push-out: one overlap, one correction, shared by both
+// The solver's push-out: one overlap, one correction, shared by both
 // bodies when both are free. A pair of unit cubes half a block into each other
 // is 0.5 deep; 30% of that, less the slop, is corrected, half to each body.
 constexpr float kHalfDepthPush = (0.5f - 0.001f) * 0.3f * 0.5f;

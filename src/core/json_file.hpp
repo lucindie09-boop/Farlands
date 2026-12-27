@@ -4,17 +4,18 @@
 // -----------------------------------------------------------------------------
 // Reading a config file without the engine.
 //
-// `core/json_config.hpp` reads through `godot::FileAccess`, which is the right
-// answer inside the game and the wrong one everywhere else: the terrain tools,
-// the test binary and the fuzz harnesses link no engine, so the worldgen
+// `core/json_config.hpp` is the field reader every data loader shares; the
+// client reads the bytes through the platform's file interface, which is the
+// right answer inside the game and the wrong one everywhere else: the terrain
+// tools, the test binary and the fuzz harnesses link no engine, so the worldgen
 // loaders could not be exercised there and their parsing was compiled out
 // behind a define. This is the same job with nothing behind it but the C
 // library, so one loader serves every caller.
 //
 // The split matters at the call site too. A path is read from disk here; the
-// game reads `data/*.json` through `FileAccess` instead, because an exported
-// build keeps those files inside the .pck where a plain file read cannot reach
-// them. Both paths hand the loader the same bytes.
+// client reads `data/*.json` through the platform interface instead, because a
+// packaged build keeps those files inside its pack where a plain file read
+// cannot reach them. Both paths hand the loader the same bytes.
 // -----------------------------------------------------------------------------
 
 #include <cstddef>
@@ -86,8 +87,9 @@ inline bool read_json_document(const std::string& path, schematic::JsonValue& ou
     return parse_document(text.data(), text.size(), out, error);
 }
 
-// The engine-free twin of the game's read: the game hands the same bytes in from
-// `FileAccess`, which is what reaches the files inside an exported .pck.
+// The client-side twin of the disk read: the client hands the same bytes in
+// from the platform's file interface, which is what reaches the files inside a
+// packaged build's pack.
 inline bool parse_object_text(const std::string& text, schematic::JsonValue& out,
                               std::string* error = nullptr) {
     return parse_document(text.data(), text.size(), out, error) && out.is_object();

@@ -1,6 +1,6 @@
-// V1's item drops, the mob's half: the pile queries `DroppedItems` answers a goblin's errand
-// with. See vk_items.hpp for the list itself; this file is the port of
-// `src/godot_bindings/dropped_items_merge.cpp`'s nearest_item / item_position / take_one.
+// Item drops, the mob's half: the pile queries a mob's errand is answered with. See
+// item_drops.hpp for the list itself; this file holds `nearest_item` / `item_position` /
+// `take_one`.
 //
 // The rules that matter and are easy to lose: the search's radius is FLAT and the height is
 // a separate bound; a pile younger than `item_body::kPickupDelay` is invisible; a pile in a
@@ -65,9 +65,8 @@ void ItemDrops::print_summary() const {
 
 namespace {
 
-// Whether a world point stands in a liquid cell, the game's `DroppedItems::in_liquid` asked
-// through the block table's own `is_liquid`. `map` null answers false, which is a run with
-// no world to ask -- the demo's case.
+// Whether a world point stands in a liquid cell, asked through the block table's own
+// `is_liquid`. `map` null answers false, which is a run with no world to ask.
 bool in_liquid(const VoxelEngine::ChunkMap* map, const farlands::Vec3& at) {
     if (map == nullptr) return false;
     const int32_t x = static_cast<int32_t>(std::floor(at.x));
@@ -81,8 +80,8 @@ bool in_liquid(const VoxelEngine::ChunkMap* map, const farlands::Vec3& at) {
 
 } // namespace
 
-// `DroppedItems::nearest_index`: which pile the search answers, or -1. `only_id` narrows the
-// answer to one named pile -- 0 asks for the nearest, which is what the scan wants.
+// Which pile the nearest-pile search answers, or -1. `only_id` narrows the answer to one
+// named pile -- 0 asks for the nearest, which is what the scan wants.
 int32_t ItemDrops::nearest_index(const farlands::Vec3& at, double radius, double max_dy,
                                  int32_t only_id, const VoxelEngine::ChunkMap* map) const {
     int32_t best = -1;
@@ -135,8 +134,7 @@ int32_t ItemDrops::take_one(const farlands::Vec3& at, double radius, double max_
         return 0;
     }
     if (drop.count > 1) {
-        // The pile keeps its place at the smaller count, its body rebuilt to that size --
-        // the game's `set_count`.
+        // The pile keeps its place at the smaller count, its body rebuilt to that size.
         --drop.count;
         rebuild(index);
     } else {

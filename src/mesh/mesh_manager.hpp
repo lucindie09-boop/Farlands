@@ -5,7 +5,7 @@
 #include "core/frustum.hpp"
 #include "core/frustum_planes.hpp"
 #include "core/world_cull.hpp"
-#include "lighting/light_remesh_target.hpp"  // the light pass's remesh sink: keeps Godot out of src/lighting
+#include "lighting/light_remesh_target.hpp"  // the light pass's remesh sink: keeps engine types out of src/lighting
 #include "world/chunk_scheduler.hpp"
 #include "mesh/mesh_queue.hpp"
 #include "mesh/mesh_builder.hpp"
@@ -39,7 +39,7 @@ namespace VoxelEngine {
 class MeshManager : public LightRemeshTarget {
 public:
     // The device every chunk render call goes through. The mesh manager does not own
-    // it: the node that owns the scenario creates and installs it (`ChunkManager::_enter_tree`),
+    // it: the client creates and installs it at world setup,
     // which is the fallback -- a backend cannot exist without a world to draw.
     void set_render_device(render::RenderDevice* device) { device_ = device; }
     [[nodiscard]] render::RenderDevice* render_device() const {
@@ -79,13 +79,12 @@ public:
         maybe_auto_far_merge_tuning();
     }
 
-    // The Shaders menu's two geometry effects are vertex shaders, so the engine
+    // The Shaders menu's two geometry effects are vertex shaders, so the GPU
     // decides what to draw from boxes that describe where the world was before
     // the shader moved it: a chunk the bend pulls into view is culled anyway,
     // and the far field has a hole in it, and the ground the curve sinks below
     // the frustum is thrown away with it. These are the compensation, one setter
-    // per effect (each knob is one the world materials carry, pushed here by
-    // shader_overlay.gd as well as to the shader) and one per-frame call that
+    // per effect (each knob is one the world materials carry) and one per-frame call that
     // grows every resident chunk's and far region's cull box by how far the two
     // of them could move it. With both off it does nothing at all.
     void set_world_bend(bool enabled, float amount, float radius, float rise);
@@ -134,9 +133,9 @@ public:
     void requeue_deferred_lookups();
     void notify_chunk_unloaded(int32_t cx, int32_t cy, int32_t cz, const ChunkRenderData* render_data);
     void clear();
-    // Waits out region uploads that are already on the pool and frees the RIDs
-    // they were building. Called on the way out while the RenderingServer is
-    // still alive, so a worker can never wake up against a dead singleton.
+    // Waits out region uploads that are already on the pool and frees the meshes
+    // they were building. Called on the way out while the device is
+    // still alive, so a worker can never wake up against a dead device.
     void shutdown_region_uploads();
     size_t size() const { return mesh_queue.size(); }
     size_t visible_pending_chunk_mesh_count() const { return mesh_queue.visible_pending_count(); }
@@ -206,7 +205,7 @@ public:
     // Optional predicate: "would the chunk at (cx, cy, cz) be entirely solid
     // if generated?" Used by buried-chunk culling to treat ungenerated
     // underground neighbors as opaque instead of rendering box walls into
-    // the void. Set by the engine controller; may be null.
+    // the void. Set by the world controller; may be null.
     void set_chunk_would_be_solid_fn(std::function<bool(int32_t, int32_t, int32_t)> fn) {
         chunk_would_be_solid_fn_ = std::move(fn);
         // A new predicate means a new world (or a new seed): every memoised
@@ -389,7 +388,7 @@ private:
     mutable std::mutex completed_far_region_meshes_mutex;
     std::atomic<int32_t> completed_far_region_mesh_count{0};
     // Shared with the upload task, so a worker finishing after the manager is
-    // torn down still has somewhere safe to deposit its RID.
+    // torn down still has somewhere safe to deposit its mesh.
     std::shared_ptr<RegionUploadChannel> region_upload_channel = std::make_shared<RegionUploadChannel>();
     int32_t far_regions_partial_missing_cache_last = 0;
     // Chunks remeshed because their data held liquid while the GPU held no liquid
@@ -407,7 +406,7 @@ private:
     int32_t lookup_defer_streak_ = 0;
     static constexpr int32_t kLookupDeferFallback = 64;
     // Upload bookkeeping, cumulative (upload path, main thread):
-    //   uploads   — meshes handed to the RenderingServer
+    //   uploads   — meshes handed to the render device
     //   skips     — uploads the content hash judged unchanged
     //   swallowed — skips where the WATER mesh differed anyway, i.e. the change
     //               the user could not see. Must stay 0: the hash covers both
@@ -416,7 +415,7 @@ private:
     int32_t mesh_upload_dedup_skips = 0;
     int32_t mesh_upload_swallowed_water_changes = 0;
     // Far-region upload volume, cumulative (upload path, main thread). Counted
-    // here rather than derived from the live RIDs: a region re-uploads its whole
+    // here rather than derived from the live meshes: a region re-uploads its whole
     // merged surface on every rebuild, so the number of queued surfaces and
     // their vertices is the volume a coalescing window has to reduce.
     uint64_t far_region_uploads_total = 0;

@@ -2,9 +2,9 @@
 #define FARLANDS_RENDER_PLAYER_GRIP_HPP
 
 // -----------------------------------------------------------------------------
-// The third-person held item's seat: the game's measured grip as arithmetic.
+// The third-person held item's seat: the measured grip as arithmetic.
 //
-// The rule is `PlayerModel::seat` (`src/godot_bindings/player_model_hands.cpp`): the
+// The rule: the
 // holding arm's MESH BOX is the ruler. Its lower end is the hand, its +Z face is the
 // side the body looks along, and the held thing is centred on that hand point and
 // pushed out along the facing by half its own turned depth. The item is scaled to
@@ -15,14 +15,14 @@
 // point of the row: a re-scaled arm moves the hand with it, and the grip is
 // taken from the TURNED box, because a cube on the diagonal reaches further out.
 //
-// The numbers are `PlayerModelDetail`'s (`src/godot_bindings/player_model_internal.hpp`).
+// The numbers are the player model's own detail constants.
 // The seat is computed in the model's own pre-turn frame -- the same space
 // `render/player_model.hpp`'s part table and the body's geometry already use -- so the
-// game's `Main.tscn` half turn is applied once, downstream, to every vertex. A part's box
+// model's half turn is applied once, downstream, to every vertex. A part's box
 // in `render/player_model.hpp` is stored RELATIVE TO ITS PIVOT, so this rule adds the
 // pivot back.
 //
-// No engine types: the body and a test can read the same rule without Godot.
+// No engine types: the body and a test can read the same rule.
 // -----------------------------------------------------------------------------
 
 #include <algorithm>
@@ -41,7 +41,7 @@ inline constexpr double kHeldSpriteRise = 0.05 / 0.675;
 inline constexpr double kHeldItem2Forward = 0.22;
 inline constexpr double kHeldMirrorYaw = 180.0;
 // The extruded sprite's thickness: `kExtrusionDepth` in `src/core/viewmodel_meshes.cpp`,
-// which is the `mesh->get_aabb().size.z` the game measures a sprite's reach from.
+// which is the sprite mesh's z extent the grip measures a sprite's reach from.
 inline constexpr double kSpriteDepth = 0.05;
 
 struct Vec3 {
@@ -82,8 +82,8 @@ inline void turn_degrees(bool is_sprite, bool item2, bool mirror, double out[3])
     if (mirror) out[1] += kHeldMirrorYaw;
 }
 
-// One point turned by the item's own turn. The game's `Basis::from_euler` runs the default
-// EULER_ORDER_YXZ -- ymat * xmat * zmat -- so the point sees Z first, then X, then Y, with the
+// One point turned by the item's own turn. The euler order is YXZ -- ymat * xmat * zmat -- so
+// the point sees Z first, then X, then Y, with the
 // same axis signs `mat_rot_*` in `vk_viewmodel_rig.cpp` uses.
 [[nodiscard]] inline Vec3 turn_point(double x, double y, double z, const double turn_deg[3]) {
     constexpr double kPi = 3.14159265358979323846;
@@ -94,13 +94,13 @@ inline void turn_degrees(bool is_sprite, bool item2, bool mirror, double out[3])
     const double zy = x * std::sin(rz) + y * std::cos(rz);
     const double yx = zy * std::cos(rx) - z * std::sin(rx);
     const double zx2 = zy * std::sin(rx) + z * std::cos(rx);
-    // `set_euler`'s ymat is rows (c,0,s / 0,1,0 / -s,0,c): x' = c*x + s*z, z' = -s*x + c*z.
+    // The yaw matrix is rows (c,0,s / 0,1,0 / -s,0,c): x' = c*x + s*z, z' = -s*x + c*z.
     return Vec3{zx * std::cos(ry) + zx2 * std::sin(ry), yx,
                 -zx * std::sin(ry) + zx2 * std::cos(ry)};
 }
 
-// The box around a mesh box after the item's own turn: the game's
-// `placed = turned.xform(mesh->get_aabb())`. Eight corners, six axes apart.
+// The box around a mesh box after the item's own turn: the placed box is the turned mesh's
+// aabb. Eight corners, six axes apart.
 [[nodiscard]] inline MeshBox turned_box(const MeshBox& box, const double turn_deg[3]) {
     MeshBox out{{1e9, 1e9, 1e9}, {-1e9, -1e9, -1e9}};
     for (int i = 0; i < 8; ++i) {
@@ -143,10 +143,10 @@ inline void turn_degrees(bool is_sprite, bool item2, bool mirror, double out[3])
                                   : (mesh.max[1] - mesh.min[1]) * g.size * kHeldBlockRise;
     const double arm_centre_x = 0.5 * (arm_min[0] + arm_max[0]);
     const double box_centre_x = 0.5 * (placed.min[0] + placed.max[0]);
-    // The game's seat, verbatim: the item node's position in arm space is
+    // The seat, verbatim: the item node's position in arm space is
     // `(arm_box.get_center().x - centre.x * size, arm_box.position.y + rise, seat_z)`, and the
     // arm's node origin is this pivot. The part table and `add_box_faces` already live in the
-    // model's own pre-turn frame, so the seat does NOT mirror -- `Main.tscn`'s half turn is
+    // model's own pre-turn frame, so the seat does NOT mirror -- the model's half turn is
     // applied once, to every vertex, in `vk_player_body_geometry.cpp`. Mirroring here put the
     // item on the arm's far side, inside the body, where nothing could see it. A facing of -1
     // seats toward the arm's -Z face instead and turns the item halfway about Y.

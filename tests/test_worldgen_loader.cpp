@@ -1,8 +1,8 @@
 // The worldgen configuration loaders, pinned in CI with no engine.
 //
 // This replaces the compiled-out harness in worldgen_loader_baseline.cpp. That
-// harness could not run because the loaders reached `FileAccess` and
-// `godot::JSON`; they now split into `load_from_text(...)` over
+// harness could not run because the loaders reached for the engine's file and
+// JSON types; they now split into `load_from_text(...)` over
 // `schematic::minimal_json` and a `load(path)` that reads the file and calls it,
 // so the whole table runs in `bin/run_tests`.
 //

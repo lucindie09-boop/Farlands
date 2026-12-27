@@ -9,7 +9,7 @@ namespace VoxelEngine {
 
 namespace {
 
-// `_sleep_hold`: spend this frame parked. Returns whether the body is parked after it.
+// The sleep hold: spend this frame parked. Returns whether the body is parked after it.
 //
 // The ground probe runs on its own timer because a parked body is neither stepped nor collided, so
 // nothing else would ever tell it the ground went away.
@@ -47,7 +47,7 @@ bool hold_slot(SleepSlot& slot, const SleepKnobs& knobs, const SleepWorld* world
     return true;
 }
 
-// `_sleep_frame`: the full check. Returns whether the body is parked after it.
+// The sleep frame: the full check. Returns whether the body is parked after it.
 bool full_check(SleepSlot& slot, const SleepKnobs& knobs, float line, float delta,
                 const SleepWorld* world, int index, int* wake_slots_left, SleepResult& result) {
     slot.check = knobs.check_every;
@@ -127,9 +127,9 @@ void run_sleep(SleepSlot* slots, int count, float delta, const SleepKnobs& knobs
             continue;
         }
 
-        // `_frame_body`'s parked throttle, in the same place and with the same conditions: the
+        // the frame pass's parked throttle, in the same place and with the same conditions: the
         // damage drain ran every frame and everything else waited for `check_every`. `busy` stands in
-        // for the script's `_enemy == null` here -- a body that has been hit is a body that is awake,
+        // for the script's no-target check here -- a body that has been hit is a body that is awake,
         // and a PARKED body cannot be carrying a route.
         if (slot.asleep && slot.check > 0.0f && !slot.busy && slot.far) {
             slot.check -= delta;

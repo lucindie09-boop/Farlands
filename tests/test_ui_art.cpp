@@ -25,8 +25,8 @@ float total_area(const Cells& cells) {
 } // namespace
 
 TEST_CASE("the caps are the game's own numbers") {
-    // Measured off the images in src/godot_bindings/ui_art.cpp; a change there is a change
-    // here, and this test is where that shows.
+    // The caps the shipped art was drawn against, kept in src/ui/ui_art.hpp; a change
+    // there is a change here, and this test is where that shows.
     CHECK(farlands::ui::art::kButtonCap == 4.0f);
     CHECK(farlands::ui::art::kPanelCap == 4.0f);
     CHECK(farlands::ui::art::kSliderCap == 4.0f);

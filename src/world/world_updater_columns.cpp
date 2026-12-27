@@ -138,43 +138,15 @@ void WorldUpdater::on_chunk_installed(int32_t cx, int32_t cy, int32_t cz, bool h
     // keeps a chunk surrounded by built neighbours from being offered once per
     // one of them.
     const ChunkMap& map = chunk_world->get_chunk_map();
-    // Horizontal first — the surface band spreads sideways. Then UP: terrain
-    // legitimately crosses a border upward (trees, overhangs, snow caps), and a
-    // chunk whose top content could reach into the chunk above is the only
-    // vertical neighbour worth offering. DOWN is left to the ring walk: the
-    // fill rule already brings full columns down inside the player radius, and
-    // outside it the walk's band decides — seeding down from every terrain
-    // chunk would queue the world's bedrock. The bound is the column's cached
-    // content top: is there anything this chunk can PUT in the chunk above?
-    // Vertical arm TEMPORARILY OFF: 18.4k offers per flight, ZERO generations.
-    // See the vertical_offered/vertical_generated counters — this terrain has no
-    // overhangs, so the arm is pure queue traffic here. Re-enable when terrain
-    // that crosses borders upward exists (trees, caps); the gate is one bool.
-    const bool kVerticalChain = false;
-    const bool spread_up = kVerticalChain && [&]() {
-        if (static_cast<uint32_t>(cy + 1) >=
-            static_cast<uint32_t>(WORLD_HEIGHT_Y / CHUNK_HEIGHT)) return false;
-        // The column's CACHED bounds answer "can this chunk put anything into
-        // the chunk above?" — peeked, never computed: seeding is per-install
-        // and must stay a few hash lookups, not a cold 181 us range. Unknown
-        // bounds spread (the drain's band filter is the real gate anyway); the
-        // band filter pads by +32, so the same slack here means this check only
-        // declines columns whose top is a chunk BELOW the offer — pure sky.
-        const ColumnSurfaceBounds* bounds = peek_column_surface_bounds(cx, cz);
-        if (bounds == nullptr) return true;  // unknown: let the drain decide
-        const float chunk_top = static_cast<float>((cy + 1) * CHUNK_HEIGHT);
-        return chunk_top < bounds->top_h + 32.0f;
-    }();
-    uint64_t neighbours[5];
-    size_t n = 0;
-    neighbours[n++] = map.get_chunk_key(cx - 1, cy, cz);
-    neighbours[n++] = map.get_chunk_key(cx + 1, cy, cz);
-    neighbours[n++] = map.get_chunk_key(cx, cy, cz - 1);
-    neighbours[n++] = map.get_chunk_key(cx, cy, cz + 1);
-    if (spread_up) neighbours[n++] = map.get_chunk_key(cx, cy + 1, cz);
-    const size_t horizontal_count = 4;
-    for (size_t i = 0; i < n; ++i) {
-        const uint64_t key = neighbours[i];
+    // Horizontal neighbours only: the surface band spreads sideways, and nothing
+    // in the terrain crosses a chunk border upward, so a vertical offer was
+    // measured at 18.4k offers per flight with zero generations.
+    uint64_t neighbours[4];
+    neighbours[0] = map.get_chunk_key(cx - 1, cy, cz);
+    neighbours[1] = map.get_chunk_key(cx + 1, cy, cz);
+    neighbours[2] = map.get_chunk_key(cx, cy, cz - 1);
+    neighbours[3] = map.get_chunk_key(cx, cy, cz + 1);
+    for (uint64_t key : neighbours) {
         // A neighbour whose COLUMN is already fully built needs no offer — and
         // this lookup is free next to the locked `contains` the drain would pay
         // to discover the same thing (87% of the first flight's offers were
@@ -188,12 +160,8 @@ void WorldUpdater::on_chunk_installed(int32_t cx, int32_t cy, int32_t cz, bool h
         if (chunk_world->get_scheduler().may_be_generating(key)) continue;
         if (chain_queued.insert(key).second) {
             chain_queue.push_back(key);
-            // Counted at seed time, where the vertical decision was made, so the
-            // counters show whether the arm earns its queue traffic.
-            if (i >= horizontal_count) ++generation_stats.chain_vertical_offered;
         }
     }
-    (void)horizontal_count;
 }
 
 } // namespace VoxelEngine

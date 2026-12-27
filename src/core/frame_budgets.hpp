@@ -359,7 +359,7 @@ struct FrameBudgets {
     // generation_work_per_chunk_ms_for(): at 15 workers the old 2.46 still
     // holds, and below it the price ramps down to the measured five-worker
     // 1.8. `FARLANDS_GEN_WORK_PER_CHUNK_MS` overrides it for measurement: it is
-    // the switch that separates "the controller's rate is the wall" from "the
+    // the switch that separates "the tick's rate is the wall" from "the
     // pool is".
     double generation_work_per_chunk_ms = 0.0;
     // The in-flight cap normally follows the worker count (max(64, workers x

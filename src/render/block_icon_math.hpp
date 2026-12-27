@@ -5,13 +5,13 @@
 // The block icon: its size, its turn, its cell on a sheet, and the colour it falls back to when
 // there is no texture array to sample.
 //
-// The game (`src/godot_bindings/block_icon_renderer.hpp`) draws every icon once, batched, into a
-// SubViewport, and reads the atlas back: 192 pixels a side, because an icon is drawn into a
+// Every icon is drawn once, batched, into a
+// render target, and read back: 192 pixels a side, because an icon is drawn into a
 // 16-unit slot at GUI scale 1..4 -- 16, 32, 48 and 64 pixels -- and 192 divides all four
 // exactly, so no scale loses a row to a remainder. The camera sits 300 units away so every cell
 // of the batch sees one specular direction. `/testicons` writes a handful to `user://`.
 //
-// V1 draws an icon from the block's own atlas layer (`Overlay`'s `add_block_icon`), which is
+// The client draws an icon from the block's own atlas layer (`Overlay`'s `add_block_icon`), which is
 // flat: one layer, no shale of light. `src/client/makers/vk_block_tools.cpp` adds the turning cube in
 // software for the sheet `/testicons` writes, using the three face shades below, and the layer
 // the block registry resolved. What it does not do: render through the device, so the sheet is a
@@ -23,7 +23,7 @@
 
 namespace VoxelEngine::block_icon {
 
-// One icon's side in pixels. 192 divides every slot size the game draws into.
+// One icon's side in pixels. 192 divides every slot size the client draws into.
 inline constexpr int32_t kIconSize = 192;
 
 // The four slot sizes at GUI scale 1..4, kept here so the rule that 192 divides them can be
@@ -125,7 +125,7 @@ struct Rgb {
     return out;
 }
 
-// A block's layer in the atlas: the game takes the top face's own layer, which is what V1's
+// The block's layer in the atlas: the top face's own layer, which is what the
 // hotbar draws (`texture_indices[2]` in `core/block_types.hpp`).
 [[nodiscard]] inline int32_t atlas_layer_of(const int texture_indices[6]) {
     if (texture_indices == nullptr) return 0;

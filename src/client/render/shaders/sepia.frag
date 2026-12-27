@@ -1,11 +1,11 @@
 #version 450
 // Sepia: the picture graded to the brown of an old photograph.
 //
-// Ported from assets/shaders/sepia.gdshader. p[0].x is the amount, 0..1. The grade is the
+// p[0].x is the amount, 0..1. The grade is the
 // standard sepia matrix -- three weighted sums, one per output channel -- and then the tone
 // is lifted off its own grey along its own hue, because the three rows of that matrix sit
 // close together by design and the matrix alone comes out a washed tan rather than a
-// photograph. The lift is 1.5, the game's own number.
+// photograph. The lift is 1.5.
 
 #include "post.glslinc"
 
@@ -13,7 +13,7 @@ const vec3 kSepiaRed = vec3(0.393, 0.769, 0.189);
 const vec3 kSepiaGreen = vec3(0.349, 0.686, 0.168);
 const vec3 kSepiaBlue = vec3(0.272, 0.534, 0.131);
 const float kToneChroma = 1.5;
-// A canvas shader has no luminance() builtin, so the weights are carried here as the game's
+// GLSL has no luminance() builtin, so the weights are carried here as the
 // crt and phosphor shaders carry them.
 const vec3 kLuma = vec3(0.2126, 0.7152, 0.0722);
 

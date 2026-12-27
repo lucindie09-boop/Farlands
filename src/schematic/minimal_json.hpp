@@ -4,10 +4,10 @@
 // -----------------------------------------------------------------------------
 // Enough JSON for a data file, and no more.
 //
-// The engine's own config loaders go through `godot::JSON`, which only works
-// once the extension is loaded inside the game. The schematic translation table
-// has to be read by `bin/schematic_report` and by the test binary as well, and
-// those have no engine runtime — so the table is parsed here instead, by the
+// The other config loaders read their files through the platform's JSON
+// helper; the schematic translation table has to be read by `bin/schematic_report`
+// and by the test binary as well, and those have no engine runtime — so the table
+// is parsed here instead, by the
 // same code in both places.
 //
 // Scope is a complete reader for the JSON subset a hand-written data file uses:

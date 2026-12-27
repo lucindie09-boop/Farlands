@@ -4,8 +4,7 @@
 // -----------------------------------------------------------------------------
 // The settings page's structure, without a screen.
 //
-// The game's half is `SettingsMenu::settings_areas()`
-// (`src/godot_bindings/settings_menu_pages.cpp:112-136`): ONE scrolling page whose six areas
+// The client's half is `src/client/ui/vk_menu_page.cpp`: ONE scrolling page whose six areas
 // each become a category heading followed by that area's rows, laid into a two-column grid.
 // A category is not a page: the rail lists the categories, the wheel scrolls the one page, and
 // a heading is just another line inside it.
@@ -16,26 +15,24 @@
 // `render/*`. Flattening them into one `Section` would write the wrong address for one half,
 // so a category points at the sections and reads through them.
 //
-// The categories are the game's own areas, in `settings_areas()` order:
+// The categories are the game's own areas, in its `settings_areas()` order:
 //
 //   General, Block Outline, Crosshair, Sky, Render, Advanced Rendering
 //
-// `Sky` is one area in the game and holds ten rows split across `[render]` and `[lighting]`
-// (`build_sky_sections`, `settings_menu_graphics_page.cpp:42`), so it is one heading over two
+// `Sky` is one area in the game and holds ten rows split across `[render]` and `[lighting]`,
+// so it is one heading over two
 // sections here. The game's sixth area, "Advanced Rendering"
-// (`build_lighting_sections`, `settings_menu_render.cpp:261`: ground light, ambient occlusion,
+// (ground light, ambient occlusion,
 // image tone, the level-of-detail ladder), is three lists under one heading -- Light, Image and
 // Level of Detail -- and its rows live in `settings_table_advanced.hpp`.
 //
 // ---- The two columns ------------------------------------------------------
 //
-// The game builds the body as one grid of two columns (`columns = 2`,
-// `settings_menu_frame.cpp:75`), so a plain category fills row-major: row 0 left, row 1 right,
+// The game builds the body as one grid of two columns, so a plain category fills row-major: row 0 left, row 1 right,
 // row 2 left. General is that shape -- GUI Scale | Render Distance on one line.
 //
 // A category made of TWO lists is different: the game interleaves them before the grid sees
-// them (`interleave(outline_rows, fill_rows)`, `settings_menu_pages_sections.cpp:306`;
-// `interleave(cross_rows, dot_rows)`, `:144`), so the first list fills the left column and the
+// them, so the first list fills the left column and the
 // second fills the right, one list row beside the other. Block Outline is `Show Outline` on
 // the left and `Show Overlay` on the right, not `Outline Colour` beside it. `Category::split`
 // is where that second list starts; without it the category fills row-major.
@@ -77,9 +74,9 @@ inline constexpr const Section* kAdvancedParts[] = {&table::kAdvancedLightSectio
                                                     &table::kAdvancedImageSections[0],
                                                     &table::kAdvancedLodSections[0]};
 
-// The two split points, from the lengths of the game's own lists: `outline_pairs` holds eight
-// rows and `fill_pairs` seven (`settings_menu_pages_sections.cpp:286-296`); `cross_pairs` nine
-// and `dot_pairs` seven (`:104-116`).
+// The two split points, from the lengths of the game's own lists: its outline list holds eight
+// rows and its fill list seven; its crosshair list nine
+// and its dot list seven.
 inline constexpr int32_t kOutlineSplit = 8;
 inline constexpr int32_t kCrosshairSplit = 9;
 

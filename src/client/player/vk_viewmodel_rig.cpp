@@ -15,15 +15,15 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kModelScale = 0.05625;  // player.glb px -> blocks (0.9 / 16)
 
-// Vanilla 1.8.8's empty-hand arm basis, the game's own numbers
-// (viewmodel_internal.hpp): columns are the images of the world axes.
+// Vanilla 1.8.8's empty-hand arm basis (`viewmodel_internal.hpp`):
+// columns are the images of the world axes.
 constexpr double kMcArmBasis[9] = {
     -0.3679, -0.7333, -0.5717,  // image of world X
     0.3336, 0.4698, -0.8173,    // image of world Y
     0.8679, -0.4915, 0.0717,    // image of world Z
 };
 
-// viewmodel.hpp's tuning, the same numbers the game's defaults carry. `hold_from` is
+// viewmodel.hpp's tuning. `hold_from` is
 // the item's fixed grip point; the shoulder itself is adjustable and comes in through
 // HandPose::arm_shoulder.
 constexpr double kHoldFrom[3] = {0.42, 0.10, -0.55};
@@ -111,8 +111,7 @@ void mat_rot_z(Mat4 out, double radians) {
 }
 
 void mat_euler(Mat4 out, double rx, double ry, double rz) {
-    // `Basis::set_euler` with the default EULER_ORDER_YXZ: ymat * xmat * zmat, so the
-    // point sees Z first, then X, then Y -- verified against godot-cpp's basis.cpp.
+    // ymat * xmat * zmat, so the point sees Z first, then X, then Y.
     Mat4 mx, my, mz, tmp;
     mat_rot_x(mx, rx);
     mat_rot_y(my, ry);
@@ -149,9 +148,9 @@ void arm_model_matrix(Mat4 out, const HandPose& pose) {
     compose_node(root, pose.arm_pos, nullptr, nullptr);
     mat_multiply(step, chain, root);
 
-    // arm_pivot: `Basis::rotated` PRE-multiplies (`Basis(axis,angle) * this`,
-    // godot-cpp basis.cpp:357), so the chain mc.rotated(X,-rx).rotated(Y,ry)
-    // .rotated(Z,rz) is Rz * Ry * Rx * mc -- the deltas lead, the vanilla basis trails.
+    // arm_pivot: the deltas PRE-multiply, so the chain
+    // rotated(X,-rx).rotated(Y,ry).rotated(Z,rz) is Rz * Ry * Rx * mc -- the deltas lead,
+    // the vanilla basis trails.
     Mat4 pivot, rx, ry, rz, delta, tmp;
     mat_basis(pivot, kMcArmBasis, kMcArmBasis + 3, kMcArmBasis + 6);
     mat_rot_x(rx, -pose.arm_rot_deg[0] * kPi / 180.0);
@@ -165,7 +164,7 @@ void arm_model_matrix(Mat4 out, const HandPose& pose) {
     mat_multiply(step, step, pivot);
 
     // The arm node itself: position (0,-12,0)*kModelScale, uniform scale
-    // kModelScale*arm_scale_ -- `update_arm_rotation`'s two lines, verbatim.
+    // kModelScale*arm_scale_.
     const double arm_pos[3] = {0.0, -12.0 * kModelScale, 0.0};
     const double arm_scale[3] = {kModelScale * pose.arm_scale, kModelScale * pose.arm_scale,
                                  kModelScale * pose.arm_scale};
@@ -185,7 +184,7 @@ void item_model_matrix(Mat4 out, const HandPose& pose) {
     compose_node(shoulder, pose.arm_shoulder, nullptr, nullptr);
     mat_multiply(step, chain, shoulder);
 
-    // `hold_from - shoulder - (0, 0.15, 0)`, the game's own offset expression.
+    // `hold_from - shoulder - (0, 0.15, 0)`, the offset expression.
     const double item_root[3] = {kHoldFrom[0] - pose.arm_shoulder[0],
                                  kHoldFrom[1] - pose.arm_shoulder[1] - 0.15,
                                  kHoldFrom[2] - pose.arm_shoulder[2]};

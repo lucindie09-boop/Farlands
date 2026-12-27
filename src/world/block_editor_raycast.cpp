@@ -5,11 +5,10 @@
 //
 // The maths here is the core's (farlands::Vec3), and since the last conversion so
 // are the parameters and the result: RaycastResult holds farlands::Vec3 and the
-// binding turns it into a Dictionary of godot::Vector3 once, in
-// chunk_manager_world_api.cpp. Every operation is the one godot::Vector3 would
+// caller converts it once at its own boundary. Every operation is the one a
+// three-float vector would
 // have done at the same width -- the start point is float, the slab distances are
-// double, and the ray-scale is narrowed to float exactly where the engine's
-// operator* narrowed it.
+// double, and the ray-scale is narrowed to float exactly where it always was.
 
 #include "world/block_editor.hpp"
 #include "world/chunk_world.hpp"

@@ -2,7 +2,7 @@
 // A CRT picture: the frame integrated down to the tube's own raster, painted by a soft beam,
 // gapped into scanlines, split by three phosphor stripes, and bent onto a bulging glass.
 //
-// Ported from assets/shaders/crt.gdshader, in the order the shader describes: the picture is
+// In the order the picture is built: the picture is
 // averaged down to `picture_scale` screen pixels a dot, each dot drawn as a Gaussian spot
 // gathered with its neighbours, the beam gapped between lines (and paid back what the gaps
 // cost), the grille painted inside one dot, and the glass dimmed at its corners with a mains

@@ -27,11 +27,10 @@ constexpr float kHalfWidth = 0.3f;
 constexpr float kHalfDepth = 0.3f;
 constexpr float kHeight = 1.8f;
 
-// One object a process, as the header says. A plain struct with no Vulkan or Godot member, so
-// a function-local static is safe (`AGENTS.md`'s rule is about godot-cpp types only).
+// One object a process, as the header says. A plain struct with no Vulkan member, so
+// a function-local static is safe (`AGENTS.md`'s rule is about engine-bound types only).
 //
-// The game's dummy is a moving entity and its node renders between two tick positions
-// (`dummy.cpp`'s `_physics_process`: `prev_pos_.lerp(pos_, accum_ / kTick)`). This one has no
+// This dummy has no
 // motion at all -- a hit only takes health -- so its feet are the same on every frame and there
 // is nothing to interpolate. If knockback is added here, add the two samples with it.
 struct Dummy {

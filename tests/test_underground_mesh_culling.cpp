@@ -26,9 +26,8 @@ using namespace VoxelEngine;
 namespace {
 
 // Bedrock raised so a whole in-world chunk can be entirely bedrock; sea level
-// lowered so the cave band [bedrock+3, sea_level+10] is empty — with cave
-// carving disabled anyway, that keeps the solid fast path unambiguous for any
-// chunk entirely below the surface.
+// lowered so no chunk overlaps the surface band — that keeps the solid fast
+// path unambiguous for any chunk entirely below the surface.
 TerrainParams make_params() {
     TerrainParams p;
     p.bedrock_height = 96;

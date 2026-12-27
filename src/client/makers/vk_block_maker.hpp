@@ -2,22 +2,22 @@
 #define FARLANDS_VK_BLOCK_MAKER_HPP
 
 // -----------------------------------------------------------------------------
-// The Block Maker, as a screen over the world -- the game's own page, the skin maker's twin.
+// The Block Maker, as a screen over the world, the skin maker's twin.
 //
-// `src/godot_bindings/settings_menu_maker.cpp`'s `build_block_maker_page`: an opaque page in
+// The page: an opaque page in
 // the shared light/dark palette, the "BLOCK MAKER" band, the shared VHS-circle picker at
 // (20, 20) with its hex readout under the title band, the lit 16x16 cube in the middle
-// (`vk_block_cube`'s camera and quads standing in for the game's BlockPreview viewport), the
+// (`vk_block_cube`'s camera and quads), the
 // tool column at the top right, the name field and LOAD/SAVE at the bottom right, the NOISE
 // slider and "ESC to exit" along the bottom, and LOAD's grid as a dialog of spinning cube
-// cards -- `settings_menu_maker_blocks.cpp`'s own dialog.
+// cards.
 //
 // The rules are `render/skin_paint.hpp` through `vk_skin_paint`'s painter over the whole
 // 16x16 texture: every cube face maps the same 0..1 space, so the canvas path's bounds are
-// the whole image -- a fill floods all 256 texels, the way the game's face-rect fill does.
+// the whole image -- a fill floods all 256 texels.
 // Save writes `userdata/blocks/<name>.png` plus the `<name>.json` noise sidecar and mirrors the
-// clean image to `userdata/current_block.png`, the file `BlockManager` reopens on; a stroke's
-// end and the page's close both write it, the game's debounced save's own moments.
+// clean image to `userdata/current_block.png`, the file the block manager reopens on; a
+// stroke's end and the page's close both write it.
 // -----------------------------------------------------------------------------
 
 #include "src/client/makers/vk_block_cube.hpp"
@@ -55,13 +55,12 @@ public:
     // Escape's own order: the dialog first, then false so the HUD closes the page.
     bool dismiss_top();
 
-    // The page shares the skin page's dark-mode row (`gui/skin_dark_mode` is one variable in
-    // the game, `skin_dark_mode_`), so the flag lives on the skin screen and this page reads
-    // and flips it there.
+    // The page shares the skin page's dark-mode row (`gui/skin_dark_mode` is one variable),
+    // so the flag lives on the skin screen and this page reads and flips it there.
     [[nodiscard]] bool dark() const;
     void toggle_dark();
-    // The page's noise slider (`gui/block_noise`), 0..100: the grain the cube preview wears,
-    // the way BlockManager::set_noise redraws its render. It is a display effect and never
+    // The page's noise slider (`gui/block_noise`), 0..100: the grain the cube preview wears.
+    // It is a display effect and never
     // touches the painted texels, so a save writes what was painted.
     [[nodiscard]] float noise() const { return noise_; }
     void set_noise(float amount);
@@ -82,7 +81,7 @@ public:
 
 private:
     // LOAD's dialog: the dim, the panel, the five-column grid of cards, each a spinning cube
-    // over its name and its delete. Decoded once on open, like the game's refresh.
+    // over its name and its delete. Decoded once on open.
     static constexpr int32_t kGalleryMax = 24;
     static constexpr int32_t kGalleryColumns = 5;
     struct GalleryBlock {
@@ -92,7 +91,7 @@ private:
     };
 
     // Every rect the frame draws, in framebuffer pixels, recomputed per frame because the
-    // pointer hit-tests the picture on screen. The units are the game's own: the picker and
+    // pointer hit-tests the picture on screen. The units are the page's own: the picker and
     // the preview are fixed pixels, the controls scale with `scale`.
     struct Layout {
         farlands::ui::Rect picker{};
@@ -130,7 +129,7 @@ private:
                       UiColour hint, const WidgetColours& colours);
     void update_noise_preview();
 
-    // The cube's camera, the game's own starting values (`block_preview.hpp`).
+    // The cube's camera, the preview's starting values.
     float yaw_ = -35.0f;
     float pitch_ = 14.0f;
     float dist_ = 37.0f;
@@ -147,7 +146,7 @@ private:
     bool have_pointer_ = false;
     bool undo_down_ = false;
     // The last texel a cube press or drag hit, so a release off the cube still ends the
-    // stroke where the ray last touched, the game's `commit_stroke`.
+    // stroke where the ray last touched.
     int32_t last_tx_ = 0;
     int32_t last_ty_ = 0;
 
@@ -161,7 +160,7 @@ private:
     farlands::skin::Image preview_image_;
     bool preview_stale_ = true;
 
-    // The name field: the game's LineEdit, 32 characters, "block name" its placeholder.
+    // The name field: 32 characters, "block name" its placeholder.
     farlands::ui::TextField name_;
 
     GalleryBlock gallery_[kGalleryMax];

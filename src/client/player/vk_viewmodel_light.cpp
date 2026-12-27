@@ -2,11 +2,10 @@
 // prints to say what the fragment stage is doing with them. Split out of `vk_viewmodel.cpp`,
 // which was at the size cap when the finishing field arrived; the text is the same.
 //
-// The model is the game's `assets/shaders/item_lighting.gdshaderinc`, which both the item and
-// the viewmodel shader include: the cell's light, the smooth face shade, the darkness floor,
-// then saturation and contrast. That include has no rim and no emission term -- a held torch is
-// lit by its own light level, which the caller folds into `Push::light` (`glow_` in
-// `vk_viewmodel.cpp`) -- so V1 adds neither.
+// The model is the hand shader's lighting chain: the cell's light, the smooth face shade,
+// the darkness floor, then saturation and contrast. It has no rim and no emission term --
+// a held torch is lit by its own light level, which the caller folds into `Push::light`
+// (`glow_` in `vk_viewmodel.cpp`).
 
 #include "src/client/player/vk_viewmodel.hpp"
 

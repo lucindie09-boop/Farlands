@@ -1,4 +1,4 @@
-// The placement rules, moved out of the Godot adapter without changing their arithmetic.
+// The placement rules, moved out of the old adapter without changing their arithmetic.
 // See block_placement.hpp for what this file is and why it is engine-free.
 
 #include "world/block_placement.hpp"

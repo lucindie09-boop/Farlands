@@ -4,13 +4,11 @@
 // -----------------------------------------------------------------------------
 // Aiming at a block and changing it, in V1.
 //
-// The rule is the game's, not this file's: the ray starts at the player's EYE
-// (`PlayerController::get_aim_origin`) and goes along the LOOK direction
-// (`get_aim_direction`), which V1's camera already is when the body drives it -- the
-// body's eye is where the camera sits. The walk, the shape test for slabs and fences,
+// The rule is the shared one, not this file's: the ray starts at the player's EYE and
+// goes along the LOOK direction, which V1's camera already is when the body drives it --
+// the body's eye is where the camera sits. The walk, the shape test for slabs and fences,
 // the hit normal and the cell a block would be placed in all come from
-// `VoxelEngine::BlockEditor::raycast_from_ray`, the same call the game's
-// `ChunkManager::raycast_from_camera` makes; and the write goes through
+// `VoxelEngine::BlockEditor::raycast_from_ray`; and the write goes through
 // `BlockEditor::place_block`, so locking, light and the dirty chunk are that path's.
 //
 // What is here is only the two things the editor does not decide: which ray the input
@@ -56,9 +54,9 @@ using VoxelEngine::ItemDrop;
 
 class PlayerBody;
 
-// The selection ray's reach in blocks: the game's own 10.0, which every one of its interactions
-// hard-codes (`raycast_from_camera(10.0)` in mining, placing, the bucket and the punch-versus-block
-// check). Only the block outline defaults to 5.0, and that default is not the game's reach.
+// The selection ray's reach in blocks: 10.0, which every interaction hard-codes -- mining,
+// placing, the bucket and the punch-versus-block check. Only the block outline defaults to
+// 5.0, and that default is not the reach.
 inline constexpr double kReach = 10.0;
 
 // What the eye ray found, in world blocks. `place_position` is the cell a block would
@@ -87,23 +85,23 @@ struct EditOutcome {
     bool merged = false;  // the rule completed a slab, a stair's family or a wall
 };
 
-// Break: the aimed block becomes air, through the game's write path. Kept for the script
+// Break: the aimed block becomes air, through the shared write path. Kept for the script
 // break below; a held left button goes through `mine_tick` instead.
 //
-// The game's whole break, not just the write: the block's own drop is resolved (`block_drop`,
+// The whole break, not just the write: the block's own drop is resolved (`block_drop`,
 // with a variant's collapse and the hammer's crush), the pack must have room for it
-// (`can_add_block`, or the block stays whole), and then it goes into the pack. That is
-// `PlayerController::break_block` (`player_controller_mine.cpp`). `held` is the tool in hand.
+// (`can_add_block`, or the block stays whole), and then it goes into the pack.
+// `held` is the tool in hand.
 EditOutcome break_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, int32_t held,
                         VoxelEngine::Inventory& inventory);
 
 // Place: the held id (`block`, a block or an item) goes into the cell the ray would put it in.
-// The held id is first turned into the block it places by `placement::offer_from_held`, which
-// is the game's own step: a tool or a material refuses, and a torch becomes a torch block.
-// Refused when that cell is inside the body, which is the game's one placement rule
-// (`player_controller_place.cpp`, `cell_hits_player_body`).
+// The held id is first turned into the block it places by `placement::offer_from_held`, the
+// shared step: a tool or a material refuses, and a torch becomes a torch block.
+// Refused when that cell is inside the body, the one placement rule
+// (`cell_hits_body`).
 // `player_pos` is the body's feet (the camera's position when no body drives the run): the
-// stair rule reads the player's own quadrant, as the game's does.
+// stair rule reads the player's own quadrant.
 // `inventory`, when given, is charged for what landed -- the item for a placed item, the block
 // for a placed block -- so a placement can never duplicate the stack it writes.
 EditOutcome place_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, int block,
@@ -112,11 +110,10 @@ EditOutcome place_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, 
 
 // A bucket against a liquid source: the source empties and the bucket fills, in one
 // write. The item's id is `data/items.json`'s (`water_bucket`, ...), resolved from the
-// fluid's KIND before the cell is emptied -- the game's own order
-// (`player_controller_place.cpp::fill_bucket_at_aim`): a source is a fluid state at
-// depth 0 that is not falling, tried at the hit cell and then at the place cell; the
-// item must exist and the pack must have room for it before anything is taken; and the
-// swap itself is `apply_bucket_fill`, the game's held_count rule. `inventory` is read
+// fluid's KIND before the cell is emptied -- the fill's own order: a source is a fluid
+// state at depth 0 that is not falling, tried at the hit cell and then at the place cell;
+// the item must exist and the pack must have room for it before anything is taken; and the
+// swap itself is `apply_bucket_fill`, the held-count rule. `inventory` is read
 // for the room check only -- the swap runs where the frame loop applies `filled`.
 struct FillOutcome {
     bool ok = false;
@@ -130,7 +127,7 @@ struct FillOutcome {
 [[nodiscard]] FillOutcome fill_bucket(VoxelEngine::BlockEditor& editor, const AimResult& aim,
                                       VoxelEngine::Inventory& inventory);
 
-// The swap a fill makes (`fill_bucket_at_aim`'s tail): a stack of more than one gives one
+// The swap a fill makes: a stack of more than one gives one
 // back and the filled bucket joins the pack through `add_block`; a single bucket IS the
 // filled one, so its slot is rewritten.
 void apply_bucket_fill(VoxelEngine::Inventory& inventory, VoxelEngine::BlockID filled);
@@ -141,11 +138,11 @@ struct EditInput {
     bool break_down = false;
     bool place_down = false;
     double demo_start = -1.0;
-    // The hold-to-break progress, from `core/mining_progress.hpp`: the same rule the game
-    // mines with, so V1 breaks a block in the game's own time and shows the same stages.
+    // The hold-to-break progress, from `core/mining_progress.hpp`: the shared rule, so V1
+    // breaks a block in the rule's own time and shows the same stages.
     VoxelEngine::MiningState mining{};
     // G's edge, tracked beside the buttons': the goblin tool's spawn key is not an action
-    // in the game either, so its state lives with the rest of this frame's edit input.
+    // either, so its state lives with the rest of this frame's edit input.
     bool goblin_key_down = false;
     // The block the progress belongs to. A different cell -- or no hit at all -- drops it.
     bool has_target = false;
@@ -157,31 +154,30 @@ struct EditInput {
     // The block a tick just broke, for the chips: set on the break, read and cleared by the
     // frame loop that draws them.
     bool broke = false;
-    // Set when a right press really wrote a block: the game's `block_placed`, not the button.
+    // Set when a right press really wrote a block: the write happened, not just the button.
     bool placed = false;
-    // Set when the right press was a use of a crafting table: the frame loop opens the table's
-    // screen, which is the game's `crafting_table_used` signal.
+    // Set when the right press was a use of a crafting table: the frame loop opens the
+    // table's screen.
     bool table_used = false;
     // Set when a bucket filled: the frame loop puts the named item in the selected slot.
     // `filled_item_id` is the registry id a fill resolved (0 for a swap, whose partner is
     // only a name until the session looks it up).
     bool filled = false;
-    // A screen owns the world's input this frame (`Hud::screen_open`): the game's
-    // `_unhandled_input` returns before it reads the buttons, so no break, place, use or
-    // punch runs while one is up. The caller sets it before `edit_frame`.
+    // A screen owns the world's input this frame (`Hud::screen_open`): the edit path
+    // returns before it reads the buttons, so no break, place, use or punch runs while
+    // one is up. The caller sets it before `edit_frame`.
     bool ui_open = false;
     // The wand's `wand_menu` action pressed while the wand is in hand: the frame loop
     // toggles the build menu on it. While the menu itself is up the action is swallowed
-    // with every other input, as the game's own gate does.
+    // with every other input.
     bool wand_menu_toggle = false;
     // Whether the held item is the wand this frame, reported every frame so the frame loop
-    // can close the menu and the ghost when the wand is put away (`wand.cpp::_process`).
+    // can close the menu and the ghost when the wand is put away.
     bool wand_held = false;
     std::string filled_item;
     int32_t filled_item_id = 0;
-    // Set when the use was a swap (a rod's cast): the game's `item_swapped` signal, which the
-    // viewmodel answers with a full punch where every other use answers `block_placed` with
-    // the weaker place stroke.
+    // Set when the use was a swap (a rod's cast): the viewmodel answers it with a full
+    // punch where every other use answers the weaker place stroke.
     bool swapped = false;
     int32_t broke_id = 0;
     int32_t broke_x = 0;
@@ -204,8 +200,8 @@ struct EditInput {
 };
 
 // One frame of editing. Keyboard and mouse: a left press breaks, a right press places,
-// each on the press edge, so a held button is one edit. The two buttons are the game's own
-// actions (`mouse_click_left` / `mouse_click_right`), so a rebound button or another source
+// each on the press edge, so a held button is one edit. The two buttons are the
+// `mouse_click_left` / `mouse_click_right` actions, so a rebound button or another source
 // edits the same way a mouse does. With `demo` set there is no input at all: at 6 s the script
 // looks down until the ray finds ground and breaks it, and at 6.5 s it puts the block back. A
 // run nobody drives cannot show an edit otherwise, and the numbers are the point.
@@ -229,19 +225,19 @@ void print_edit(const char* what, const AimResult& aim, const EditOutcome& outco
 
 // `--mine-demo block,tool[,ticks]`: hold the button on a named block with a named tool
 // for N ticks at 60 Hz, printing the stage after each one and the drop at the end. The
-// names are the game's (`stone`, `cactus_pickaxe`), through the same tables and the same
+// names are the data's own (`stone`, `cactus_pickaxe`), through the same tables and the same
 // rule the frame loop uses, so the numbers in the log are the numbers the rule gives. No
 // window and no GPU, so a machine without either can still run it.
 void run_mine_demo(const char* block_name, const char* tool_name, int32_t ticks);
 
-// `data/items.json` through the game's registry, once. The frame loop's `use` path and
+// `data/items.json` through the shared registry, once. The frame loop's `use` path and
 // the fill path need the item table; a run with no demo never loaded it before, so an
 // item in hand could not act at all. False with the file's own error when it is missing.
 bool ensure_item_table(std::string& error);
 
 // `--kit-demo <item>`: one item as the registry resolves it -- its `use` action and whether
 // V1 can carry it out, its `tool` stats, and the `pose` the file names. Headless: it loads the
-// game's two tables and prints, so a machine with no window can check what an item is.
+// two tables and prints, so a machine with no window can check what an item is.
 void run_kit_demo(const char* item_name);
 
 } // namespace detail

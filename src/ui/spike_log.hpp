@@ -4,7 +4,8 @@
 // -----------------------------------------------------------------------------
 // The frame-spike logger's rule, without a window and without a file.
 //
-// The game (`src/godot_bindings/spike_logger.cpp`) turns `/spikes` on, and from then on a frame
+// The client (`src/client/app/vk_scene_report.cpp`, `src/client/ui/vk_chat_world.cpp`) turns
+// `/spikes` on, and from then on a frame
 // that takes more than 1.6 times the running median AND at least 1 ms more than it writes one
 // line to `user://spikes.log`. The median is taken over the last 180 frames and recomputed every
 // fifteenth frame from a sorted copy, because sorting 180 floats every frame would be the
@@ -15,9 +16,9 @@
 // format, the summary's format and a fixed ring of the lines already written. The clock, the
 // file and the frame loop are the caller's.
 //
-// What V1's line does not carry: the engine's own monitors (`proc`, `ph`, `mem`, `objs`) and the
-// crowd's per-phase microseconds. V1 has no `Performance` singleton and no per-phase profiling,
-// so the line says what V1 can measure -- the frame, the median, the gap and the crowd's own
+// What the client's line does not carry: process monitors and the
+// crowd's per-phase microseconds. There is no `Performance` singleton and no per-phase profiling,
+// so the line says what the client can measure -- the frame, the median, the gap and the crowd's own
 // counts -- and the row says so.
 // -----------------------------------------------------------------------------
 
@@ -48,7 +49,7 @@ inline constexpr int32_t kLineChars = 160;
 // The game's own path, through the platform's `user://` prefix.
 inline constexpr const char* kPath = "user://spikes.log";
 
-// What V1 can add to a line: the crowd's own counts, which the game reads off its crowd node.
+// What the client can add to a line: the crowd's own counts, which the game read off its crowd node.
 struct Extras {
     int32_t bodies = 0;
     int32_t awake = 0;

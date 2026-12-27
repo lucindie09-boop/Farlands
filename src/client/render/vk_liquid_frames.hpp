@@ -5,10 +5,10 @@
 // The world's liquid faces, stepped: one layer of the block array rewritten with the
 // strip's next frame, without building the array again.
 //
-// The game steps its strip each frame (`godot_bindings/liquid_animator.cpp:55`) and pushes
-// the new layer (`chunk_manager_render.cpp:135,160`). V1 put the preset's first frame into
-// the layer when the array was built and held it until `/texturepack` rebuilt the whole
-// thing (`vk_texture.cpp:236-241`). This is the missing half: a 16x16 copy into the one
+// The strip steps each frame and pushes
+// the new layer on into the world array. Before this existed the preset's first frame sat
+// in the layer from the array's build until `/texturepack` rebuilt the whole
+// thing. This is the missing half: a 16x16 copy into the one
 // subresource the liquid's faces sample.
 //
 // The frames come from the same rule the build used (`render/liquid_texture.hpp`), and the

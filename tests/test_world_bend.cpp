@@ -1,8 +1,9 @@
 // World Bend's culling bound: the AABB a chunk is culled against has to contain
 // where the vertex shader will actually put that chunk.
 //
-// The bend's authority is assets/shaders/world_bend.gdshaderinc; nothing here re-decides
-// what it does. What is tested is the second implementation of it in
+// The bend's GPU side is `bend_world` in
+// src/client/render/shaders/environment.glslinc; nothing here re-decides what it
+// does. What is tested is the CPU implementation of it in
 // core/world_cull.hpp — the one culling uses — against two properties that
 // culling cannot be wrong about:
 //
@@ -18,8 +19,10 @@
 //      switch that leaves a chunk drawn outside its own bounds is a switch that
 //      changed the frame while claiming to be off.
 //
-// What is *not* tested here is that the engine culls with the box: that is
-// `.freebuff/probe_bend_cull.gd`, which has a real world and a real frustum.
+// What is *not* tested here is the wiring — that the render path hands this box
+// to the cull and draws what survives it. This file pins the box itself: that it
+// contains everything the vertex shader moves, and that it is the mesh's own box
+// again when the effect is off.
 
 #include "doctest.h"
 

@@ -2,10 +2,9 @@
 #define FARLANDS_VK_BLOCK_ICON_HPP
 
 // -----------------------------------------------------------------------------
-// A block drawn as a picture: the game's own icon (`godot_bindings/block_icon_renderer.cpp`)
-// is an orthographic look at the block from 45 degrees round and 30 up, three faces showing,
-// lit by one key and one fill over a flat ambient. The game renders each icon to a texture
-// once; here the same three faces are quads in the UI batch, sampled from the block array.
+// A block drawn as a picture: an orthographic look at the block from 45 degrees round and
+// 30 up, three faces showing, lit by one key and one fill over a flat ambient. The icon is
+// the same three faces as quads in the UI batch, sampled from the block array.
 //
 // This lived in `vk_hud_icon.cpp` until the maker's gallery needed the same cube: two
 // projections at two sizes drift, so the geometry is here and both callers read it. The
@@ -33,8 +32,8 @@ constexpr float kRight[3] = {0.70710678f, 0.0f, -0.70710678f};
 constexpr float kUp[3] = {-0.35355339f, 0.86602540f, -0.35355339f};
 constexpr float kViewBlocks = 1.75f;
 
-// What the game's two lights and ambient make of a face, in linear light:
-// `albedo * gain + sheen`. Read off the game's own rig rendering flat cubes.
+// What the icon's two lights and ambient make of a face, in linear light:
+// `albedo * gain + sheen`. The values are read off flat-cube renders.
 struct FaceLight {
     float gain;
     float sheen;
@@ -42,7 +41,7 @@ struct FaceLight {
 constexpr FaceLight kTop{1.36f, 0.0175f};
 constexpr FaceLight kLeft{1.175f, 0.0145f};
 constexpr FaceLight kRightSide{0.451f, 0.0055f};
-// A shaped block's left face carries the opposite normal in the game's mesh, so only the
+// A shaped block's left face carries the opposite normal in the mesh, so only the
 // ambient and the fill light reach it.
 constexpr FaceLight kShapedLeft{0.49f, 0.017f};
 
@@ -67,7 +66,7 @@ struct IconFace {
     float sheen = 0.0f;
 };
 
-// Every face the icon draws, far boxes first, in the game's own order: a cube's three
+// Every face the icon draws, far boxes first, in the icon's own order: a cube's three
 // visible faces or a shaped block's one texture on each of them.
 inline std::vector<IconFace> icon_faces(const VoxelEngine::BlockType& type, float size,
                                         float angle = 0.0f) {
@@ -87,7 +86,7 @@ inline std::vector<IconFace> icon_faces(const VoxelEngine::BlockType& type, floa
         boxes.push_back(cube);
     }
     // The mesh is centred on its own bounds and then stands at the cell's far corner from the
-    // camera's aim, as the game's batch places it.
+    // camera's aim, as the batch places it.
     float low[3] = {1.0f, 1.0f, 1.0f};
     float high[3] = {0.0f, 0.0f, 0.0f};
     for (const VoxelEngine::BlockAABB& box : boxes) {

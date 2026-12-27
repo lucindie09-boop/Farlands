@@ -72,8 +72,8 @@ private:
 //          was registered under (core/save_names.hpp): a save survives the data
 //          files being reordered because the name, not the position, is what
 //          the file remembers. v3's crc32 covers every byte before it, as v2's.
-// All integers little-endian. Pure shared logic so ChunkWorld (Godot
-// FileAccess orchestration) and tests encode/decode identically. The decoder
+// All integers little-endian. Pure shared logic so every caller (file IO in
+// ChunkWorld, tests) encodes/decodes identically. The decoder
 // validates like deserialize_edit_map does: a slot id must name a block OR an
 // item this session registered (items are held in slots too, in the id space
 // above ItemRegistry::FIRST_ITEM_ID), a count outside 0..64 becomes an empty

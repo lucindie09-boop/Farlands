@@ -1,4 +1,4 @@
-// The V1 player body: input in, the game's `PlayerSim` in the middle, an eye out.
+// The V1 player body: input in, the shared `PlayerSim` in the middle, an eye out.
 //
 // See vk_player.hpp for why this is not a second implementation of the movement.
 
@@ -23,7 +23,7 @@ namespace {
 //
 // The same convention `camera_axes` uses (yaw 0 looks down -Z, yaw grows toward +X),
 // repeated here because only its two XZ terms are wanted and the pitch must not
-// shorten a walk: looking at the sky does not slow you down in the game either.
+// shorten a walk: looking at the sky does not slow you down either.
 farlands::Vec3 forward_xz(float yaw) {
     return farlands::Vec3{std::sin(yaw), 0.0f, -std::cos(yaw)};
 }
@@ -53,8 +53,7 @@ void PlayerBody::spawn(const farlands::Vec3& feet) {
     jump_prev_ = false;
     hurt_push_local_ = farlands::Vec3{};
     spawned_ = true;
-    // Where a death sends the body back to, which is where it was put. The game records the same
-    // thing when its node is ready (`player_controller.cpp:285`).
+    // Where a death sends the body back to, which is where it was put.
     spawn_point_ = feet;
 }
 
@@ -71,8 +70,8 @@ bool PlayerBody::spawn_on_ground(const VoxelEngine::ChunkMap& map,
     // column is the ground, and anything below it is fill. A chunk that has not arrived
     // reads as AIR, so a column in a world that is still filling finds no ground -- the
     // caller asks again next frame rather than dropping the body in. `x`/`z` are the feet
-    // themselves, not a column to centre in: the game spawns at exactly (0, y+1, 0), so
-    // the body straddles the four columns around the origin the way the node's does.
+    // themselves, not a column to centre in: the spawn drops the feet at exactly
+    // (0, y+1, 0), so the body straddles the four columns around the origin.
     const int32_t block_x = static_cast<int32_t>(std::floor(x));
     const int32_t block_z = static_cast<int32_t>(std::floor(z));
     constexpr int32_t kTop = VoxelEngine::WORLD_HEIGHT_Y - 1;
@@ -97,9 +96,9 @@ bool PlayerBody::spawn_on_ground(const VoxelEngine::ChunkMap& map,
             }
         }
     }
-    // No ground yet: the caller asks again next frame. Dropping the body in at
-    // `from_y` here instead is what made the first version fall 300 blocks through a
-    // world that had not arrived.
+    // No ground yet: the caller asks again next frame. Dropping the body in at a guessed
+    // height here instead is what made the first version fall through a world that had
+    // not arrived.
     return false;
 }
 
@@ -129,8 +128,8 @@ int32_t PlayerBody::hurt(float half_hearts, VoxelEngine::DamageKind kind) {
     source.kind = kind;
     source.amount = half_hearts;
 
-    // The window first, the way the node decides: the amount it compares is the difficulty-scaled
-    // one, and inside the first half only a bigger hit lands, by its excess.
+    // The window first: the amount it compares is the difficulty-scaled one, and inside the
+    // first half only a bigger hit lands, by its excess.
     const float scaled = VoxelEngine::scale_by_difficulty(half_hearts, 2);
     const VoxelEngine::mob_hurt::Resolution registered =
         VoxelEngine::mob_hurt::resolve(window_, scaled);
@@ -142,8 +141,8 @@ int32_t PlayerBody::hurt(float half_hearts, VoxelEngine::DamageKind kind) {
         return 0;
     }
 
-    // Through the game's own chain: blocking, armor (this body's points), resistance, protection,
-    // absorption. No potion, no shield, which is what a fresh body has.
+    // Through the shared damage chain: blocking, armor (this body's points), resistance,
+    // protection, absorption. No potion, no shield, which is what a fresh body has.
     const float health_delta = VoxelEngine::mob_hurt::hurt_body(window_, source, armor_points_);
     const int32_t taken = static_cast<int32_t>(std::lround(health_delta));
     const int32_t before = health_;
@@ -163,9 +162,8 @@ int32_t PlayerBody::hurt(float half_hearts, VoxelEngine::DamageKind kind) {
         std::printf("[v1] health: the body died at %.2f,%.2f,%.2f, 0 of %d half-hearts\n",
                     static_cast<double>(at.x), static_cast<double>(at.y),
                     static_cast<double>(at.z), farlands::ui::vitals::kMaxHealth);
-        // What the game does with the inventory on death: nothing. It is kept
-        // (`src/godot_bindings/crafting_table_menu.cpp:249` says so), so there is nothing here
-        // to clear, drop or hand to another body.
+        // The inventory is kept on death, so there is nothing here to clear, drop or hand
+        // to another body.
     }
     std::fflush(stdout);
     return before - health_;
@@ -233,11 +231,10 @@ void PlayerBody::step_with_input(const VoxelEngine::PlayerInput& input, double d
                                  Camera& camera, VoxelEngine::CollisionResolver& resolver,
                                  float speed_multiplier) {
     if (!spawned_) return;
-    // A dead body does not walk: the node's gate is the death screen, and V1's is this line.
+    // A dead body does not walk: the driver gates the input before this call.
     if (dead()) return;
     last_wish_ = input.wish_direction;
-    // The jump goes in on the press edge, like the node's `is_action_just_pressed`
-    // (`player_controller_input.cpp`): the sim latches it, so a tap shorter than one 50 ms
+    // The jump goes in on the press edge: the sim latches it, so a tap shorter than one 50 ms
     // tick still jumps. Passing the held state alone dropped those taps.
     if (input.jump_pressed && !jump_prev_) sim_.queue_jump();
     jump_prev_ = input.jump_pressed;
@@ -266,12 +263,12 @@ void PlayerBody::step_with_input(const VoxelEngine::PlayerInput& input, double d
     }
     if (damage.hurt) {
         // The lean's bearing: away from an attacker, or one side picked for a hit with no
-        // attacker -- the node's own two cases. It is turned into the body's frame here
-        // because `hurt_lean_view` works in that frame.
+        // attacker -- a landing or a drown. It is turned into the body's frame here because
+        // `hurt_lean_view` works in that frame.
         if (damage.by_attacker) {
             const farlands::Vec3 away =
                 VoxelEngine::knockback_direction(position(), damage.attacker_position);
-            // Godot's frame: right = (cos, 0, -sin), back = (sin, 0, cos).
+            // Body frame: right = (cos, 0, -sin), back = (sin, 0, cos).
             const float c = std::cos(input.yaw);
             const float s = std::sin(input.yaw);
             hurt_push_local_ = farlands::Vec3{away.x * c - away.z * s, 0.0f,
@@ -293,8 +290,8 @@ void PlayerBody::step_with_input(const VoxelEngine::PlayerInput& input, double d
 }
 
 void PlayerBody::write_eye_camera(double delta, Camera& camera) {
-    // The eye the node draws: the interpolated feet plus an eye height eased toward the
-    // sim's target (`rendered_eye_height_`), so a crouch lowers the view over a few frames
+    // The drawn eye: the interpolated feet plus an eye height eased toward the sim's
+    // target (`rendered_eye_height_`), so a crouch lowers the view over a few frames
     // instead of snapping. The horizontal position is the sim's own interpolated camera.
     const float partial = sim_.get_accumulator_fraction();
     const farlands::Vec3 feet = sim_.get_render_position(partial);
@@ -309,8 +306,8 @@ void PlayerBody::write_eye_camera(double delta, Camera& camera) {
     // The body drive owns the drawn camera from here; the front view's flip is re-applied
     // by `apply_third_person` after the aim has read the eye's ray.
     camera.view_flipped = false;
-    // The hit's lean, cosmetic and between ticks like the node's: zero when the window is
-    // closed, so writing it every frame is the ordinary case.
+    // The hit's lean, cosmetic and between ticks like the reference path: zero when the
+    // window is closed, so writing it every frame is the ordinary case.
     const float fraction = std::clamp(
         sim_.get_render_hurt_anim_ticks(partial) / static_cast<float>(VoxelEngine::kHurtAnimTime),
         0.0f, 1.0f);
@@ -329,13 +326,11 @@ void PlayerBody::write_eye_camera(double delta, Camera& camera) {
 
 void PlayerBody::step_fly(const ActionMap& actions, float yaw, double delta, Camera& camera,
                           const DriveOptions& options) {
-    // A dead body does not move, the same gate `step_with_input` holds: the node's
-    // `_process` returns before the fly block when `dead_` is set.
+    // A dead body does not move, the same gate `step_with_input` holds.
     if (!spawned_ || dead()) return;
-    // `player_controller_input.cpp:57-79`: the four directions on the yaw's ground axes
-    // (the node's basis has no pitch, so WASD stays cardinal the way walking does) plus
-    // world-Y jump/sneak, ONE wish normalised so a diagonal is not faster, times
-    // `fly_speed` and the move-speed multiplier -- no sprint term. A screen owns the
+    // Fly input: the four directions on the yaw's ground axes (WASD stays cardinal the way
+    // walking does) plus world-Y jump/sneak, ONE wish normalised so a diagonal is not faster,
+    // times `fly_speed` and the move-speed multiplier -- no sprint term. A screen owns the
     // input, so the wish stays zero while one is up.
     farlands::Vec3 wish{0.0f, 0.0f, 0.0f};
     if (!options.ui_open) {
@@ -356,141 +351,18 @@ void PlayerBody::step_fly(const ActionMap& actions, float yaw, double delta, Cam
     if (length > 0.0f) {
         const float step = camera.fly_speed * options.speed_multiplier *
                            static_cast<float>(delta) / length;
-        // The node moves `get_global_position()` and then `sim_.reset`s to it: the body
-        // IS the sim's position, so the same call carries the flight.
+        // The body IS the sim's position, so `reset` carries the flight the way the fly
+        // path's own teleport does.
         reset_sim(farlands::Vec3{sim_.get_position().x + wish.x * step,
                                  sim_.get_position().y + wish.y * step,
                                  sim_.get_position().z + wish.z * step});
     } else {
-        // Even standing still the node resets the sim each fly frame, which is what
-        // keeps the hurt window cleared in flight; V1's mirror goes the same way.
+        // Even standing still the fly path resets the sim each frame, which is what keeps
+        // the hurt window cleared in flight; V1's mirror goes the same way.
         reset_sim(sim_.get_position());
     }
     rendered_eye_height_ = VoxelEngine::PlayerSim::STANDING_EYE;
     write_eye_camera(delta, camera);
-}
-
-void PlayerBody::drive(Window* window, ActionMap& actions, double now, double delta,
-                       Camera& camera, const VoxelEngine::ChunkMap& map,
-                       VoxelEngine::CollisionResolver& resolver, const DriveOptions& options) {
-    // Spawn on the first frame whose ring holds ground under the start column. The
-    // column is the game's own (0, 0) -- `player_controller_input.cpp` scans it top-down
-    // and drops the feet at exactly (0, y+1, 0) -- not wherever the camera happens to be:
-    // a `--cam` override or a pre-spawn drift must not move where the run begins. Before
-    // the scan finds ground the body waits, unspawned.
-    if (!spawned_) {
-        if (!options.world_settled) return;
-        if (!spawn_on_ground(map, resolver, 0.0f, 0.0f)) return;
-    }
-    if (!spawned_reported_) {
-        spawned_reported_ = true;
-        demo_start_ = now;
-        const farlands::Vec3 feet = position();
-        run_start_ = feet;
-        jump_started_ = false;
-        std::printf("[v1] player: PlayerSim spawned on the ground at %.2f,%.2f,%.2f "
-                    "(eye %.2f above the feet)\n",
-                    static_cast<double>(feet.x), static_cast<double>(feet.y),
-                    static_cast<double>(feet.z),
-                    static_cast<double>(VoxelEngine::PlayerSim::STANDING_EYE));
-        std::fflush(stdout);
-        // A run that has to see the bars, or a death, takes its hit here: the same call a hit
-        // from a mob will make.
-        if (options.start_damage > 0.0f) hurt(options.start_damage);
-        if (options.start_air >= 0) sim_.set_air_ticks(options.start_air);
-    }
-
-    // Death and the way back. The game waits for the death screen's button; a run with the
-    // option set waits its own ticks instead, so a scripted fight can show both.
-    if (dead()) {
-        if (options.respawn_after_ticks >= 0) {
-            ++dead_ticks_;
-            if (dead_ticks_ >= options.respawn_after_ticks) {
-                dead_ticks_ = 0;
-                respawn();
-            }
-        }
-    } else {
-        dead_ticks_ = 0;
-    }
-
-    if (options.demo) {
-        // A scripted walk: forward for five seconds, sprinting for the middle of it, with one
-        // jump just before the sprint. The script presses the keys the DEFAULT controls use and
-        // lets the action map turn them into movement, rather than filling PlayerInput itself:
-        // that is what makes a rebinding change what this run does. With `--bind jump=Enter` the
-        // script's Space is bound to nothing, so the body never leaves the ground.
-        const double elapsed = now - demo_start_;
-        camera.yaw = options.demo_yaw;
-        actions.set_virtual_key(Key::kW, elapsed < 5.0);
-        actions.set_virtual_key(Key::kLeftShift, elapsed >= 3.2 && elapsed < 5.0);
-        // The jump is offered on every frame of its window: a press the tick the body is still
-        // falling from the spawn would be swallowed by the sim's own floor check, and the demo
-        // would then claim a jump it never made.
-        actions.set_virtual_key(Key::kSpace, elapsed >= 3.0 && elapsed < 3.4 && on_floor());
-        actions.poll(*window);
-        // The jump's number is measured from the feet as the jump was offered, not from
-        // the spawn: downhill walking makes the whole run's highest point useless.
-        if (actions.down(Action::kJump) && !jump_started_) {
-            jump_started_ = true;
-            jump_start_y_ = position().y;
-            jump_peak_y_ = position().y;
-        }
-        if (jump_started_ && position().y > jump_peak_y_) jump_peak_y_ = position().y;
-        step(actions, camera.yaw, delta, camera, resolver, options.speed_multiplier);
-        const uint64_t tick_now = ticks();
-        if (tick_now != demo_printed_tick_ && tick_now % 20 == 0) {
-            demo_printed_tick_ = tick_now;
-            const farlands::Vec3 at = position();
-            const farlands::Vec3 speed = velocity();
-            std::printf("[v1] demo: tick %llu, at %.2f,%.2f,%.2f, %s, on_floor=%d, "
-                        "velocity %.3f,%.3f,%.3f\n",
-                        static_cast<unsigned long long>(tick_now), static_cast<double>(at.x),
-                        static_cast<double>(at.y), static_cast<double>(at.z), state_name(),
-                        on_floor() ? 1 : 0, static_cast<double>(speed.x),
-                        static_cast<double>(speed.y), static_cast<double>(speed.z));
-            std::fflush(stdout);
-        }
-        return;
-    }
-
-    // The arrow keys' look first, so the wish direction is the yaw this frame ends on; the
-    // mouse's look is applied by the frame loop after the body has stepped.
-    update_look(window, camera, delta);
-    // `fly_mode_` takes the frame the way the node's `_process` does: its own wish and
-    // its own sim reset, no walking tick underneath.
-    if (fly_mode_) {
-        step_fly(actions, camera.yaw, delta, camera, options);
-        return;
-    }
-    if (options.ui_open) {
-        // The game's suppressed `PlayerInput`: every field at its default, so the sim ticks
-        // with no wish and no held flags while a screen is up.
-        step_with_input(VoxelEngine::PlayerInput{}, delta, camera, resolver,
-                        options.speed_multiplier);
-        return;
-    }
-    step(actions, camera.yaw, delta, camera, resolver, options.speed_multiplier);
-}
-
-void PlayerBody::print_summary() const {
-    const farlands::Vec3 at = position();
-    if (spawned_reported_) {
-        const float walked = std::sqrt((at.x - run_start_.x) * (at.x - run_start_.x) +
-                                       (at.z - run_start_.z) * (at.z - run_start_.z));
-        std::printf("[v1] player: walked %.2f blocks, jump from y %.2f rising %.2f\n",
-                    static_cast<double>(walked), static_cast<double>(jump_start_y_),
-                    static_cast<double>(jump_peak_y_ - jump_start_y_));
-    }
-    const farlands::Vec3 speed = velocity();
-    std::printf("[v1] player: %s at %.2f,%.2f,%.2f, on_floor=%d in_water=%d sneaking=%d, "
-                "velocity %.3f,%.3f,%.3f, %llu sim ticks\n",
-                state_name(), static_cast<double>(at.x), static_cast<double>(at.y),
-                static_cast<double>(at.z), on_floor() ? 1 : 0, in_water() ? 1 : 0,
-                sneaking() ? 1 : 0, static_cast<double>(speed.x),
-                static_cast<double>(speed.y), static_cast<double>(speed.z),
-                static_cast<unsigned long long>(ticks()));
-    std::fflush(stdout);
 }
 
 } // namespace detail

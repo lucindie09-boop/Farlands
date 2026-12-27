@@ -64,7 +64,7 @@ bool load_worldgen(WorldGenConfig& out) {
         complete = false;
     }
 
-    // Main.tscn's ChunkManager runs `biome_size = 0.25`; this is the value a world with
+    // The game's world runs `biome_size = 0.25`; this is the value a world with
     // no save generates from. A save's own biome_size re-applies after the meta load.
     set_biome_size(out.terrain, 0.25f);
 

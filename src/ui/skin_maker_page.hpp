@@ -4,16 +4,15 @@
 // -----------------------------------------------------------------------------
 // The skin maker's page, as data: its rows, its swatches, its gallery, and what a click answers.
 //
-// The game's page (`src/godot_bindings/settings_menu_maker.cpp`, `_gallery.cpp`,
-// `settings_menu_palette.cpp`) is a white-or-near-black canvas around a live 3D skin: a colour
-// wheel and a hex field, the texel grid's switch, dark mode, undo, save and load, and a gallery
-// of the skins in `user://skins` that a tile loads. The palette file re-tints every control when
+// The page is a white-or-near-black canvas around a live 3D skin: a colour
+// picker and a hex field, the texel grid's switch, dark mode, undo, save and load, and a gallery
+// of the skins in `user://skins` that a tile loads. The palette re-tints every control when
 // dark mode flips, which is why dark mode is the page's one setting.
 //
-// V1 draws the page from this table (`src/client/makers/vk_skin_tools.cpp`), so a row and its answer can
-// be pinned by a test without a menu. Two differences, both stated in the rows: the colour wheel
-// is eight fixed swatches, because V1 has no wheel widget, and the paint pass is not there --
-// V1 draws the skin's own texels and does not edit them, so save and load answer and the adapter
+// The page is drawn from this table (`src/client/makers/vk_skin_tools.cpp`), so a row and its answer can
+// be pinned by a test without a menu. Two stated differences: the colour wheel
+// is eight fixed swatches, because there is no wheel widget, and the paint pass is not there --
+// the skin's own texels are drawn and not edited, so save and load answer and the adapter
 // says there is no painter behind them.
 // -----------------------------------------------------------------------------
 
@@ -108,8 +107,8 @@ enum class Answer : std::uint8_t {
     return Answer::kNone;
 }
 
-// One swatch of the picker. The game's wheel is every colour; V1 offers these eight, which are
-// the skin palette's own four plus the four a painter reaches for first.
+// One swatch of the picker. The picker offers these eight: the skin palette's own four plus
+// the four a painter reaches for first.
 struct Swatch {
     const char* name;
     std::uint8_t r;

@@ -4,13 +4,13 @@
 // -----------------------------------------------------------------------------
 // The two debug overlays' geometry, without a renderer: the chunk lattice and a body's box.
 //
-// The game draws chunk borders (`src/godot_bindings/chunk_borders.cpp`) and entity hitboxes
-// (`hitbox_overlay.cpp`) as line boxes in the world. Both are the same shape -- a box from a
+// The overlays draw chunk borders and entity hitboxes
+// as line boxes in the world. Both are the same shape -- a box from a
 // minimum corner to a maximum one -- and both are decided by arithmetic: which chunk cells are
 // near enough to draw, and where a body's box sits above its feet.
 //
 // This header is that arithmetic, so a test can pin the count and the corners. The drawing is
-// the adapter's (`src/client/render/vk_debug_marks.cpp`), and the chunk width is a parameter rather than
+// the client's (`src/client/app/vk_debug_marks.cpp`), and the chunk width is a parameter rather than
 // a constant because the build knob changes it (`-DFARLANDS_CHUNK_SIZE=...`).
 // -----------------------------------------------------------------------------
 
@@ -27,7 +27,7 @@ struct Box {
     farlands::Vec3 max;
 };
 
-// The game's own body size: 0.6 wide, 1.8 tall, feet at the bottom centre. The player and a
+// The body size: 0.6 wide, 1.8 tall, feet at the bottom centre. The player and a
 // goblin share it, which is why one box serves both.
 inline constexpr farlands::Vec3 kBodySize{0.6f, 1.8f, 0.6f};
 

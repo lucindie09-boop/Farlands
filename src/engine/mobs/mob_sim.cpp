@@ -1,5 +1,5 @@
-// V1's mob SIMULATION: see vk_mob_sim.hpp. The data is the game's, the movement is the game's,
-// the pace is the game's rule; the models and poses are `MobDraw`'s (`vk_mob_draw.hpp`).
+// V1's mob SIMULATION: see mob_sim.hpp. The data is the game's, the movement is the game's,
+// the pace is the game's rule; the models and poses are `MobDraw`'s (`src/client/mobs/vk_mob_draw.hpp`).
 
 #include "engine/mobs/mob_sim.hpp"
 

@@ -3,13 +3,13 @@
 
 // A texture pack on disk, read without the engine.
 //
-// The game's `TexturePackManager` finds packs through `DirAccess`/`FileAccess` and its header
-// carries `godot::String`, so V1 cannot include it. Everything that is pure -- the schema range
-// and the pack-then-builtin resolution order -- is the same rule here, over `core/platform.hpp`
-// instead: a folder with a `pack.json` and `assets/textures/<name>.png` files.
+// The game's `TexturePackManager` finds packs through directory and file access and its header
+// carries engine strings, so the client reads them through `core/platform.hpp`
+// instead. Everything that is pure -- the schema range
+// and the pack-then-builtin resolution order -- is the same rule here: a folder with a `pack.json` and `assets/textures/<name>.png` files.
 //
-// The caller passes its own root (`userdata/packs` in V1, `user://packs` in the game) and its own
-// builtin folder, so neither client has to know the other's spelling.
+// The caller passes its own root (`userdata/packs` in the client, `user://packs` in the game) and its own
+// builtin folder, so neither spelling leaks into this header.
 
 #include <optional>
 #include <string>

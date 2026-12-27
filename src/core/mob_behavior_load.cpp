@@ -85,7 +85,7 @@ bool load_mob_config(const std::string& mobs_text, const std::string& behaviors_
     // 3. Stage the bindings, from the MOB's own file: a mob states the profile it
     //    runs beside the health and speed it runs with. Each one is resolved
     //    against the profiles staged above, so a name the behaviours file does not
-    //    define is refused here -- the reference only the pair can see. A build
+    //    define is refused here -- the rule only the pair can see. A build
     //    with no behaviours file keeps the built-in set's own goblin binding, and
     //    then there are no names of the file's to resolve.
     if (!behaviors_text.empty() &&

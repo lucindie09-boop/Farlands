@@ -2,13 +2,12 @@
 // hold the CPU's culling arithmetic up against what the GPU will actually do to a
 // vertex.
 //
-// Nothing here decides anything. The authorities are
-// assets/shaders/world_bend.gdshaderinc and assets/shaders/world_horizon.gdshaderinc, and these
-// functions are those files copied line by line - the same relative vectors, the
-// same guards, the same expressions - so that a change to either include has
-// exactly one other place to be made. Both of the tests in this directory include
-// this file, which is what keeps the transcription one file rather than one per
-// test.
+// Nothing here decides anything. The authorities are the vertex-stage functions in
+// src/client/render/shaders/environment.glslinc, and these functions are that code
+// copied line by line - the same relative vectors, the same guards, the same
+// expressions - so that a change to the shader has exactly one other place to be
+// made. Both of the tests in this directory include this file, which is what keeps
+// the transcription one file rather than one per test.
 //
 // `bend_then_curve` is the pair of them in the order the world's two materials
 // apply them: the bend moves the vertex, and the curve drops the result by the
@@ -28,7 +27,7 @@ namespace warptest {
 using AABB = farlands::Aabb;
 using Vector3 = farlands::Vec3;
 
-// assets/shaders/world_bend.gdshaderinc's `world_bend_position`, point for point: the
+// environment.glslinc's `world_bend_position`, point for point: the
 // same relative vector, the same arctan wrap, the same convex mix, the same
 // levelled-off lift, and the same two guards.
 inline Vector3 bend_warp(const Vector3& world, const Vector3& camera,
@@ -48,9 +47,9 @@ inline Vector3 bend_warp(const Vector3& world, const Vector3& camera,
                    camera.z + relative.z * scale);
 }
 
-// assets/shaders/world_horizon.gdshaderinc's `world_horizon_drop`, point for point: the
+// environment.glslinc's `world_horizon_drop`, point for point: the
 // distance from the camera's vertical axis, the ratio, and the sphere's own
-// sagitta. A float and not a position, because the include's own is a float and
+// sagitta. A float and not a position, because the shader's own is a float and
 // the consumer subtracts it from y.
 inline float horizon_drop_at(const Vector3& world, const Vector3& camera,
                              const VoxelEngine::WorldHorizonParams& p) {

@@ -1,13 +1,13 @@
-// The game's fog chain, shared by the terrain and the water.
+// The fog chain, shared by the terrain and the water.
 //
-// Moved out of chunk.frag when the water material needed it too: the game's two
-// materials carry the same block, line for line, because a shoreline is lit, fogged
+// The terrain and water materials carry the same block, line for line, because a shoreline
+// is lit, fogged
 // and graded by one rule and not two. The include needs `environment.glslinc`, which
 // is where `env` and `aces_tonemap` come from.
 
-// The mode the run uses is FogController's default (3, exponential); the other three
-// are kept because the game's are, and a mode the port dropped would be a picture the
-// game cannot make.
+// The mode the run uses is the default (3, exponential); the other three
+// are kept as well, and a mode the chain dropped would be a picture the
+// settings cannot make.
 vec3 apply_fog(vec3 lit_color, vec3 world_position, vec3 world_normal, vec3 view_direction,
                float fog_distance, vec3 emissive) {
     const float fog_begin = env.fog_color.w;
@@ -93,8 +93,8 @@ vec3 apply_fog(vec3 lit_color, vec3 world_position, vec3 world_normal, vec3 view
     float lum = dot(final_color, vec3(0.299, 0.587, 0.114));
     final_color = mix(final_color, vec3(lum), desat);
 
-    // The block's own glow, added after the desaturation and before the grade: that is
-    // where the game adds it, so a lit torch keeps its colour through the fog's grey.
+    // The block's own glow, added after the desaturation and before the grade, so a lit
+    // torch keeps its colour through the fog's grey.
     final_color += emissive;
 
     final_color = clamp(final_color, 0.0, 1.0);

@@ -2,7 +2,7 @@
 // Screen Blur's upsample half: the 8-tap dual-Kawase kernel. Four cardinals at twice the
 // offset, 1 each, four diagonals at the offset, 2 each, over 12.
 //
-// Ported from assets/shaders/blur.gdshader. p[0] is (scale, radius, amount, 0).
+// The dual-Kawase upsample half of Screen Blur. p[0] is (scale, radius, amount, 0).
 
 #include "post.glslinc"
 

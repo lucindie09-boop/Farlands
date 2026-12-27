@@ -1,6 +1,6 @@
-// A mob's body turn and head look. See vk_mobs_head.hpp for the rule and where its numbers came
+// A mob's body turn and head look. See mob_head.hpp for the rule and where its numbers came
 // from; this file is the arithmetic and the per-tick look decision (`MobSim::update_look`,
-// moved out of vk_mobs_drive.cpp when that file reached the line cap).
+// moved out of mob_sim_drive.cpp when that file reached the line cap).
 
 #include "engine/mobs/mob_head.hpp"
 
@@ -28,7 +28,7 @@ double yaw_to(const farlands::Vec3& from, const farlands::Vec3& look) noexcept {
     const double dz = static_cast<double>(look.z) - static_cast<double>(from.z);
     if (std::fabs(dx) < 1.0e-6 && std::fabs(dz) < 1.0e-6) return 0.0;
     // The model's front is -Z, and this is the SAME convention the body's sim is given
-    // (`vk_mobs_drive.cpp`: `input.yaw = atan2(wish.x, -wish.z)`), so a part and the movement can
+    // (`mob_sim_drive.cpp`: `input.yaw = atan2(wish.x, -wish.z)`), so a part and the movement can
     // never disagree about which way the body faces. A target straight ahead is 0 and one to the
     // model's right (its +X) is +pi/2, which `turn_yaw` maps the front onto.
     return std::atan2(dx, -dz);
@@ -101,7 +101,7 @@ farlands::Vec3 turn_pitch_about(const farlands::Vec3& point, double pitch,
 } // namespace mob_head
 
 void MobSim::ease_turned(MobBody& body, double delta) {
-    // The body's turn eases on the drawn frame, not once per tick: `goblin_frame.cpp`'s
+    // The body's turn eases on the drawn frame, not once per tick: the game's
     // `turn`, 0.3 of the rest per tick blended by this frame's share of one.
     const double blend = std::clamp(
         1.0 - std::pow(1.0 - mob_head::kTurnEase, delta * VoxelEngine::mob_rig::kTickRate),
@@ -109,7 +109,7 @@ void MobSim::ease_turned(MobBody& body, double delta) {
     body.facing = std::remainder(
         body.facing + mob_head::shortest_arc(body.facing, body.facing_target) * blend,
         6.283185307179586);
-    // The head's own frame ease, the game's `turn_head` / `crowd_frame` neck: the step clock
+    // The head's own frame ease, the game's `turn_head` / crowd neck: the step clock
     // turns `step_yaw`/`step_pitch` at most `kHeadTurnPerTick` every 0.05 s toward the tick's
     // clamped target, then the drawn turn eases onto that step at `1 - exp(-delta / ease)` --
     // quick while a look is held and gentle on the way back to rest.
@@ -134,7 +134,7 @@ void MobSim::ease_turned(MobBody& body, double delta) {
 }
 
 void MobSim::update_look(MobBody& body, const farlands::Vec3& eye, bool look_at_player) {
-    // The idle look's own clocks, in `_advance_ticks`' order: the glance's hold counts down a
+    // The idle look's own clocks, in the game's own order: the glance's hold counts down a
     // tick at a time and the sway completes a turn every kWalkSwayTicks.
     constexpr double kTau = 6.283185307179586;
     if (body.look_ticks > 0) --body.look_ticks;
@@ -144,7 +144,7 @@ void MobSim::update_look(MobBody& body, const farlands::Vec3& eye, bool look_at_
     const double height =
         body.attributes != nullptr ? static_cast<double>(body.attributes->height) : 1.8;
     // The walk direction and whether a route is being walked: the walk look is the route
-    // step's own (`_pick_walk_look`), so a body steering straight has none.
+    // step's own (the walk-look pick), so a body steering straight has none.
     const double wish_flat =
         std::hypot(static_cast<double>(body.wish.x), static_cast<double>(body.wish.z));
     const bool walking = body.route_at < body.route.size() && wish_flat > 1.0e-3;
@@ -153,7 +153,7 @@ void MobSim::update_look(MobBody& body, const farlands::Vec3& eye, bool look_at_
                             (eye.y - feet.y) * (eye.y - feet.y) +
                             (eye.z - feet.z) * (eye.z - feet.z)));
 
-    // The look target, in the game's own priority (`goblin_think.cpp`): the fight owns the
+    // The look target, in the game's own priority: the fight owns the
     // head, an inspection or a loot errand keeps it, the watch on the player runs whether the
     // body walks or stands, and a walking body looks where it goes while a standing one rolls
     // for a glance.
@@ -174,7 +174,7 @@ void MobSim::update_look(MobBody& body, const farlands::Vec3& eye, bool look_at_
         point = body.loot_target;
         have = true;
     } else {
-        // `_update_gaze`: the watch on the player, inside kLookAtRange of the feet. A held
+        // the game's gaze update: the watch on the player, inside kLookAtRange of the feet. A held
         // glance is the other goal winning the head, so it cannot start until the hold is out.
         bool gaze_now = false;
         if (body.gazing) {
@@ -202,7 +202,7 @@ void MobSim::update_look(MobBody& body, const farlands::Vec3& eye, bool look_at_
             point = eye;
             have = true;
         } else if (walking) {
-            // `_pick_walk_look`: a couple of blocks along the walk, drooped by kWalkLookPitch,
+            // The walk-look pick: a couple of blocks along the walk, drooped by kWalkLookPitch,
             // the sway swinging the direction it measures.
             double dx = static_cast<double>(body.wish.x);
             double dz = static_cast<double>(body.wish.z);
@@ -260,10 +260,10 @@ void MobSim::update_look(MobBody& body, const farlands::Vec3& eye, bool look_at_
     body.looking = have;
 
     // The body's turn: toward what it is walking at, this sets the TARGET; `drive` eases the
-    // drawn yaw toward it every frame (`goblin_frame.cpp`'s `turn`), because the game's yaw is
+    // drawn yaw toward it every frame (the game's `turn`), because the game's yaw is
     // not stepped once per tick. A body with nowhere to walk keeps the facing it had -- unless
     // its head is on something, in which case the body is dragged round after it, but never
-    // more than kBodyMaxYaw off (`_advance_ticks`' own clamp). What it walks at is the sim's
+    // more than kBodyMaxYaw off (the game's own clamp). What it walks at is the sim's
     // own velocity once the body is really moving: the wish is only the intent, and a corner
     // press or a wall slide leaves it aimed into the block the body is sliding along.
     const farlands::Vec3 vel = body.sim.get_velocity();
@@ -306,7 +306,7 @@ void MobSim::update_look(MobBody& body, const farlands::Vec3& eye, bool look_at_
     const double want_pitch =
         body.looking ? mob_head::pitch_to(neck, body.look_point) : 0.0;
     // Relative to the body, clamped to the neck's game limits (1.309 rad of yaw, 75 degrees; 0.698
-    // of pitch, 40): the tick target the step clock turns toward (`GoblinModel::turn_head`).
+    // of pitch, 40): the tick target the step clock turns toward (the game's head turn).
     const double relative = mob_head::shortest_arc(body.facing, want_yaw);
     body.head.limit_yaw = std::clamp(relative, -mob_head::kYawLimit, mob_head::kYawLimit);
     body.head.limit_pitch =

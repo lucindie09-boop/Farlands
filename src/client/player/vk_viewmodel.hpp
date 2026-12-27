@@ -2,15 +2,15 @@
 #define FARLANDS_VK_VIEWMODEL_HPP
 
 // -----------------------------------------------------------------------------
-// The first-person hand: the held block and the arm, in view space, with the game's own
+// The first-person hand: the held block and the arm, in view space, with the shared
 // swing, walk bob and mouse sway.
 //
-// The curves are not written here: `core/viewmodel_math.hpp` is the game's own arithmetic,
-// the same functions the Godot node calls, so a swing looks the same in both renderers. This
-// file is the glue the game's `viewmodel.cpp` is: it reads the hotbar, builds the two boxes,
-// and draws them after the world with the light the eye is in.
+// The curves are not written here: `core/viewmodel_math.hpp` is the shared arithmetic,
+// so a swing looks the same in every renderer that uses it. This file is the glue: it
+// reads the hotbar, builds the two boxes, and draws them after the world with the light
+// the eye is in.
 //
-// What is ported: the block's own shape (its collision boxes, one box face each), the equip
+// What is here: the block's own shape (its collision boxes, one box face each), the equip
 // animation (a quarter second, the old art first and the hand dipping), the three item seats
 // (`data/items.json`'s pose names, whose Z term is what tells ITEM, ITEM2 and ITEM3 apart), the
 // F12 pose adjuster's live values, and an arm colour a caller can set from the skin.
@@ -45,30 +45,26 @@ public:
     void destroy();
 
     // Once a frame, before the world is drawn: the held id, the body's motion and the mouse's
-    // own delta. `grounded` gates the walk bob, as the game's does.
+    // own delta. `grounded` gates the walk bob.
     void update(const VoxelEngine::Inventory& inventory, const Camera& camera, bool grounded,
                 double dt, double mouse_dx, double mouse_dy);
-    // The game's `is_breaking`: while a block is being mined and the swing clock reaches
-    // rest, the hand swings again (`viewmodel.cpp`'s tick_swing). The caller hands the
-    // mining state's `active` each frame.
+    // While a block is being mined and the swing clock reaches rest, the hand swings again
+    // (`tick_swing`). The caller hands the mining state's `active` each frame.
     void set_mining_active(bool active) { mining_active_ = active; }
     // A full punch (a hit, a throw) and the weaker place stroke.
     void punch();
     void place();
-    // `Viewmodel::on_item_swapped`: the next held-id change is a swap -- same item, other
-    // state -- so it lands with no equip and no swap blend (`instant_swap_slot_`).
+    // The next held-id change is a swap -- same item, other state -- so it lands with no
+    // equip and no swap blend.
     void note_instant_swap() { instant_swap_ = true; }
     // The light the hand is drawn with: the packed word of the cell the eye stands in,
-    // rgb block light and a sky light, both already the mesher's brightness curve -- the
-    // game's `item_light` (`ChunkManager::get_light_at`). Eased over `kLightEaseTime`, as
-    // the game's `push_world_lighting` eases it.
+    // rgb block light and a sky light, both already the mesher's brightness curve.
+    // Eased over `kLightEaseTime`.
     void set_eye_light(uint16_t word);
     // The world's finishing, so the hand takes the same one its ground does: saturation and
-    // contrast are 1 and the darkness colour 0 at their defaults, which is no change. The
-    // game's item model reads these off the same uniforms (`item_lighting.gdshaderinc`).
+    // contrast are 1 and the darkness colour 0 at their defaults, which is no change.
     void set_grade(float saturation, float contrast, float darkness = 0.0f);
-    // The hurt window's amount, 0..1: the hand shakes while it is up, which is the game's
-    // viewmodel HUD half. Zero is a steady hand.
+    // The hurt window's amount, 0..1: the hand shakes while it is up. Zero is a steady hand.
     void set_hurt(float amount);
     // A sheet item's draw progress, 0..1: the edit frame's answer to "is the draw button
     // held". The draw maps it onto the sheet's cells -- the bow's four frames are its
@@ -78,25 +74,23 @@ public:
     // block or an unposed item. Kept for the run's own line.
     [[nodiscard]] const char* held_pose() const { return pose_; }
 
-    // --- The pose adjuster (F12 in the game) ---
+    // --- The pose adjuster (F12) ---
     //
-    // The game's HUD tunes the arm, the block and each item's seat live (`viewmodel_hud.cpp`):
     // F12 toggles it, B cycles ARM -> BLOCK -> ITEM -> ITEM2 -> ITEM3, and R/F A/D W/S T/G
     // I/K/J/L/U/O move the mode's seven values. V1 keeps the same values live and prints the
     // readout; the keys belong to the frame loop, so `vk_hud_input.cpp` calls these three.
     void toggle_pose_adjuster();
     void cycle_pose_mode();
-    // `index` 0..6: rotation X/Y/Z, scale, then position X/Y/Z -- the game's own order.
+    // `index` 0..6: rotation X/Y/Z, scale, then position X/Y/Z -- the table's own order.
     void pose_adjust(int32_t index, double delta);
     [[nodiscard]] bool pose_adjuster_visible() const { return adjust_visible_; }
     [[nodiscard]] const char* pose_adjust_mode() const { return adjust_mode_; }
     // The mode's seven values as one line: the HUD's own readout.
     [[nodiscard]] std::string pose_adjust_text() const;
-    // The arm's colour: the game's arm wears the player's skin. The caller that reads a skin
+    // The arm's colour: the arm wears the player's skin. The caller that reads a skin
     // hands its tone here; the default is the tone the shader used to carry.
     void set_arm_tone(float r, float g, float b);
-    // The arm's sleeve: the player's own skin atlas, per pixel, the way the game's
-    // `viewmodel_arm.cpp` puts the skin texture on the arm's material. Builds the hand's own
+    // The arm's sleeve: the player's own skin atlas, per pixel. Builds the hand's own
     // copy of the image (binding 1), rewrites the arm's sleeve uv for this atlas, and from
     // then on the arm is drawn from it; a run that never calls it keeps the flat tone.
     void set_skin(const farlands::skin::Image& image);
@@ -121,14 +115,13 @@ private:
     // tone), w the draw mode -- 0 the arm's flat tone, 1 an item sprite (alpha-scissored),
     // 2 the arm's skin atlas, 3 a block's layers. The cell light, the camera basis and the
     // world uniforms are not here: the light rides the frame UBO (set 0 binding 2) and the
-    // uniforms the environment set (set 1), which is the game's own split.
+    // uniforms the environment set (set 1), which is the frame's own split.
     struct Push {
         float mvp[16];
         float flags[4];
     };
 
-    void step_swing(double dt);
-    // The equip clock: 0 at the swap, 1 at rest, the game's `dt / 0.25` ease (`viewmodel.cpp`).
+    // The equip clock: 0 at the swap, 1 at rest, the `dt / 0.25` ease.
     void step_equip(double dt);
     // The equip animation's start: the id being left, the art it wore, the clock at zero.
     void note_swap();
@@ -148,8 +141,8 @@ private:
     // Written once a draw, into the slot's own buffer -- the fence `begin_frame` waited
     // is what makes rewriting it safe.
     void write_frame_uniforms(uint32_t slot, const Camera& camera);
-    // The held item's seat: the game's ITEM table, whose Z term is what ITEM2 and ITEM3 lower
-    // by 90 and 40 degrees (`viewmodel.cpp:131-152`). V1 has no extruded sprite, so the Z tilt
+    // The held item's seat: the ITEM table, whose Z term is what ITEM2 and ITEM3 lower
+    // by 90 and 40 degrees. V1 has no extruded sprite, so the Z tilt
     // is the part of the seat it can carry -- and the part that tells the three apart.
     [[nodiscard]] double item_seat_z() const;
 
@@ -160,7 +153,7 @@ private:
     // when it builds the pipeline. Every other pass keeps its own; so does this one.
     VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
-    // The held thing's pipeline: the game's item shader depth-tests (a wall occludes the
+    // The held thing's pipeline: the item shader depth-tests (a wall occludes the
     // held block), while the arm's shader has depth testing off. Two pipelines off the one
     // layout; `pipeline_` stays the arm's.
     VkPipeline pipeline_held_ = VK_NULL_HANDLE;
@@ -213,14 +206,14 @@ private:
     bool held_is_item_ = false;
     bool prev_held_is_item_ = false;
     int32_t layers_[3] = {0, 0, 0};
-    // The game's `pose` field, read once and matched by name: an item that names ITEM2 rests
+    // The item's `pose` field, read once and matched by name: an item that names ITEM2 rests
     // differently, and a block is never posed.
     VoxelEngine::ItemPoseTable poses_;
     const char* pose_ = "";
     float hurt_ = 0.0f;
     bool hurt_reported_ = false;
-    // The light the eye's cell gives the hand, eased toward `eye_light_target_` at the
-    // game's `kLightEaseTime` (0.15 s) inside `update`. rgb the block light, a the sky.
+    // The light the eye's cell gives the hand, eased toward `eye_light_target_` at
+    // `kLightEaseTime` (0.15 s) inside `update`. rgb the block light, a the sky.
     float eye_light_[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     float eye_light_target_[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     bool eye_light_ready_ = false;
@@ -230,13 +223,13 @@ private:
     // The held block's own emission, 0..1: a torch raises the hand's light.
     float glow_ = 0.0f;
     bool swing_reported_ = false;
-    // `instant_swap_slot_`'s flag: the next id change is a swap and skips the equip.
+    // The next id change is a swap and skips the equip.
     bool instant_swap_ = false;
     // The held sheet item's draw progress, 0..1 (`set_item_draw`): which cell the hand
     // shows this frame.
     float item_draw_ = 0.0f;
 
-    // The game's own per-frame state: the swing clocks, the walk bob and the sway.
+    // The per-frame state: the swing clocks, the walk bob and the sway.
     double swing_ = 0.0;
     double swing_place_ = 0.0;
     double walk_dist_ = 0.0;
@@ -245,13 +238,13 @@ private:
     bool has_last_pos_ = false;
     double sway_[3] = {0.0, 0.0, 0.0};
     double bob_offset_[3] = {0.0, 0.0, 0.0};
-    // The walk bob's own rotation, in degrees as `step_walk_bob` reports it; the hand_bob
-    // node's rotation is sway + this * pi/180.
+    // The walk bob's own rotation, in degrees as `step_walk_bob` reports it; the hand's
+    // rotation is sway + this * pi/180.
     double bob_rot_[3] = {0.0, 0.0, 0.0};
-    // `is_breaking`'s answer for this frame: the swing restarts at rest while set.
+    // The mining answer for this frame: the swing restarts at rest while set.
     bool mining_active_ = false;
     // The pose the swing produced this frame: the arm's rotation and shoulder, the block's
-    // position and rotation. The rest values under them are the game's own, live so the
+    // position and rotation. The rest values under them are the defaults, live so the
     // adjuster can move them.
     double arm_rot_[3] = {10.0, -16.0, 0.0};
     double arm_pos_[3] = {1.41, -0.1, -1.59};
@@ -263,7 +256,7 @@ private:
     double block_rest_rot_[3] = {0.0, -7.0, 0.0};
     double block_rest_pos_[3] = {0.15, -0.36, 0.23};
     double block_scale_ = 0.83;
-    // The game's ITEM table: rot (0, -692, 422), pos (0, 0.09, 0.46), scale 1.17, peak rot
+    // The ITEM table: rot (0, -692, 422), pos (0, 0.09, 0.46), scale 1.17, peak rot
     // (-20, -660, 372), peak pos (-0.66, -0.03, -0.16). ITEM2 and ITEM3 lower the Z term of
     // both the rest and the peak by 90 and 40 degrees (`kItem2ZDelta`, `kItem3ZDelta`).
     double item_rest_pos_[3] = {0.0, 0.09, 0.46};
@@ -273,18 +266,18 @@ private:
     double item_peak_z_ = 372.0;
     double item_peak_pos_[3] = {-0.66, -0.03, -0.16};
     // The equip clock and the id it is leaving, so the swap draws the old art first and the
-    // hand dips the way the game's does.
+    // hand dips.
     double equip_ = 1.0;
     bool is_swapping_ = false;
     int32_t prev_held_id_ = 0;
     int32_t prev_layers_[3] = {0, 0, 0};
     // The pose name the outgoing id wore, so a swap's first half swings with ITS seat.
     const char* prev_pose_ = "";
-    // The hand's Y from the game's equip offset, in game units.
+    // The hand's Y from the equip dip, in the pose's units.
     double equip_offset_ = -0.25;
     bool adjust_visible_ = false;
     const char* adjust_mode_ = "ARM";
-    // The arm's tone, as the screen colours the shader decodes (the game's skin texture).
+    // The arm's tone, as the screen colours the shader decodes (the skin's own tone).
     float arm_tone_[3] = {0.85f, 0.65f, 0.5f};
     // The arm's skin: the hand's own copy of the player's atlas (`set_skin`), its sampler and
     // the descriptor set's second binding. `skin_ready_` is false until a skin has arrived, so

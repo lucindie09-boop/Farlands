@@ -5,19 +5,18 @@
 // The skin painter's rule, as arithmetic: the texels a tool touches, and the strokes an undo
 // step holds.
 //
-// The game's half is `godot_bindings/skin_preview*.cpp`, which walks the body's triangles for a
-// uv and paints the model's 64x64 atlas through `PlayerModel::paint_texel`. Three parts of that
-// are rule rather than engine, and they are here:
+// The painter walks the body's triangles for a uv and paints the model's 64x64 atlas texel by
+// texel. Three parts of that are rule rather than engine, and they are here:
 //  - DRAW paints the texel under the cursor, and a drag bridges its samples at half a texel so a
 //    fast stroke leaves no gap -- but a jump past `kBreakDistance` is a seam (the atlas packs a
 //    part an island), so it paints one texel and starts again;
 //  - FILL paints the whole face that was hit, which is one of the atlas rectangles;
 //  - BOX paints the rectangle between the press and the release, inclusive of both texels.
 //
-// The undo stack is the game's: one stroke is a list of the texels it changed and the colour each
-// had BEFORE the stroke. An undo walks the stroke backwards, so a texel painted twice ends at its
-// pre-stroke colour rather than at the stale "before" of the first entry. The game's stack grows
-// without a limit; V1 keeps `kHistoryDepth` strokes, which is the one difference.
+// The undo stack is a list of the texels a stroke changed and the colour each had BEFORE the
+// stroke. An undo walks the stroke backwards, so a texel painted twice ends at its
+// pre-stroke colour rather than at the stale "before" of the first entry. The stack keeps
+// `kHistoryDepth` strokes, the bound on a long session's edits.
 // -----------------------------------------------------------------------------
 
 #include "core/skin_pixels.hpp"
@@ -31,7 +30,7 @@
 
 namespace VoxelEngine::skin_paint {
 
-// The game's `SkinPreview::kTool*`, in the order the page's button cycles them.
+// The tool kinds, in the order the page's button cycles them.
 enum class Tool : std::uint8_t {
     kDraw = 0,
     kFill = 1,
@@ -40,12 +39,11 @@ enum class Tool : std::uint8_t {
 
 inline constexpr int32_t kToolCount = 3;
 // How many strokes an undo can walk back. One stroke is one press-to-release, so this is a long
-// session's worth of edits; the game's stack has no limit and the memory it holds is the reason
-// this one does.
+// session's worth of edits; the depth bounds the memory it holds.
 inline constexpr int32_t kHistoryDepth = 64;
 // A brush wider than this would swallow a part of the body, and no swatch needs it.
 inline constexpr int32_t kMaxRadius = 3;
-// The game's `SkinPreview::kUVBreakDistance` (2/64 of the atlas) as texels: a drag that moves
+// The island-break distance (2/64 of the atlas) as texels: a drag that moves
 // further than this between two samples crossed an island and must not be bridged.
 inline constexpr double kBreakDistance = 2.0;
 
@@ -104,7 +102,7 @@ struct History {
     return width > 0 ? index / width : 0;
 }
 
-// True when two samples are too far apart to be one stroke: the game's island break.
+// True when two samples are too far apart to be one stroke: the island break.
 [[nodiscard]] inline bool crosses_seam(int32_t x0, int32_t y0, int32_t x1, int32_t y1) {
     const double dx = static_cast<double>(x1 - x0);
     const double dy = static_cast<double>(y1 - y0);
@@ -124,7 +122,7 @@ inline void keep(int32_t x, int32_t y, int32_t width, int32_t height,
 
 }  // namespace detail
 
-// A disc of `radius` texels round (x, y). A radius of zero is the single texel the game's DRAW
+// A disc of `radius` texels round (x, y). A radius of zero is the single texel the draw
 // tool paints; the disc is round rather than square, so a wide brush reads as a brush.
 inline void brush_cells(int32_t x, int32_t y, int32_t radius, int32_t width, int32_t height,
                         std::vector<int32_t>& out) {
@@ -140,7 +138,7 @@ inline void brush_cells(int32_t x, int32_t y, int32_t radius, int32_t width, int
 }
 
 // The texels between two samples, sampled every half texel. A seam paints the new sample only,
-// the way the game's drag does.
+// so a fast stroke leaves no gap.
 inline void line_cells(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t radius,
                        int32_t width, int32_t height, std::vector<int32_t>& out) {
     if (crosses_seam(x0, y0, x1, y1)) {
@@ -160,7 +158,7 @@ inline void line_cells(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t r
     }
 }
 
-// The rectangle between two texels, both ends included: the game's box rule, where the texel the
+// The rectangle between two texels, both ends included: the box rule, where the texel the
 // drag started on is always part of the box.
 inline void box_cells(int32_t ax, int32_t ay, int32_t bx, int32_t by, int32_t width,
                       int32_t height, std::vector<int32_t>& out) {

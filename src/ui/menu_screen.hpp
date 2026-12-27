@@ -165,7 +165,7 @@ private:
 // The frame cap the loop should pace to. A menu draws no world, so the cap the world's
 // `fps_cap` row sets must not make the screens unusable: with a menu open the cap is
 // raised to a floor of 60, and a cap of zero stays uncapped. The game has no such floor
-// -- `Engine::set_max_fps` slows its menus with the world -- so this is V1's own rule.
+// -- the game paces its menus with the world -- so this is V1's own rule.
 inline constexpr int32_t kMenuMinFps = 60;
 [[nodiscard]] inline int32_t menu_frame_cap(bool open, int32_t fps_cap) {
     if (!open || fps_cap <= 0) return fps_cap;

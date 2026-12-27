@@ -11,8 +11,8 @@ namespace VoxelEngine {
 // ease is testable -- a body that snaps to full swing and one that eases into it look the
 // same in a still picture and differ in every frame that leads to it.
 //
-// Transcribed from `scripts/viewmodel.gd`'s model half, now
-// `src/godot_bindings/player_model_pose.cpp` (`animate_body` / `advance_native_pose`):
+// The game's own rule, from its viewmodel script's model half
+// (`animate_body` / `advance_native_pose`):
 //
 //   target = clamp(walk_speed / kFullSwingSpeed, 0, 1)
 //   swing += (target - swing) * (1 - pow(1 - kSwingEase, delta * kTickRate))
@@ -27,7 +27,7 @@ inline constexpr double kWalkTickRate = 20.0;
 inline constexpr double kWalkFullSwingSpeed = 5.0;
 inline constexpr double kWalkSwingEase = 0.4;
 // One full leg cycle, in seconds, at full swing. The game reads the run clip's length and
-// divides by this; V1 has no clips, so the shipped length is the cycle itself.
+// divides by this; the client has no clips, so the shipped length is the cycle itself.
 inline constexpr double kWalkCycleSeconds = 0.4716;
 // Below this the swing is zero: the ease never quite lands on its target.
 inline constexpr double kWalkSwingFloor = 0.002;
@@ -47,7 +47,8 @@ inline constexpr double kWalkSwingFloor = 0.002;
 }
 
 // How fast the walk cycle runs for a given blend: the game's `full_swing_rate` is the run
-// clip's length over one cycle, which is 1.0 for the shipped clip.
+// clip's length over one cycle, which is 1.0 for the shipped clip; the client's pose code
+// plays the same rate.
 [[nodiscard]] inline double walk_swing_rate(double swing) {
     return swing * (kWalkCycleSeconds / kWalkCycleSeconds);
 }

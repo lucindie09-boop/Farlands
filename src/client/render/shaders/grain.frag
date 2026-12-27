@@ -1,7 +1,7 @@
 #version 450
 // Film grain: one hash per cell of the screen, added grey to all three channels.
 //
-// Ported from assets/shaders/grain.gdshader. p[0] is (strength, size in pixels, animated, 0).
+// p[0] is (strength, size in pixels, animated, 0).
 // The cell is measured in screen pixels, so one screen pixel of grain is one screen pixel on
 // every monitor; an animated grain is re-rolled 24 times a second, not once a frame.
 

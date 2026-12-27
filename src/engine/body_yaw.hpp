@@ -3,13 +3,13 @@
 
 // The third-person body's yaw, as one rule both sides call.
 //
-// The game keeps it in `player_controller_input.cpp` and V1 used to keep an invented
+// The game keeps it in its player controller's input path and V1 used to keep an invented
 // exponential lag instead. The numbers are the game's: while the body is moving it eases
 // 0.3 of the remaining gap toward the travel direction per 20 Hz tick, it holds when the
 // body is still, and the look may lead it by at most 35 degrees.
 //
 // Engine-free: only `core/base_types.hpp`, so the test binary and the fuzz harnesses
-// link it without Godot. Angles are the engine's convention (yaw 0 looks down -Z and
+// link it without an engine. Angles are the game's convention (yaw 0 looks down -Z and
 // grows toward +X); V1's camera convention is the mirror of that, so its caller negates
 // both the angles it passes in and the answer it gets back (`src/client/player/vk_player_body.cpp`).
 //
@@ -22,8 +22,8 @@
 
 namespace VoxelEngine {
 
-// Per-tick share of the remaining gap, and the head's dead zone, from
-// `player_controller_internal.hpp` (`kBodyTurnPerTick`, `kBodyMaxYaw`).
+// Per-tick share of the remaining gap, and the head's dead zone, the game's own
+// (`kBodyTurnPerTick`, `kBodyMaxYaw`).
 inline constexpr float kBodyTurnPerTick = 0.3f;
 inline constexpr float kBodyMaxYaw = 35.0f * 3.14159265358979f / 180.0f;
 // The ease is written per 20 Hz tick; a frame's delta is scaled into those ticks so the

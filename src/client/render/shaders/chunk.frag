@@ -1,25 +1,24 @@
 #version 450
 
 // -----------------------------------------------------------------------------
-// V1's chunk fragment shader: the same stages as `assets/shaders/voxel_shader
-// .gdshader`, cut down to what V1 has.
+// V1's chunk fragment shader: the terrain's shading stages.
 //
-// Kept: the layer decode, the alpha cutout, the AO curve, the face-direction shade,
+// Drawn: the layer decode, the alpha cutout, the AO curve, the face-direction shade,
 // the sky-light tint (which is `mix(1, warmth, intensity) * intensity * colour`),
 // `max(block_light, sky_light)`, the AO tint, the darkness floor, and -- from
 // `--env` on -- the whole FOG chain: the four modes, the height fog below sea
 // level, the horizon term, the turbidity haze, the sun's forward scatter, the
 // aerial perspective, the desaturation and the colour grade.
 //
-// Kept from the Shaders menu: the Noisy Blocks grain (block_noise.glslinc).
+// Drawn as well: the Noisy Blocks grain (block_noise.glslinc).
 //
-// Kept as well: the moving entity lights (`entity_light` in environment.glslinc), which a
+// Drawn as well: the moving entity lights (`entity_light` in environment.glslinc), which a
 // torch in a body's offhand feeds.
 //
-// Kept as well: the held item's glow on the world (`held_item_glow`), which joins the block
-// and sky terms the way the game's `voxel_shader` lets a carried light in.
+// Drawn as well: the held item's glow on the world (`held_item_glow`), which joins the block
+// and sky terms the way a carried light joins them.
 //
-// Not kept: the world bend and the horizon curve, which move vertices and so live in the
+// Not here: world bend and the horizon curve, which move vertices and so live in the
 // vertex shaders (`environment.glslinc`'s `bend_world` and `horizon_world`).
 // -----------------------------------------------------------------------------
 
@@ -51,7 +50,7 @@ vec3 decode_normal(float encoded) {
     return vec3(0.0, 0.0, -1.0);
 }
 
-// Static directional darkening, the same numbers as the engine's shader: top 1.0,
+// Static directional darkening: top 1.0,
 // bottom 0.5, east/west 0.6, north/south 0.8.
 float face_shade(vec3 normal) {
     if (abs(normal.y) > 0.9) {
@@ -63,7 +62,7 @@ float face_shade(vec3 normal) {
 void main() {
     // The texture index, as the byte it was written as.
     float layer = v_material.r * 255.0;
-    // Textures off is the generator's magenta-and-black checker, the game's own fallback:
+    // Textures off is the generator's magenta-and-black checker, the fallback:
     // four cells across a tile, so the picture still shows where the block is.
     vec4 texel;
     if (env.effects.w < 0.5) {
@@ -75,7 +74,7 @@ void main() {
     }
 
     // Alpha cutout: what gives a plant's crossed planes their silhouette, and what
-    // keeps a glass frame's holes open. Same threshold as the engine's pass.
+    // keeps a glass frame's holes open. Same threshold the terrain's other passes use.
     if (texel.a < 0.5) discard;
 
     // Noisy Blocks, added before any light touches the texel, so the grain is lit with
@@ -84,7 +83,7 @@ void main() {
 
     vec3 world_normal = decode_normal(v_material.b);
 
-    // The AO curve, then the face shade, in the engine's order: applying the shade
+    // The AO curve, then the face shade, in the lighting order: applying the shade
     // first would double-process the corners.
     float raw_ao = v_material.g;
     float smooth_ao = pow(raw_ao, 1.35);
@@ -99,19 +98,19 @@ void main() {
     float ao_amount = clamp((1.0 - ao) * ao_strength, 0.0, 1.0);
     vec3 ao_tint = mix(ao_color, vec3(1.0), 1.0 - ao_amount);
 
-    // Block light is rgb, sky light is a. The sky term is the game's
+    // Block light is rgb, sky light is a. The sky term is
     // `mix(1, warmth, intensity) * intensity * colour`, which is 1 at full day --
     // so a fully lit face shows its own texel and nothing above it.
     vec3 block_light = v_light.rgb;
     float sky_brightness = v_light.a * env.sun_direction.w;
     vec3 sky_temp = mix(vec3(1.0), env.sky_warmth.rgb, env.sun_direction.w);
     vec3 sky_contribution = sky_temp * sky_brightness * env.sky_light_color.rgb;
-    // The moving lights join the block and sky terms the same way they do in the game: a
+    // The moving lights join the block and sky terms the same way: a
     // torch's pool is a light like any other, so the brightest of the three wins.
     vec3 combined_light = max(max(block_light, sky_contribution), entity_light(v_world));
     // The held item's own light: a torch in the player's hand lights the ground it is carried over.
     combined_light = max(combined_light, held_item_glow(v_world));
-    // And the glow that follows the player, the game's `player_light_*` push.
+    // And the glow that follows the player.
     combined_light = max(combined_light, player_light_glow(v_world));
 
     vec3 lit_color = texel.rgb * combined_light * ao_tint;
@@ -129,7 +128,7 @@ void main() {
     view_direction = fog_distance > 1.0e-4 ? view_direction / fog_distance : vec3(0.0, 0.0, 1.0);
 
     // The glow: the material stream's last byte is the emissive layer, sampled at the
-    // same uv as the block's own art. The game adds it whole, unlit and unfogged.
+    // same uv as the block's own art. It is added whole, unlit and unfogged.
     const float emissive_layer = v_material.a * 255.0;
     vec3 emissive = texture(u_emissive, vec3(v_uv, emissive_layer)).rgb;
 

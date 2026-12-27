@@ -18,8 +18,8 @@ Step step(const BehaviorProfile& profile, const MobAttributes& attributes,
     seen.health = fight.health;
     seen.max_health = attributes.health;
     seen.was_in_reach = fight.was_in_reach;
-    // The body's own reach numbers come from its entry, the way the Godot node hands its
-    // own attributes in: a caller states what it can see, not what the file already says.
+    // The body's own reach numbers come from its entry: a caller states what it can see,
+    // not what the file already says.
     seen.follow_range = attributes.follow_range;
 
     const BehaviorDecision decision = BehaviorPolicy::decide(profile, seen);
@@ -29,8 +29,8 @@ Step step(const BehaviorProfile& profile, const MobAttributes& attributes,
     out.flee = decision.flee;
     out.give_up = decision.give_up;
 
-    // The blow's clock runs every tick, the way `goblin_think.cpp` counts its
-    // `attack_ticks_` down whether or not the target is still inside reach: a body that
+    // The blow's clock runs every tick, the way the game counts its
+    // attack clock down whether or not the target is still inside reach: a body that
     // steps out and back does not get a free blow for it.
     if (fight.attack_ticks > 0) {
         --fight.attack_ticks;

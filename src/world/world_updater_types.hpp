@@ -97,13 +97,6 @@ struct GenerationStats {
     uint64_t chain_refused    = 0;
     uint64_t chain_skipped    = 0;  // already loaded or in flight when drained
     uint64_t chain_seeds      = 0;
-    // How many of the offered candidates were VERTICAL neighbours, and how
-    // many of those generated. The vertical arm exists for trees and
-    // overhangs, which cross chunk borders upward where the horizontal ring
-    // already covers the surface band; if `generated` does not follow
-    // `vertical_offered`, the arm is pure queue traffic and should go.
-    uint64_t chain_vertical_offered = 0;
-    uint64_t chain_vertical_generated = 0;
 
     // Urgent requests (a paste waiting on chunks). These bypass the sweep's
     // filters, so they are counted separately rather than as sweep work.

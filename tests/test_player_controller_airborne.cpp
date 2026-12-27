@@ -57,8 +57,8 @@ bool clears_gap(float mult, float lead) {
 } // namespace
 
 TEST_CASE("A mob's own pace clears a one-cell gap, with the jump timed at the lip") {
-    // The measurement behind `scripts/goblin.gd`'s hop (HOP_LEAD_TICKS / HOP_MIN_SPEED). A
-    // goblin wanders at 0.6 of the player's pace, and the arc has to be launched from the lip:
+    // The measurement behind the mob hop's lead window (mob_jump::kHopLeadTicks /
+    // kHopMinSpeed). A goblin wanders at 0.6 of the player's pace, and the arc has to be launched from the lip:
     // pressed two and a half ticks of travel out (`mob_jump::kHopLeadTicks`) it lands on the far
     // side, pressed three and a half ticks out the arc falls short and the body drops into the
     // gap. That is why the walker's window is in ticks of the body's own travel, not in blocks.

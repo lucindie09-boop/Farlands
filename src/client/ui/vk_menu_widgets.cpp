@@ -27,8 +27,7 @@ namespace fx = farlands::ui::inventory_effects;
 // nine cells read as one edge rather than nine boxes.
 constexpr UiColour kSliceFrame{255, 255, 255, 150};
 
-// The game's section-shadow numbers, in interface units (`kSectionShadowAlpha`,
-// `kUnitSectionShadowBlur`, `kUnitSectionShadowOffset`); the corner radius is the game's own 6.
+// The section-shadow numbers, in interface units; the corner radius is 6.
 constexpr float kPlateAlpha = 0.3375f;
 constexpr float kPlateBlur = 10.0f;
 constexpr float kPlateCorner = 6.0f;
@@ -37,13 +36,13 @@ constexpr float kPlateDrop = 2.0f;
 // shader's rounded box is then the grid's own corners, each carrying the alpha there. The plain
 // face is its own cell, and that cell's corners have to sit *inside* the corner radius -- a cell
 // whose corners are the section's own corners carries the corner's reduced alpha (0.285, not
-// 0.3375) across the whole face, which is a plate that reads weaker than the game's.
+// 0.3375) across the whole face, which is a plate that reads weaker than it should.
 constexpr int32_t kHaloSteps = 5;
 constexpr int32_t kCornerSteps = 2;
 
-// The game's `section_shadow.gdshader` at a pixel: the rounded box's distance -- negative inside,
+// The plate's alpha at a pixel: the rounded box's distance -- negative inside,
 // positive outside, the corner radius taken out of both half extents and added back outside the
-// length -- and the black the shader writes there. The box is the section dropped by its own 2
+// length -- and the black written there. The box is the section dropped by its own 2
 // units, so the halo hangs lower than it stands above.
 float plate_alpha_at(float px, float py, const farlands::ui::Rect& section, float blur,
                      float corner, float drop) {

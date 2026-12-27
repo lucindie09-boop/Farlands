@@ -5,15 +5,15 @@
 // The skin painter's texel grid, as arithmetic: which cell a uv falls in, which part of the
 // body that cell belongs to, and how strong a grid line is.
 //
-// The game's `assets/shaders/skin_uv_overlay.gdshader` draws a box around every skin pixel on
-// the maker's preview. The uv is multiplied by the cell count (64, one a texel of the 64x64
+// The skin painter's texel grid draws a box around every skin pixel on the maker's
+// preview. The uv is multiplied by the cell count (64, one a texel of the 64x64
 // atlas), the signed distance to the nearest texel edge is `abs(fract(uv - 0.5) - 0.5)`, and the
 // line's width comes from the screen-space derivative (`fwidth`) times a thickness in pixels, so
 // the grid stays about a pixel and a half thick however large the face is drawn.
 //
 // A CPU caller has no `fwidth`, so the width is a parameter here and a caller measures it from
-// its own scale. The port draws the grid as lines in the HUD (`src/client/makers/vk_skin_tools.cpp`);
-// V1 has no shader for it, because the maker's preview is the head's front face drawn flat.
+// its own scale. The grid is drawn as lines over the maker's preview
+// (`src/client/makers/vk_skin_tools.cpp`).
 //
 // The atlas layout is `core/skin_pixels.hpp`'s: the head's front at 8,8, the body's at 20,20,
 // an arm's at 44,20 and a leg's at 4,20, all in the 64-wide layout.

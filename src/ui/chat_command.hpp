@@ -2,14 +2,12 @@
 #define FARLANDS_UI_CHAT_COMMAND_HPP
 
 // -----------------------------------------------------------------------------
-// One submitted chat line, parsed into the command it names.
+// A submitted chat line, parsed into the command it names.
 //
-// The game's chat (`godot_bindings/chat_commands.cpp`) decides a command's words and its
-// refusals in one long chain inside a node. V1 has no node, and its chat box should not
-// grow a second copy of the argument rules, so the parse is a value here: a line in, a
-// `Command` out, and an `error` string when the line is a command but its arguments are
-// wrong. Every message is the game's own wording, because that is what a player learned
-// and what a probe greps for.
+// The parser decides a command's words and its refusals in one place: a line in,
+// a `Command` out, and an `error` string when the line is a command but its
+// arguments are wrong. Every message keeps the wording a player learned and what
+// a probe greps for.
 //
 // Nothing here performs a command. `/give` is still the inventory's, and the commands that
 // touch the body, the mobs, the world or the clock are the driver's, through the hooks
@@ -23,12 +21,12 @@ namespace farlands {
 namespace ui {
 namespace chat_command {
 
-// The largest single `/give` V1 will place: one stack, the inventory's own limit.
-// A count needs no cap of its own: the game accepts any positive one, and the inventory's own
+// The largest single `/give` this client will place: one stack, the inventory's own limit.
+// A count needs no cap of its own: any positive one is accepted, and the inventory's own
 // stacks are what fill up.
-// The game's `/summon` cap (`chat_internal.hpp`, `kSummonMax`).
+// The `/summon` cap.
 inline constexpr int32_t kSummonMax = 500;
-// The game's time-of-day names, in its own order (`chat_internal.hpp`, `kTimeOfDay`).
+// The time-of-day names, in their order.
 inline constexpr int32_t kTimeFormCount = 6;
 inline constexpr const char* kTimeForms[kTimeFormCount] = {"dawn",  "day",  "noon",
                                                           "dusk",  "night", "midnight"};
@@ -81,7 +79,7 @@ struct Command {
     // /up
     double rise = 1.0;
 
-    // /squish: the world bend's amount, 0..1. No argument is the game's own 0.4, and 0 is the
+    // /squish: the world bend's amount, 0..1. No argument is 0.4, and 0 is the
     // bend switched off.
     double squish = 0.4;
 

@@ -47,7 +47,6 @@ public:
     BlockID get_block(int32_t x, int32_t y, int32_t z) const;
     uint16_t get_light_packed(int32_t x, int32_t y, int32_t z) const;
     uint8_t get_sky_light(int32_t x, int32_t y, int32_t z) const;
-    bool is_occluder(int32_t x, int32_t y, int32_t z) const;
 
 private:
     // Resolve a diagonal/corner neighbor for multi-axis out-of-bounds access.

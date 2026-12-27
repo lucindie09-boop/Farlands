@@ -114,7 +114,7 @@ uint8_t shape_rule_faces_for(ShapeRule rule, const BlockType& self) noexcept {
                                         shape_face_bit(shape_step_right_of(step)));
         // Arms and sheets both read their claim off their own boxes, so the loader
         // derives it. A pane's is one direction per part, which is the whole reason
-        // it can be a single block id where the reference needs a per-axis pair.
+        // it can be a single block id where the game needs a per-axis pair.
         case ShapeRule::Pane:
         case ShapeRule::WallArm:
         case ShapeRule::WallBearing:
@@ -391,7 +391,7 @@ bool shape_rule_present(ShapeRule rule, const BlockType& self, const ShapeNeighb
     const BlockType& above_type = registry.get_block_fast(above);
     if (above_type.is_liquid()) return false;
     // ...and a wall above is inert, which is the one place this departs from the
-    // reference on purpose. There the post below comes up when the wall above stands
+    // game on purpose. There the post below comes up when the wall above stands
     // WITH a post of its own — a question about that cell's neighbours, which no rule
     // can ask from here without reading two cells out. Leaving it out is the quieter
     // half of the difference: a wall two high stays the uniform rail one high is,

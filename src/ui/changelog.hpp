@@ -5,8 +5,8 @@
 // `data/changelog.json`, as the title's update-log card needs it.
 //
 // The game reads this file into the patch card's body: a version and one line per
-// entry, newest first (`title_screen.cpp`, `log_entries_`). V1 draws the same card, so
-// it parses the same file through the engine-free JSON reader instead of Godot's.
+// entry, newest first. The client draws the same card, so
+// it parses the same file through the engine-free JSON reader.
 //
 // The reader is strict about the shape and generous about the content: a missing
 // version or an entry that is not a string is a malformed file (false), while the entry

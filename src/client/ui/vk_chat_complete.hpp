@@ -4,8 +4,7 @@
 // -----------------------------------------------------------------------------
 // The chat box's completion logic, godot-free, split out of `vk_chat.cpp` at the line cap:
 // the candidate pool, the parameter hint, the ghost text, and the word replacement a Tab
-// makes. The game's own is `src/godot_bindings/chat_complete.cpp`; this is its V1 twin,
-// and the box in `vk_chat.cpp` only calls it.
+// makes. `vk_chat.cpp` only calls it.
 // -----------------------------------------------------------------------------
 
 #include "core/block_table.hpp"
@@ -28,8 +27,8 @@ namespace vk1::detail {
 
 namespace chat_complete_detail {
 
-// One candidate replaced in the word under the caret, the way the game's `perform_tab_cycle`
-// writes it: the word's end is the next space, not the caret, so a caret mid-word does not
+// One candidate replaced in the word under the caret, the way the tab cycle writes it: the
+// word's end is the next space, not the caret, so a caret mid-word does not
 // cut the word the Tab is completing.
 inline std::string with_word(const std::string& text, const std::vector<std::string>& matches,
                              int32_t index) {
@@ -41,8 +40,8 @@ inline std::string with_word(const std::string& text, const std::vector<std::str
            text.substr(word_end);
 }
 
-// `/time set <when>`'s hint list: the six forms the game offers, then HH:MM which the parser
-// also accepts (`clock_minutes` in the game's `chat_commands.cpp`).
+// `/time set <when>`'s hint list: the six forms the parser offers (`kTimeForms`), then
+// HH:MM which the parser also accepts.
 inline std::string time_forms_hint() {
     namespace command = farlands::ui::chat_command;
     std::string forms = "<";
@@ -53,8 +52,7 @@ inline std::string time_forms_hint() {
     return forms + "|HH:MM>";
 }
 
-// The /give pool: the game's BlockTextures::get_block_names, which lists the blocks that
-// are not hidden and then the items.
+// The /give pool: the blocks that are not hidden, then the items.
 inline std::vector<std::string> give_pool() {
     std::vector<std::string> names;
     VoxelEngine::load_block_table();
@@ -87,7 +85,7 @@ inline std::vector<std::string> fill_tab_candidates(const std::string& prefix,
         for (const char* command : chat_detail::kCommands) commands.emplace_back(command);
         return farlands::chat::candidates(word, commands);
     }
-    // The game splits the prefix on spaces from its front, so the command is the first word
+    // The parser splits the prefix on spaces from its front, so the command is the first word
     // and the position is how many words precede the caret: `/time ` is one, `/time set ` is
     // two. A partial first word (`/ti`) names no command, so nothing is offered behind it.
     const std::vector<std::string> parts = farlands::chat::split_words(prefix);

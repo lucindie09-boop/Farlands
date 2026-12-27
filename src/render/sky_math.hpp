@@ -2,7 +2,7 @@
 
 // The sky's own arithmetic, without the engine: the two colour ramps the sky
 // shader, the fog and the water all read from, and the palette a fresh world
-// starts with. SkyController keeps the Environment, the ShaderMaterial and the
+// starts with. The client keeps the environment and the
 // uniforms; this is the part that can be pinned without a window, a frame or the
 // engine's own colour type.
 
@@ -19,9 +19,9 @@ inline constexpr farlands::Vec3 kDefaultNightHorizon{0.0f, 0.0f, 0.0f};
 inline constexpr farlands::Vec3 kDefaultDayZenith{0.06f, 0.20f, 0.85f};
 inline constexpr farlands::Vec3 kDefaultNightZenith{0.001f, 0.004f, 0.015f};
 
-// The engine's Vector3::lerp, per channel and in its own order
+// A per-channel lerp, in the order
 // (from + (to - from) * weight), so a colour this returns is bit-for-bit the one
-// the engine's lerp returned when the ramp lived in SkyController.
+// the game's lerp returned when the ramp lived in its sky controller.
 [[nodiscard]] inline farlands::Vec3 lerp_rgb(farlands::Vec3 from, farlands::Vec3 to,
                                              float weight) {
     return farlands::Vec3{from.x + (to.x - from.x) * weight,

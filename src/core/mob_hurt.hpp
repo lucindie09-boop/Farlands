@@ -15,7 +15,7 @@
 // not a `PlayerSim`: it is what the mock receiver in `--mob-demo` runs, and what a future mob body
 // would use. `PlayerSim`'s own window is untouched.
 //
-// Engine-free: this file includes `engine/player_damage.hpp` and nothing else that needs Godot.
+// Engine-free: this file includes `engine/player_damage.hpp` and nothing else that needs an engine.
 // -----------------------------------------------------------------------------
 
 #include <cstdint>

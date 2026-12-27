@@ -8,31 +8,31 @@
 // lifts the far field, and the **Horizon Curve**, which leaves every distance
 // where it is and sinks the far field the way a sphere's own surface falls away.
 // Both are culled the same way and for the same reason - a vertex shader runs
-// after the engine has decided what to draw, so the box a chunk is culled against
+// after the renderer has decided what to draw, so the box a chunk is culled against
 // describes where the chunk was - and both therefore need a second implementation
 // of their arithmetic, on the CPU, answering the one question culling has to ask.
 //
 // The bend's is below; the horizon's is at the bottom, and where the bend is a
 // pull and a lift the horizon is a single downward move, which makes its bound
 // the simpler of the two. `world_cull_aabb` at the very bottom is the box the
-// mesh manager hands to the RenderingServer, with both effects applied.
+// mesh manager hands to the render device, with both effects applied.
 //
 // World Bend's culling side.
 //
 // The bend moves the world's vertices in the vertex shader, and a vertex shader
-// runs *after* the engine has already decided which chunks to draw. An instance
-// is culled against its AABB — `GeometryInstance3D::custom_aabb`, or the mesh's
-// own — carried into world space by the instance's transform, and that box
+// runs *after* the renderer has already decided which chunks to draw. A drawable
+// is culled against its AABB — the device's own cull box —
+// carried into world space by the drawable's transform, and that box
 // describes where the chunk *was*: the box the mesher built, in the place the
 // chunk sits. So the bend pulls ground into view that the frustum has already
 // thrown away, and what a player sees past the frustum's own edge is a hole
 // where the far field should be. Straight down, where the whole point of the
 // effect is that the ground closes up around you, the hole is a ring.
 //
-// assets/shaders/world_bend.gdshaderinc is the authority on what the bend does; this is
-// the same arithmetic a second time, answering the one question culling has to
-// ask: how far can the bend move a point of a box this big, this far away? It
-// answers with a *bound*, not with the exact image of the box, and deliberately:
+// The bend's vertex-stage arithmetic is implemented a second time here, answering
+// the one question culling has to ask: how far can the bend move a point of a box
+// this big, this far away? It answers with a *bound*, not with the exact image of
+// the box, and deliberately:
 // a box grown by too much costs a few extra draws, and a box grown by too little
 // is a hole in the world.
 //
@@ -63,8 +63,8 @@
 
 namespace VoxelEngine {
 
-// The bend's four knobs, exactly the uniforms the two world materials carry and
-// shader_overlay.gd pushes. `enabled` is the registry's switch (`world_bend_on`);
+// The bend's four knobs, exactly the uniforms the two world materials carry.
+// `enabled` is the registry's switch (`world_bend_on`);
 // with it off nothing moves and there is nothing to compensate for.
 struct WorldBendParams {
     bool enabled = false;
@@ -119,7 +119,7 @@ inline float world_bend_margin(const farlands::Aabb& world_aabb, const farlands:
     return world_bend_pull(world_aabb, camera, params) + world_bend_lift(world_aabb, camera, params);
 }
 
-// The box to hand to the RenderingServer for culling: the mesh's own local-space
+// The box to hand to the render device for culling: the mesh's own local-space
 // box, grown by how far the bend can move it. `origin` is the instance's world
 // translation — the chunk's or the far region's corner, the same number the
 // instance transform is built from — and `slack` is the margin the caller wants
@@ -152,9 +152,8 @@ inline farlands::Aabb world_bend_cull_aabb(const farlands::Aabb& local_aabb, con
 // The Horizon Curve's culling side
 // ---------------------------------------------------------------------------
 //
-// assets/shaders/world_horizon.gdshaderinc is the authority on what the curve does and
-// this re-decides nothing; it is the same arithmetic a second time, for the same
-// reason the bend's is here. The curve sinks a chunk's vertices by up to a
+// The curve's arithmetic is implemented a second time here, for the same reason
+// the bend's is. The curve sinks a chunk's vertices by up to a
 // hundred-odd blocks, and a box that still says where the chunk was is a chunk
 // that gets culled with its own far field - the very ground the effect exists to
 // show.
@@ -218,7 +217,7 @@ inline farlands::Aabb world_horizon_cull_aabb(const farlands::Aabb& local_aabb, 
     return grown;
 }
 
-// The box to hand the RenderingServer with both of the world's effects on it, and
+// The box to hand the render device with both of the world's effects on it, and
 // the mesh's own box back when neither of them is on. The two are applied one
 // after the other rather than merged into a single margin, and that is exact
 // rather than merely tidy: the bend's box already contains everything the bend
@@ -270,7 +269,7 @@ inline farlands::Vec2 world_cull_growth(const farlands::Aabb& local_aabb, const 
 }
 
 // Whether a growth that has been worked out before is close enough to this one
-// that the box it produced does not have to be written to the RenderingServer
+// that the box it produced does not have to be written to the render device
 // again. A component that has never been touched is negative, which no real
 // growth is, so it is never close to one - the first box is always written.
 inline bool world_cull_growth_unchanged(const farlands::Vec2& was, const farlands::Vec2& now,

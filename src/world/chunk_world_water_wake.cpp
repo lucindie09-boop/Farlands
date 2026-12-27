@@ -9,7 +9,7 @@ namespace VoxelEngine {
 namespace {
 
 // Cached for the same reason the editor caches them: a name lookup walks the
-// registry through Godot's String, and this runs for every edit. An empty answer
+// registry through the string conversion, and this runs for every edit. An empty answer
 // (registry not loaded) is retried on the next call.
 BlockID generated_water_id() {
     static BlockID id = BlockIDs::AIR;

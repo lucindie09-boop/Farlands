@@ -58,8 +58,8 @@ void BlockRegistry::resolve_block_references(const JsonValue& blocks) noexcept {
         // "drops" is the one reference that may name an ITEM (the torch block drops
         // the torch item, so breaking a torch hands back the thing you can place),
         // and items load AFTER blocks. A name that is not a block yet is therefore
-        // not an error: it waits for resolve_pending_drops(), which the controller
-        // calls once items exist. "crush_result" is always a block and still errors
+        // not an error: it waits for resolve_pending_drops(), which a caller
+        // runs once items exist. "crush_result" is always a block and still errors
         // here.
         if (block_json::member(d, "drops") != nullptr) {
             const std::string target_name = block_json::text(d, "drops");

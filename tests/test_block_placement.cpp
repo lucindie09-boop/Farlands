@@ -1,8 +1,9 @@
 // The placement rules, pinned one family at a time.
 //
-// These are the numbers `godot_bindings/player_controller_place.cpp` used to compute inline, so
-// the test can build a family directly instead of a block table: the rule takes its family as
-// an argument, which is what makes the arithmetic checkable without a registry.
+// These are the numbers the placement rule produces for each family, extracted so
+// the test can build a family directly instead of a block table: the rule takes its
+// family as an argument (world/block_placement.hpp), which is what makes the
+// arithmetic checkable without a registry.
 
 #include "doctest.h"
 

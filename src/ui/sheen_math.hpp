@@ -5,18 +5,17 @@
 // The two soft marks a card and a settings section are made of: the sheen band that travels
 // across a face, and the drop shadow behind a block of rows.
 //
-// The game's halves are `assets/shaders/ui_sheen.gdshader` (a wide, warped, mottled band
-// sweeping along an axis at about 42 degrees) and `section_shadow.gdshader` (the inventory's
-// drop shadow, measured in the section's own pixels inside a scrolling rect). Both are
-// fragment shaders over a node's rect; V1 has no node tree, so the marks are quads pushed
-// into the overlay (`src/client/ui/vk_overlay_marks.cpp`) and this header is what decides where
-// they go and how strong they are.
+// The sheen band is a wide, warped, mottled band sweeping along an axis at about
+// 42 degrees; the drop shadow is the inventory's, measured in the section's own
+// pixels inside a scrolling rect. There is no node tree, so the marks are quads
+// pushed into the overlay (`src/client/ui/vk_overlay_marks.cpp`) and this header
+// is what decides where they go and how strong they are.
 //
-// What V1's version does not carry: the game's band is two octaves of value noise on its
-// edge and a third inside it, sampled per fragment. V1's band is one quad a frame with the
-// warp carried as an offset, so a band is a straight-edged sheet with a soft edge rather
-// than a mottled one -- the row says so, and at a card's size the difference is the shimmer
-// inside the band, not its shape.
+// What the band does not carry: two octaves of value noise on its edge and a
+// third inside it. The band is one quad a frame with the warp carried as an
+// offset, so a band is a straight-edged sheet with a soft edge rather than a
+// mottled one -- at a card's size the difference is the shimmer inside the band,
+// not its shape.
 // -----------------------------------------------------------------------------
 
 #include <cmath>
@@ -118,9 +117,9 @@ inline void band_colour(float weight, float rgb[3]) {
     }
 }
 
-// A section's place inside its scrolling node: the game's `panel_rect` in the node's pixels,
+// A section's place inside its scrolling panel: the game's `panel_rect` in the panel's pixels,
 // inset by the blur at every side and by the drop at the bottom. `rect` is (x, y, w, h) of
-// the section, `grown` is the node's own rect the same way.
+// the section, `grown` is the panel's own rect the same way.
 struct Rect {
     float x = 0.0f;
     float y = 0.0f;

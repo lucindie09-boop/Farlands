@@ -4,15 +4,16 @@
 // -----------------------------------------------------------------------------
 // The Shaders page as data: `data/shaders.json` read into the rows a settings page draws.
 //
-// The game's half is `SettingsMenu::build_shaders_page` and `build_shader_param_rows`
-// (`src/godot_bindings/settings_menu_pages_settings.cpp`): the page is grouped by the KIND of
+// The client's half is `src/client/ui/vk_menu_shaders.cpp` (and
+// `src/client/platform/vk_apply_shaders.cpp` for what the values drive): the page is grouped
+// by the KIND of
 // effect, one category a kind, in the registry's own order and under the registry's own name, and
 // a kind with nothing in it is not shown at all. A shader is one row with its on/off switch; its
 // parameters are the rows of the shader's own page, which the switch's row opens.
 //
-// V1 has no sub-page stack, so the parameters sit under the shader's own switch in the same
-// section. That is the one difference, and it is a layout difference: the rows, their keys, their
-// ranges, their steps and their defaults are the file's, unchanged.
+// The client keeps the game's split: the switches sit on the Shaders page and each shader's
+// parameters on a page of their own (`build_detail` here, walked by the menu). The rows, their
+// keys, their ranges, their steps and their defaults are the file's, unchanged.
 //
 // The keys are the file's own, which is what makes the page a settings page rather than a list:
 //   * a shader's switch is `enable_key` when the file names one (`world_bend_on`) and
@@ -20,8 +21,8 @@
 //   * a parameter's row is the parameter's `key` (`anime_flatten`), which is the uniform's name.
 // The section a row is stored under is `[shaders]`, the game's own.
 //
-// What V1 does not have: the import/export codec rows the game puts on this page, and the pulse
-// that dims a shader's own page while the shader is off. Both are the adapter's business, and
+// What the client does not have: the import/export codec rows the game puts on this page, and the
+// pulse that dims a shader's own page while the shader is off. Both are the adapter's business, and
 // neither is a row of the file.
 // -----------------------------------------------------------------------------
 
@@ -203,8 +204,7 @@ struct Page {
 
 // One row a shader -- its switch -- grouped by kind in the registry's order. A kind with no
 // shader is not a section, which is the game's own rule. The parameters are NOT here: the game
-// keeps them on the shader's own page, behind the settings button its row carries
-// (`build_shader_rows`, `build_shader_page`).
+// keeps them on the shader's own page, behind the settings button its row carries.
 inline void build(const Document& document, Page& out) {
     out = Page{};
     // The rows are counted first so the vector never reallocates: a section's `rows` pointer is
@@ -257,7 +257,7 @@ inline void build(const Document& document, Page& out) {
 
 // One shader's own page: one row per uniform in the file's order, and nothing else. In
 // particular no switch of its own -- that would be the same switch twice, one page apart -- and
-// no heading, which is the game's own empty section title (`build_shader_page`).
+// no heading, which is the game's own empty section title.
 inline void build_detail(const Entry& entry, Page& out) {
     out = Page{};
     out.rows.reserve(entry.params.size());
@@ -275,8 +275,8 @@ inline void build_detail(const Entry& entry, Page& out) {
             row.max_value = param.max_value;
             row.step = param.step;
             row.default_number = param.default_number;
-            // The file's unit, printed after the number as the game's `make_slider(..., suffix)`
-            // does (`settings_menu_widgets.cpp:110`): " px", " hz", " blocks". A bool's button
+            // The file's unit, printed after the number as the game's slider does:
+            // " px", " hz", " blocks". A bool's button
             // carries no unit, so only a slider takes one. The view points into `strings`.
             row.unit = out.keep(param.suffix);
         }
@@ -301,8 +301,8 @@ inline void build_detail(const Entry& entry, Page& out) {
 
 // --- the [shaders] block of the settings file ---------------------------------
 //
-// The game writes one `[shaders]` section: a key a line, `<id>_enabled` and `<id>_<uniform>`
-// (`settings_menu_save.cpp:90-112`), and the game restores it when the page is built. V1's
+// The game writes one `[shaders]` section: a key a line, `<id>_enabled` and `<id>_<uniform>`,
+// and the game restores it when the page is built. The client's
 // settings file is flat -- `section/key=value` -- but these rows have no table entry to own
 // them, so they keep the game's own shape in a block at the end of the file: a header line and
 // `key=value` lines. Two functions, so the writer and the reader cannot drift, and a test can

@@ -1,7 +1,7 @@
 // The three geometry-dropping branches -- all-air, buried, and an empty mesh --
 // share release_mesh_resources(). test_mesh_builder's last-block case pins the
 // state that opens the all-air branch, but the free itself needs a
-// RenderingServer there. This build has none, so the release takes injected
+// render device there. This build has none, so the release takes injected
 // callbacks and the test records what it was handed.
 //
 // Two callbacks, two handle types: since the render handle swap a chunk's mesh

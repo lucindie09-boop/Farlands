@@ -5,10 +5,9 @@
 // The cloud volume's geometry, without the engine: the greedy top and bottom and the
 // four side walls, as plain vertices and indices.
 //
-// This is `CloudLayerDetail::build_cloud_mesh`'s arithmetic from
-// `src/godot_bindings/cloud_layer_mesh.cpp`, moved somewhere a renderer with no
-// Godot in the link can call it. The game's version writes `godot::Vector3` and
-// `godot::Color`; the layout here is the same corners, the same greedy cover and the
+// This is the game's `build_cloud_mesh` arithmetic, kept somewhere a renderer with no
+// engine in the link can call it. The game's version wrote engine vector and colour types;
+// the layout here is the same corners, the same greedy cover and the
 // same wall rule (a cell edge that meets empty space, with the tile's outer edge
 // counting as empty so the volume closes), with the two colour channels the game's
 // shader reads as `wall` and `shade`.

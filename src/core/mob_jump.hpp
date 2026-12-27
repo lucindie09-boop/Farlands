@@ -2,15 +2,12 @@
 #define FARLANDS_MOB_JUMP_HPP
 
 // -----------------------------------------------------------------------------
-// When a walking body jumps: the game's own decisions, moved out of the goblin node so V1's body
-// can make them too.
+// When a walking body jumps: the game's own decisions, extracted so both bodies can make them.
 //
-// The rules live in `src/godot_bindings/goblin_move.cpp` (:255 hop when the next route cell is two
-// away, :447 the rising corner) and their numbers in `goblin_config.hpp` (kHopLeadTicks 2.5,
-// kHopMinSpeed 0.078, kRunupTicks 8, kHopRunupLimit 3, kCornerJumpLead 0.4, kCornerPress 0.6).
-// That file is a Godot node, so nothing engine-free could use the decision; the numbers moved here
-// unchanged, and the test asserts them against the node's own header, which is why the two cannot
-// drift.
+// The rules are the game's own -- a hop when the next route cell is two
+// away, the rising corner -- and their numbers are the ones below
+// (kHopLeadTicks 2.5, kHopMinSpeed 0.078, kRunupTicks 8, kHopRunupLimit 3,
+// kCornerJumpLead 0.4, kCornerPress 0.6). They live here unchanged, and the test pins them.
 //
 // The impulse is not here: a body's jump velocity is `PlayerSim`'s (JUMP_VELOCITY 0.42,
 // engine/player_controller.hpp:62), the same one the player jumps with.
@@ -21,7 +18,7 @@
 namespace VoxelEngine {
 namespace mob_jump {
 
-// The node's numbers, unchanged (asserted in tests/test_mob_jump.cpp against goblin_config.hpp).
+// The game's numbers, unchanged (pinned in tests/test_mob_loop_rules.cpp).
 inline constexpr double kHopLeadTicks = 2.5;
 inline constexpr double kHopMinSpeed = 0.078;
 inline constexpr int kRunupTicks = 8;

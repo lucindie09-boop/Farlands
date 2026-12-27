@@ -49,8 +49,9 @@ F3 normalized(F3 v) {
 
 // Every quad of a box mesh has to agree on both of these, per box:
 // - the cross product of its first three corners (the winding push_quad emits
-//   as triangle 0-1-2) points INTO the box, which is the side Godot's
-//   clockwise-front culling keeps visible. Mirroring one coordinate of an
+//   as triangle 0-1-2) points INTO the box, which is the side the renderer's
+//   clockwise-front culling keeps visible (vk_pipeline's VK_FRONT_FACE_CLOCKWISE).
+//   Mirroring one coordinate of an
 //   otherwise correct corner order reverses that cross, which is how the +X
 //   face of build_box_mesh ended up with a hole in it.
 // - the declared vertex normal faces OUT of the box, or the wall is lit as if
@@ -274,7 +275,8 @@ TEST_CASE("viewmodel sprite: 1x1 solid texel has front+back plus all four rims")
     const uint8_t rgba[4] = {255, 0, 0, 255};
     const MeshGeometry g = build_sprite_mesh(rgba, 1, 1);
     // A lone texel is surrounded by air, so it gets front + back + 4 rims
-    // (mirroring the GDScript: `is_solid` returns false out of bounds).
+    // (mirroring the mesh rule: out of bounds counts as air, so `is_solid`-style
+    // neighbour tests return false there).
     CHECK(vert_count(g) == 24);
     CHECK(index_count(g) == 36);
     CHECK(static_cast<int>(g.uvs.size() / 2) == 24);
@@ -292,9 +294,9 @@ TEST_CASE("viewmodel sprite: 1x1 solid texel has front+back plus all four rims")
     CHECK(g.uvs[9] == doctest::Approx(0.5f));
     CHECK(g.uvs[14] == doctest::Approx(0.5f));
     CHECK(g.uvs[15] == doctest::Approx(0.5f));
-    // The original GDScript used Vector3.BACK (0,0,+1, toward the viewer) on
-    // the front quad and Vector3.FORWARD (0,0,-1) on the back quad; the mesh is
-    // per-pixel lit, so these normals must stay outward-facing.
+    // The front quad's normal faces the viewer (+z) and the back quad's faces
+    // away (-z); the mesh is per-pixel lit, so these normals must stay
+    // outward-facing.
     CHECK(g.normals[0] == doctest::Approx(0.0f));
     CHECK(g.normals[2] == doctest::Approx(1.0f));
     CHECK(g.normals[4 * 3 + 2] == doctest::Approx(-1.0f));

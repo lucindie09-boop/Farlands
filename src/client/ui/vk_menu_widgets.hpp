@@ -6,12 +6,12 @@
 //
 // `src/client/ui/vk_widgets.*` draws the controls a row shares with every other screen (the
 // switch, the slider's track, a button). The two pieces here are the page's: the panel
-// behind it, which is the game's `effect_background.png` stretched by the nine-slice rule
-// of `ui/ui_art.hpp`, and the spin box the game uses for a whole number -- the value in a
+// behind it, which is `effect_background.png` stretched by the nine-slice rule
+// of `ui/ui_art.hpp`, and the spin box a whole number uses -- the value in a
 // framed box with a minus and a plus beside it.
 //
 // The panel's image comes from the gui atlas (`vk_ui_atlas.hpp`), so its frame is the same
-// thickness in atlas units it is in the game. A run with no image falls back to rectangles.
+// thickness in atlas units. A run with no image falls back to rectangles.
 // -----------------------------------------------------------------------------
 
 #include "src/client/ui/vk_ui.hpp"
@@ -23,16 +23,15 @@
 namespace vk1 {
 namespace detail {
 
-// The panel, as nine cells of the game's own image: the four corners and the four edges keep
+// The panel, as nine cells of the menu atlas image: the four corners and the four edges keep
 // their texels, the centre fills. `scale` multiplies the image's cap, so the frame keeps its
 // width in atlas units at every window size.
 void draw_slice_panel(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                       UiColour frame, UiColour fill);
 
-// The soft plate the game puts behind a section of rows (`section_shadow.gdshader`,
-// `build_section_shadows`): `section` and `clip` are pixel rects, `unit` the screen's
-// pixels-per-interface-unit. The settings menu draws one per category; a page with a single
-// button column -- the Tools page -- draws the same plate behind its grid.
+// The soft plate behind a section of rows: `section` and `clip` are pixel rects, `unit` the
+// screen's pixels-per-interface-unit. The settings menu draws one per category; a page with a
+// single button column -- the Tools page -- draws the same plate behind its grid.
 void draw_section_plate(UiRenderer& ui, const farlands::ui::Rect& section,
                         const farlands::ui::Rect& clip, float unit);
 
@@ -47,20 +46,20 @@ void draw_section_band(UiRenderer& ui, const farlands::ui::Rect& rect, float sca
 void draw_spin_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, const char* label,
                    const farlands::ui::Slider& slider, bool selected, bool hovered);
 
-// A section heading: its title, then the game's three icon buttons beside the text in its
-// order -- export, import, reset (`settings_menu_frame.cpp`) -- each 10 units with a 2-unit
+// A section heading: its title, then the three icon buttons beside the text in their
+// order -- export, import, reset -- each 10 units with a 2-unit
 // gap. They are live: V1 has the codec (`vk_menu_codes.cpp`), so none is dim. The rect and the
 // painter share one place per icon, so a click and the icon that shows it cannot drift.
 void draw_heading_icons(UiRenderer& ui, const farlands::ui::Rect& band, float scale,
                         std::string_view title);
 // The same heading without its icons: the label on the band's left edge, which is where the
-// game's heading label starts. A page whose headings carry no codec draws this one.
+// heading label starts. A page whose headings carry no codec draws this one.
 void draw_heading_label(UiRenderer& ui, const farlands::ui::Rect& band, float scale,
                         std::string_view title);
 // The same icon's rect, for the pointer's hit test, which has no renderer of its own: it
 // passes the title's width in pixels (`heading_title_width`) rather than measuring twice.
 // `which` is the id `Menu::press_share` already uses -- 0 reset, 1 export, 2 import -- and the
-// slot follows the game's left-to-right order (export, import, reset), so one id both hits and
+// slot follows the left-to-right order (export, import, reset), so one id both hits and
 // paints the right icon.
 [[nodiscard]] farlands::ui::Rect heading_icon_rect(const farlands::ui::Rect& band, float scale,
                                                    float title_w, int32_t which);

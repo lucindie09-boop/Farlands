@@ -17,8 +17,8 @@
 // own base is 16.8 degrees at one cycle a second, rescaled at load). Each track is a cosine, so a
 // limb's angle is a cosine of the phase, scaled by the amount.
 //
-// Godot-free: this is the arithmetic the player's body applies through an AnimationTree, and it is
-// here because a body in V1 has no AnimationTree -- only part names and their boxes.
+// Engine-free: this is the arithmetic the player's body applies through its pose pass, and it is
+// here because a body has no animation tree -- only part names and their boxes.
 // -----------------------------------------------------------------------------
 
 #include <cstddef>

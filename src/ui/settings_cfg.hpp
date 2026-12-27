@@ -2,16 +2,16 @@
 #define FARLANDS_UI_SETTINGS_CFG_HPP
 
 // -----------------------------------------------------------------------------
-// The game's `settings.cfg`, written and read by V1 (decision D6).
+// The game's `settings.cfg`, written and read by the client.
 //
-// The format is `ConfigFile`'s: a `[section]` line, then `key=value` lines, and
+// The format is the game's config format: a `[section]` line, then `key=value` lines, and
 // the section a row lives in is the one its address already names (two Sky rows
 // are under `[render]`, the rest under `[lighting]`). The value text is
 // `settings_codec.hpp`'s; this header owns the sections, the order and the
 // one-time import.
 //
-// Adoption is the point of D6: `settings.cfg` is the file the game reads, so a
-// player who ran the game and then V1 finds their rows where they left them.
+// Adoption is the point: `settings.cfg` is the file the client reads, so a
+// player who ran the game and then the client finds their rows where they left them.
 // The old `v1_settings.cfg` is read once -- when `settings.cfg` does not exist
 // yet -- and its rows are written into the new file, so an upgrade loses nothing.
 //
@@ -22,7 +22,7 @@
 //   * the write is atomic, through `Platform::atomic_write_text`.
 //
 // Header-only for the same reason as the codec: the test binary's source list is
-// fixed, and a `.cpp` here would compile into the extension only.
+// fixed, and a `.cpp` here would not reach the test binary.
 // -----------------------------------------------------------------------------
 
 #include <cstddef>
@@ -40,7 +40,7 @@ namespace farlands {
 namespace ui {
 namespace cfg_file {
 
-// The game's path: the file the SettingsMenu writes.
+// The game's path: the file the settings menu writes.
 inline constexpr const char* kSettingsCfgPath = "user://settings.cfg";
 // The file V1 wrote before D6. Read once, then left alone.
 inline constexpr const char* kLegacyPath = "user://v1_settings.cfg";

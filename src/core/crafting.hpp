@@ -46,9 +46,10 @@ public:
     // nothing matches. Shaped patterns also match mirrored placements.
     [[nodiscard]] const CraftingRecipe* match(const BlockID* grid, int32_t size) const;
 
-    // Parses a whole recipes.json document. `text` is the file's BYTES: the game
-    // reads them through FileAccess (an exported .pck has no filesystem path for
-    // data/*.json) and the tools and the test binary read the same file off disk.
+    // Parses a whole recipes.json document. `text` is the file's BYTES: the client
+    // reads them through the platform's file interface (a packaged build keeps
+    // the data inside its pack, where a plain file read cannot reach it) and the
+    // tools and the test binary read the same file off disk.
     // Missing/unparseable text returns false and leaves the current recipes
     // untouched; a document with no "recipes" key is an empty book and true.
     // Individual recipes naming an unknown block are skipped with a warning.

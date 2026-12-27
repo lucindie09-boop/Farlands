@@ -208,16 +208,8 @@ bool ChunkGenerator::generate_fast_path(ChunkData& chunk, int32_t chunk_x, int32
         return true;
     }
 
-    // Caves only form inside [bedrock_height+3, sea_level+10]
-    // (see ChunkGenerator::is_cave). A chunk overlapping that range is
-    // not automatically solid even when it sits below the surface.
-    const int32_t cave_min_y = params.bedrock_height + 3;
-    const int32_t cave_max_y = static_cast<int32_t>(params.sea_level) + 10;
-    const bool may_contain_caves =
-        world_y_end > cave_min_y && world_y_start < cave_max_y;
-
-    // Entirely below surface but above bedrock: all solid subsurface block.
-    if (!may_contain_caves && world_y_end < static_cast<int32_t>(height_range.min_h - margin)) {
+    // Entirely below the surface band: solid subsurface block throughout.
+    if (world_y_end < static_cast<int32_t>(height_range.min_h - margin)) {
         BlockID solid_block = get_chunk_subsurface_block(chunk_x, chunk_z);
         chunk.fill_blocks(solid_block);
         chunk.propagate_sky_light(nullptr); // first block is opaque → all light = 0

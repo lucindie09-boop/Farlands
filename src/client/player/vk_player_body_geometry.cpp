@@ -192,9 +192,8 @@ void add_box_faces(std::vector<BodyFace>& out, const Vec3& centre, const Vec3& h
         if (outward_x * to_eye_x + outward_y * to_eye_y + outward_z * to_eye_z <= 0.0f) {
             continue;
         }
-        // The game's face shade, a continuous function of the outward normal -- the same
-        // weights `item_lighting.gdshaderinc` gives a body whose normals turn with its pose,
-        // so a swung arm slides between the table's six values instead of stepping.
+        // The face shade, a continuous function of the outward normal, so a swung arm
+        // slides between the table's six values instead of stepping.
         const float outward_length =
             std::sqrt(outward_x * outward_x + outward_y * outward_y + outward_z * outward_z);
         const float shade =

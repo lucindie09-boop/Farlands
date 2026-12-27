@@ -3,7 +3,7 @@
 
 // One placement's decision, as plain values: which id lands in which cell.
 //
-// The rule used to live only in `godot_bindings/player_controller_place.cpp`, where a second
+// The rule used to live only in the old controller's place path, where a second
 // client could not call it: the slab merge, the stair's rotation from the face and the player's
 // position, and the wall's thickening into a solid block. Everything here is arithmetic on ids
 // and three floats, so V1 places the block the game would and there is one implementation to

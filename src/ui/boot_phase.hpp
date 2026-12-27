@@ -4,11 +4,12 @@
 // -----------------------------------------------------------------------------
 // The five phases the game reports while the world comes up behind the title.
 //
-// The engine's boot scene starts the world on a thread in five named phases
-// (`src/godot_bindings/boot_scene.cpp`): it reads the config, reads the save, generates
-// chunks, lights them and meshes the first ones. V1 does not need the thread -- the
-// streamer already fills the world while the title draws over it -- but it does need the
-// same five names, because the title has to say what it is waiting for rather than show
+// The client reports five phases while the world comes up behind the title:
+// it reads the config, reads the save, generates
+// chunks, lights them and meshes the first ones. The
+// streamer already fills the world while the title draws over it, but the
+// title still needs the
+// same five names, because it has to say what it is waiting for rather than show
 // a bare world.
 //
 // This header is the names and their order and nothing else: the driver decides when a

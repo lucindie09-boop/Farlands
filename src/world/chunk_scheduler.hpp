@@ -18,7 +18,7 @@ namespace VoxelEngine {
 
 // -------------------------------------------------------------------------
 // Chunk scheduler ??? manages async chunk generation and mesh completion queues.
-// This is a pure queue manager; the actual processing logic stays in ChunkManager.
+// This is a pure queue manager; the actual processing logic stays in the world's update loop.
 // -------------------------------------------------------------------------
 class ChunkScheduler {
 public:

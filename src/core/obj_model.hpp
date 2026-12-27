@@ -6,7 +6,7 @@
 //
 // The mobs are OBJ files exported by Blockbench (`assets/models/Goblin.obj`): a list of
 // vertices, then faces grouped by `o` into named parts -- `leg`, `torso`, `head`, and so on.
-// The game reads them through Godot's importer; V1 has no importer, and this is the part of one
+// The game reads them through its model loader; V1 has no importer, and this is the part of one
 // that a body standing in the world needs: positions, part names, triangles and bounds.
 //
 // What it reads of a face corner: the vertex index and, when the corner names one, the texture

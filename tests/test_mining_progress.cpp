@@ -1,12 +1,11 @@
-// The hold-to-break rule, and the table that proves it reproduces the game's numbers.
+// The hold-to-break rule, and the table that proves it against the shipped data.
 //
-// The table is the point. The rule used to live in
-// `src/godot_bindings/player_controller_interact.cpp` only, so nothing outside the
-// adapter could show that V1 breaks a block in the same time the game does. Here every
-// block in the game's own `data/block_definitions.json` is mined by every tool in
-// `data/items.json` and by a synthetic tool of every class at every tier 0..4, and the
+// The table is the point. The rule lives engine-free in core/mining_progress.hpp,
+// so the tick loop can be driven here directly: every block in
+// data/block_definitions.json is mined by every tool in
+// data/items.json and by a synthetic tool of every class at every tier 0..4, and the
 // tick loop must land within one tick of `hardness / speed` -- the closed form the
-// adapter's `delta * speed / hardness` accumulates to.
+// per-tick `delta * speed / hardness` accumulation converges to.
 //
 // The data is read with the engine-free reader, and the block values are built into
 // `BlockType` values here rather than registered: the shared test registry is loaded by
@@ -43,7 +42,7 @@ std::string text_or(const JsonValue& entry, const char* key, const char* fallbac
     return value->as_string();
 }
 
-// Every block in the game's own file, with the five fields the break rule reads.
+// Every block in data/block_definitions.json, with the five fields the break rule reads.
 struct BlockRow {
     std::string name;
     float hardness = 1.0f;
@@ -148,7 +147,7 @@ TEST_CASE("mining progress: progress accumulates at speed over hardness") {
 }
 
 TEST_CASE("mining progress: the ten stages are the game's mapping") {
-    // The game maps progress [0,1) onto ten crack pictures, stage 9 nearly broken.
+    // Progress [0,1) maps onto ten crack pictures, stage 9 nearly broken.
     CHECK(break_stage(0.0f) == 0);
     CHECK(break_stage(0.05f) == 0);
     CHECK(break_stage(0.1f) == 1);
@@ -233,7 +232,8 @@ TEST_CASE("mining progress: the break happens once and clears the state") {
     CHECK(breaks == 1);
     // Hardness 1.0 at bare hand is one second, and sixty additions of 1/60 in float fall a
     // rounding error short of 1.0 -- so the break lands on the sixty-first tick. The
-    // game's own loop has the same arithmetic and the same answer.
+    // accumulation is `delta * speed / hardness` per tick, and the float sum keeps
+    // that answer.
     CHECK(ticks == 61);
 }
 

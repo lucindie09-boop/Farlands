@@ -6,8 +6,8 @@
 //
 // The three cards are artwork with words drawn into it, not panels a layout grows:
 // `assets/textures/gui/Playercard.png` is 240x100, `Friendscard.png` 240x180 and
-// `Patchcard.png` 240x100, and the game draws each at one art pixel per UI unit
-// (`title_screen_layout.cpp`, `position_profile`/`position_friends`/`position_log`).
+// `Patchcard.png` 240x100, and the client draws each at one art pixel per UI unit
+// (`src/client/ui/vk_launcher_cards.cpp`).
 // This header is that placement without a window: the rail is right-aligned to the
 // margin, its top is the margin, and each card is dropped on its own when it would
 // reach the left column or run off the bottom -- the game's own rule ("dropped rather
@@ -27,7 +27,7 @@ namespace farlands {
 namespace ui {
 namespace launcher {
 
-// The art's own sizes, in GUI units (`title_screen_internal.hpp`): at 2x a 240-unit card is
+// The art's own sizes, in GUI units: at 2x a 240-unit card is
 // 480 px, drawn with the rest of the interface.
 inline constexpr float kCardWidth = 240.0f;
 inline constexpr float kProfileCardHeight = 100.0f;
@@ -36,14 +36,14 @@ inline constexpr float kLogCardHeight = 100.0f;
 // The closest the rail may come to the column: twenty-four units in the game, and the
 // card is dropped rather than moved when that air is not there.
 inline constexpr float kCardColumnAir = 24.0f;
-// The log card's floor is the window's own bottom less two units
-// (`position_log`: `top + kLogCardH * s > get_size().y - 2.0 * s`), NOT the margin --
+// The log card's floor is the window's own bottom less two units,
+// NOT the margin --
 // the footer is on the far left, so the card may run lower than the column does.
 inline constexpr float kLogBottomAir = 2.0f;
 
 // The patch card's own numbers, in card pixels: the version right-aligned on its guide,
 // the bullet and the text's left edge, the first line's baseline and the pitch. They are
-// the game's (`title_screen_internal.hpp`, the update-log block).
+// the game's, from its update-log block.
 inline constexpr float kLogVersionRight = 227.0f;
 inline constexpr float kLogBulletX = 12.0f;
 inline constexpr float kLogTextX = 18.0f;
@@ -51,7 +51,7 @@ inline constexpr float kLogFirstBaseline = 30.0f;
 inline constexpr float kLogLineH = 9.0f;
 inline constexpr float kLogEntryBottomAir = 8.0f;
 
-// The profile card's portrait and rows (`title_screen_internal.hpp`, the profile block):
+// The profile card's portrait and rows (the game's profile block):
 // the face is the skin's own 8x8 head at (12, 10), 26 units square; the three flat rows
 // are 15-unit bands centred on the art's icons, their labels starting at the guide's bar.
 inline constexpr float kProfileHeadX = 12.0f;
@@ -64,16 +64,15 @@ inline constexpr float kProfileRowTops[3] = {47.0f, 62.5f, 78.0f};
 inline constexpr float kProfileRowWidth =
     kCardWidth - kProfileRowInset - kProfileRowLabelInset;
 
-// The friends card's controls, in card units (`title_screen_internal.hpp` and
-// `position_friends`): the search field's box, the three tab segments, the Add Friend
+// The friends card's controls, in card units (the game's friends block): the search field's box, the three tab segments, the Add Friend
 // row, and the list block the empty text centres itself in.
 inline constexpr float kFriendsStatusRight = 219.0f;
 inline constexpr float kFriendsSearchX = 10.0f;
 inline constexpr float kFriendsSearchY = 26.0f;
 inline constexpr float kFriendsSearchW = 220.0f;
 inline constexpr float kFriendsSearchH = 14.0f;
-// The LineEdit itself is one unit taller than the art's box, so its baseline lands on
-// the guide's y 36 (`position_friends`).
+// The search field itself is one unit taller than the art's box, so its baseline lands on
+// the guide's y 36.
 inline constexpr float kFriendsSearchFieldH = 15.0f;
 inline constexpr float kFriendsSearchTextInset = 14.0f;
 inline constexpr float kFriendsSearchBaseline = 36.0f;
@@ -90,8 +89,7 @@ inline constexpr float kFriendsAddW = 72.0f;
 inline constexpr float kFriendsAddH = 15.0f;
 inline constexpr float kFriendsAddLabelX = 26.0f;
 
-// The words the cards carry, the game's own (`title_screen_internal.hpp` and
-// `title_screen.cpp`'s kProfileRows): the profile's name and state, the three row
+// The words the cards carry, the game's own: the profile's name and state, the three row
 // labels and the footer notes they answer with, the friends card's tabs, statuses and
 // empty lines, and the patch card's heading.
 inline constexpr const char* kProfileName = "VoxelSteve";
@@ -115,7 +113,7 @@ inline constexpr const char* kFriendsAddNote =
     "FRIENDS NEED MULTIPLAYER, WHICH IS NOT IN THIS BUILD";
 inline constexpr const char* kLogTitle = "WHAT'S NEW";
 
-// The font sizes, in units, the cards' text takes (`title_screen_internal.hpp`):
+// The font sizes, in units, the cards' text takes:
 // headings and the profile name at 9, bodies and row labels at 7.
 inline constexpr float kCardHeadingUnits = 9.0f;
 inline constexpr float kCardNameUnits = 9.0f;
@@ -133,7 +131,7 @@ struct CardLayout {
 };
 
 // The rail for a window, in GUI units: right-aligned to `margin` from the edge, its top on
-// the wordmark's line (`title_screen_layout.cpp`, `position_profile`), one scrim cell of air
+// the wordmark's line (the client draws it in `src/client/ui/vk_launcher_title.cpp`), one scrim cell of air
 // between two cards. Each card follows the game's own rule: the profile needs the column
 // air, the friends card needs the profile, and the log needs an anchor and the window's
 // two-unit floor -- dropped alone, never the whole rail.
@@ -167,7 +165,8 @@ struct CardLayout {
 
 // How many changelog lines the card's body holds: a baseline every `kLogLineH` from
 // `kLogFirstBaseline`, with `kLogEntryBottomAir` kept clear at the bottom. The game's own
-// clip is the same rule read off the baseline (`title_screen_draw.cpp`, `draw_log`).
+// clip is the same rule read off the baseline (the client's `draw_log` in
+// `src/client/ui/vk_launcher_cards.cpp`).
 [[nodiscard]] inline int32_t changelog_lines_that_fit(float card_height) {
     if (card_height <= kLogFirstBaseline + kLogEntryBottomAir) {
         return 0;
@@ -180,7 +179,7 @@ struct CardLayout {
 //
 // The cards are not only words: the profile card carries three flat row buttons, the
 // friends card a search field, three tab segments and an Add Friend row. They are real
-// Buttons in the game (`title_screen_rows.cpp`), so this header gives their rectangles
+// Buttons in the client (`src/client/ui/vk_launcher_cards_input.cpp`), so this header gives their rectangles
 // in the same card units the art is drawn in, and `compute_card_controls` turns a
 // `CardLayout` into the absolute rectangles a hit test and a draw can both use.
 

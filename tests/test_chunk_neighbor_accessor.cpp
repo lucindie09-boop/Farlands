@@ -159,32 +159,6 @@ TEST_CASE("ChunkNeighborAccessor light_packed from neighbor") {
     CHECK(unpack_r(packed) == 10);
 }
 
-TEST_CASE("ChunkNeighborAccessor is_occluder for solid block") {
-    BlockRegistry::get_instance().initialize_default_blocks();
-    ChunkData center;
-    center.set_block(5, 5, 5, BlockIDs::STONE);
-    ChunkNeighborAccessor acc;
-    acc.center = &center;
-    CHECK(acc.is_occluder(5, 5, 5));
-}
-
-TEST_CASE("ChunkNeighborAccessor is_occluder for air returns false") {
-    BlockRegistry::get_instance().initialize_default_blocks();
-    ChunkData center;
-    ChunkNeighborAccessor acc;
-    acc.center = &center;
-    CHECK_FALSE(acc.is_occluder(5, 5, 5));
-}
-
-TEST_CASE("ChunkNeighborAccessor is_occluder for transparent leaf") {
-    BlockRegistry::get_instance().initialize_default_blocks();
-    ChunkData center;
-    center.set_block(5, 5, 5, BlockIDs::LEAVES);
-    ChunkNeighborAccessor acc;
-    acc.center = &center;
-    CHECK(acc.is_occluder(5, 5, 5));
-}
-
 TEST_CASE("ChunkNeighborAccessor out-of-bounds y returns AIR with null neighbor") {
     BlockRegistry::get_instance().initialize_default_blocks();
     ChunkData center;

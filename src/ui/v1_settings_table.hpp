@@ -85,8 +85,7 @@ struct Store {
 
 // The makers' own rows: three keys of the game's `[gui]` section that belong to the Skin Maker
 // and the block maker rather than to a page of the table, so no page walk can reach them. The
-// game writes them with the rest of the table (`settings_menu_save.cpp:86-88`, `set_value("gui",
-// ...)`) and reads them back when a maker opens, so a file V1 writes has to carry them or the
+// game writes them with the rest of the table and reads them back when a maker opens, so a file V1 writes has to carry them or the
 // maker's dark mode and noise die with the run. The ranges are the game's sliders' own.
 inline constexpr Row kMakerRows[] = {
     {"skin_dark_mode", "Dark mode", RowKind::kToggle, 0.0, 1.0, 1.0, 0, 0, 0.0, false, Color{1, 1, 1, 1}},

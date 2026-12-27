@@ -64,8 +64,6 @@ TerrainParams base_params() {
     params.seed = 12345;
     params.sea_level = 200.0f;
     params.bedrock_height = 5;
-    params.cave_threshold = 0.4f;
-    params.cave_scale = 0.05f;
     params.subsurface_cover_depth = 4;
     params.climate_temp_scale = 0.000125f;
     params.climate_humidity_scale = 0.000125f;
@@ -359,12 +357,6 @@ TEST_CASE("terrain cache key is stable and covers every persisted input and data
     CHECK(key_for(changed) != expected);
     changed = base;
     changed.bedrock_height += 1;
-    CHECK(key_for(changed) != expected);
-    changed = base;
-    changed.cave_threshold += 0.01f;
-    CHECK(key_for(changed) != expected);
-    changed = base;
-    changed.cave_scale += 0.001f;
     CHECK(key_for(changed) != expected);
     changed = base;
     changed.subsurface_cover_depth += 1;

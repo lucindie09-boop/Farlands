@@ -314,14 +314,9 @@ GreedyVerticalStatsSnapshot greedy_v_stats_local{};
     const BlockRegistry* registry_ = nullptr;
 
     // -------------------------------------------------------------------------
-    // Static helpers (small, keep inline)
+    // Static helpers (small; defined in mesh_builder_helpers.cpp)
     // -------------------------------------------------------------------------
-    static bool is_side_face(FaceDirection direction) {
-        return direction == FaceDirection::Right ||
-               direction == FaceDirection::Left ||
-               direction == FaceDirection::Front ||
-               direction == FaceDirection::Back;
-    }
+    static bool is_side_face(FaceDirection direction);
 
     static void apply_special_block_offsets(float corners[4][3], BlockID block_id, FaceDirection dir);
 
@@ -329,54 +324,16 @@ GreedyVerticalStatsSnapshot greedy_v_stats_local{};
     // emitters. Liquids are: their surface has four independent corner heights
     // (see mesh_fluid.hpp), which neither a merged run nor a per-AABB face can
     // express. Every primitive emitter has to skip them, or they are drawn twice.
-    static bool is_fluid_drawn(BlockID id, const BlockRegistry& registry) noexcept {
-        return mesh_fluid::family_of(id, registry.get_block_fast(id)) != FluidKind::None;
-    }
+    static bool is_fluid_drawn(BlockID id, const BlockRegistry& registry) noexcept;
 
-    static int compute_face_rotation(int32_t x, int32_t y, int32_t z, FaceDirection dir) {
-        int32_t wx = x + static_cast<int32_t>(dir) * 7;
-        int32_t wz = z + y * 3;
-        return ((wx * 13 + wz * 17) & 3);
-    }
+    static int compute_face_rotation(int32_t x, int32_t y, int32_t z, FaceDirection dir);
 
-    static void apply_uv_rotation(float& u, float& v, int rotation) {
-        if (rotation == 0) return;
-        float uc = u - 0.5f;
-        float vc = v - 0.5f;
-        switch (rotation) {
-            case 1: u = 0.5f - vc; v = 0.5f + uc; break; //  90°
-            case 2: u = 0.5f - uc; v = 0.5f - vc; break; // 180°
-            case 3: u = 0.5f + vc; v = 0.5f - uc; break; // 270°
-            default: break;
-        }
-    }
+    static void apply_uv_rotation(float& u, float& v, int rotation);
 
-    static bool block_face_rotates(BlockID id, int tex_idx) noexcept {
-        switch (id) {
-            case BlockIDs::AIR:
-            case BlockIDs::SURFACE_WATER:
-            case BlockIDs::SURFACE_LAVA:
-            case BlockIDs::SURFACE_ACID:
-            case BlockIDs::WATER:
-            case BlockIDs::LEAVES:
-            case BlockIDs::LIGHT_BLOCK:
-            case BlockIDs::LIGHT_RED:
-            case BlockIDs::LIGHT_GREEN:
-            case BlockIDs::LIGHT_BLUE:
-                return false;
-            case BlockIDs::GRASS:
-                return tex_idx == 2 || tex_idx == 3;
-            default:
-                return true;
-        }
-    }
+    static bool block_face_rotates(BlockID id, int tex_idx) noexcept;
 
     static int get_face_rotation(BlockID block_id, int32_t x, int32_t y, int32_t z,
-                                  FaceDirection dir, int dir_index) {
-if (is_side_face(dir)) return 0;
-        if (!block_face_rotates(block_id, kDirToTexIdx[dir_index])) return 0;
-        return compute_face_rotation(x, y, z, dir);
-    }
+                                 FaceDirection dir, int dir_index);
 
     bool should_cull_against_neighbor(const ChunkData& chunk, BlockID current, BlockID neighbor,
 FaceDirection direction, int32_t x, int32_t y, int32_t z,

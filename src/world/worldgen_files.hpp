@@ -1,18 +1,15 @@
 #ifndef FARLANDS_WORLDGEN_FILES_HPP
 #define FARLANDS_WORLDGEN_FILES_HPP
 
-// The worldgen configuration a session generates from: the game's own three documents,
-// read off disk through the game's own loaders.
+// The worldgen configuration a session generates from: the three data documents,
+// read off disk through the platform (`res://` maps to the client's data dir).
 //
-// The game's controller does this in `load_world_configs`
-// (src/godot_bindings/voxel_engine_config_godot.cpp), reading `res://data/*.json` through
-// FileAccess because an exported .pck has no disk path for them. A standalone run has no
-// .pck, so the same bytes come from a plain read and go into the same parsers; nothing
-// here parses JSON itself.
+// A standalone run has no packed data file, so the bytes come from a plain read
+// and go into the same parsers; nothing here parses JSON itself.
 //
 // Why it matters: without `biomes.json` there is no ocean, so no column is ever below sea
 // level and the world has no surface water at all. A world generated without this file is
-// not the game's world, whatever the seed says.
+// a different world, whatever the seed says.
 
 #include "core/terrain_params.hpp"
 #include "worldgen/biome_config.hpp"
@@ -30,22 +27,22 @@ struct WorldGenConfig {
 };
 
 // Read the three documents. A missing or unparseable file leaves that piece at its
-// default, which is what the game's own loader does for biomes (the others keep whatever
+// default, which is what the biomes loader does (the others keep whatever
 // they had), and says so on stderr so a run cannot quietly generate the wrong world.
 [[nodiscard]] bool load_worldgen(WorldGenConfig& out);
 
-// `WorldUpdater::set_biome_size`, ported: biome_size plus the climate scales derived
-// from it (base / size). The game's Main.tscn ChunkManager sets 0.25; a world.meta
+// `set_biome_size`: biome_size plus the climate scales derived
+// from it (base / size). The client sets 0.25 at startup; a world.meta
 // load then re-applies the saved value through the same path, so the scales stored
 // in the file are never read back -- they are always derived.
 void set_biome_size(TerrainParams& terrain, float size);
 
-// A generator configured the way the game configures its own. Returned by value so a caller
+// A generator configured from the same documents. Returned by value so a caller
 // needs one line rather than a load and three setters.
 [[nodiscard]] ChunkGenerator make_generator();
 
-// The nearest column whose biome is `name`, within `max_radius_blocks`, from the game's own
-// search: 16-block rings with an early exit and a bounded probe budget, which skips the patch
+// The nearest column whose biome is `name`, within `max_radius_blocks`, from the
+// biome search: 16-block rings with an early exit and a bounded probe budget, which skips the patch
 // underfoot (standing in the biome you ask for answers a column beyond it). The radius a run
 // asks for is `biome_search::kRadiusBlocks`, the reach that budget covers in full.
 struct BiomeAnswer {

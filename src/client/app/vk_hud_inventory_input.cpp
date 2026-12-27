@@ -1,5 +1,5 @@
-// The inventory screen's pointer: the slot under the cursor, the four click gestures the game
-// has (`inventory_input.cpp`) and the wheel. Split from `vk_hud_input.cpp` at the 500-line cap,
+// The inventory screen's pointer: the slot under the cursor, the click gestures and the
+// wheel. Split from `vk_hud_input.cpp` at the 500-line cap,
 // along the responsibility -- that file owns the keys and the screens, this one owns what a
 // press and a notch do to the pack while it is open.
 
@@ -43,7 +43,7 @@ void HudScreens::inventory_pointer(Window* window, VoxelEngine::Inventory& inven
     // after the table closes does not read as a fresh edge.
     if (table_open_) {
         // The table is a screen of its own: its 36 slots, nine cells, output, wheel, drag and
-        // double-click are `vk_hud_crafting_input.cpp`'s port of the game's `_gui_input`.
+        // double-click are `vk_hud_crafting_input.cpp`'s own rules.
         table_pointer(window, inventory, held_block, px, py, wheel_notches);
         hud_->pointer_.hover_slot = -1;
         return;
@@ -62,14 +62,13 @@ void HudScreens::inventory_pointer(Window* window, VoxelEngine::Inventory& inven
     hud_->pointer_.y = py;
     hud_->pointer_.known = true;
 
-    // The drop key is NOT this screen's: the game's bar returns early while the inventory is
-    // open, so Q does nothing here. V1 used to drop from the hovered slot, which the game never
-    // offers, and the drop is the bar's own when the screen is closed.
+    // The drop key is NOT this screen's: the hotbar returns early while the inventory is
+    // open, so Q does nothing here; the drop is the bar's own when the screen is closed.
 
-    // A click on the press edge: the crafting cells take the game's click rules, the
+    // A click on the press edge: the crafting cells take the shared click rules, the
     // output takes one result, and the 36 slots move their stacks the same way. Shift turns
-    // the left press into a transfer instead, and it has the highest priority: the game's
-    // `handle_drag_action` reads the modifier before any hold-based action.
+    // the left press into a transfer instead, and it has the highest priority: the
+    // modifier is read before any hold-based action.
     const bool select = window->mouse_down(MouseButton::kLeft);
     const bool right = window->mouse_down(MouseButton::kRight);
     const bool left_edge = select && !hud_->pointer_.select_down;
@@ -80,7 +79,7 @@ void HudScreens::inventory_pointer(Window* window, VoxelEngine::Inventory& inven
     const bool over_craft = craft_cell >= 0 &&
                             craft_cell < farlands::ui::inventory_layout::kCraftCells;
     // The wheel, before any press: a notch pushes one item out of the hovered slot and the
-    // other way pulls one of the same block in (`inventory_input.cpp:93-100`). Over a grid cell
+    // other way pulls one of the same block in. Over a grid cell
     // it moves one item between the hand and the cell.
     const int32_t notches = static_cast<int32_t>(wheel_notches);
     for (int32_t i = 0; i < (notches < 0 ? -notches : notches); ++i) {
@@ -91,7 +90,7 @@ void HudScreens::inventory_pointer(Window* window, VoxelEngine::Inventory& inven
         }
     }
     // A double-click gathers: the second left press on the same slot inside 0.35 s, with a stack
-    // in the hand, sweeps every matching stack in (`collect_all_matching`). V1 had no path for
+    // in the hand, sweeps every matching stack in. V1 had no path for
     // it, so a held stack was refilled one click at a time.
     bool gathered = false;
     if (left_edge && !shift && hud_->pointer_.hover_slot >= 0 &&
@@ -117,8 +116,7 @@ void HudScreens::inventory_pointer(Window* window, VoxelEngine::Inventory& inven
             }
         } else if (craft_cell == farlands::ui::inventory_layout::kCraftOutput) {
             if (!is_right) {
-                // Shift on the output crafts as many results as the grid allows, which is
-                // the game's `take_craft_output(craft_all)`.
+                // Shift on the output crafts as many results as the grid allows.
                 if (shift) {
                     shift_craft_all();
                 } else {
@@ -126,8 +124,8 @@ void HudScreens::inventory_pointer(Window* window, VoxelEngine::Inventory& inven
                 }
             }
         } else if (hud_->pointer_.hover_slot >= 0) {
-            // The game's `left_click_slot` selects the bar slot before any shift check, so a
-            // left press on a hotbar slot picks it even when the press is a transfer.
+            // The slot select comes before the shift check, so a left press on a hotbar
+            // slot picks it even when the press is a transfer.
             if (left_edge && !is_right &&
                 hud_->pointer_.hover_slot < VoxelEngine::Inventory::HOTBAR_SIZE) {
                 inventory.select_slot(hud_->pointer_.hover_slot);
@@ -144,8 +142,8 @@ void HudScreens::inventory_pointer(Window* window, VoxelEngine::Inventory& inven
         // target this press has already moved.
         drag_.moves = 0;
         drag_.shift = left_edge && shift;
-        // The button the press used is the button the drag runs with, which is the game's own
-        // `drag_.button`: a right press places one item in each slot it enters, a left press
+        // The button the press used is the button the drag runs with:
+        // a right press places one item in each slot it enters, a left press
         // sweeps matching stacks into the hand.
         drag_.button = right_edge ? 2 : left_edge ? 1 : 0;
         drag_.last_slot = drag_.button == 0 ? -1
@@ -154,15 +152,15 @@ void HudScreens::inventory_pointer(Window* window, VoxelEngine::Inventory& inven
                                                         : -1;
     }
     // The drag's own branch, while the button it was pressed with is still held: each new slot
-    // the pointer enters re-runs that button's action (`handle_drag_action`). Shift keeps its
-    // priority, and both branches need a held stack, as the game's do.
+    // the pointer enters re-runs that button's action. Shift keeps its
+    // priority, and both branches need a held stack.
     if (drag_.button != 0) {
         const int32_t target = over_craft      ? kDragCraftBase + craft_cell
                              : hud_->pointer_.hover_slot >= 0 ? hud_->pointer_.hover_slot
                                                             : -1;
         const bool still_down = drag_.button == 2 ? right : select;
         // The last target is tracked even when it is none, so leaving a slot and coming
-        // back re-fires it -- the game's `drag_.last_slot` resets on -1 the same way.
+        // back re-fires it -- the target resets on -1 the same way.
         if (still_down && target != drag_.last_slot) {
             drag_.last_slot = target;
             bool moved = false;
@@ -187,7 +185,7 @@ void HudScreens::inventory_pointer(Window* window, VoxelEngine::Inventory& inven
             if (moved) ++drag_.moves;
         }
         if (!select && !right) {
-            // The release ends the gesture wherever it lands, as the game's does.
+            // The release ends the gesture wherever it lands.
             if (drag_.moves > 0) {
                 std::printf("[v1] %s-drag: %d slot(s)\n", drag_.button == 2 ? "right" : "left",
                             drag_.moves);

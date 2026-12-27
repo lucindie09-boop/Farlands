@@ -14,7 +14,7 @@
 // `tools/bake_player_animations.py`; the run in them is already at vanilla's full swing and its
 // loop is already closed, and the idle is already a delta from the rest pose.
 //
-// No engine types: a body, a test or a tool can read the same rule without Godot.
+// No engine types: a body, a test or a tool can read the same rule without an engine.
 // -----------------------------------------------------------------------------
 
 #include "render/player_animations.hpp"

@@ -10,9 +10,9 @@
 // ordinary chunk vertex, and the only thing the fragment stage needs beyond it
 // is the world position for the fog.
 //
-// The ripple the game's water shader has is in the FRAGMENT stage here, not on the
-// vertices: that shader's `world_bend_sway` only moves a vertex when World Bend is on,
-// and that effect is off in the game's defaults (see voxel_shader_water.gdshader).
+// The ripple is in the FRAGMENT stage here, not on the
+// vertices: a vertex sway only matters when World Bend is on,
+// and that effect is off by default.
 
 layout(location = 0) out vec4 v_light;
 layout(location = 1) out vec4 v_material;
@@ -30,9 +30,9 @@ void main() {
     v_material = in_material;
     v_uv = in_uv;
     v_world = in_position + origin;
-    // The same bend as the ground, at the same sway: the game's `world_bend_sway` uniform is
-    // declared and never set, so it is 0 (`voxel_shader_water.gdshader`), and the terrain's own
-    // vertex passes 0 too. A water-only sway would open the shoreline the two meshes share.
+    // The same bend as the ground, at the same sway: the sway is 0
+    // and the terrain's vertex passes 0 too. A water-only sway would open the shoreline the
+    // two meshes share.
     const vec3 world = in_position + origin;
     const vec3 bent = horizon_world(bend_world(world, 0.0, env.effects.z));
     gl_Position = env.view_projection * vec4(bent, 1.0);

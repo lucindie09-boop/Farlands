@@ -3,11 +3,11 @@
 
 // The departure effect: HUD art that leaves WHOLE.
 //
-// Transcribed from `godot_bindings/ui_icon_throw.cpp`, which replaced
-// `scripts/ui_icon_throw.gd`. A dropped item is in transit, not destroyed, so what leaves the
+// The game's own rule, which the client's `src/client/app/vk_hud_icon_throw.cpp` feeds.
+// A dropped item is in transit, not destroyed, so what leaves the
 // slot is one piece -- the art the slot was drawing -- and it tumbles as it goes. This header
-// is the arithmetic with no engine type in it: the two renderers give it their own clock and
-// draw the pieces their own way.
+// is the arithmetic with no engine type in it: the client gives it its own clock and
+// draws the pieces its own way.
 //
 // The constants are the game's, written for a 16-unit icon and multiplied by the caller's
 // scale, so the throw is as strong in pixels as the icon is big. Gravity, lift and push are

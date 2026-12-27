@@ -5,8 +5,8 @@
 // turns about, its size, its inertia, the radius its broad phase uses, and the points
 // its contacts turn it by.
 //
-// This rule used to live only in `src/godot_bindings/dropped_items_body.cpp`, written
-// on Godot's `Array` of `Dictionary` boxes, so a second renderer could not ask it and
+// This rule used to live only in the old binding, written
+// on the old engine's `Array` of `Dictionary` boxes, so a second renderer could not ask it and
 // would have had to write a copy -- the very thing this tree keeps out. The maths is
 // the same maths, moved to core types: which boxes a block has stays with the caller
 // (the game asks its shape registry, an item asks its mesh's bounds), and everything
@@ -43,11 +43,11 @@ inline constexpr int32_t kSurfacePoints = 3;
 inline constexpr float kItemThickness = 0.01f;
 // A body is stepped in slices this long at most, so a fast throw cannot pass through a
 // block between two frames. The game's drop node and V1 both slice by it, so a body falls
-// the same way in either renderer.
+// the same way in the client.
 inline constexpr float kMaxSubstep = 1.0f / 120.0f;
 // The least HALF extent the shape table is handed, per axis. A sprite's box is a plane
 // and its half extents are zero, which a contact cannot be pushed out of; the game's own
-// row floors them at this, so the solver reads the same box from either renderer.
+// row floors them at this, so the solver reads the same box from the client.
 inline constexpr float kMinHalfExtent = 0.01f;
 
 // The pile is taken when the player's feet are within this much of it, and not before the
@@ -58,7 +58,7 @@ inline constexpr float kPickupDelay = 0.6f;
 // Whether a pile at `at`, `age` seconds old, may be taken by a body whose feet are at
 // `feet`: close enough sideways to be underfoot, and close enough vertically that a pile on
 // a ledge above is not collected from the floor. The game's drop node and V1 both ask this,
-// so a pile is reached from the same distance in either renderer.
+// so a pile is reached from the same distance in the client.
 [[nodiscard]] bool within_pickup(const farlands::Vec3& at, double age, const farlands::Vec3& feet);
 
 // The body a shape becomes once `build` has run.

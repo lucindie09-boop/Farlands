@@ -7,7 +7,7 @@
 // poses, no skin pass, no overlay. It reads the game's own `data/mobs.json`,
 // `data/behaviors.json` and `data/loot_tables.json`, steps `core/mob_loop`'s 20 Hz
 // decisions, and answers where every body is and what it is doing. `MobDraw`
-// (`vk_mob_draw.hpp`) is the other half: it reads these bodies to pose and shade
+// (`src/client/mobs/vk_mob_draw.hpp`) is the other half: it reads these bodies to pose and shade
 // the parts, and owns every model, mesh and skin.
 // -----------------------------------------------------------------------------
 
@@ -79,7 +79,7 @@ public:
                        double reach, float half_hearts,
                        const farlands::Vec3& extra = farlands::Vec3{});
 
-    // The crowd's pass, once a frame (`vk_mobs_crowd.cpp`): every body's distance to the player in
+    // The crowd's pass, once a frame (`mob_sim_crowd.cpp`): every body's distance to the player in
     // one walk, the sleep policy over the whole crowd with its wake budget, the push solve against
     // every other body and the torches it carries. Called after the 20 Hz decisions and before
     // the sim, so a body parked this frame does not move.
@@ -97,12 +97,12 @@ public:
     [[nodiscard]] int32_t routes_drained() const { return route_drained_; }
     [[nodiscard]] float nearest_distance(const farlands::Vec3& eye) const;
 
-    // A body put down by the spawn rule (vk_mob_spawn.cpp) rather than by the player's side: the
+    // A body put down by the spawn rule (mob_spawn.cpp) rather than by the player's side: the
     // same numbers and the same data as the first one, placed at `feet` with no scan. False with
     // a printed reason when the file has no such mob. The model is the draw side's: a body whose
     // .obj is missing still spawns, and `MobDraw` says so when it goes to pose it.
     bool spawn_at(const std::string& name, const farlands::Vec3& feet);
-    // `count` bodies in the game's `GoblinSpawn::spawn_many` ring pattern around `origin` (the
+    // `count` bodies in the game's summon ring pattern around `origin` (the
     // player's feet): one block apart outward from ring 1, each on its own column's ground,
     // skipping the player's column and any column a body already stands on. `map` null finds no
     // ground, so nothing is placed. Answers how many landed.
@@ -158,42 +158,42 @@ private:
     void step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye,
                    const farlands::Vec3& wish, MobTarget* player, ItemDrops& drops);
     // The body's turn and the head's look, one 20 Hz step's worth, run from `drive`'s tick loop
-    // (`src/client/mobs/vk_mobs_head.*`). The body turns toward what it is walking at; the head turns the
+    // (`src/engine/mobs/mob_head.*`). The body turns toward what it is walking at; the head turns the
     // rest of the way toward the eye it is looking at, inside the game's own limits.
     void update_look(MobBody& body, const farlands::Vec3& eye, bool look_at_player);
-    // The drawn-frame ease (`goblin_frame.cpp`'s `turn` plus the head's own): the facing and
+    // The drawn-frame ease (the game's own turn rule plus the head's): the facing and
     // the head chase their targets by this frame's share of a tick. `drive` runs it for every
     // body that is not dead -- a parked one included, until its turn settles, which is the
-    // game's `_process` running on until `render_frames(false)`.
+    // game's frame loop running on until the turn settles.
     void ease_turned(MobBody& body, double delta);
-    // The spawn rule, once per 20 Hz tick (`src/client/mobs/mob_sim_spawn.cpp`): asks the rule in
+    // The spawn rule, once per 20 Hz tick (`mob_sim_spawn.cpp`): asks the rule in
     // `core/mob_spawn_rule.hpp`, finds the ground, and puts a body there through `spawn_at`.
     void spawn_if_due(const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye, double delta,
                       bool world_settled, MobTarget* player);
     // The entry's own offhand dice (`core/mob_equipment`), rolled once at spawn.
     void roll_kit(MobBody& body);
-    // The loot run's one step (`src/client/mobs/mob_fight.cpp`): walk, take one, look, decide.
+    // The loot run's one step (`src/engine/mobs/mob_loot_run.cpp`): walk, take one, look, decide.
     void take_loot(MobBody& body, ItemDrops& drops, const VoxelEngine::ChunkMap* map);
-    // The errand itself (`src/client/mobs/mob_loot_run.cpp`): the scan, the walk to the named
-    // pile, the deadline, the near-miss and the forget -- `goblin_loot.cpp`'s loot_travel.
+    // The errand itself (`src/engine/mobs/mob_loot_run.cpp`): the scan, the walk to the named
+    // pile, the deadline, the near-miss and the forget -- the game's loot_travel.
     void loot_errand(MobBody& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& feet,
                      const VoxelEngine::mob_loop::Step& step, ItemDrops& drops);
-    // `Goblin::loot_forget`/`loot_ignored`: give up on a spot and remember it for
+    // Loot-forget and loot-ignored: give up on a spot and remember it for
     // kLootIgnoreTicks, `reach` saying how close another pile still counts as that spot.
     void loot_forget(MobBody& body, ItemDrops& drops, farlands::Vec3 at, double reach);
     [[nodiscard]] bool loot_ignored(const MobBody& body, const farlands::Vec3& at) const;
-    // `_cancel_loot`: the errand ends, and an item still being looked at is dropped where the
+    // Cancel-loot: the errand ends, and an item still being looked at is dropped where the
     // body stands -- an interruption never leaves an undecided item in a hand.
     void cancel_loot(MobBody& body, ItemDrops& drops);
     // What a dead body leaves: the table's roll and the kit it carried, once per body.
     void finish_death(MobBody& body, ItemDrops& drops);
-    // A hit taken personally (`Goblin::apply_knockback` and its `alert_nearby`): the anger window
+    // A hit taken personally (the game's knockback and its alert_nearby): the anger window
     // rolls on the body that was struck, the puncher becomes its target when its profile allows
     // one, and a pack's body shouts at every other body inside its shout radius.
     void provoke(MobBody& struck, const farlands::Vec3& attacker, bool died);
-    // The loot scan (`goblin_loot.cpp`'s `_loot_look` + `start_loot`): every kLootScanTicks the
+    // The loot scan: every kLootScanTicks the
     // body asks `nearest_item` for the nearest pile inside kLootRange/kLootLevel, skips one it
-    // forgot, and names it by id. `out` is the pile's position and `id` its `DroppedItems` id.
+    // forgot, and names it by id. `out` is the pile's position and `id` its drop-list id.
     bool loot_wish(MobBody& body, const ItemDrops& drops, const VoxelEngine::ChunkMap& map,
                    farlands::Vec3& out, int32_t& id);
 
@@ -226,13 +226,13 @@ private:
                       const VoxelEngine::nav::PathResult* result,
                       const VoxelEngine::ChunkMap& map);
     void loot_answered(MobBody& body);
-    // The route's own clocks, for EVERY role (`_advance_ticks`' route branch in
+    // The route's own clocks, for EVERY role (the tick advance's route branch in
     // `mob_fight.cpp`): the level slip, the gap that has to close, and the persistent
     // re-ask a refused route is owed. Split out of `step_body` for the function cap.
     void route_clocks(MobBody& body, const VoxelEngine::ChunkMap& map,
                       const farlands::Vec3& feet);
-    // The run-away's wish and its plan (`run_away` + `_update_enemy`'s flee branch, in
-    // `vk_mob_flee.cpp`): the transition drops the chase's route, the sprint is a route
+    // The run-away's wish and its plan (`run_away` + the flee branch, in
+    // `mob_flee.cpp`): the transition drops the chase's route, the sprint is a route
     // the planner answers or the plain away line when it does not.
     void flee_wish(MobBody& body, const VoxelEngine::ChunkMap& map,
                    const farlands::Vec3& feet, const farlands::Vec3& enemy_at, float flat,
@@ -244,11 +244,11 @@ private:
     MobSpawner spawner_;
     int64_t spawn_tick_ = 0;
     double spawn_accum_ = 0.0;
-    // The crowd's push clock: the game shoves the bodies apart once a 20 Hz tick
-    // (`MobCrowd::push_tick`), not once a frame, so the solve runs on the tick's accumulator.
+    // The crowd's push clock: the game shoves the bodies apart once a 20 Hz tick,
+    // not once a frame, so the solve runs on the tick's accumulator.
     double push_accum_ = 0.0;
     // The dice the anger window and the loot roll on: one seed, so a demo's two runs are the
-    // same run. The game's own rolls are its node's; this is the same generator, seeded.
+    // same run. The game's own rolls come off the same generator, seeded.
     std::mt19937 rng_{0x5EED1234u};
     float forced_offhand_roll_ = -1.0f;
     // The world the parts are lit by and pushed against: `drive` is handed it each frame and
@@ -266,8 +266,8 @@ private:
     int32_t push_from_ = -1;
     int32_t push_to_ = -1;
     bool head_reported_ = false;
-    // The sleep cutoff's own cadence: the game recomputes it every kCutoffEvery physics frames
-    // (twelve, five times a second) and ranks against the stale answer between refreshes; V1
+    // The sleep cutoff's own cadence: the game recomputes it every twelve physics frames
+    // (five times a second) and ranks against the stale answer between refreshes; V1
     // refreshes on the same clock rather than every frame.
     double cutoff_accum_ = 0.2;
     float cutoff_ = 0.0f;

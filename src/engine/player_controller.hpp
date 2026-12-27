@@ -66,7 +66,7 @@ public:
     // --- Liquid movement (a body sinks slowly and swims up) ---
     // A liquid is swum through rather than stood on, so these replace the
     // airborne numbers while the feet are inside a liquid cell. Tuned to the
-    // reference feel: sinking about 1.6 blocks/s, moving at ~1/5 land speed,
+    // game's feel: sinking about 1.6 blocks/s, moving at ~1/5 land speed,
     // and rising while jump is held. Without them a body falls through water at
     // full speed and walks on the bottom, i.e. water reads as air.
     static constexpr float WATER_SINK = 0.02f;        // downward pull per tick (vs GRAVITY 0.08)
@@ -84,7 +84,7 @@ public:
     static constexpr int AIR_REFILL_PER_TICK = 4;
     static constexpr float DROWN_DAMAGE = 2.0f;      // half-hearts per drowned hit
     static constexpr float SUFFOCATE_DAMAGE = 1.0f;  // half-hearts per suffocated hit
-    // Receiving knockback (blocks/tick): the same 0.4 base the reference uses
+    // Receiving knockback (blocks/tick): the same 0.4 base the game uses
     // and the combat dummy mirrors, so a hit shoves either body identically.
     static constexpr float KNOCKBACK_SPEED = 0.4f;
     static constexpr float WALK_MULT = 1.0f;
@@ -92,13 +92,13 @@ public:
     static constexpr float SNEAK_MULT = 0.3f;
 
     // Hitboxes. `static const` rather than `constexpr` because the class declares them here
-    // and defines them in the .cpp, where the reference's own values are written down once.
+    // and defines them in the .cpp, where the game's own values are written down once.
     static const farlands::Vec3 STANDING_SIZE;
     static const farlands::Vec3 SNEAKING_SIZE;
     static constexpr float STANDING_EYE = 1.62f;
     static constexpr float SNEAKING_EYE = 1.27f;
 
-    // The box THIS body is solved as, and the eye inside it. A player keeps the reference's
+    // The box THIS body is solved as, and the eye inside it. A player keeps the game's
     // 0.6 x 1.8 with the 1.62 eye; a mob is not a player's height and sets its own from its data
     // (`data/mobs.json` "height"), the footprint and the eye's place below the top of the head
     // holding. Every read of the box inside a tick goes through `body_size()`, so there is one
@@ -145,7 +145,7 @@ public:
     farlands::Vec3 get_position() const { return position_; }
     float get_fall_distance() const { return fall_distance_; }
     // Per-body fall numbers: how far this body may drop before a landing hurts, and what
-    // that landing costs relative to the reference's one half-heart a block. A mob sets
+    // that landing costs relative to the game's one half-heart a block. A mob sets
     // them from its data; the player sets none and keeps SAFE_FALL_DISTANCE above.
     void set_safe_fall_distance(float blocks) { safe_fall_distance_ = blocks; }
     float get_safe_fall_distance() const { return safe_fall_distance_; }
@@ -189,13 +189,13 @@ public:
     void queue_jump() { jump_queued_ = true; }
 
     // A shove from outside the damage queue, for a victim that keeps its own health: the
-    // reference's base knockback and the same hurt window a queued hit opens, so one
+    // game's base knockback and the same hurt window a queued hit opens, so one
     // gate paces both the shove and the caller's damage. False while the window resists
     // the hit, in which case nothing moves at all.
     bool shove(const farlands::Vec3& attacker_position,
                const farlands::Vec3& extra_velocity = farlands::Vec3());
 
-    // Add velocity, the way the reference's `Entity::push` does: the ENTITY half of a body's
+    // Add velocity, the way the game pushes a body: the ENTITY half of a body's
     // motion, which is what push-apart between two bodies applies (src/engine/entity_push.hpp).
     // Nothing here touches the hurt state or the hurt window -- being leaned on is not a blow.
     void push(const farlands::Vec3& velocity);
@@ -213,8 +213,7 @@ private:
     void resolve_incoming_damage();
     // Shove the body on a registered full hit: halve the current velocity on
     // every axis, add `direction`'s horizontal knockback and the vertical one
-    // capped at the base speed -- the reference's base knockback, and the same
-    // one dummy.gd applies. The caller has already decided the hit registers, so
+    // capped at the base speed -- the game's knockback. The caller has already decided the hit registers, so
     // this is unconditional. Only an attacker hit calls it, with the direction
     // away from the attacker; natural damage (a landing, a drown, a cactus, fire)
     // has no attacker to be shoved away from and does not shove at all.
@@ -245,8 +244,8 @@ private:
     float safe_fall_distance_ = SAFE_FALL_DISTANCE;
     float fall_damage_multiplier_ = 1.0f;
     float knockback_resistance_ = 0.0f;
-    // 0 means "the reference's own box": a body that sets no height is solved exactly as a
-    // player is, which is what the player itself keeps and what a stale DLL's mob keeps too.
+    // 0 means "the game's own box": a body that sets no height is solved exactly as a
+    // player is, which is what the player itself keeps and what a mob that sets no height keeps too.
     float body_height_ = 0.0f;
     int pending_fall_damage_ = 0;
     int air_ticks_ = MAX_AIR;         // remaining breath, in ticks

@@ -1,9 +1,9 @@
-// The VHS-circle colour picker the Godot makers embed (ColorPicker set to SHAPE_VHS_CIRCLE):
+// The VHS-circle colour picker the makers embed (SHAPE_VHS_CIRCLE):
 // hue around the rim, saturation as radius, value on a side strip. The math mirrors
-// scene/gui/color_picker.cpp's circle_shader and _uv_input/_w_input so V1's wheel reads
-// and writes the same colour Godot's does. Engine-free: floats only, no Godot, no window.
+// the game's circle picker so the wheel reads
+// and writes the same colour the game does. Engine-free: floats only, no window.
 //
-// Coordinates are the picker's own pixels with y down, matching Godot's Control space.
+// Coordinates are the picker's own pixels with y down.
 
 #pragma once
 
@@ -35,7 +35,7 @@ inline float clamp01(float x) { return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x); 
 
 }  // namespace detail
 
-// HSV to RGB, the same ramp Godot's Color::set_hsv uses: h in turns, s and v in 0..1.
+// HSV to RGB, the same ramp the game uses: h in turns, s and v in 0..1.
 inline Rgb hsv_to_rgb(Hsv c) {
     c.h = detail::fract(c.h);
     c.s = detail::clamp01(c.s);
@@ -56,7 +56,7 @@ inline Rgb hsv_to_rgb(Hsv c) {
     }
 }
 
-// RGB to HSV, h back in turns. Chroma ties break toward h=0, as Godot's does.
+// RGB to HSV, h back in turns. Chroma ties break toward h=0, as the game's does.
 inline Hsv rgb_to_hsv(Rgb c) {
     const float mx = c.r > c.g ? (c.r > c.b ? c.r : c.b) : (c.g > c.b ? c.g : c.b);
     const float mn = c.r < c.g ? (c.r < c.b ? c.r : c.b) : (c.g < c.b ? c.g : c.b);
@@ -85,7 +85,7 @@ inline Hsv rgb_to_hsv(Rgb c) {
 inline Rgb wheel_rgb(float h, float u, float v) { return hsv_to_rgb({h, detail::clamp01(u), v}); }
 
 // A press inside the circle: (px, py) against centre (cx, cy) and rim radius `half`.
-// Writes h (turns) and s; returns false outside the disc, where Godot's input ignores the event.
+// Writes h (turns) and s; returns false outside the disc, where the game's input ignores the event.
 inline bool pick(float cx, float cy, float half, float px, float py, float& h, float& s) {
     const float dx = px - cx;
     const float dy = py - cy;
@@ -102,7 +102,7 @@ inline bool pick(float cx, float cy, float half, float px, float py, float& h, f
     return true;
 }
 
-// Where the picker cursor centres for (h, s): Godot draws it at
+// Where the picker cursor centres for (h, s): the game draws it at
 // centre + half * (cos(h*TAU)*s, sin(h*TAU)*s), radius equal on both axes (square control).
 inline void cursor_pos(float cx, float cy, float half, float h, float s, float& x, float& y) {
     const float a = detail::fract(h) * detail::kTau;
@@ -125,7 +125,7 @@ inline Rgb strip_marker_rgb(float h, float v) {
 
 // The wheel as an RGBA8 image, `size` texels a side, value 1 -- the renderer multiplies
 // by v per quad, as circle_shader's uniform does. Texels outside the disc are
-// transparent, with a one-texel edge falloff where Godot's 4x supersample would put it.
+// transparent, with a one-texel edge falloff where the game's 4x supersample would put it.
 // `out` is size*size*4 bytes, row 0 the top.
 inline void fill_wheel_rgba(uint8_t* out, int32_t size) {
     const float half = static_cast<float>(size) * 0.5f;

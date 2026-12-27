@@ -3,18 +3,16 @@
 // The settings screen as a list of pages, each a list of sections of rows.
 //
 // This header is the join between the per-page tables (`settings_table_general.hpp`,
-// `_render.hpp`, `_controls.hpp`) and a screen that draws them: the pages are the game's
-// own and their order is the order the pause menu opens them in.
+// `_render.hpp`, `_controls.hpp`) and a screen that draws them: the pages are the
+// client's own and their order is the order the pause menu opens them in.
 //
-// Nothing here knows about Godot, and nothing here draws. A client that is not the engine
-// -- V1 today -- reads `kPages`, gets every row with its key, label, kind, range and
-// default, and draws or stores it itself. That is the whole point: the game's settings
-// used to exist only as widgets built inside `src/godot_bindings`, so no other client
-// could list them without the engine.
+// Nothing here knows about a renderer, and nothing here draws. A client reads
+// `kPages`, gets every row with its key, label, kind, range and
+// default, and draws or stores it itself.
 //
 // What is NOT here, and where it went:
 // - the Shaders page's parameter rows, which are built from a shader's own parameter
-//   definition at run time (`SettingsMenu::build_shader_param_rows`), so they are data
+//   definition at run time, so they are data
 //   from a shader file and not a fixed table;
 // - the pause column, the tools page and the skin/block makers, which are buttons and
 //   panels, not settings with values;

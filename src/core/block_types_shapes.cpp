@@ -3,11 +3,12 @@
 // file. The block definitions (data/block_definitions.json) are in
 // core/block_types_load.cpp.
 //
-// The file is handed in as text, not opened here: the engine reads res:// through
-// FileAccess (an exported build keeps the data inside the .pck, where a plain file
-// read cannot reach it) and the tools and tests read it through core/json_file.hpp.
-// Both hand the same bytes to the reader below, which is why this translation unit
-// names no engine type and can be built into the test binary.
+// The file is handed in as text, not opened here: the client reads res://
+// through the platform's file interface (a packaged build keeps the data inside
+// its pack, where a plain file read cannot reach it) and the tools and tests
+// read it through core/json_file.hpp. Both hand the same bytes to the reader
+// below, which is why this translation unit names no engine type and can be
+// built into the test binary.
 
 #include "core/block_types.hpp"
 #include "core/block_types_internal.hpp"
@@ -152,9 +153,9 @@ void parse_shape_dict(const JsonValue& sd, BlockShape& shape, const std::string&
 
 // Copy a shape into a block, then DERIVE the two static lists from the parts.
 //
-// Deriving rather than trusting the file matters because three readers see a
+// Deriving rather than trusting the file matters because two readers see a
 // shape: the mesher and outline (through the resolver, so always current), and
-// the GDScript icon/viewmodel code (which reads data/block_shapes.json directly
+// the icon/viewmodel code (which reads data/block_shapes.json directly
 // and has no world to resolve against). Those two views have to agree, so the
 // declared list is only kept if the parts reproduce it — otherwise the file has
 // drifted and the icon in the hand would show a different model from the world.

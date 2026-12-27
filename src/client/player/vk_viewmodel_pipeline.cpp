@@ -203,9 +203,8 @@ VkPipeline create_pipeline(VkDevice device, VkPipelineCache cache, VkPipelineLay
     multisample.rasterizationSamples = samples;
     VkPipelineDepthStencilStateCreateInfo depth{};
     depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    // The arm draws with no depth at all (`viewmodel_shader.gdshader`'s
-    // depth_test_disabled); the held block and item depth-test against the world, the
-    // way the game's item shader does -- `depth_draw_always` writes, the test reads.
+    // The arm draws with no depth at all; the held block and item depth-test against the
+    // world -- depth writes and the test both read.
     depth.depthTestEnable = depth_test ? VK_TRUE : VK_FALSE;
     depth.depthWriteEnable = depth_test ? VK_TRUE : VK_FALSE;
     depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;

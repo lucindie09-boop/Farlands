@@ -4,10 +4,10 @@
 
 using namespace VoxelEngine;
 
-// The shader side of this is three loops over a fixed array (voxel_shader.gdshader,
-// voxel_shader_water.gdshader, item_lighting.gdshaderinc), which a test cannot read.
-// What it CAN pin is the arithmetic those loops are handed: how many lights a frame may
-// send and what one light's colour is. The probes read the frame back for the rest.
+// The shader side of this is the `lights[]` loop in environment.glslinc, which a
+// test cannot run. What it CAN pin is the arithmetic those loops are handed: how
+// many lights a frame may send and what one light's colour is. The probes read the
+// frame back for the rest.
 
 TEST_CASE("entity lights: the count is clamped to what the shaders declare") {
     CHECK(clamp_entity_light_count(-7) == 0);

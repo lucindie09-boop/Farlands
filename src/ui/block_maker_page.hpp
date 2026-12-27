@@ -5,16 +5,15 @@
 // The block maker's page, as data: its rows, what a click on one answers, and the gallery's
 // grid. No window and no viewport.
 //
-// The game's maker (`src/godot_bindings/settings_menu_maker.cpp`, `_blocks.cpp`,
-// `_callbacks.cpp`) is a settings page with a gallery of every block along the top and, under
-// it, the preview cube and its rows: the painting tool (draw, fill, box), the colour wheel, the
-// noise slider, the texel grid's switch, undo, save and load. A gallery tile picks the block the
+// The maker is a settings page with a gallery of every block along the top and, under
+// it, the preview cube and its rows: the painting tool (draw, fill, box), the colour
+// picker, the noise slider, the texel grid's switch, undo, save and load. A gallery tile picks the block the
 // page then paints; the rows act on the preview the page owns.
 //
-// V1 draws the page from this table (`src/client/makers/vk_block_tools.cpp` draws the gallery's cubes and
+// The page is drawn from this table (`src/client/makers/vk_block_tools.cpp` draws the gallery's cubes and
 // prints what a click answers), so a row and its answer can be pinned by a test without a menu.
 // What the port does not have: the painting itself. The preview's texels are the block's atlas
-// layer, which V1 draws and does not edit, so save and load answer `kSave` and `kLoad` and the
+// layer, which is drawn and not edited, so save and load answer `kSave` and `kLoad` and the
 // adapter says there is no painter behind them yet.
 // -----------------------------------------------------------------------------
 

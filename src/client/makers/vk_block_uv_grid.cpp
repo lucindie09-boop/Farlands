@@ -1,10 +1,9 @@
 // The block painter's texel grid, drawn over a face: `render/block_uv_overlay.hpp` is the
 // arithmetic, and this is the one call that puts it on a screen.
 //
-// The game's half is `assets/shaders/block_uv_overlay.gdshader`: one line at every texel edge,
-// black at 0.9 alpha, about a pixel and a half thick at any face size. A CPU batch has no
-// `fwidth`, so the thickness is the rule's own constant rather than a derivative, which is the
-// same line at the sizes a preview card is drawn.
+// One line at every texel edge, black at 0.9 alpha, about a pixel and a half thick at any
+// face size. A CPU batch has no `fwidth`, so the thickness is the rule's own constant
+// rather than a derivative, which is the same line at the sizes a preview card is drawn.
 
 #include "src/client/makers/vk_block_tools.hpp"
 

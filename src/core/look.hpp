@@ -12,13 +12,13 @@
 //     yaw   += dx * sensitivity
 //     pitch -= dy * sensitivity
 //
-// The game's is Godot's, in `player_controller_input.cpp`: `rotate_y(-dx * sensitivity)` and
-// `pitch_ -= dy * sensitivity`. `rotate_y` there is about Godot's +Y, whose positive rotation
-// turns left, so the minus sign lands the same way round the world; the pitch term is the same
-// subtraction as V1's. The two agree on what the player sees and disagree on what `dx` means to
+// The game's own is the same subtraction about the world's up axis: it rotates by
+// `-dx * sensitivity` about +Y, whose positive rotation turns left, so the minus sign lands
+// the same way round the world; the pitch term is the same subtraction as V1's. The two
+// agree on what the player sees and disagree on what `dx` means to
 // the yaw number, which is why this header writes both out instead of naming one.
 //
-// **Pitch.** The game clamps at +/-90 degrees (`kMaxLookPitch`, `player_controller_internal.hpp`),
+// **Pitch.** The game clamps at +/-90 degrees (its `kMaxLookPitch`),
 // and this rule does too. The camera's right vector used to be normalised from the forward one,
 // which is degenerate at the pole and forced a tighter 89.9; `camera_axes_raw` now takes it from
 // the yaw, so the pole is safe and the limit is the game's own number. Arrow-key look keeps its
@@ -31,8 +31,8 @@
 
 namespace farlands::look {
 
-// The game's own numbers: the default is `PlayerController::sensitivity_`, the range and step
-// are the ones its `ADD_PROPERTY` range gives the settings screen (`player_controller.cpp`).
+// The game's own numbers: the default sensitivity, and the range and step the settings
+// screen offers.
 inline constexpr float kDefaultSensitivity = 0.003f;
 inline constexpr float kMinSensitivity = 0.001f;
 inline constexpr float kMaxSensitivity = 0.01f;

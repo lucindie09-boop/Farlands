@@ -6,11 +6,11 @@
 
 namespace VoxelEngine {
 
-// The god-ray pass's numbers, apart from the nodes that feed them: how many taps the
+// The god-ray pass's numbers, apart from the code that feeds them: how many taps the
 // march gets at a given viewport height, and the four fades that keep the shader from
 // being handed a source it cannot smear from. Plain doubles, so the fades are testable.
 //
-// Transcribed from scripts/godrays_overlay.gd.
+// The game's own numbers, from its god-rays overlay.
 
 // Below this dot(camera_forward, sun_direction) the effect is fully hidden; above the
 // second it is fully visible.

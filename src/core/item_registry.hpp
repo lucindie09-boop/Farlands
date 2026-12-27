@@ -44,10 +44,9 @@ struct ItemLight {
 //            is against.
 //   "fill" — pick up the fluid SOURCE the crosshair is on, emptying the cell.
 //   "dummy" — put a combat dummy on the block the crosshair is looking at (the
-//            pose-clone tool in GDScript builds it; see player_controller.cpp's
-//            `dummy_spawn` signal).
-//   "goblin" — the same, for a goblin: `goblin_spawn` and the goblin spawn tool,
-//            which owns the mesh, the rig and the entity's script.
+//            client builds it; see `dummy_spawn` in src/client/mobs/vk_dummy.hpp).
+//   "goblin" — the same, for a goblin: the goblin tool and the mob spawn path,
+//            which owns the mesh, the rig and the body's behaviour.
 //   "swap" — replace the held item with `item`, keeping the stack's count: what a
 //            cast/retract pair needs (a rod and its thrown version are two items,
 //            so the cast is a swap rather than a state flag on one).
@@ -57,7 +56,7 @@ struct ItemLight {
 // partner may be an entry further down than the one naming it.
 //
 // Resolution happens here rather than at use because blocks are loaded before
-// items (VoxelEngineController), and it is deliberately NOT resolved lazily: a
+// items (the game loaded blocks before items), and it is deliberately NOT resolved lazily: a
 // name that does not resolve is a data mistake and has to be visible at startup
 // rather than silently doing nothing the first time someone right-clicks.
 struct ItemUseAction {
@@ -71,14 +70,14 @@ struct ItemUseAction {
     [[nodiscard]] bool is_pour() const noexcept { return kind == "pour"; }
     [[nodiscard]] bool is_fill() const noexcept { return kind == "fill"; }
     // A wand does not touch the world itself: it is a tool whose clicks are
-    // answered by the game's own layer (see PlayerController's wand signals),
+    // answered by the client's own layer (the wand's click handlers),
     // because what it does is choose a thing and then place it where you look.
     [[nodiscard]] bool is_wand() const noexcept { return kind == "wand"; }
     // A spawn egg puts no voxel in the world: it asks the layer that owns the
     // entity to make one.
     [[nodiscard]] bool is_dummy() const noexcept { return kind == "dummy"; }
-    // A goblin egg is the dummy egg's shape again, for the other entity this game spawns: the
-    // item asks the GDScript tool that owns the goblin to put one in the world.
+    // A goblin egg is the dummy egg's shape again, for the other entity this client spawns: the
+    // item asks the mob spawn path to put one in the world.
     [[nodiscard]] bool is_goblin_egg() const noexcept { return kind == "goblin"; }
     // A swap touches neither the world nor an entity: it changes what is held.
     [[nodiscard]] bool is_swap() const noexcept { return kind == "swap"; }
@@ -145,9 +144,10 @@ public:
 
     static ItemRegistry& get_instance();
 
-    // Parses a whole items.json document. `text` is the file's BYTES: the game
-    // reads them through FileAccess (an exported .pck has no filesystem path for
-    // data/*.json) and the tools and the test binary read the same file off disk.
+    // Parses a whole items.json document. `text` is the file's BYTES: the client
+    // reads them through the platform's file interface (a packaged build keeps
+    // the data inside its pack, where a plain file read cannot reach it) and the
+    // tools and the test binary read the same file off disk.
     // Missing/unparseable text returns false and leaves the current items
     // untouched; entries without a name are skipped.
     [[nodiscard]] bool load_from_json(const std::string& text, std::string* error = nullptr);
@@ -167,7 +167,7 @@ public:
     [[nodiscard]] const ItemToolStats* get_item_tool(BlockID id) const noexcept;
     // 0 when the id is not an item, or when the item states no damage of its own. What the
     // item adds to a swing, in the same half-heart units `data/mobs.json` "damage" is written
-    // in (2 is one half-heart, so a bare hand's 1 is `scripts/goblin.gd::PUNCH_DAMAGE`). The
+    // in (2 is one half-heart, so a bare hand's 1). The
     // inventory's tooltip is the reader.
     [[nodiscard]] float get_item_attack_damage(BlockID id) const noexcept;
     // nullptr when the id is not an item. The returned action reports

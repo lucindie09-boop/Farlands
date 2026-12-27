@@ -56,8 +56,8 @@ BlockID register_nav_post(bool solid) {
     return reg.register_block(post);
 }
 
-// The definitions and the shared shapes, read the way the tools read them. A unit
-// test has no engine to open a godot::FileAccess with, so the real files are parsed
+// The definitions and the shared shapes, read the way the tools read them. The
+// real files are parsed
 // with the same engine-free reader data/minecraft_blocks.json uses.
 std::string read_data_file(const char* path) {
     std::ifstream in(path, std::ios::binary);

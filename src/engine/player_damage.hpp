@@ -5,7 +5,7 @@
 
 #include "core/base_types.hpp"
 
-// The receiving half of combat, with no Godot node, no Godot header and no state: one incoming
+// The receiving half of combat, with no scene node, no engine header and no state: one incoming
 // hit (a DamageSource) enters a defensive snapshot (DamageInputs) and leaves as
 // what it cost the player (a DamageResult). Every rule is a small pure function
 // so each is its own test, and the ordering lives in exactly one place
@@ -18,9 +18,8 @@
 // lets the whole chain be pinned without a world or a frame.
 //
 // The positions and the orientation are core types (`farlands::Vec3`,
-// `farlands::Mat3`); a caller holding engine values converts once at its own
-// boundary (`godot_bindings/convert.hpp`), so this file builds into the test
-// binary with no engine in the link.
+// `farlands::Mat3`); a caller holding client values converts once at its own
+// boundary, so this file builds into the test binary with no engine in the link.
 
 namespace VoxelEngine {
 
@@ -43,7 +42,7 @@ enum class DamageKind : std::uint8_t {
 // step; the difficulty stage is the only one that can zero it outright.
 //
 // `unblockable` and `absolute` are two flags rather than one because the
-// reference's are: the first is the armor-piercing family (void, some magic)
+// game's are: the first is the armor-piercing family (void, some magic)
 // and skips blocking and armor, the second is the potion-and-enchantment
 // family and skips resistance and protection. An attacker-caused hit carries
 // the attacker's position so the receiving side can push the body away from it
@@ -95,7 +94,7 @@ constexpr int kHurtAnimTime = 10;
 // is the hurt-animation window as a fraction -- 1 the instant a hit lands, falling
 // to 0 as the window closes. The lean is 0 at both ends of the window and peaks
 // partway through, so the view swings out and settles instead of snapping to full
-// tilt; the amplitude and the shape are the reference's (a 14-degree lean traced
+// tilt; the amplitude and the shape are the game's (a 14-degree lean traced
 // by sin(f^4 * pi)). Kept as a pure function of the fraction so the curve can be
 // pinned without a camera, a world or a frame.
 inline constexpr float kHurtLeanMaxRadians = 14.0f * 3.14159265358979f / 180.0f;
@@ -120,7 +119,7 @@ farlands::Mat3 hurt_lean_view(const farlands::Mat3& base, const farlands::Vec3& 
 // --- The chain, one pure stage per function ---
 // Each takes the amount leaving the previous stage and returns the amount
 // entering the next. None mutates and none reads state, so a stage can be
-// pinned on its own. The caps the reference applies (armor, protection,
+// pinned on its own. The caps the game applies (armor, protection,
 // resistance points) are part of the rule and live here, not in the caller.
 float scale_by_difficulty(float amount, int difficulty);
 float apply_blocking(float amount);
@@ -132,7 +131,7 @@ DamageResult apply_absorption(float amount, float absorption);
 // The reductions only, for an amount already scaled by difficulty:
 //   blocking -> armor -> resistance -> protection -> absorption.
 // `source.unblockable` drops the first two, `source.absolute` the next two.
-// The order is the reference's and it matters: blocking and armor scale the
+// The order is the game's and it matters: blocking and armor scale the
 // amount that resistance and protection then scale again. Split from
 // compute_damage because the live window compares the difficulty-scaled amount
 // and only runs the reductions once it has decided the hit registers.
@@ -144,7 +143,7 @@ DamageResult compute_damage(const DamageSource& source, const DamageInputs& inpu
 
 // The horizontal unit direction a hit shoves the victim: directly away from the
 // attacker along the two bodies' actual x/z positions, never their facing (the
-// reference does the same, so a hit from the side or behind still reads as one
+// game does the same, so a hit from the side or behind still reads as one
 // straight push away). The result is flat (y == 0) and unit-length. When the two
 // share an x/z the direction is undefined, so a fixed axis is returned; the sim
 // only reaches that when an attacker and victim are stacked, where any direction

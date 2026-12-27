@@ -1,4 +1,4 @@
-// `/clearmobs`, out of the frame loop's mob file (the 500-line cap). See vk_mobs.hpp.
+// `/clearmobs`, out of the frame loop's mob file (the 500-line cap). See mob_sim.hpp.
 
 #include "engine/mobs/mob_sim.hpp"
 

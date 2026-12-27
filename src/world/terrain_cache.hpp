@@ -13,8 +13,8 @@ namespace VoxelEngine {
 class ThreadPool;
 struct TerrainCacheWriterState;
 
-// Godot-facing adapter for the pure cache reader and writer: it owns the key and
-// the cache root, discovers the region packs, shares one FileAccess handle per
+// The client's adapter for the pure cache reader and writer: it owns the key and
+// the cache root, discovers the region packs, shares one platform file handle per
 // pack across workers under a per-pack mutex, and stages encoded generator
 // output for the writer. On Windows the writer closes a pack's shared handle
 // around replacing it and leaves it closed for the session, because reads do

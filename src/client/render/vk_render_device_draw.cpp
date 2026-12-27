@@ -164,9 +164,8 @@ void VulkanRenderDevice::flush() {
     // slice order, so the recorded draws are the same set the serial walk
     // produced; only the slot order inside the append-only regions differs,
     // which the depth test makes moot. The water pass itself still runs after
-    // every opaque surface, back to front: the game's water material is
-    // `blend_mix` with `depth_draw_always` (`assets/shaders/voxel_shader_water.gdshader:2`),
-    // and V1 has no engine transparent pass to sort it.
+    // every opaque surface, back to front, blended: there is no transparent
+    // sort, so back-to-front is what keeps the blend order right.
     if (walk_pool_ == nullptr) {
         // N is the total width including this thread, so N - 1 workers; 1 or
         // less is the serial walk. No auto-detect: on the measured machine the

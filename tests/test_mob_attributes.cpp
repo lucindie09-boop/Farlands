@@ -91,8 +91,9 @@ TEST_CASE("mob attributes read every field, and default what a file leaves out")
         CHECK(skeleton->offhand_chance == doctest::Approx(0.0f));
     }
 
-    // The defaults are the reference's own numbers for a plain, unarmoured mob, so an entry
-    // that states none of the five behaves exactly as it did before they existed.
+    // The defaults are the plain, unarmoured mob's own numbers, so an entry
+    // that states none of the five behaves exactly as a body with no entry did
+    // before the fields existed.
     CHECK(MobAttributes{}.step_height == doctest::Approx(0.6f));
     // A mob that states no height is solved as a player is, which is the 1.8 box.
     CHECK(MobAttributes{}.height == doctest::Approx(1.8f));
@@ -158,10 +159,11 @@ TEST_CASE("a mob entry that cannot be a body is refused, naming the field") {
 }
 
 TEST_CASE("the shipped data/mobs.json describes the mobs the game spawns") {
-    // The file is the contract: these are the numbers scripts/goblin.gd used as constants
-    // (MAX_HEALTH, MOB_ATTACK_DAMAGE, MOVEMENT_SPEED, CHASE_LEASH, ALERT_RADIUS, the
-    // ANGER_* pair and BODY_HEIGHT), and the zombie and skeleton are entries with no
-    // constants behind them at all. Tuning one is a diff here, and this test is what makes the diff a
+    // The file is the contract: these are the numbers the mobs were tuned to —
+    // health 12, the attack damage, the wander speed, the chase leash, the alert
+    // radius, the anger-window pair and the body height — and the zombie and
+    // skeleton are entries with no walker constants behind them at all. Tuning one
+    // is a diff here, and this test is what makes the diff a
     // deliberate one rather than a silent behaviour change.
     const std::string text = read_data_file("data/mobs.json");
     CHECK_FALSE(text.empty());

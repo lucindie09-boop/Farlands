@@ -78,8 +78,8 @@ void cleanup_generated_columns(BlockID* dense_buffer,
     // a noise spike raised surface_y during the material pass, leaving AIR
     // voxels at the chunk bottom that the water fill missed.  Scan each water
     // column from water_top downward: any AIR becomes WATER until we hit solid
-    // terrain.  Enclosed caves (surrounded by solid above) stay dry because the
-    // scan stops at the first solid block.
+    // terrain.  Any pocket below the surface stays dry because the scan stops
+    // at the first solid block.
     for (int32_t x = 0; x < CHUNK_WIDTH; x++) {
         for (int32_t z = 0; z < CHUNK_DEPTH; z++) {
             const ChunkGenerator::ChunkColumn& col = columns[x][z];

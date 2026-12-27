@@ -5,15 +5,15 @@
 // The block painter's texel grid, as arithmetic: where a face's lines are, how far a point is
 // from the nearest one, and how strong the line is.
 //
-// The game's `assets/shaders/block_uv_overlay.gdshader` draws a box around every block pixel on
-// the maker's preview: the uv is multiplied by the cell count, the signed distance to the nearest
-// texel edge is `abs(fract(uv - 0.5) - 0.5)`, and the line's width comes from the screen-space
-// derivative (`fwidth`), so the grid stays about a pixel and a half thick at any face size.
+// The block painter's texel grid: a box around every block pixel on the maker's
+// preview. The uv is multiplied by the cell count, the signed distance to the
+// nearest texel edge is `abs(fract(uv - 0.5) - 0.5)`, and the line's width comes
+// from the screen-space derivative (`fwidth`), so the grid stays about a pixel
+// and a half thick at any face size.
 //
 // A CPU caller has no `fwidth`, so the width is a parameter here and the width a caller measures
-// comes from its own scale. The port draws the grid as lines in the overlay
-// (`src/client/makers/vk_block_tools.cpp`); V1 has no shader for it, because the maker's page is drawn
-// flat and the preview cube is the gallery's.
+// comes from its own scale. The grid is drawn as lines over the preview
+// (`src/client/makers/vk_block_uv_grid.cpp`).
 // -----------------------------------------------------------------------------
 
 #include <cmath>

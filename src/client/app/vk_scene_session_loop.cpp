@@ -190,7 +190,7 @@ void GameSession::setup_player() {
 }
 
 void GameSession::setup_frame() {
-    // A fixed distance per second: 32 blocks/s, the same probes/probe_fly.gd flies at.
+    // A fixed distance per second: 32 blocks/s.
     // The clock starts once the streamed world has settled (or the fixed world's
     // warm-up is done), so `--fly-seconds` and `--frames` measure the same frames.
     flight = std::make_unique<FlightRun>(options->fly, options->fly_seconds, camera.x);

@@ -2,21 +2,17 @@
 #define FARLANDS_RENDER_DEVICE_HPP
 // The seam between the engine-free world code and whatever draws it.
 //
-// Only one part of this tree drives a renderer directly: the chunk and LOD path,
-// measured at 82 RenderingServer call sites over 22 methods, concentrated in
-// mesh_manager_upload.cpp (18), mesh_manager_region_upload.cpp (13),
-// mesh_manager.cpp (11) and mesh_manager_far.cpp (9),
-// with the RIDs handed on from mesh_manager_lifecycle.cpp,
-// chunk_world_edits.cpp and mesh_resource_release.hpp. Everything else in the game
-// -- viewmodels, mobs, UI, the effect stack -- draws through nodes and
-// ShaderMaterial and is not this interface's problem. A narrow, measured surface
+// Only one part of this tree drives a renderer directly: the chunk and LOD path.
+// Everything else in the game
+// -- viewmodels, mobs, UI, the effect stack -- draws through the client's own
+// draw code and is not this interface's problem. A narrow, measured surface
 // is the kind worth a seam: it is also where occlusion culling has to live.
 //
 // Six decisions are settled here, and each one is settled by code that already
 // exists rather than by preference:
 //
 //  1. Handles are index + generation, POD, and freed EXPLICITLY on the frame
-//     thread. `free_rid` is the largest measured method (16 sites) and the
+//     thread. Freeing a mesh is the largest measured method and the
 //     handle is copied into ChunkRenderData, moved between 26-neighbour rebuilds
 //     and compared against what the GPU holds; an owning RAII type would free on
 //     a copy, which is the bug this tree already fixed once by making
@@ -25,27 +21,27 @@
 //     two commits, not the first. Stage one routes the existing calls through the
 //     device with threading untouched, so a regression is attributable to the
 //     indirection alone; stage two moves the creates, uploads, binds and frees to
-//     the frame thread. Measured, not assumed: of the 82 calls behind this seam,
-//     78 are already made on the frame thread ("mesh_manager_upload.cpp" has no
+//     the frame thread. Measured, not assumed: of the upload calls behind this seam,
+//     almost all
+//     are already made on the frame thread (the chunk upload has no
 //     worker at all and carries its own comment about not stalling the frame,
 //     and the rest are the same shape).
-//     ONE file is the exception: "mesh_manager_region_upload.cpp" runs its
-//     merged-LOD region upload inside thread_pool->fire_and_forget with a
-//     `worker_rs`, and makes 4 of the 82 (two add_surface, two set_material).
+//     ONE file is the exception: the merged-LOD region upload runs inside
+//     thread_pool->fire_and_forget with a
+//     worker device, and makes a handful of the calls.
 //     So stage two is a small change in one place, and that one place -- region
 //     meshes, which are larger than chunk meshes -- is where the measurement
-//     belongs. An earlier draft of this comment claimed three upload files were
-//     on workers and that was wrong.
-//  3. A surface is raw bytes plus a layout, never Godot's Array. The chunk
+//     belongs.
+//  3. A surface is raw bytes plus a layout, never an engine array type. The chunk
 //     surface is already 24 bytes per vertex in four attributes, and the mesher's
 //     own CPU vertex carries fixed-point positions; a backend should be told the
-//     layout, not handed a Variant.
-//  4. The backend owns the scenario (the engine's world/instance pairing), so
-//     instance_set_scenario and instance_set_base -- 6 sites each -- do not appear
+//     layout, not handed a scene-tree object.
+//  4. The backend owns the drawable's binding, so
+//     the scene-graph pairing calls do not appear
 //     here. A drawable is "a mesh, a transform and a visibility flag".
 //  5. Viewport timing, frame setup time and the adapter name are a separate
 //     interface. They are asked once by the debug screen and never by a draw.
-//  6. Cast-shadows, 5 sites of instance_geometry_set_cast_shadows_setting, is one
+//  6. Cast-shadows is one
 //     bool on a drawable, default off (which is what every call site sets).
 //
 // Nothing here names the engine. A header that did could not be used by the
@@ -66,8 +62,8 @@ namespace render {
 // The generation is what makes a stale copy harmless: a neighbour rebuild can
 // hold one while the owner frees and the slot is reused, and a destroy through
 // the old generation is dropped instead of freeing the new resource. That is the
-// same failure Godot's RIDs prevent internally; keeping index+generation means we
-// do not depend on the engine to get it.
+// same failure a resource id prevents internally; keeping index+generation means we
+// do not depend on the backend to get it.
 //
 // Deliberately trivial and copyable: these live inside std::unordered_map and
 // std::vector in the mesh manager, are compared for "is this what the GPU holds",
@@ -94,33 +90,31 @@ struct DrawableHandle {
     bool operator!=(const DrawableHandle& other) const { return !(*this == other); }
 };
 
-// A material is opaque to this header: the Godot backend passes the
-// ShaderMaterial's RID straight through, and a future backend can pass an index
-// into its own descriptor set. 0 means "no material", which is what a surface with
-// no ShaderMaterial gets today.
+// A material is opaque to this header: a backend passes its own material handle
+// through, or an index into its own registry. 0 means "no material", which is what
+// a surface with no material gets.
 //
-// Writing the backend settled what "opaque" has to mean, and it is NOT "the
-// engine's RID in a wider box". godot-cpp exposes `get_id()` out of an RID and
-// nothing back in, so carrying an RID's bytes in a uint64 and rebuilding it means
-// reaching into the type's layout -- which is exactly the kind of dependency a
-// seam exists to avoid. The Godot backend therefore keeps a small registry of
-// materials and a MaterialId is an index into it (see `material_id()` in
-// render_device_godot.hpp); a call site that has a ShaderMaterial registers it
-// once. A backend with a native descriptor set uses the same index shape.
+// What "opaque" has to mean is NOT "the backend's handle in a wider box": a
+// backend's material object cannot be rebuilt from its bytes without reaching
+// into the type's layout -- which is exactly the kind of dependency a
+// seam exists to avoid. The backends therefore keep a small registry of
+// materials and a MaterialId is an index into it; a call site that has a
+// material registers it once. A backend with a native descriptor set uses the
+// same index shape.
 using MaterialId = uint64_t;
 inline constexpr MaterialId kInvalidMaterial = 0;
 
 // The way back in: a call site that holds the backend's own material object
 // hands it over once and passes the id it gets for every surface after. The
-// pointer is opaque here on purpose -- the Godot backend reads it as a
-// `const godot::RID*`, a future backend as whatever it registers -- and a
+// pointer is opaque here on purpose -- each backend reads it as its own
+// material type -- and a
 // backend with no materials answers kInvalidMaterial, which is also what a null
 // key answers everywhere. Registering the same material twice returns the same
 // id, so a per-frame upload does no more than a hash lookup.
 
 // Culling box, in the drawable's or the mesh's own space. Center plus half
 // extents because that is the form the frustum test and the vertex-shader
-// compensation both work in; the adapter converts to the engine's
+// compensation both work in; the backend converts to its own
 // position+size AABB in one line.
 struct Bounds {
     float center[3] = {0.0f, 0.0f, 0.0f};
@@ -136,8 +130,7 @@ struct Bounds {
 //
 // SEPARATE STREAMS, not one interleaved buffer, and that is measured rather than
 // preferred. The mesher already fills four separate arrays -- positions (12 B),
-// light (4 B), material (4 B) and uv (4 B), 24 bytes per vertex in total -- and
-// Godot's add_surface_from_arrays takes exactly that shape. An interleaved view
+// light (4 B), material (4 B) and uv (4 B), 24 bytes per vertex in total. An interleaved view
 // would make the adapter re-pack every vertex of every uploaded surface, a copy
 // on the very path whose throughput this seam exists to bound. Vulkan binds
 // several vertex buffers per draw, so nothing is given up by keeping them apart,
@@ -158,7 +151,7 @@ enum class AttributeUsage : uint8_t {
     kColor,
     // The second texture coordinate. The chunk surface does not use one, the far
     // field does (its two layers and the water flag ride there), and it is a
-    // usage of its own because the engine's arrays are: an adapter cannot infer
+    // usage of its own because the callers' arrays are: an adapter cannot infer
     // UV2 from a float pair that is shaped exactly like UV.
     kUv2,
 };
@@ -259,8 +252,8 @@ inline constexpr AttributeUsage kLodStreamUsages[kLodStreamCount] = {
 // not a preference: the backend's slot table is a plain std::vector that the frame
 // thread push_backs into, so a worker calling find_mesh would read a reallocating
 // vector while the frame thread grows it, and a `Slot*` it resolved could dangle
-// before it was used. Resolving an RID on the frame thread before dispatch is the
-// other legal shape, and it is only legal because the RID then outlives the
+// before it was used. Resolving a handle on the frame thread before dispatch is the
+// other legal shape, and it is only legal because the handle then outlives the
 // dispatch on its own.
 //
 // That makes region upload the one call site that CANNOT go through the device
@@ -290,8 +283,7 @@ public:
     // Frees immediately, on whichever thread calls it: in stage one that is still
     // a worker for some call sites, and the frame-thread-only rule is what stage
     // two makes true. Destroying a mesh a drawable still refers to is the
-    // caller's error; the Godot adapter tolerates it (the instance keeps a
-    // dangling base until it is rebound) and a stricter backend may not, so
+    // caller's error; a backend may tolerate it and a stricter one may not, so
     // callers rebind before destroying.
     virtual void destroy_mesh(MeshHandle mesh) = 0;
     virtual void destroy_drawable(DrawableHandle drawable) = 0;
@@ -310,7 +302,7 @@ public:
     virtual uint32_t add_surface(MeshHandle mesh, const SurfaceView& surface) = 0;
     virtual void set_surface_material(MeshHandle mesh, uint32_t surface, MaterialId material) = 0;
     // The box the renderer culls the mesh by, for a mesh drawn from many
-    // instances: the far region's mesh is one RID covering a whole region, and a
+    // instances: the far region's mesh is one mesh covering a whole region, and a
     // per-instance box would be the wrong one.
     virtual void set_mesh_bounds(MeshHandle mesh, const Bounds& bounds) = 0;
     virtual uint32_t surface_count(MeshHandle mesh) const = 0;
@@ -319,8 +311,7 @@ public:
     // -- drawable ---------------------------------------------------------
     // Binding an INVALID mesh is the detach form, and it is what "rebind before
     // destroy" means in practice: call it with a default-constructed handle, then
-    // destroy the mesh. The Godot backend implements it as instance_set_base with
-    // an empty RID; a backend that cannot detach has to be given a mesh that is
+    // destroy the mesh. A backend that cannot detach has to be given a mesh that is
     // still alive instead.
     virtual void set_drawable_mesh(DrawableHandle drawable, MeshHandle mesh) = 0;
     virtual void set_drawable_visible(DrawableHandle drawable, bool visible) = 0;
@@ -329,10 +320,10 @@ public:
     // call plus a view object are what occlusion culling needs. They are added
     // when that work starts, rather than maintained unused until then.
     // Column-major 4x4, so a backend takes it without a transpose and the
-    // adapter does one copy out of the engine's Transform3D.
+    // caller does one copy into the backend's transform.
     virtual void set_drawable_transform(DrawableHandle drawable, const float transform[16]) = 0;
     // Per-drawable cull box for the world bend and horizon effects, which move
-    // geometry the engine cannot see: the box has to be grown by how far the
+    // geometry outside the box: the box has to be grown by how far the
     // shader can move it or the chunk is culled while it is on screen.
     virtual void set_drawable_bounds(DrawableHandle drawable, const Bounds& bounds) = 0;
     // One bool, not an engine enum: every call site in this tree turns shadow
@@ -340,9 +331,9 @@ public:
     virtual void set_drawable_cast_shadows(DrawableHandle drawable, bool cast) = 0;
 
     // The frame thread's single submission point, once per frame after the
-    // frame's uploads. The Godot backend implements it as nothing, because the
-    // server submits when it draws; a deferred backend flushes its upload queue
-    // here. It exists so that "one thread submits" is expressible at all.
+    // frame's uploads. The Vulkan backend submits its command buffer here; a
+    // backend with nothing deferred implements it as nothing.
+    // It exists so that "one thread submits" is expressible at all.
     virtual void flush() = 0;
 };
 
@@ -368,8 +359,8 @@ struct FrameTiming {
 class RenderStats {
 public:
     virtual ~RenderStats() = default;
-    // Measurement costs the engine a per-frame query, so it is off until the
-    // debug screen asks: that is how the engine's own toggle behaves.
+    // Measurement costs a per-frame query, so it is off until the
+    // debug screen asks.
     virtual void set_timing_enabled(bool enabled) = 0;
     virtual FrameTiming frame_timing() const = 0;
     virtual DeviceInfo device_info() const = 0;
@@ -378,7 +369,7 @@ public:
 // ---------------------------------------------------------------------------
 // The process's device
 // ---------------------------------------------------------------------------
-// Set once by the node that owns the world, read by the call sites as they move
+// Set once by the code that owns the world, read by the call sites as they move
 // onto the seam. Null before the world exists, so every reader checks. It lives
 // here rather than being threaded as a parameter because the three headers that
 // would carry it are at their size cap; see render_device_global.cpp.

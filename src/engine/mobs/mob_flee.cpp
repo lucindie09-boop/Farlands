@@ -1,5 +1,5 @@
-// V1's mob flee: the run-away's plan and wish (`run_away` and `_update_enemy`'s flee
-// branch in goblin_think.cpp / goblin_ground.cpp). Split out of vk_mob_fight.cpp when
+// V1's mob flee: the run-away's plan and wish (the game's flee branch). Split out of
+// mob_fight.cpp when
 // that file reached the line cap.
 
 #include "engine/mobs/mob_sim.hpp"
@@ -20,7 +20,7 @@ namespace {
 void MobSim::flee_wish(MobBody& body, const VoxelEngine::ChunkMap& map,
                        const farlands::Vec3& feet, const farlands::Vec3& enemy_at,
                        float flat, bool mob_wet, bool was_fleeing) {
-    // The run-away's entry drops the chase's plan (`_update_enemy`'s flee branch);
+    // The run-away's entry drops the chase's plan (the enemy update's flee branch);
     // the transition is the flag's edge, not the wish's.
     if (!was_fleeing) {
         body.repath_ticks = 0;

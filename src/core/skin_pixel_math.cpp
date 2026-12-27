@@ -84,8 +84,8 @@ TexelRange uv_texel_range(double lo_x, double lo_y, double hi_x, double hi_y, in
 
 void apply_gray_noise_8(uint8_t* rgba, int texels, const uint8_t* noise_r, double amount) {
     for (int i = 0; i < texels; ++i) {
-        // `Image.get_pixel().r` returns float(byte / 255.0); GDScript then
-        // widens to double for `(r - 0.5) * 2.0 * amount`.
+        // The texel's red channel read back as float(byte / 255.0), widened to
+        // double for `(r - 0.5) * 2.0 * amount`.
         const double noise_v = static_cast<double>(static_cast<float>(noise_r[i] / 255.0f));
         const double delta = (noise_v - 0.5) * 2.0 * amount;
         for (int ch = 0; ch < 3; ++ch) {

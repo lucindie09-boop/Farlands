@@ -2,12 +2,12 @@
 #define FARLANDS_VK_WATER_HPP
 
 // -----------------------------------------------------------------------------
-// The water pipeline: the game's second world material.
+// The water pipeline: the world's second material.
 //
-// It exists because a liquid is not a solid face. `voxel_shader_water.gdshader` draws
-// it with the atlas's own liquid layer drifted by a flow, a shimmer, a sun glint and an
-// ALPHA, and Godot puts a material that writes an alpha in its transparent pass. V1's
-// device therefore needs a second pipeline and a second material id: one is the mix of
+// It exists because a liquid is not a solid face. Water draws with the atlas's
+// own liquid layer drifted by a flow, a shimmer, a sun glint and an ALPHA, and a
+// material that writes an alpha belongs in the transparent pass. The device
+// therefore needs a second pipeline and a second material id: one is the mix of
 // blend state, the other is which surfaces are recorded with it.
 //
 // Everything else is the chunk pipeline's: the four vertex streams pulled the

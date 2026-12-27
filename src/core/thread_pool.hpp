@@ -22,7 +22,7 @@ namespace VoxelEngine {
 // far build, saves) could not be attributed. Chunk meshes are split into the
 // first build and every later remesh, and region uploads are their own class:
 // a fill can dirty many regions without building another chunk mesh. Count is
-// final; the names are the keys ChunkManager.get_pool_stats() exposes.
+// final; the names are the keys the pool's stats report exposes.
 enum class PoolTaskClass : uint8_t {
     Other = 0,
     Generation,

@@ -33,7 +33,7 @@ TEST_CASE("a pair of bodies in one place is pushed apart, horizontally, and both
     CHECK(pair.a.z == doctest::Approx(0.0f));
     CHECK(pair.a.y == doctest::Approx(0.0f));
     CHECK(pair.b.y == doctest::Approx(0.0f));
-    // The reference's arithmetic, to the letter: normalised by the SQUARE ROOT of the larger
+    // The rule's arithmetic, to the letter: normalised by the SQUARE ROOT of the larger
     // centre gap, factor capped at one. At 0.4 that is 0.4 / sqrt(0.4) * 0.05 = 0.0316.
     CHECK(std::fabs(pair.a.x) == doctest::Approx(0.4f / std::sqrt(0.4f) * kEntityPush).epsilon(0.0001));
 }
@@ -72,7 +72,7 @@ TEST_CASE("bodies that do not intersect are not pushed") {
 }
 
 TEST_CASE("a pair sharing a centre is left where it is") {
-    // The reference's own hole, kept: with no separation there is no direction to pick, so it
+    // The rule's own hole, kept: with no separation there is no direction to pick, so it
     // picks none and the next tick's walk separates the pair. Pushing at random instead would
     // make an exactly-stacked pair jitter, which is worse than standing still for one tick.
     const PushPair pair = push_apart(at(0.0f, 10.0f, 0.0f), at(0.0f, 10.0f, 0.0f));
@@ -85,7 +85,7 @@ TEST_CASE("a pair sharing a centre is left where it is") {
 
 TEST_CASE("the batched push is the pairwise push, summed per body") {
     // A crowd packed inside one body's width of its neighbours plus one player leaning on it:
-    // exactly the shape the goblin script used to walk pair by pair, Dictionary by Dictionary.
+    // exactly the shape the batched pass exists for.
     const std::vector<PushBody> crowd = {
         at(0.0f, 10.0f, 0.0f), at(0.35f, 10.0f, 0.1f), at(-0.2f, 10.0f, 0.3f),
         at(0.1f, 10.0f, -0.4f), at(0.5f, 10.0f, 0.5f), at(0.0f, 13.0f, 0.0f),
@@ -98,8 +98,8 @@ TEST_CASE("the batched push is the pairwise push, summed per body") {
         for (size_t j = 0; j < crowd.size(); ++j) {
             if (i == j) continue;
             // `crowd[i]` is always the first argument, so its own half is `a` whichever side of
-            // the pair it was listed on -- the sum of a body's own pairs, which is what the
-            // per-pair script loop built.
+            // the pair it was listed on -- the sum of a body's own pairs, which is what a
+            // per-pair loop over the same list builds.
             const PushPair pair = push_apart(crowd[i], crowd[j]);
             if (!pair.touching) continue;
             expected += pair.a;
@@ -149,7 +149,7 @@ TEST_CASE("a crowd with nothing touching is pushed nowhere") {
 }
 
 TEST_CASE("the player's delta is the sum of their own pairs") {
-    // The player is the LAST entry, as the GDScript side lists them: one body leaning on two goblins
+    // The player is the LAST entry, the order the sim feeds the solver: one body leaning on two goblins
     // takes the sum of both pushes, and each goblin takes the player's share of its own pair.
     const std::vector<PushBody> crowd = {
         at(0.0f, 10.0f, 0.0f), at(1.2f, 10.0f, 0.0f), PushBody{farlands::Vec3(0.5f, 10.0f, 0.2f), kBody}};

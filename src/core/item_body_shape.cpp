@@ -1,7 +1,7 @@
 // The dropped item's body rule: see core/item_body_shape.hpp. The maths is the game's
-// own, moved from `godot_bindings/dropped_items_body.cpp` with no change of arithmetic
+// own, moved out of the old binding with no change of arithmetic
 // -- same order of operations, same floors, same constants -- so that a body solved by
-// either renderer is the same body.
+// the client solves the same body.
 
 #include "core/item_body_shape.hpp"
 

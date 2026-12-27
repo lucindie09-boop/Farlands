@@ -5,7 +5,7 @@
 // The spawn rule: when a goblin turns up on its own, how far away it lands, and how many there may
 // be.
 //
-// The game has no such rule. `GoblinSpawn` (src/godot_bindings/goblin_spawn.cpp) spawns only when
+// The game has no such rule. Its goblin spawn runs only when
 // something asks -- a Tools button, G, `/summon`, a spawn egg -- and its crowd spawn is the closest
 // thing to a rule: a ring search out to `kSummonRings` cells, a ground band, and the player's own
 // column and the occupied columns excluded. This header turns that search into a repeating
@@ -28,7 +28,7 @@ namespace spawn_rule {
 inline constexpr int64_t kIntervalTicks = 200;
 // The near edge is just past a goblin's own reach (kChaseReach 1.45 in the game's walking rules),
 // so a body that turns up is not already in the player's face; the far edge is the crowd spawn's
-// own ring count (kSummonRings 24, src/godot_bindings/goblin_spawn.hpp:64).
+// own ring count (kSummonRings 24 in the game's spawn code).
 inline constexpr int32_t kMinDistanceBlocks = 8;
 inline constexpr int32_t kMaxDistanceBlocks = 24;
 // Four at once: enough that a fight can be lost, few enough that a walk is not a wall of bodies.

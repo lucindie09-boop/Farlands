@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // The compass readout's rule, without a camera or a window.
 //
-// The game (`src/godot_bindings/compass_hud.cpp`) reads the camera's forward vector, takes
+// The client (`src/client/app/vk_hud_overlay.cpp`) reads the camera's forward vector, takes
 // the bearing from north and rounds it to one of eight letters at a 45-degree step. The
 // bearing is read ten times a second, but the four menus that hide it are asked every frame,
 // because the crosshair reads the same four and the two readouts must go and come back on the

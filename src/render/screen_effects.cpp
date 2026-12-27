@@ -80,7 +80,7 @@ bool Registry::load_file(const std::string& path, std::string* error) {
         Effect effect;
         effect.id = id->as_string();
         // The game's own default: an entry with no kind is a screen pass
-        // (`shader_overlay.gd` reads `get("kind", "screen")`). Two of the file's entries are
+        // (the game's overlay reads `get("kind", "screen")`). Two of the file's entries are
         // written that way, and dropping them would take two rows off the Shaders page.
         effect.kind = kind != nullptr && kind->is_string() ? kind_from_name(kind->as_string())
                                                           : Kind::kScreen;
@@ -117,7 +117,7 @@ bool Registry::load_text(const std::string& text, std::string* error) {
         Effect effect;
         effect.id = id->as_string();
         // The game's own default: an entry with no kind is a screen pass
-        // (`shader_overlay.gd` reads `get("kind", "screen")`). Two of the file's entries are
+        // (the game's overlay reads `get("kind", "screen")`). Two of the file's entries are
         // written that way, and dropping them would take two rows off the Shaders page.
         effect.kind = kind != nullptr && kind->is_string() ? kind_from_name(kind->as_string())
                                                           : Kind::kScreen;

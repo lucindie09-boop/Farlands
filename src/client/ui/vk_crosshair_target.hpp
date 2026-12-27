@@ -3,10 +3,10 @@
 
 // The sample the reticle's contrast rule reads: the aimed block's own average colour.
 //
-// The game's `crosshair_contrast.gdshader` samples the frame behind the mark. V1's
-// HUD pass has no back buffer, so the sample is the block the aim ray hits -- the
-// thing the reticle is pointing at -- taken from that block's own texture layer in
-// the array `vk_texture.cpp` uploads. The colour therefore changes as the crosshair
+// The reticle's contrast rule reads the colour behind the mark; the HUD pass has
+// no back buffer, so the sample is the block the aim ray hits -- the thing the
+// reticle is pointing at -- taken from that block's own texture layer in the
+// array `vk_texture.cpp` uploads. The colour therefore changes as the crosshair
 // moves from stone to grass to water, which is what the rule is for.
 //
 // Called by the frame loop when the hit block changes; the marks read it the next

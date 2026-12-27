@@ -4,15 +4,14 @@
 // -----------------------------------------------------------------------------
 // A settings row's value as the text `settings.cfg` stores, and the text back.
 //
-// The game writes its file through `ConfigFile` (`settings_menu_save.cpp`): a
-// `[section]` holding `key=value` lines, a boolean as `true`/`false`, a number as
-// its shortest decimal, a colour as four 0..1 numbers. V1's own file
+// The game writes its file in sections of `key=value` lines, a boolean as `true`/`false`, a number as
+// its shortest decimal, a colour as four 0..1 numbers. The client's own file
 // (`v1_settings.cfg`) used `1`/`0` and `section/key` addresses; adopting the
-// game's file (decision D6) means the two encodings meet, and this header is the
+// game's file means the two encodings meet, and this header is the
 // one place the difference between them is written down.
 //
 // Header-only because the test binary links a fixed source list: a new `.cpp`
-// here would compile into the extension and not into the test binary.
+// here would not reach the test binary.
 //
 //    cfg::format_value(row, value)   -> "true", "16", "2", "0.060000,..."
 //    cfg::parse_value(row, "true", v) -> true, with v clamped to the row

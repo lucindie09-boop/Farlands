@@ -1,7 +1,7 @@
-// V1's mob steering, swim half: `goblin_move.cpp`'s `_swim`/`_swim_along`/
-// `_lip_clock` and `goblin_ground.cpp`'s `water_top`/`shore_from`/`dry_stand`/
-// `_swim_surface`, onto V1's body. The walk's half and the shared probes are
-// vk_mob_steer.cpp / vk_mob_steer_internal.hpp.
+// V1's mob steering, swim half: the game's swim, swim-along,
+// lip clock and the ground probes
+// (water top, shore, dry stand, swim surface), onto V1's body. The walk's half and the shared probes are
+// mob_steer.cpp / mob_steer_internal.hpp.
 
 #include "engine/mobs/mob_steer_internal.hpp"
 
@@ -80,7 +80,7 @@ Vec3 shore_from(const Vec3& feet, const CollisionResolver& r) {
     return Vec3{};
 }
 
-// Follows the route while swimming (`_swim_along`): a wet cell is arrived when
+// Follows the route while swimming (the swim-along): a wet cell is arrived when
 // the body is over it; a dry cell above the body is not arrived -- it is a lip
 // to climb.
 bool swim_along(MobBody& body, const Vec3& feet, const CollisionResolver& r) {
@@ -114,7 +114,7 @@ bool swim_along(MobBody& body, const Vec3& feet, const CollisionResolver& r) {
 }
 
 // A route whose next cell is DRY and above the body is a climb, and a climb out
-// of the water is the one move the swim's lift makes for it (`_lip_clock`).
+// of the water is the one move the swim's lift makes for it (the lip clock).
 void lip_clock(MobBody& body, const Vec3& feet, const CollisionResolver& r) {
     if (body.route_at >= body.route.size()) {
         body.lip_ticks = 0;
@@ -142,7 +142,7 @@ void lip_clock(MobBody& body, const Vec3& feet, const CollisionResolver& r) {
 
 } // namespace
 
-// Water next, and before anything the planner has to say about it (`_swim`): the
+// Water next, and before anything the planner has to say about it (the swim): the
 // stroke is the caller's; here is the heading, the route and the way back to
 // the ground.
 void swim_route(MobBody& body, const Vec3& feet, const CollisionResolver& r,

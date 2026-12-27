@@ -5,10 +5,10 @@
 // The screen-effect stack: the registry `data/shaders.json` describes, and the order
 // a renderer walks it in.
 //
-// The game's half is `ShaderOverlay` (`src/godot_bindings/shader_overlay.cpp`): it reads
-// the same file, builds one node per effect and lets the tree's own order decide what
-// reads whose output. V1 has no tree, so this is the part of that node that is not an
-// engine object -- the effects, their kinds, which are on, their strength, and the order
+// The game's half was `ShaderOverlay`: it read
+// the same file, built one node per effect and let the tree's own order decide what
+// read whose output. The client has no tree, so this is the part of that node that is not a
+// windowing object -- the effects, their kinds, which are on, their strength, and the order
 // -- kept plain so a test can pin it.
 //
 // The file names six kinds. Five of them draw something in the frame walk: a screen pass,

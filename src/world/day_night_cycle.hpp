@@ -7,7 +7,7 @@
 
 namespace VoxelEngine {
 
-// godot::Color::lerp, written out once: linear per channel, alpha included, no
+// A colour lerp, written out once: linear per channel, alpha included, no
 // clamp on the weight. The colour type in core/base_types.hpp is a POD with no
 // methods (it is the shape the boundary converts), so the blend lives here where
 // the only caller is.
@@ -115,9 +115,8 @@ public:
     // yellow at sunrise and sunset. The sun's own warmth still reaches the sky,
     // its disc and the fog's glow through get_sun_color(); the surfaces are not
     // tinted by the height of the sun any more.
-    // EnvironmentController hands this to the terrain, water and every item (the
-    // body included) as `sky_light_warmth`, and probes/probe_body_light.gd reads
-    // it off both materials, at noon and at the horizon.
+    // The client's environment hands this to the terrain, water and every item (the
+    // body included) as `sky_warmth`.
     [[nodiscard]] farlands::Color get_sun_color_neutral() const {
         return farlands::Color{1.0f, 1.0f, 1.0f, 1.0f};
     }
@@ -180,8 +179,8 @@ public:
     [[nodiscard]] double get_duration() const { return duration; }
 
     // A day's length (twenty minutes, 00:00 to 24:00) and the shortest day set_duration
-    // accepts. Both are read back through ChunkManager's get_default_day_duration() and
-    // get_min_day_duration() rather than restated, so the GDScript that speaks in day
+    // accepts. Both are read back through the client's own accessors rather than
+    // restated, so the settings screen that speaks in day
     // speeds cannot drift from them.
     static constexpr double DEFAULT_DURATION = 1200.0;
     static constexpr double MIN_DURATION = 0.1;

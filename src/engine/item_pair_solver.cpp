@@ -4,24 +4,22 @@
 #include <algorithm>
 #include <cmath>
 
-// The maths of the item-vs-item pass, moved out of GDScript. The text that
-// explained it lives on the declarations (item_pair_solver.hpp) and, for the
-// parts that are the same idea as the world's solve, on the GDScript it was
-// ported from: scripts/dropped_items.gd, where the pair solve used to be.
+// The maths of the item-vs-item pass. The text that explains it lives on the
+// declarations (item_pair_solver.hpp).
 //
 // The arithmetic is the core's (core/base_types.hpp): the bodies' state is read
 // into farlands:: types once per pair and written back once, and the engine
 // types only appear where the caller's arrays do (ItemBodies, filled from
-// PackedVector3Array buffers by chunk_manager_item_physics.cpp). Every
+// the caller's flat buffers by the client's item-physics pass). Every
 // conversion is a field copy, so a pass is the same arithmetic in the same
-// order as the godot:: spelling it replaced.
+// order as it has always been spelled.
 
 namespace VoxelEngine {
 
 namespace {
 
-// The pair solve's own numbers, in blocks and seconds. They were the GDScript
-// solver's constants; they live here now because this is where they act.
+// The pair solve's own numbers, in blocks and seconds. They live here because
+// this is where they act.
 constexpr float kBounce = 0.25f;           // share of an approach speed a contact gives back
 constexpr float kRestingApproach = 0.5f;   // below this a contact does not bounce at all
 constexpr float kFriction = 0.6f;          // share of the tangential motion a contact takes
@@ -53,9 +51,9 @@ BoxOverlap box_pair_overlap(const farlands::Vec3& a_centre, const farlands::Vec3
     // are: no conversion is needed to read one.
     const farlands::Vec3 a_axes[3] = {a_basis.x, a_basis.y, a_basis.z};
     const farlands::Vec3 b_axes[3] = {b_basis.x, b_basis.y, b_basis.z};
-    // The six faces first, then the nine edge cross products, in the same order
-    // the GDScript tried them: a tie between two axes is broken by which came
-    // first, and the axes' order is part of the answer.
+    // The six faces first, then the nine edge cross products, in a fixed order:
+    // a tie between two axes is broken by which came first, and the axes' order
+    // is part of the answer.
     farlands::Vec3 axes[15];
     for (int i = 0; i < 3; ++i) {
         axes[i] = a_axes[i];
@@ -122,7 +120,7 @@ void ItemPairSolver::solve(const ItemShapeTable& shapes, ItemBodies& bodies, flo
 }
 
 // The pair solve moves bodies and answers motion; it does not age them. Whether
-// a body has been still for long enough to sleep is the caller's `_settle`, on
+// a body has been still for long enough to sleep is the caller's settle step, on
 // the same terms as the world's contacts.
 void ItemPairSolver::solve_pair(const ItemShapeTable& shapes, ItemBodies& bodies, int32_t a, int32_t b) {
     // Broad phase: the bodies' own reaches, so the box math below only runs for

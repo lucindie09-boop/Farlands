@@ -11,9 +11,9 @@
 // the renderer, the hotbar and the vitals, takes the input and sets the draw
 // order in `frame`.
 //
-// The geometry is the game's: `assets/textures/gui/hotbar.png` is nine 20-unit cells with a
+// The geometry: `assets/textures/gui/hotbar.png` is nine 20-unit cells with a
 // one-unit border (182 = 2 + 9 * 20), and an icon is `ui/block_icon_art.hpp`'s `icon_box` drawn
-// as the game's three-face render (vk_hud_icon.cpp). The slots come from `core/inventory.hpp`,
+// as the shared three-face render (vk_hud_icon.cpp). The slots come from `core/inventory.hpp`,
 // and the name over the bar is `ui/item_names.hpp`'s: nothing here decides either.
 // -----------------------------------------------------------------------------
 
@@ -85,7 +85,7 @@ public:
     // Opens the frame's quad batch and publishes the extent and GUI scale the rows are laid
     // out with; called once before `draw_vitals` and `frame`, which share the batch.
     void begin_frame(VkExtent2D extent);
-    // Builds the frame's quads in the game's own order: the hurt edge under the bar, the
+    // Builds the frame's quads in the HUD's own order: the hurt edge under the bar, the
     // chat, the title, the hotbar and the held name, the screens that dim it, the menu,
     // and the overlays last.
     void frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory);
@@ -142,7 +142,7 @@ public:
         return tools_screen().is_open() || block_maker().is_open() ||
                skin_maker().is_open() || liquid_lab_screen().is_open();
     }
-    // The title is up: no chat line or held block over it, as the game's has neither.
+    // The title is up: no chat line or held block over it.
     [[nodiscard]] bool title_up() const { return launcher_.active(); }
     // The title screen lives here: the HUD owns the batch, pointer and screens; the driver
     // decides what its actions mean. The F12 pose adjuster's state is the viewmodel's.
@@ -150,7 +150,7 @@ public:
     void handle_pose_keys(Window* window);
     void draw_pose_tune(VkExtent2D extent);
 
-    // The wand's build menu (`wand_menu.cpp`): `vk_hud_wand.cpp` draws it, its input file takes the pointer.
+    // The wand's build menu: `vk_hud_wand.cpp` draws it, its input file takes the pointer.
     void toggle_wand_menu();
     void close_wand_menu();
     [[nodiscard]] bool wand_menu_open() const { return wand_.open; }
@@ -227,7 +227,7 @@ public:
     // The window the HUD reads: its keys, cursor and clock, stamped on startup screens too.
     void attach_window(Window* window);
     void set_inventory_open(bool open) { screens_.set_inventory_open(open); }
-    // `Hotbar::on_item_swapped`: a slot's swap is coming, so the next poll takes the id
+    // A slot's swap is coming, so the next poll takes the id
     // change quietly -- no pop, no name (`pop_.quiet_slot`, `vk_hud_inventory.cpp`).
     void note_slot_swap(int32_t slot, int32_t block) {
         pop_.quiet_slot = slot;
@@ -255,8 +255,7 @@ private:
     HudChatPanel chat_panel_;
     HudEffects fx_;
 
-    // The hotbar strip's top left, `Hotbar::panel_rect`: everything that sits on the bar reads
-    // it from here.
+    // The hotbar strip's top left: everything that sits on the bar reads it from here.
     void hotbar_origin(float& x, float& y) const;
     // One slot's icon and count, in a box the caller has already placed. With no `count_at`
     // the count takes the box's own corner and half its side.
@@ -266,7 +265,7 @@ private:
     // The same for a crafting cell or the stack in the hand.
     void draw_stack(const farlands::ui::craft_cells::Stack& stack, float x, float y, float side,
                     float icon_scale, const CountAt* count_at = nullptr);
-    // The slot diff the game's `Hotbar::needs_redraw_body` runs every frame: an arrival pops
+    // The slot diff run every frame: an arrival pops
     // the slot's icon, and a restock of the selected slot says its name again.
     void note_hotbar_slots(const VoxelEngine::Inventory& inventory);
     // The held item's name: when it was last announced, and the slot it was announced for

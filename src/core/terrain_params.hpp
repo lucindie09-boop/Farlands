@@ -12,16 +12,13 @@ namespace VoxelEngine {
 //
 // The macro-surface tuning fields load from data/terrain_config.json at
 // startup (see load_from_json); the persisted fields below it (seed, sea
-// level, bedrock height, cave/sub-surface params, climate scales, biome_size)
+// level, bedrock height, subsurface cover, climate scales, biome_size)
 // round-trip through world.meta.
 // -------------------------------------------------------------------------
 struct TerrainParams {
     int32_t seed = 12345;
     float sea_level = 200.0f;
     int32_t bedrock_height = 5;
-
-    float cave_threshold = 0.4f;
-    float cave_scale = 0.05f;
 
     int32_t subsurface_cover_depth = 4;
 
@@ -125,9 +122,8 @@ struct TerrainParams {
 
     // Loads macro-surface tuning from JSON TEXT. Missing keys keep the existing
     // values; returns false only if the text did not parse or is not an object.
-    // It takes text rather than a path because the file may live inside an
-    // exported .pck, which only FileAccess can reach -- the caller reads it and
-    // this stays engine-free, the same split BiomeConfig::load_from_text uses.
+    // It takes text rather than a path so the caller owns file access and this
+    // stays engine-free, the same split BiomeConfig::load_from_text uses.
     bool load_from_text(const char* text, std::size_t length) noexcept;
 };
 

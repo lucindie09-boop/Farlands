@@ -71,7 +71,7 @@ bool ChunkWorld::stage_pending_install(CompletionDrainState& drain) {
     // neighbour fan-out needs neither the self shard nor a map lookup.
     ChunkData* installed_data = render_data->data.get();
     install_profile_.lap(InstallProfile::Data, !has_blocks);
-    // NOTE: mesh_rid and instance_rid are created lazily in MeshManager
+    // NOTE: the mesh and drawable handles are created lazily in MeshManager
     // when a chunk actually needs a visible mesh. This avoids creating
     // tens of thousands of render resources for invisible chunks.
 

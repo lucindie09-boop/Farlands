@@ -2,16 +2,14 @@
 #define FARLANDS_VK_PLAYER_BODY_STRIKE_HPP
 
 // -----------------------------------------------------------------------------
-// The third-person body's strike, as numbers: the game's own curve
-// (`PlayerModel::apply_hand_swing`) and the three turns it writes on the arm, the chest and the
+// The third-person body's strike, as numbers: the strike's own curve
+// and the three turns it writes on the arm, the chest and the
 // other shoulder.
 //
 // Split out of `vk_player_body.cpp` at the 500-line cap, and kept together because the body's
-// clock, its draw and its re-punch all need the same arithmetic: the game's stroke is ONE
+// clock, its draw and its re-punch all need the same arithmetic: the stroke is ONE
 // quaternion on one pivot, so a punch that lands mid-stroke is a slerp out of the pose it
 // interrupted, and the boxes then read the three angles back out of the blended turn.
-//
-// Every number is `PlayerModelDetail`'s (`src/godot_bindings/player_model_internal.hpp`).
 // -----------------------------------------------------------------------------
 
 #include "render/player_animation.hpp"
@@ -30,30 +28,29 @@ using VoxelEngine::player_anim::slerp;
 
 inline constexpr double kPi = 3.14159265358979323846;
 
-// The strike, every number from `PlayerModelDetail`, under the game's own name.
-inline constexpr double kSeconds = 0.3;        // kHandSwingSeconds
-inline constexpr double kPitch = 1.2;          // kHandSwingPitch
-inline constexpr double kYaw = 0.2;            // kHandSwingYaw
-inline constexpr double kRoll = 0.4;           // kHandSwingRoll
-inline constexpr double kAim = 0.75;           // kHandSwingAim
-inline constexpr double kRiseMax = 2.6;        // kHandSwingRiseMax
-inline constexpr double kRiseMin = -0.3;       // and the clamp's floor
-inline constexpr double kLateral = -1.0;       // kHandSwingLateral
-inline constexpr double kStartOut = 0.15;      // kHandSwingStartOut
-inline constexpr double kStartSpan = 0.2;      // kHandSwingStartSpan
-inline constexpr double kReleaseStart = 0.45;  // kHandSwingReleaseStart
-inline constexpr double kReleaseEnd = 0.8;     // kHandSwingReleaseEnd
-inline constexpr double kAimLevel = 0.7;       // kAimLevel
-inline constexpr double kChestTwist = 0.2;     // kChestTwist
-// A punch that lands mid-stroke blends out of the pose it interrupted over this long
-// (`kHandSwingBlend`, the game's `on_swung`).
-inline constexpr double kBlendSeconds = 0.05;  // kHandSwingBlend
-// The holding hand's own 18 degrees (`PlayerModel::pose_held_arm`), on the main hand's side:
-// `PlayerModel::inspect_sign()` is -1 for the player's rig.
+// The strike's numbers, under their short names.
+inline constexpr double kSeconds = 0.3;
+inline constexpr double kPitch = 1.2;
+inline constexpr double kYaw = 0.2;
+inline constexpr double kRoll = 0.4;
+inline constexpr double kAim = 0.75;
+inline constexpr double kRiseMax = 2.6;
+inline constexpr double kRiseMin = -0.3;       // the clamp's floor
+inline constexpr double kLateral = -1.0;
+inline constexpr double kStartOut = 0.15;
+inline constexpr double kStartSpan = 0.2;
+inline constexpr double kReleaseStart = 0.45;
+inline constexpr double kReleaseEnd = 0.8;
+inline constexpr double kAimLevel = 0.7;
+inline constexpr double kChestTwist = 0.2;
+// A punch that lands mid-stroke blends out of the pose it interrupted over this long.
+inline constexpr double kBlendSeconds = 0.05;
+// The holding hand's own 18 degrees, on the main hand's side:
+// the inspect sign is -1 for the player's rig.
 inline constexpr double kHeldArmPitch = 18.0 * kPi / 180.0;
 inline constexpr double kInspectSign = -1.0;
 
-// The engine's own ease, which the strike's release uses: 0 below `lo`, 1 above `hi`.
+// The shared ease, which the strike's release uses: 0 below `lo`, 1 above `hi`.
 inline double smoothstep(double lo, double hi, double x) {
     if (hi <= lo) {
         return x < lo ? 0.0 : 1.0;
@@ -62,7 +59,7 @@ inline double smoothstep(double lo, double hi, double x) {
     return t * t * (3.0 - 2.0 * t);
 }
 
-// A turn about one axis, in the game's own quaternion order (x, y, z, w).
+// A turn about one axis, in the quaternion order (x, y, z, w).
 inline Quat axis_turn(int axis, double angle) {
     const double half = 0.5 * angle;
     const double sine = std::sin(half);
@@ -71,18 +68,18 @@ inline Quat axis_turn(int axis, double angle) {
 }
 
 // The three turns a box takes as one quaternion, in the order `vk_player_body_geometry` applies
-// them: the roll about Z innermost, then the yaw about Y, then the pitch about X -- the game's own
-// Qx * Qy * Qz (`PlayerModel::apply_hand_swing`'s stroke).
+// them: the roll about Z innermost, then the yaw about Y, then the pitch about X -- the
+// stroke's own Qx * Qy * Qz.
 inline Quat euler_turn(double pitch, double yaw, double roll) {
     return multiply(multiply(axis_turn(0, pitch), axis_turn(1, yaw)), axis_turn(2, roll));
 }
 
-// The strike's five angles for a progress, a strength and an aim pitch -- the game's own
-// curve (`PlayerModel::apply_hand_swing`), term for term: the rise snaps to its peak about a
+// The strike's five angles for a progress, a strength and an aim pitch, term for term: the
+// rise snaps to its peak about a
 // sixth of the way in on `1 - (1 - t)^4`, the aim bell rides `carry`, the roll's bell carries
 // the elbow inward and its start-out lobe opens the arm, the yaw is one turn of a sine on the
-// square root of the progress, and the chest's twist answers it. `aim_pitch` is the game's own
-// sign -- the aim's elevation with the camera's flipped, so a level aim is 0.
+// square root of the progress, and the chest's twist answers it. `aim_pitch` is the aim's
+// elevation with the camera's sign flipped, so a level aim is 0.
 //
 // It is a free function and not a read of the body because a mob's blow plays the same stroke:
 // `ThirdPersonBody::stroke` hands it the press's own progress and the aim, a mob's pose hands
@@ -96,7 +93,7 @@ struct Angles {
 };
 
 inline Angles strike(double progress, double strength, double aim_pitch) {
-    // `PlayerModel::inspect_sign()`: -1, the main hand's side. Every sign of the stroke runs
+    // The inspect sign: -1, the main hand's side. Every sign of the stroke runs
     // through it, so a rig that faces the other way punches forward on the same turn the other way.
     const double towards = kInspectSign;
     const double snap = std::sin((1.0 - std::pow(1.0 - progress, 4.0)) * kPi);

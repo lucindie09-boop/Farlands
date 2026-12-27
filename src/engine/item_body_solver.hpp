@@ -10,22 +10,15 @@
 #include <memory>
 #include <vector>
 
-// A dropped item's whole substep, natively: everything scripts/dropped_items.gd
-// used to do per body per substep, in one pass over every body of the pile.
+// A dropped item's whole substep: everything one body needs per substep, in one
+// pass over every body of the pile.
 //
 // The world half is the collision resolver's answer -- which of the body's own
 // points are inside solid geometry, and how deep the body's turned boxes are --
 // and the impulse solve that answers it: the body turns because the contact's
 // torque comes from WHERE it touched, and it comes to rest because its contacts
 // actually stopped it. The pair half is ItemPairSolver (bodies against each
-// other). Between them they are the entire physics of a dropped item; what is
-// left in the script is where the item is drawn and when it is picked up.
-//
-// It was GDScript because the physics is small and the shapes are odd, and it
-// stayed GDScript until a pile of blocks made the cost visible: a per-body
-// substep was two native queries wrapped in a dictionary-heavy impulse loop, and
-// the loop was the expensive part -- for a short time. The maths is unchanged;
-// see the GDScript in the git history for the text that explained it.
+// other). Between them they are the entire physics of a dropped item.
 namespace VoxelEngine {
 
 class CollisionResolver;

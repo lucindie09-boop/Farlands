@@ -18,7 +18,7 @@
 // are different tables, and writing the second as a chance silently reprices it
 // whenever a fourth item is added to the pool.
 //
-// Godot-free. The document is parsed with `schematic::parse_json`, so the test
+// Engine-free. The document is parsed with `schematic::parse_json`, so the test
 // binary reads a table straight out of a string, and the roll takes the caller's
 // generator, so a test can pin a seed and count what came out.
 // -----------------------------------------------------------------------------
@@ -64,8 +64,8 @@ struct LootDrop {
 };
 
 // Every table the game loaded, by name. Loaded once at startup from
-// res://data/loot_tables.json (see LootTables::load in the Godot bindings, which
-// owns the file read; this half owns the parsing and the dice).
+// res://data/loot_tables.json (the client owns the file read; this half owns the
+// parsing and the dice).
 class LootRegistry {
 public:
     static LootRegistry& get_instance();

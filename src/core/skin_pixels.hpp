@@ -5,7 +5,7 @@
 // A player skin, as rectangles of one atlas.
 //
 // The classic skin is a 64x64 image with a fixed layout: every limb's six faces sit at
-// known texels, packed two faces wide. The game reads that layout in its skin manager and
+// known texels, packed two faces wide. The game reads that layout in its skin code and
 // preview; V1 needs the same numbers, so they live here, engine-free, next to the rule
 // that turns a rectangle into one colour.
 //

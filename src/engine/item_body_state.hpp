@@ -17,11 +17,10 @@
 // through the pointers.
 //
 // The vectors are the core's (core/base_types.hpp), whose fields are named as the
-// engine names them, so this header and both solvers build with no Godot header
-// at all. The engine's own vectors stop at the caller that gathers the arrays:
-// godot_bindings/chunk_manager_item_physics.cpp copies the caller's
-// Packed*Array data in and the results back out, which is the boundary and the
-// only place either spelling appears.
+// client's vectors name them, so this header and both solvers build with no engine
+// header at all. The client's own vectors stop at the caller that gathers the
+// arrays: it copies the flat buffers in and the results back out, which is the
+// boundary and the only place either spelling appears.
 
 namespace VoxelEngine {
 
@@ -47,7 +46,7 @@ struct ItemShapeTable {
 //     resting against something and may come to rest;
 //   * woken    -- was a sleeping body the pair solve woke;
 //   * grounded -- touches the WORLD (the pair solve sets it for a pair contact
-//     too, as the GDScript it replaces did);
+//     too, the way the motion it replaced did);
 //   * rest     -- seconds it has been slow and touching, in and out: the caller
 //     keeps it between substeps, the settle reads it.
 // An output array may be left null by a caller that does not want it, so a

@@ -11,7 +11,6 @@
 namespace VoxelEngine {
 
 #define TIMER_LIST(X) \
-    X(UpdateCollision) \
     X(ChunkLoadUnload) \
     X(MeshReprioritize) \
     X(ChunkUnload) \
@@ -33,35 +32,15 @@ namespace VoxelEngine {
     X(MeshPopBuriedFarMark) \
     X(MeshPopBuriedRest) \
     X(MeshPopRequeue) \
-    X(ProcessCompleted) \
     X(BuildMesh) \
     X(MeshWorkerTask) \
-    X(MeshArrayAlloc) \
-    X(MeshDataCopy) \
-    X(MeshGpuUpload) \
-    X(ProcessTotal) \
-    X(ChunkManagerProcess) \
-    X(PlayerProcess) \
-    X(BlockOutlineProcess) \
-    X(WorldCull) \
-    X(EnvironmentUpdate) \
-    X(PlayerPosUpdate) \
-    X(GenerateChunk) \
-    X(ConvertToGodotMesh) \
     X(ProcessCompletedChunks) \
     X(ProcessCompletedMeshes) \
-    X(GodotFrameOverhead) \
-    X(WorldUpdate) \
-    X(SceneUpdate) \
-    X(RenderTime) \
+    X(GenerateChunk) \
     X(MeshUploadGpu) \
 X(SolidCachePopulation) \
 X(GreedyMeshHorizontal) \
 X(GreedyMeshVertical) \
-X(Voxelization) \
-X(LodUpdate) \
-X(GroupMeshBuild) \
-X(GroupMeshUpload) \
 X(PaletteWrite) \
 X(LightPropagation) \
 X(FluidMesh) \

@@ -103,10 +103,9 @@ void WorldUpdater::set_vegetation_enabled(bool enabled) {
 void WorldUpdater::update(bool is_editor, uint64_t epoch, uint64_t& chunks_processed_total, double delta) {
     last_frame_ms = delta * 1000.0;
     int32_t player_chunk_x = 0, player_chunk_y = 0, player_chunk_z = 0;
-    // `player_position` is already farlands::Vec3: the binding converts the node's
-    // Vector3 once in set_player_position, and the updater carries the core value
-    // from there, so nothing in this file has to know the position was ever the
-    // engine's.
+    // `player_position` is already farlands::Vec3: the caller converts once in
+    // set_player_position, and the updater carries the core value
+    // from there, so nothing in this file has to know where the position came from.
     chunk_world->get_chunk_map().get_chunk_coords(player_position, player_chunk_x, player_chunk_y,
                                                   player_chunk_z);
 

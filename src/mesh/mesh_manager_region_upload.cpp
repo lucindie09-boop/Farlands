@@ -7,17 +7,15 @@ namespace VoxelEngine {
 // ---------------------------------------------------------------------------
 // Region uploads, on the frame thread.
 //
-// The build is still on a worker (it is meshing, not drawing), but since R2 the
+// The build is still on a worker (it is meshing, not drawing), but the
 // surface reaches the GPU through the render device the way a chunk's does: the
 // worker hands back four streams and the two materials, and the upload -- create
 // the mesh, add the surfaces, swap it in -- happens here, on the frame thread,
-// where GodotRenderDevice is legal to call.
+// where the device is legal to call.
 //
-// That replaced a worker that called RenderingServer itself and then waited for
-// the server to apply the command before publishing (the `publish_retries` this
-// file used to carry, with a thirty-frame ceiling on it): a mesh created and
-// filled on the frame thread has its surfaces the moment add_surface returns, so
-// the swap below happens on the same frame as the upload and nothing waits.
+// A mesh created and filled on the frame thread has its surfaces the moment
+// the surface is committed, so the swap below happens on the same frame as the
+// upload and nothing waits.
 //
 // The cost that moved is the stream-to-surface upload itself, and it is now frame
 // time: a merged region surface is many times a chunk's, so this loop is bounded

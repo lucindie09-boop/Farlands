@@ -1,6 +1,6 @@
 // V1's mob swing: the player's attack path -- the aim ray, the hit, the knockback and the
-// anger it spreads. Split from vk_mob_fight.cpp at the line cap; the body's own 20 Hz
-// decision stays there. See vk_mobs.hpp.
+// anger it spreads. Split from mob_fight.cpp at the line cap; the body's own 20 Hz
+// decision stays there. See mob_sim.hpp.
 
 #include "engine/mobs/mob_sim.hpp"
 
@@ -73,7 +73,7 @@ float MobSim::player_swing(const farlands::Vec3& origin, const farlands::Vec3& d
         }
     }
     if (nearest == nullptr) return 0.0f;
-    // The game's landing, `Goblin::apply_knockback`: the body is shoved first, and the shove is the
+    // The game's landing, its knockback rule: the body is shoved first, and the shove is the
     // hurt window's gate -- a hit inside the first half of the window that is not bigger moves the
     // body nowhere and costs it nothing.
     if (!nearest->sim.shove(origin, extra)) {
@@ -82,7 +82,7 @@ float MobSim::player_swing(const farlands::Vec3& origin, const farlands::Vec3& d
         std::fflush(stdout);
         return 0.0f;
     }
-    // Then the window and the armour (`_take_hurt` through `mob_hurt`), then health.
+    // Then the window and the armour (the game's hurt path, here `mob_hurt`), then health.
     VoxelEngine::DamageSource source;
     source.amount = half_hearts;
     source.by_attacker = true;
@@ -98,7 +98,7 @@ float MobSim::player_swing(const farlands::Vec3& origin, const farlands::Vec3& d
                 static_cast<double>(nearest->attributes->armor), static_cast<double>(hit.before),
                 static_cast<double>(hit.after), hit.died ? ", it dies" : "");
     std::fflush(stdout);
-    // Being hit is taken personally (`apply_knockback`'s own tail): the anger window rolls, the
+    // Being hit is taken personally (the game's knockback tail): the anger window rolls, the
     // puncher becomes the body to walk at, and a pack's body shouts at the rest of its pack.
     provoke(*nearest, origin, hit.died);
     return hit.before - hit.after;

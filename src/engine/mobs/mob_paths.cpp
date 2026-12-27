@@ -1,6 +1,6 @@
-// V1's mob route plumbing: the worker planner's frame-side half. See vk_mobs.hpp.
+// V1's mob route plumbing: the worker planner's frame-side half. See mob_sim.hpp.
 //
-// The shape is the game's own (`goblin_plan.cpp` + `nav_route_cache.cpp`): `PathService`
+// The shape is the game's own: `PathService`
 // runs the A* + string-pull on a worker and `poll` hands the finished `PathResult`s back
 // once a frame; `NavFieldService` answers a crowd from one shared field built on the same
 // pool; a body whose ask got no synchronous answer carries the job id until the result
@@ -59,7 +59,7 @@ void MobSim::poll_routes(const VoxelEngine::ChunkMap& map) {
         for (const std::unique_ptr<MobBody>& body : bodies_) {
             if (body->route_job != result.id) continue;
             // The walked cells are the plan's own support cells (`nodes`), the smoothed
-            // `waypoints` the fallback -- the game's `_take_route` reads them the same way.
+            // `waypoints` the fallback -- the game's route accept reads them the same way.
             const std::vector<VoxelEngine::nav::NavNode>& cells =
                 result.nodes.empty() ? result.waypoints : result.nodes;
             accept_route(*body, body->route_role, cells, result.found, result.truncated,
@@ -140,7 +140,7 @@ void MobSim::route_clocks(MobBody& body, const VoxelEngine::ChunkMap& map,
     // definition, and a plan made while falling anchors its start on the ground
     // the fall is headed for. A plan whose next cell is not at this body's level
     // cannot be walked, and asking again from the same cell gets the same answer:
-    // a chase re-asks, a stroll drops the goal and stands (`_route_level_ok`).
+    // a chase re-asks, a stroll drops the goal and stands (the route-level check).
     if (body.sim.is_on_floor() && !steer::level_ok(body.route[body.route_at], feet)) {
         if (body.has_target) {
             body.replan_pending = true;
@@ -216,7 +216,7 @@ void MobSim::route_answered(MobBody& body, const char* role, bool found, bool tr
                                  error);
     }
     if (std::strcmp(role, "chase") == 0) {
-        // The escalating budget (`_take_route`'s chase_ms_): a whole answer spends it back
+        // The escalating budget (the route accept's chase_ms_): a whole answer spends it back
         // down, an empty or cut-off one doubles it, 1x up to the game's 8x cap.
         body.chase_search_scale = found && !truncated && !body.route.empty()
                                       ? 1
@@ -224,7 +224,7 @@ void MobSim::route_answered(MobBody& body, const char* role, bool found, bool tr
     } else if (std::strcmp(role, "idle") == 0) {
         // The stroll's answer lands the walk it rolled for; a body that noticed the player
         // or picked up an errand while the job was out keeps that, not the stroll. A cut-off
-        // answer is not a stroll at all (`_take_route` re-aims or drops it in accept_route).
+        // answer is not a stroll at all (the route accept re-aims or drops it in accept_route).
         if (found && !truncated && !body.route.empty() && !body.has_target && !body.looting) {
             body.strolling = true;
             body.giveup.replans += 1;
@@ -247,7 +247,7 @@ void MobSim::accept_route(MobBody& body, const char* role,
                         const VoxelEngine::nav::PathResult* result,
                         const VoxelEngine::ChunkMap& map) {
     // The cells already stood in are skipped by COLUMN, not by a radius to their
-    // middles: the body's own and the cell the plan was anchored on (`_take_route`).
+    // middles: the body's own and the cell the plan was anchored on (the route accept).
     const farlands::Vec3 feet = body.sim.get_position();
     const bool replaced = body.route_at < body.route.size();
     const int32_t own_x = static_cast<int32_t>(std::floor(feet.x));
@@ -281,7 +281,7 @@ void MobSim::accept_route(MobBody& body, const char* role,
     body.route_trace_job = 0;
     // A cut-off answer for a STROLL is not walked at all: the point the roll aimed at is
     // above the feet, which in a pit is the hillside. The first cut-off re-aims the roll at
-    // the body's OWN level; the second gives the goal up and stands (`_take_route`).
+    // the body's OWN level; the second gives the goal up and stands (the route accept).
     if (truncated && std::strcmp(role, "idle") == 0 && !body.has_target) {
         body.route.clear();
         body.route_at = 0;

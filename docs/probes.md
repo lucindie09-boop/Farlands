@@ -63,9 +63,8 @@ One row per headless flag in `tools/run_probe_suite.py`.
 | `nearest-biome` | `--nearest-biome ocean` |
 | `far-hole-demo` | `--far-hole-demo` |
 
-Two headless flags stay out of the suite on purpose: `--mob-loot-demo` exits 1
-by design (a recorded open finding), and `--parity` hashes raw float bits, so
-`tests/test_parity.cpp` and `tools/check_parity.py` cover it per platform.
+One headless flag stays out of the suite on purpose: `--mob-loot-demo` exits 1
+by design (a recorded open finding).
 
 ## Add a probe
 

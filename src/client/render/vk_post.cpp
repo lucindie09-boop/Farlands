@@ -1,276 +1,27 @@
 #include "src/client/render/vk_post.hpp"
 
-#include "render/screen_effects.hpp"
 #include "src/client/render/vk_context.hpp"
 #include "ui/godrays_math.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
-#include <string>
 
 // -----------------------------------------------------------------------------
 // The frame walk: which passes run, in what order, and what each one reads.
 //
 // The order is `data/shaders.json`'s own, because two screen passes stack in the order a
 // person put them in. The one expansion is `blur`: its entry is the last of six passes, the
-// three downsamples and two upsamples the game's BlurChain adds in front of it. That chain is
+// three downsamples and two upsamples the chain adds in front of it. That expansion is
 // not a registry kind -- one switch whose effect needs six rects is still one effect.
+//
+// The lifecycle (create, resize, destroy) is vk_post_lifecycle.cpp's, the pass
+// list is vk_post_effects.cpp's, and the chain's own objects are
+// vk_post_setup.cpp's.
 // -----------------------------------------------------------------------------
 
 namespace vk1 {
 namespace detail {
-
-namespace effects = farlands::render::effects;
-
-bool PostChain::create(Context& context, const char* shader_dir, std::string& why) {
-    context_ = &context;
-    shader_dir_ = shader_dir != nullptr ? shader_dir : "build/vk";
-    if (!create_pipelines(why)) {
-        return false;
-    }
-    if (!create_targets()) {
-        why = "post targets";
-        return false;
-    }
-    if (!create_history()) {
-        why = "post history";
-        return false;
-    }
-    extent_ = context.scene_extent();
-    // The composite draws into the present pass, so its pipeline is built against that pass
-    // and not the chain's own.
-    if (pipeline_for("post", context.render_pass()) == VK_NULL_HANDLE) {
-        why = "post composite pipeline";
-        return false;
-    }
-    return true;
-}
-
-void PostChain::ensure_size(VkExtent2D) {
-    if (context_ == nullptr) {
-        return;
-    }
-    const VkExtent2D scene = context_->scene_extent();
-    if (scene.width == extent_.width && scene.height == extent_.height) {
-        return;
-    }
-    // `begin_frame` has already waited THIS slot's fence, and the other slot's submission
-    // precedes this frame's on the same queue: the targets are shared GPU-side resources,
-    // so they are rebuilt once for both slots rather than kept per slot.
-    destroy_targets();
-    extent_ = scene;
-    if (!create_targets() || !create_history()) {
-        std::fprintf(stderr, "post: targets did not rebuild for %ux%u\n", scene.width,
-                     scene.height);
-    }
-    // Per slot: this slot's params may be rebuilt now (its fence was waited); the other
-    // slot's stay untouched -- its submission may still read them, and its sets name the
-    // new targets from its own next `run`, which rewrites every binding before it binds.
-    const uint32_t slot = context_->frame_slot();
-    destroy_slot_params(slot);
-    if (!create_slot_params(slot)) {
-        std::fprintf(stderr, "post: params buffers did not rebuild for %ux%u\n", scene.width,
-                     scene.height);
-    }
-}
-
-void PostChain::destroy() {
-    if (context_ == nullptr) {
-        return;
-    }
-    context_->wait_frame();
-    const VkDevice device = context_->device();
-    for (Pipeline& pipeline : pipelines_) {
-        if (pipeline.pipeline != VK_NULL_HANDLE) {
-            vkDestroyPipeline(device, pipeline.pipeline, nullptr);
-        }
-    }
-    pipelines_.clear();
-    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
-        destroy_slot_params(slot);
-    }
-    if (pool_ != VK_NULL_HANDLE) vkDestroyDescriptorPool(device, pool_, nullptr);
-    if (layout_ != VK_NULL_HANDLE) vkDestroyPipelineLayout(device, layout_, nullptr);
-    if (set_layout_ != VK_NULL_HANDLE) vkDestroyDescriptorSetLayout(device, set_layout_, nullptr);
-    if (sampler_ != VK_NULL_HANDLE) vkDestroySampler(device, sampler_, nullptr);
-    if (sampler_nearest_ != VK_NULL_HANDLE) vkDestroySampler(device, sampler_nearest_, nullptr);
-    destroy_targets();
-    context_ = nullptr;
-}
-
-void PostChain::destroy_targets() {
-    if (context_ == nullptr) {
-        return;
-    }
-    const VkDevice device = context_->device();
-    for (int32_t i = 0; i < 2; ++i) {
-        if (target_framebuffer_[i] != VK_NULL_HANDLE) {
-            vkDestroyFramebuffer(device, target_framebuffer_[i], nullptr);
-            target_framebuffer_[i] = VK_NULL_HANDLE;
-        }
-        if (target_view_[i] != VK_NULL_HANDLE) {
-            vkDestroyImageView(device, target_view_[i], nullptr);
-            target_view_[i] = VK_NULL_HANDLE;
-        }
-        if (target_image_[i] != VK_NULL_HANDLE) {
-            vmaDestroyImage(context_->allocator(), target_image_[i], target_allocation_[i]);
-            target_image_[i] = VK_NULL_HANDLE;
-            target_allocation_[i] = VK_NULL_HANDLE;
-        }
-        if (history_view_[i] != VK_NULL_HANDLE) {
-            vkDestroyImageView(device, history_view_[i], nullptr);
-            history_view_[i] = VK_NULL_HANDLE;
-        }
-        if (history_image_[i] != VK_NULL_HANDLE) {
-            vmaDestroyImage(context_->allocator(), history_image_[i], history_allocation_[i]);
-            history_image_[i] = VK_NULL_HANDLE;
-            history_allocation_[i] = VK_NULL_HANDLE;
-        }
-        history_valid_[i] = false;
-    }
-    if (target_pass_ != VK_NULL_HANDLE) {
-        vkDestroyRenderPass(device, target_pass_, nullptr);
-        target_pass_ = VK_NULL_HANDLE;
-    }
-    if (blank_view_ != VK_NULL_HANDLE) {
-        vkDestroyImageView(device, blank_view_, nullptr);
-        blank_view_ = VK_NULL_HANDLE;
-    }
-    if (blank_image_ != VK_NULL_HANDLE) {
-        vmaDestroyImage(context_->allocator(), blank_image_, blank_allocation_);
-        blank_image_ = VK_NULL_HANDLE;
-        blank_allocation_ = VK_NULL_HANDLE;
-    }
-    history_read_ = -1;
-}
-
-void PostChain::set_effects(const std::vector<std::string>& ids) {
-    base_ids_ = ids;
-    // A run that names the god rays on its command line starts with them on; after this, only
-    // the two Sky rows move them.
-    if (!effects_started_) {
-        effects_started_ = true;
-        godrays_on_ = std::find(ids.begin(), ids.end(), "godrays") != ids.end();
-    }
-    rebuild();
-}
-
-void PostChain::set_effect_on(const std::string& id, bool on) {
-    const auto at = std::find(base_ids_.begin(), base_ids_.end(), id);
-    const bool listed = at != base_ids_.end();
-    if (on == listed) {
-        // Already where the switch wants it: the chain is right, and a rebuild would print a
-        // list the run did not change.
-        return;
-    }
-    if (on) base_ids_.push_back(id);
-    if (!on) base_ids_.erase(at);
-    // The god rays' pass is added and removed by the Sky rows, but a run that names them here is
-    // the same request: the flag follows the list so the two cannot disagree.
-    if (id == "godrays") godrays_on_ = on;
-    rebuild();
-}
-
-void PostChain::set_godrays(bool on) {
-    godrays_on_ = on;
-    rebuild();
-}
-
-void PostChain::set_godrays_quality(int percent) {
-    godrays_quality_ = std::clamp(percent, 1, 1000);
-    // The pass prints its tap count once; a new quality is a new count worth printing.
-    godrays_reported_ = false;
-}
-
-void PostChain::rebuild() {
-    passes_.clear();
-    pass_ids_.clear();
-    if (base_ids_.empty() && !godrays_on_) {
-        std::printf("[v1] post: no effect, the picture goes straight to the window\n");
-        std::fflush(stdout);
-        return;
-    }
-    effects::Registry registry;
-    std::string error;
-    if (!registry.load_file("data/shaders.json", &error)) {
-        std::fprintf(stderr, "post: cannot read data/shaders.json: %s\n", error.c_str());
-        return;
-    }
-    const auto requested = [this](const std::string& id) {
-        return std::find(base_ids_.begin(), base_ids_.end(), id) != base_ids_.end();
-    };
-    for (const effects::Effect& effect : registry.effects()) {
-        if (!requested(effect.id)) {
-            continue;
-        }
-        // A camera effect draws nothing: the driver writes its offset into the camera, and a
-        // pass for it would look for a shader the registry never names.
-        if (!effects::kind_draws(effect.kind)) {
-            continue;
-        }
-        if (effect.id == "blur") {
-            // The game's chain: three downsamples at 1, 2 and 4, two upsamples at 4 and 2, then
-            // the registry's own pass at 1. Every one is a full-frame pass, which is how the
-            // game reproduces a half-resolution pyramid without half-resolution targets.
-            for (const float scale : {1.0f, 2.0f, 4.0f}) {
-                Pass pass{"blur_downsample", {}, false};
-                default_params("blur_downsample", pass.params);
-                pass.params.p[0][0] = scale;
-                pass.params.p[0][1] = blur_radius_;
-                pass.params.p[0][2] = blur_amount_;
-                passes_.push_back(pass);
-                pass_ids_.push_back("blur_downsample@" + std::to_string(static_cast<int>(scale)));
-            }
-            for (const float scale : {4.0f, 2.0f}) {
-                Pass pass{"blur", {}, false};
-                default_params("blur", pass.params);
-                pass.params.p[0][0] = scale;
-                pass.params.p[0][1] = blur_radius_;
-                pass.params.p[0][2] = blur_amount_;
-                passes_.push_back(pass);
-                pass_ids_.push_back("blur@" + std::to_string(static_cast<int>(scale)));
-            }
-            Pass last{"blur", {}, false};
-            default_params("blur", last.params);
-            apply_overrides("blur", last.params);
-            last.params.p[0][0] = 1.0f;
-            last.params.p[0][1] = blur_radius_;
-            last.params.p[0][2] = blur_amount_;
-            passes_.push_back(last);
-            pass_ids_.push_back("blur");
-            continue;
-        }
-        Pass pass{effect.id, {}, effect.id == "phosphor"};
-        default_params(effect.id, pass.params);
-        // The page's own numbers on top of the file's: a slider set before this rebuild keeps
-        // its value, and the switch only decides whether the pass runs.
-        apply_overrides(effect.id, pass.params);
-        passes_.push_back(pass);
-        pass_ids_.push_back(effect.id);
-    }
-    // The god rays' driver is not a registry entry -- the game's own `godrays_overlay` is a
-    // separate node from `ShaderOverlay` -- so a run may ask for it by name and get the pass.
-    if ((godrays_on_ || requested("godrays")) &&
-        std::find(pass_ids_.begin(), pass_ids_.end(), "godrays") == pass_ids_.end()) {
-        Pass pass{"godrays", {}, false};
-        default_params("godrays", pass.params);
-        passes_.push_back(pass);
-        pass_ids_.push_back("godrays");
-    }
-    if (passes_.size() > static_cast<size_t>(kMaxPasses)) {
-        std::fprintf(stderr, "post: %zu passes is more than the %d the chain holds\n",
-                     passes_.size(), kMaxPasses);
-        passes_.resize(static_cast<size_t>(kMaxPasses));
-        pass_ids_.resize(static_cast<size_t>(kMaxPasses));
-    }
-    std::printf("[v1] post: %zu passes --", passes_.size());
-    for (const std::string& id : pass_ids_) {
-        std::printf(" %s", id.c_str());
-    }
-    std::printf("\n");
-    std::fflush(stdout);
-}
 
 VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
     VkImageView source = context_->scene_color_view();
@@ -340,8 +91,9 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
         const VkImageView history = pass.history && history_read_ >= 0
                                         ? history_view_[history_read_]
                                         : blank_view_;
-        // The sampler this pass reads through: the game's hint for its shader, not one choice
-        // for the chain. `anime` and `grain` are nearest; the rest are linear.
+        // The sampler this pass reads through: each pass's own hint, not one
+        // choice for the chain. `anime` and `grain` are nearest; the rest are
+        // linear.
         const VkSampler pass_sampler =
             post_pass_nearest(pass.shader) ? sampler_nearest_ : sampler_;
         const bool has_depth = context_->scene_depth_view() != VK_NULL_HANDLE;

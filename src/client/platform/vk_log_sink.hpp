@@ -4,9 +4,9 @@
 // The core's log seam, answered for V1.
 //
 // `src/core/base_types.hpp` gives the core a sink (`install_log_sink`) and a default that drops
-// every line, because the host decides where a diagnostic goes. The extension installs a Godot
-// sink (`src/godot_bindings/godot_log_sink.cpp`), so inside the game a bad shape, recipe or save
-// line reaches the editor. V1 has no engine to print through and installed nothing, so every one
+// every line, because the host decides where a diagnostic goes. V1's
+// sink (`src/client/platform/vk_log_sink.cpp`) answers it, so a bad shape, recipe or save
+// line reaches the console. Without it every one
 // of those lines was dropped: a shape that could not be read, or a recipe that named a block the
 // table does not hold, failed silently.
 //

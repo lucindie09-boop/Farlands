@@ -1,5 +1,5 @@
-// The stuck clock's own report: see vk_mob_steer_internal.hpp. Split out of
-// vk_mob_steer.cpp when that file passed the line cap.
+// The stuck clock's own report: see mob_steer_internal.hpp. Split out of
+// mob_steer.cpp when that file passed the line cap.
 
 #include "engine/mobs/mob_steer.hpp"
 #include "engine/mobs/mob_steer_internal.hpp"

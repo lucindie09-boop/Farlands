@@ -5,10 +5,9 @@
 // The break crack's geometry, built from the game's own pictures.
 //
 // `vk_overlay.cpp` is the pipeline and the draw; this is the data behind one of its
-// two marks. The game's crack is ten 16x16 pictures
-// (`assets/textures/animated/l0_sprite_01..10.png`, loaded by
-// `src/godot_bindings/block_break_overlay.cpp`), one per stage, drawn over the block
-// being mined. V1 draws them the same way the outline is drawn -- as flat geometry
+// two marks. The crack is ten 16x16 pictures
+// (`assets/textures/animated/l0_sprite_01..10.png`), one per stage, drawn over the
+// block being mined. V1 draws them as flat geometry
 // pushed into the overlay's own vertex buffer -- which is why the stage's opaque texels
 // become small quads instead of a textured face.
 //

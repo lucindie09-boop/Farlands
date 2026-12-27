@@ -2,20 +2,19 @@
 
 // The Controls page, the Crosshair section and the Block Outline section, as data.
 //
-// Every row here exists in `src/godot_bindings` today as a widget built inside an
-// `Array`: the label, the control, the undo callback and the range all live in one
-// expression, so nothing outside that file can list what the game's settings are. These
-// three tables are the same rows with the widget taken out, so a caller that is not Godot
-// can draw them, read them and store them.
+// Every row here exists in the game as a widget built inside an
+// `Array`: the label, the control, the undo callback and the range all lived in one
+// expression. These
+// three tables are the same rows with the widget taken out, so a caller that is not a windowing
+// toolkit can draw them, read them and store them.
 //
 // The address of a row is `Section::cfg_section` + `/` + `Row::key` -- `cfg_path` builds
 // it, and it is what settings.cfg writes. The crosshair and the block outline both store
 // under `gui`, which is why their two sections share one cfg section and their keys must
 // stay distinct from each other (they are).
 //
-// Defaults are the reset targets in `SettingsMenu::SettingsMenu()`; ranges and steps are
-// the ones the builder passes to `make_toggle`, `make_color`, `make_spin`,
-// `make_toggle_outline`, `make_color_outline` and `make_spin_outline`.
+// Defaults are the game's reset targets; ranges and steps are
+// the ones its builders pass to its row makers.
 //
 // Written in field order: key, label, kind, min_value, max_value, step, options,
 // default_choice, default_number, default_flag, default_colour.
@@ -25,12 +24,11 @@
 namespace farlands::ui::table {
 
 // ---------------------------------------------------------------------------
-// Controls -- src/godot_bindings/settings_menu_controls.cpp,
-//             SettingsMenu::build_controls_sections()
+// Controls -- the game's controls page
 // ---------------------------------------------------------------------------
 
-// One row per rebindable action, in the page's own order (`kControlBindings[]` in
-// settings_menu.cpp). Each is a button that arms capture, and the value it stores is the
+// One row per rebindable action, in the page's own order. Each is a button that arms capture,
+// and the value it stores is the
 // action's event list -- "k:<keycode>:<physical>" or "m:<button>" -- which is not a
 // number, a choice or a colour, so the row is an action here and the binding itself has to
 // be carried beside the table (a `RowKind` for it does not exist yet). The label's
@@ -66,17 +64,16 @@ inline constexpr Section kControlSections[] = {
 };
 
 // ---------------------------------------------------------------------------
-// Crosshair -- src/godot_bindings/settings_menu_pages_sections.cpp,
-//              SettingsMenu::build_crosshair_sections()
+// Crosshair -- the game's crosshair section
 // ---------------------------------------------------------------------------
 
-// The page builds two lists, the cross's rows and the dot's, and interleaves them
-// (`interleave(cross_rows, dot_rows)`), so the screen alternates the two shapes. A table
+// The page builds two lists, the cross's rows and the dot's, and interleaves them, so the
+// screen alternates the two shapes. A table
 // cannot alternate inside one section, so the cross's rows come first and the dot's after
 // it; a caller that wants the page's order interleaves the two halves of this array.
 inline constexpr Row kCrosshairRows[] = {
     // The cross's own switch. Every row below it down to the contrast toggle reads dim
-    // while this is off (`cross_needs`), because each one changes a shape nothing draws.
+    // while this is off, because each one changes a shape nothing draws.
     {"cross_enabled", "Show Cross", RowKind::kToggle, 0.0, 1.0, 0.0, 0, 0, 0.0, true},
     {"cross_color", "Cross Colour", RowKind::kColour, 0.0, 0.0, 0.0, 0, 0, 0.0, false,
      farlands::Color{1.0f, 1.0f, 1.0f, 1.0f}},
@@ -109,8 +106,7 @@ inline constexpr Section kCrosshairSections[] = {
 };
 
 // ---------------------------------------------------------------------------
-// Block outline -- src/godot_bindings/settings_menu_pages_sections.cpp,
-//                  SettingsMenu::build_block_outline_sections()
+// Block outline -- the game's block-outline section
 // ---------------------------------------------------------------------------
 
 // The outline's rows and the overlay's are two lists the page interleaves, the same way

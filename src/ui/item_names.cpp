@@ -23,7 +23,7 @@ std::string title_case(const std::string& text) {
     std::size_t i = 0;
     bool first = true;
     while (i < text.size()) {
-        // `text.split(" ", false)` in the script: runs of spaces are dropped, not
+        // `text.split(" ", false)` in the game: runs of spaces are dropped, not
         // preserved, so "a  b" is two words and not three.
         while (i < text.size() && text[i] == ' ') {
             ++i;

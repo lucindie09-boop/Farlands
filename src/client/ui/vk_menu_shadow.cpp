@@ -1,20 +1,18 @@
-// The plate behind each settings section, and the fade at the pane's edges: the game's
-// `section_shadow.gdshader` and `settings_menu_frame.cpp`'s pane mask, drawn as grids of quads.
+// The plate behind each settings section, and the fade at the pane's edges, drawn as grids
+// of quads.
 //
-// The game builds one shader panel per section (`settings_menu_frame_jumps.cpp`,
-// `build_section_shadows`) and keeps it behind the section while the page scrolls
-// (`place_section_shadows`). V1 has no node tree, so the plate is a soft rounded box pushed into
-// the UI batch: sampled on a grid so all four edges soften.
+// Each section gets one soft rounded box kept behind it while the page scrolls. There is no
+// node tree, so the plate is pushed into the UI batch: sampled on a grid so all four edges
+// soften.
 //
-// The numbers are the game's own, from `SettingsMenu`'s metric block
-// (`src/godot_bindings/settings_menu.hpp`): alpha 0.3375, a 10-unit blur, a 6-unit corner and a
-// 2-unit drop. They are literals here rather than a shared header because the plate is the only
-// reader of them until the page's geometry moves into one.
+// The numbers: alpha 0.3375, a 10-unit blur, a 6-unit corner and a 2-unit drop. They are
+// literals here rather than a shared header because the plate is the only reader of them
+// until the page's geometry moves into one.
 //
 // It goes into the UI batch and not the overlay's mark batch for one reason: the overlay is
 // recorded in the world pass, before the HUD lays the menu out, so a section's rect is not
 // known when that batch is built. The two batches blend the same way and the panel is drawn
-// before the rows, so what a frame shows is the game's order.
+// before the rows.
 //
 // Sized in interface units, times the panel's own scale, so the plate grows with the page
 // rather than sitting at one window's size.

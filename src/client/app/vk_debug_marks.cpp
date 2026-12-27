@@ -78,8 +78,7 @@ void draw_debug_marks(Overlay& overlay, const Camera& camera, const MobSim& mobs
             VoxelEngine::debug_marks::body_box(player_feet);
         overlay.add_box_outline(player.min, player.max, kHitboxColour);
         ++bodies;
-        // The rig's five pivots, drawn with the boxes they belong to: the game's
-        // `pose_pivot_marker.gdshader` marks the same five points on the player's rig.
+        // The rig's five pivots, drawn with the boxes they belong to.
         draw_pose_markers(overlay, player_feet, static_cast<double>(camera.yaw));
         // Every live body, in spawn order: the crowd's own count is what the loop walks.
         const int32_t alive = mobs.alive_count();

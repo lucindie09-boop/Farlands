@@ -1,7 +1,7 @@
 #version 450
 // Phosphor trail: the screen as a tube that keeps glowing after the beam has moved on.
 //
-// Ported from assets/shaders/phosphor.gdshader. p[0] is (retention, burn threshold, spread,
+// p[0] is (retention, burn threshold, spread,
 // bright holds longer). The picture is the brighter of this frame and the aged previous one,
 // and not a blend: light adds, so a still scene is bit-for-bit itself and two passes in a row
 // cannot accumulate.

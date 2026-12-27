@@ -6,11 +6,9 @@
 // block outline's (`FO-`).
 //
 // A code is a version byte, the area's fields packed to their ranges, and base32 in
-// fives, which is the game's own layout (`src/godot_bindings/settings_menu_codec.cpp`
-// and `settings_menu_codec_bits.cpp`). The layout is a stored contract: a code a
-// person copied out of the game has to import here, and a code from here has to import
-// in the game. So the field order, the byte offsets and the ranges are the game's, and
-// nothing is rounded differently.
+// fives (`src/ui/settings_schema.hpp`'s codec bits). The layout is a stored contract:
+// a code has to round-trip through this client unchanged, so the field order, the byte
+// offsets and the ranges are fixed, and nothing is rounded differently.
 //
 // The code reads the menu's own rows and writes them back as changes, so an import
 // reaches the world through the same list the arrow keys do: the screen still owns no

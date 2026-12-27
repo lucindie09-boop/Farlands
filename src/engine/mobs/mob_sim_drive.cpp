@@ -1,4 +1,4 @@
-// The mobs' frame: see vk_mobs.hpp. `MobSim::drive`, with the crowd's pass after the 20 Hz decisions
+// The mobs' frame: see mob_sim.hpp. `MobSim::drive`, with the crowd's pass after the 20 Hz decisions
 // and before the sim, so a parked body skips both the step and the wish loop's queries.
 
 #include "engine/mobs/mob_sim.hpp"
@@ -27,7 +27,7 @@ namespace VoxelEngine {
 
 namespace {
 
-// Where a body can stand at (x, z), the same scan vk_mobs.cpp uses for a placed body: down from
+// Where a body can stand at (x, z), the same scan a placed body gets: down from
 // `top` to the first solid cell, then up until the standing box is clear.
 bool place_on_ground(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,
                      float x, float z, int32_t top, farlands::Vec3& feet) {
@@ -61,10 +61,10 @@ void MobSim::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResol
     // The world the next draw shades the parts from: `draw_parts` is const and is handed only the
     // overlay, so the frame's own map is kept here, where every body's decision already reads it.
     map_ = &map;
-    // The crowd's push list takes the player as one of its bodies (`vk_mobs_crowd.cpp`), and this
+    // The crowd's push list takes the player as one of its bodies (`mob_sim_crowd.cpp`), and this
     // is the one call a frame that is handed them.
     player_ = player;
-    // The route answers, drained once a frame before any body steps (`vk_mob_paths.cpp`).
+    // The route answers, drained once a frame before any body steps (`mob_paths.cpp`).
     poll_routes(map);
     // Bodies already in the world keep their tick whatever `--mob` asked for: an egg, a
     // `/summon` or the G key puts one down without the option, and a run with nothing to
@@ -123,7 +123,7 @@ void MobSim::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResol
     }
 
     for (const std::unique_ptr<MobBody>& body : bodies_) {
-        // Parked is the game's "physics off" (`goblin_frame.cpp`): no think, look or tick debt.
+        // Parked is the game's "physics off": no think, look or tick debt.
         if (body->dead || body->asleep) continue;
         // The decisions this frame is worth: the same 20 Hz clock the bodies move on, counted
         // here so the frame rate cannot change how often a mob thinks or how often it swings.
@@ -156,7 +156,7 @@ void MobSim::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResol
         spawn_if_due(map, eye, delta, world_settled, player);
     }
 
-    // The crowd's own pass (`vk_mobs_crowd.cpp`), before the sim loop so a body parked this
+    // The crowd's own pass (`mob_sim_crowd.cpp`), before the sim loop so a body parked this
     // frame does not move this frame.
     crowd_step(map, eye, delta, drops);
 
@@ -180,7 +180,7 @@ void MobSim::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResol
     for (const std::unique_ptr<MobBody>& body : bodies_) {
         // Parked holds its pose -- the game's `render_frames(false)` once the turn settles.
         if (body->dead || body->asleep) continue;
-        // The jump decisions are the steer layer's (`vk_mob_steer.cpp`), made on the body's
+        // The jump decisions are the steer layer's (`mob_steer.cpp`), made on the body's
         // own 20 Hz tick beside the wish; this frame only spends the one it asked for, the
         // way `jump_` is read once a physics tick in the game.
         if (body->jump_pressed) {
@@ -191,7 +191,7 @@ void MobSim::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResol
         input.wish_direction = body->wish;
         input.yaw = std::atan2(body->wish.x, -body->wish.z);
         // The pace the sim asks for, from the body's own state word the way the game's
-        // `speed_state_` does (`goblin_think.cpp`): chasing and its routed form run the
+        // speed state does: chasing and its routed form run the
         // chase pace, the loot errand its own, a flee its own, and everything else --
         // wandering, strolling, swimming, pressing -- the idle stroll. A state name the
         // pace table does not know is the game's own default anyway, so "idle" is exact.
@@ -217,11 +217,11 @@ void MobSim::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResol
                       VoxelEngine::mob_rig::kTickRate;
         VoxelEngine::mob_rig::advance(body->swing,
                                       VoxelEngine::mob_rig::amount_for_speed(body->speed), delta);
-        // The idle clip's clock, the frame pass's own `_idle_time += delta`: it runs whether
+        // The idle clip's clock, the frame pass's own idle-time advance: it runs whether
         // the body walks or stands, and the draw reads its phase against the clip's length.
         body->idle_time += delta;
-        // The inspection pose's own share, the frame pass's `_inspect_share`: 0.2 s up while
-        // the item is being looked at, 0.28 s down afterwards (`hold_inspect_pose`).
+        // The inspection pose's own share, the frame pass's inspect share: 0.2 s up while
+        // the item is being looked at, 0.28 s down afterwards.
         {
             const double target = body->inspect_ticks > 0 && body->main_hand > 0 ? 1.0 : 0.0;
             const double seconds = target > 0.5 ? 0.2 : 0.28;
@@ -238,9 +238,9 @@ void MobSim::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResol
         // not overwrite a frame's worth of them itself.
         ease_turned(*body, delta);
     }
-    // A parked body's turn still settles: the game's `_process` keeps `turn()` running until
-    // the yaw is inside kTurnSettled and only then stops the render frames. The ease is the
-    // one thing it pays for, and only until it arrives -- `vk_mobs_head.cpp`'s ease_turned.
+    // A parked body's turn still settles: the game's frame loop keeps the turn running until
+    // the yaw is inside kTurnSettled and only then stops the frames. The ease is the
+    // one thing it pays for, and only until it arrives -- `mob_head.cpp`'s ease_turned.
     for (const std::unique_ptr<MobBody>& body : bodies_) {
         if (body->dead || !body->asleep) continue;
         const bool turned =

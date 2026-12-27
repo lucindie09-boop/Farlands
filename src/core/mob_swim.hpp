@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // A body in water: the stroke, the heading, and the float when there is nothing to steer at.
 //
-// Ported from `Goblin::_swim()` (src/godot_bindings/goblin_move.cpp:76-121): in water the jump
+// The game's own rule: in water the jump
 // control is the stroke, so a swimmer presses it every tick; a route or a target still gives
 // the heading; and with neither, the body floats and paddles at the nearest dry column it can
 // find, or holds where it is. The walking clocks are reset in water because a swimmer is never
@@ -22,7 +22,7 @@
 namespace VoxelEngine {
 namespace mob_swim {
 
-// The game's own shore numbers (goblin_config.hpp:142-143). A caller that scans for a shore
+// The game's own shore numbers. A caller that scans for a shore
 // rescans on this clock and inside this reach.
 inline constexpr int32_t kShoreReach = 12;
 inline constexpr int32_t kShoreRescanTicks = 20;

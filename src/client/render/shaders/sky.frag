@@ -1,27 +1,26 @@
 #version 450
 
 // -----------------------------------------------------------------------------
-// The sky: the port of the game's own sky shader
-// (`src/render/sky_controller.hpp`, `SKY_SHADER_SRC`).
+// The sky.
 //
-// Every block below is the game's, in the game's order and with the game's numbers: the
+// Every block below is in the sky's order and with its numbers: the
 // horizon-to-zenith grade for the day and the night side separately (so the day picker cannot
 // tint the night), the turbidity haze, the sun's two glow lobes widened by that haze, the
 // atmospheric extinction that dims a low sun, the TEXTURED sun, the TEXTURED moon opposite it,
 // the textured stars, and the north star.
 //
-// The two textures are `assets/textures/atmosphere/sun.png` (the sun, and the moon again, which
-// is the game's own choice) and `north_star.png` (every star, and the north star itself). They
-// arrive in set 0, binding 0 and 1, at the samplers the game asks for: the sun is
+// The two textures are `assets/textures/atmosphere/sun.png` (the sun, and the moon again)
+// and `north_star.png` (every star, and the north star itself). They
+// arrive in set 0, binding 0 and 1: the sun is
 // `filter_nearest`, the stars take the default.
 //
-// The game's uniforms map onto V1's environment buffer one for one:
+// The sky's uniforms map onto the environment buffer one for one:
 //   blend           -> env.daylight.x        exposure        -> env.daylight.w
 //   sun_direction   -> env.sun_direction.xyz day_horizon     -> env.day_horizon_color.rgb
 //   night_horizon   -> env.night_horizon_color.rgb, zenith    -> env.zenith_color.rgb
 //   sky_turbidity   -> env.sky_light_color.w TIME            -> env.effects.z (frame seconds)
-//   moon_phase      -> env.sky_extra.z (declared and carried; the game's own shader declares it
-//                      and never reads it, so neither does this one)
+//   moon_phase      -> env.sky_extra.z (declared and carried but never read, so neither does
+//                      this shader)
 // -----------------------------------------------------------------------------
 
 #include "environment.glslinc"
@@ -35,7 +34,7 @@ layout(push_constant) uniform Push {
 } pc;
 
 // Set 0: the sky's own two images. Binding 0 is the sun's, sampled nearest, and binding 1 the
-// stars', which the game leaves at the default filter.
+// stars', which take the default filter.
 layout(set = 0, binding = 0) uniform sampler2D sun_texture;
 layout(set = 0, binding = 1) uniform sampler2D star_texture;
 
@@ -81,7 +80,7 @@ void main() {
     float sun_extinction = mix(0.35, 1.0, smoothstep(0.0, 0.85, sun_elevation));
     base_sky += vec3(1.0) * sun_glow * sun_vis * sun_extinction;
 
-    // The game's own tangent basis for both bodies: right off the world's up and a nudge, then
+    // The sky's own tangent basis for both bodies: right off the world's up and a nudge, then
     // up off that.
     vec3 sun_right = normalize(cross(vec3(0.0, 1.0, 0.0), sun_fwd + vec3(0.001, 0.0, 0.0)));
     vec3 sun_up_vec = cross(sun_fwd, sun_right);
@@ -119,7 +118,7 @@ void main() {
         base_sky += (texel.rgb * alpha * 1.5 + halo) * moon_vis * moon_dim;
     }
 
-    // Stars: the game's hash puts them on a 100-cell grid of directions, each a star sprite in
+    // Stars: the hash puts them on a 100-cell grid of directions, each a star sprite in
     // its own little basis, twinkling on the frame clock.
     float star_vis = 1.0 - smoothstep(0.3, 0.8, blend);
     if (star_vis > 0.001 && dir.y > -0.05) {

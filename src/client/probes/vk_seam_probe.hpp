@@ -4,9 +4,9 @@
 // -----------------------------------------------------------------------------
 // `--seam-probe`: build one chunk's surface twice and compare what came out.
 //
-// The game's seam probe (`src/godot_bindings/render_seam_probe.cpp`) builds one surface through
-// two paths and compares what the renderer holds. V1's version does the same on the CPU side of
-// its own seam: the game's mesher (`src/mesh/mesh_builder.hpp`) builds one chunk twice through
+// It builds one surface through
+// two paths and compares what the mesher produced. The CPU side of
+// the seam: the mesher (`src/mesh/mesh_builder.hpp`) builds one chunk twice through
 // the greedy path, and once through the per-face fallback, and the three results are compared by
 // vertex count, index count and `mesh_content_hash` -- the same hash the upload path uses to
 // decide whether a mesh changed.

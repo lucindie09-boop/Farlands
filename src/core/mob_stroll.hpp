@@ -4,8 +4,7 @@
 // -----------------------------------------------------------------------------
 // The idle stroll: when a body with nothing to do picks a walk, and where it picks.
 //
-// Ported from `Goblin::stroll()`'s call site (src/godot_bindings/goblin_think.cpp:101-107) and
-// its numbers (src/godot_bindings/goblin_config.hpp:47-54): a roll of 1 in 120 per tick, a
+// The game's own rule: a roll of 1 in 120 per tick, a
 // reach of 2 to 6 blocks, and up to 4 blocks of rise for the stand point, because a stroll
 // that stays on the flat never goes up a hill.
 //
@@ -19,7 +18,7 @@
 namespace VoxelEngine {
 namespace mob_stroll {
 
-// The game's own numbers (goblin_config.hpp:47-54).
+// The game's own numbers.
 inline constexpr double kChancePerTick = 1.0 / 120.0;
 inline constexpr double kMinRadius = 2.0;
 inline constexpr double kRadius = 6.0;
@@ -65,7 +64,7 @@ struct Goal {
     return goal;
 }
 
-// After a stroll the game holds the clock before the next roll (goblin_think.cpp:76). This is
+// After a stroll the game holds the clock before the next roll. This is
 // the body's own wait, in ticks: one stroll, then a rest longer than the walk took.
 inline constexpr int32_t kRestTicks = 60;
 

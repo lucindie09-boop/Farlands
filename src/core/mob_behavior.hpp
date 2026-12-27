@@ -30,8 +30,8 @@
 // hot path has no if-chain over mob names -- a body's behaviour is the profile it
 // carries.
 //
-// Godot-free, like `mob_attributes`: the file read and the Dictionary translation
-// live in the `MobBehaviors` binding.
+// Engine-free, like `mob_attributes`: the file read and the JSON translation
+// live in the client.
 // -----------------------------------------------------------------------------
 
 #include <cstddef>

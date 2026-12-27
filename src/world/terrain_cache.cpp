@@ -124,7 +124,7 @@ void enforce_cache_cap(const std::string& current_root, uint64_t current_bytes) 
         candidate.bytes = directory_size(candidate.path);
         // The mtime of the manifest is the entry's age, and this ordering is the
         // whole point of the sweep. The platform reports it for both implementations
-        // (the Godot one asks FileAccess::get_modified_time itself).
+        // (the platform's stat asks the OS for it).
         candidate.mtime = static_cast<uint64_t>(
             farlands::active_platform().stat(candidate.path + "/cache.meta").mtime_unix);
         total += candidate.bytes;

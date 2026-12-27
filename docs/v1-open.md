@@ -37,7 +37,6 @@ exists, no run or picture shows it), **structural** (the engine gave it for free
 
 ## Minor residuals (named so they are not lost)
 
-- `Overlay::add_section_shadow` has no caller (the menu draws its own plates).
 - Nav trace: no job ids or ms/expansion metrics, no provenance header; route drops counted only
   at the chase give-up.
 - Break chips: the game pins `item_light` to the break cell; the pass lights each chip where it

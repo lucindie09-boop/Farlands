@@ -10,10 +10,11 @@
 // fill, so the only registry state they touch is the shape table (read) and the
 // "hidden" flag (handed back per entry for the caller to store).
 //
-// The text arrives rather than a path: the engine reads res:// through FileAccess
-// (an exported build keeps the data inside the .pck, where a plain file read cannot
-// reach it) and the tools and tests read it through core/json_file.hpp. Both hand
-// the same bytes here, which is why no engine type is named in this file.
+// The text arrives rather than a path: the client reads res:// through the
+// platform's file interface (a packaged build keeps the data inside its pack,
+// where a plain file read cannot reach it) and the tools and tests read it
+// through core/json_file.hpp. Both hand the same bytes here, which is why no
+// engine type is named in this file.
 //
 // Each field keeps the clamping its consumers' arithmetic needs — read the helper
 // before deciding a bound is redundant.
@@ -277,7 +278,7 @@ void parse_geometry(const JsonValue& d, BlockType& bt, const std::string& name_s
     //
     // Gated on the key being PRESENT rather than on it being an array: read_boxes
     // clears the list first, which is what a present-but-malformed list did through
-    // the engine too (an empty Array), and what keeps a block's shape-derived boxes
+    // the old bindings too (an empty list), and what keeps a block's shape-derived boxes
     // from surviving an override the file meant to replace them with.
     if (const JsonValue* boxes = block_json::member(d, "selection_boxes")) {
         read_boxes(*boxes, bt.selection_boxes);

@@ -90,8 +90,8 @@ TEST_CASE("block outline: overlapping duplicate cube dedups to a single cube") {
 TEST_CASE("block outline: side-by-side cubes XOR out the shared internal wall") {
     // Two cubes sharing the x=1 wall. The internal wall's faces cancel, but
     // perimeter edges crossing the seam split into collinear segments, so the
-    // union keeps 16 unique edges (verified against a faithful Python port of
-    // the original GDScript algorithm: 128 verts / 384 indices).
+    // union keeps 16 unique edges (verified against an independent recount of the
+    // union: 128 verts / 384 indices).
     const OutlineMeshData d = build_outline_mesh(
         {cube(0, 0, 0, 1, 1, 1), cube(1, 0, 0, 2, 1, 1)}, 0.1f);
     CHECK(d.verts.size() == 16 * 8 * 3);

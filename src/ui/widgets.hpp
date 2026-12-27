@@ -6,7 +6,7 @@
 //
 // Engine-free by construction: the input is one plain struct per frame, and nothing
 // here knows what a window, a GLFW callback or a touchscreen is. A test fills the
-// struct, a script fills it (`--ui-demo`), and the frame loop fills it from the window
+// struct, a demo fills it (`--ui-demo`), and the frame loop fills it from the window
 // -- all three drive the same code, which is the point: the launcher, the world select
 // and the creation tools should not each invent hover, drag and wheel again.
 //

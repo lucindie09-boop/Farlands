@@ -3,7 +3,7 @@
 
 // One mob body's whole state, shared by the two halves of what was `Mobs`:
 // `MobSim` (`mob_sim.hpp`) owns the vector of these and every decision they feed;
-// `MobDraw` (`vk_mob_draw.hpp`) reads them to pose and shade the parts. The struct
+// `MobDraw` (`src/client/mobs/vk_mob_draw.hpp`) reads them to pose and shade the parts. The struct
 // itself knows neither -- it is the state both sides agree on.
 
 #include "core/base_types.hpp"
@@ -56,7 +56,7 @@ struct MobBody {
     int32_t route_trace_job = 0;
     farlands::Vec3 route_goal{};
     int32_t fight_tick = 0;
-    // The chase's clocks, the game's own (`goblin_think.cpp`): the gap has to close by
+    // The chase's clocks, the game's own: the gap has to close by
     // more than kStuckProgress a tick or `giveup.stalled_ticks` runs; past kStuckTicks the
     // body asks for a new plan, which waits a random kChaseRepathMin..Max ticks and only
     // when the route is empty or the target moved a block (`planned_goal`). A body whose
@@ -67,11 +67,11 @@ struct MobBody {
     farlands::Vec3 planned_goal{};
     bool has_planned_goal = false;
     int32_t chase_wait_ticks = 0;
-    // The walk's own clocks and memory (`goblin_move.cpp`/`goblin_ground.cpp`), the game's
-    // fields under V1's names: `blocked_ticks_`, the rise clock's head/gap/since, the swim's
+    // The walk's own clocks and memory, the game's fields under V1's names: the
+    // blocked-tick count, the rise clock's head/gap/since, the swim's
     // lip clock and shore cell, the refused rise and its expiry, the plan's
-    // standing-cell anchor (`planned_from_`), the ask's tick (`job_tick_`), the persistent
-    // re-plan ask (`needs_replan_`), and the jump the walk asked for this tick.
+    // standing-cell anchor, the ask's tick, the persistent
+    // re-plan ask, and the jump the walk asked for this tick.
     int32_t blocked_ticks = 0;
     farlands::Vec3 rise_head{};
     bool has_rise_head = false;
@@ -87,15 +87,15 @@ struct MobBody {
     bool has_route_from = false;
     uint64_t route_job_tick = 0;
     bool replan_pending = false;
-    // The goal a route was asked for and the role it was asked under (`goal_`/`plan_role_`):
+    // The goal a route was asked for and the role it was asked under:
     // remembered even when the ask was refused, because the persistent re-ask
-    // (`needs_replan_`) walks back to it. `has_route_goal` is `goal_ != 0`.
+    // walks back to it. `has_route_goal` is whether a goal was ever named.
     const char* plan_role = "";
     bool has_route_goal = false;
-    // The cut-off stroll's one re-aim (`stroll_reaimed_`): the first truncated idle answer
+    // The cut-off stroll's one re-aim: the first truncated idle answer
     // asks again at the body's own level, the second gives the goal up.
     bool stroll_reaimed = false;
-    // The chase's escalating search budget (`goblin_plan.cpp`): a plan that answers empty or
+    // The chase's escalating search budget: a plan that answers empty or
     // cut-off doubles what the next one may spend, from kChaseMaxMs up to
     // kChaseBudgetLimitMs, and a whole answer spends it back down. The multiplier lands on
     // the worker ask's expansions AND milliseconds together (`mob_route.hpp`'s
@@ -106,8 +106,8 @@ struct MobBody {
     // The blocked-sight report's own clock: a body in aggro range that cannot see the player
     // says so once per stretch, not every scan.
     int32_t hunt_sight_ticks = 0;
-    // The loot run (`goblin_loot.cpp`): whether the body is walking to a pile, WHICH pile
-    // (the id `DroppedItems` gives it, so a merge cannot lose the errand), and the clocks
+    // The loot run: whether the body is walking to a pile, WHICH pile
+    // (the id the drop list gives it, so a merge cannot lose the errand), and the clocks
     // the errand keeps -- the scan's five-tick rest, the ten-second deadline, the
     // one-second near-miss, the repath cadence, and the spot it forgot with its reach.
     bool looting = false;
@@ -137,7 +137,7 @@ struct MobBody {
     double walked = 0.0;
     // The walk: how much of it is on, and how far into the cycle the limbs are.
     VoxelEngine::mob_rig::Swing swing;
-    // The idle clip's own clock, seconds: the game's `_idle_time`, advanced by the frame's
+    // The idle clip's own clock, seconds: the game's idle timer, advanced by the frame's
     // delta so a body's sway is its own rather than the crowd's (`pose_crowd` reads it).
     double idle_time = 0.0;
     double speed = 0.0;  // blocks a second, this frame's own
@@ -162,11 +162,11 @@ struct MobBody {
     // The body's own facing (radians; 0 is the model's front, -Z) and the head's turn on top
     // of it -- the game's two turns, eased at its 10-degree-a-tick step (`mob_head.hpp`).
     // A decision sets `facing_target` once a tick; the drawn `facing` eases toward it every
-    // frame, which is `goblin_frame.cpp`'s `turn` and not a second rule.
+    // frame, which is the game's own per-frame ease and not a second rule.
     double facing = 0.0;
     double facing_target = 0.0;
     mob_head::Look head{};
-    // The idle look (`goblin_think.cpp`): the point the head is on and whether it is, the
+    // The idle look: the point the head is on and whether it is, the
     // glance's hold in ticks, the watch on the player and its hold, and the walk sway's
     // phase -- `sway_` advances a turn every kWalkSwayTicks and swings the walk look.
     farlands::Vec3 look_point{};
@@ -175,15 +175,15 @@ struct MobBody {
     bool gazing = false;
     int32_t gaze_ticks = 0;
     double sway = 0.0;
-    // The run-away's scatter (`run_away`'s `randf_range(-0.45, 0.45)`), re-rolled on the
+    // The run-away's scatter (a ±0.45 roll), re-rolled on the
     // chase's own repath clock so the sprint does not jitter every tick -- it aims the
     // ROUTE, never the direct wish, which is the plain away line.
     float flee_angle = 0.0f;
-    // Whether the last decision was a run-away (`fleeing_`): the transition into it drops
+    // Whether the last decision was a run-away: the transition into it drops
     // the chase's plan and zeroes the repath clock, and the chase's own clocks stand down
     // while it is set.
     bool fleeing = false;
-    // The corner jump's target (`leap_target_`): the route cell a slide-around rise jumped
+    // The corner jump's target: the route cell a slide-around rise jumped
     // at, so the landing tick can say whether the arc carried it there.
     farlands::Vec3 leap_target{};
     bool has_leap_target = false;
@@ -201,7 +201,7 @@ struct MobBody {
     int32_t model_index = kModelUnresolved;
     // What it carries (core/mob_equipment): the offhand the entry's dice gave it, and what a
     // loot run kept in the main hand. A kept main-hand item ends every further errand, which
-    // is the game's own stop (goblin_loot.cpp:160-180).
+    // is the game's own stop.
     int32_t main_hand = 0;
     int32_t offhand = 0;
     bool kit_reported = false;
@@ -211,7 +211,7 @@ struct MobBody {
     int32_t loot_taken = 0;
     int32_t loot_taken_count = 0;
     int32_t inspect_ticks = 0;
-    // The inspection pose's own share (`PlayerModel::_inspect_share`): 1 with the hand up
+    // The inspection pose's own share (the model's inspect share): 1 with the hand up
     // at 80 degrees, 0 at the side. Advanced once a frame in `Mobs::drive`, 0.2 s up and
     // 0.28 s down (`kInspectRaiseSeconds`/`kInspectLowerSeconds`).
     double inspect_share = 0.0;

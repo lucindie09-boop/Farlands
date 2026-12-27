@@ -1,7 +1,7 @@
 // The dropped item's life after it lands: see core/item_drop_life.hpp. The arithmetic is the
-// game's own, moved from `godot_bindings/dropped_items_merge.cpp` and `dropped_items.cpp`
+// game's own, moved out of the old drop bindings
 // with no change of order, floor or constant, so that a pile merges, flies and fades the same
-// way in either renderer.
+// way in the client.
 
 #include "core/item_drop_life.hpp"
 

@@ -1,17 +1,15 @@
 #ifndef FARLANDS_VK_MENU_HPP
 #define FARLANDS_VK_MENU_HPP
 
-// The pause menu: V1's settings screen.
+// The pause menu: the client's settings screen.
 //
-// The rows are `farlands::ui::Row`s from `src/ui/settings_schema.hpp` -- the game's own
-// type, with its kinds, ranges, steps, defaults and `clamp_to_row` -- and the list comes
-// from `src/ui/settings_table.hpp`, which is the game's settings page pulled out of
-// `src/godot_bindings` into plain data (one header a page group: General and Sky, Render,
-// Controls and Gui). V1 keeps one small page of its own for the rows that are this driver's
-// and not the game's: `frustum_culling`, the Hi-Z switch, the block grain, the mouse's
-// rate and the Quit button.
+// The rows are `farlands::ui::Row`s from `src/ui/settings_schema.hpp`,
+// and the list comes from `src/ui/settings_table.hpp` (one header a page group: General and
+// Sky, Render, Controls and Gui). The menu keeps one small page of its own for the rows
+// that are the driver's and not the table's: `frustum_culling`, the Hi-Z switch, the block
+// grain, the mouse's rate and the Quit button.
 //
-// The page is a page, not one long list: the game's rows are 69 of them, and a panel that
+// The page is a page, not one long list: the settings rows are 69 of them, and a panel that
 // drew them all would draw past its own frame. The body scrolls -- the wheel moves it, and
 // Up/Down keeps the selection inside it -- with its offset clamped to the list's height and
 // every row clipped by the body, so neither the painter nor a click can reach a hidden row.
@@ -83,7 +81,7 @@ public:
     // Up/Down: one row, clamped at both ends. The selection never leaves the list.
     void move_selection(int32_t direction);
     // Left/Right: the selected row's own kind decides -- a toggle flips, a slider moves a
-    // step, a choice moves an option and wraps at both ends, as the game's buttons cycle.
+    // step, a choice moves an option and wraps at both ends, as the choice buttons cycle.
     void adjust(int32_t direction);
     // Enter: runs the selected row when it is a button (`RowKind::kAction`), which is V1's
     // Quit. Every other kind ignores it: it has already acted on its own arrows.
@@ -118,19 +116,19 @@ public:
     // a probe need, without opening the layout itself.
     [[nodiscard]] float body_height_px() const { return body_rect().h; }
     [[nodiscard]] float scroll_limit_px() const { return max_scroll(); }
-    // The game's scrollbar: a 6-unit track inside the scroll's right edge and the grabber
-    // inside it. The pointer drags the grabber and pages on a press on the track, which is
-    // what a Godot VScrollBar does.
+    // The scrollbar: a 6-unit track inside the scroll's right edge and the grabber
+    // inside it. The pointer drags the grabber and pages on a press on the track.
     [[nodiscard]] farlands::ui::Rect scrollbar_rect() const;
     [[nodiscard]] farlands::ui::Rect scroll_grabber_rect() const;
     // Where a visible row sits, in UI pixels; an empty rect when it is scrolled out. The
     // pointer's hit test and a probe both read this one answer.
     [[nodiscard]] farlands::ui::Rect row_rect(int32_t index) const;
     [[nodiscard]] int32_t hover_row() const { return hover_row_; }
-    // The tooltip for what the pointer is over, or an empty string. The game hangs one on only
-    // a few controls: a section's three heading buttons (reset, export, import) and the Day
-    // Horizon picker, whose tooltip lists its saved variants. A plain settings row has none, so
-    // pointing at a row must not repeat its own `Label: value` in a box. The box is the caller's.
+    // The tooltip for what the pointer is over, or an empty string. Only
+    // a few controls carry one: a section's three heading buttons (reset, export, import) and
+    // the Day Horizon picker, whose tooltip lists its saved variants. A plain settings row
+    // has none, so pointing at a row must not repeat its own `Label: value` in a box. The
+    // box is the caller's.
     [[nodiscard]] std::string hovered_tooltip() const;
     // A row's value as the page prints it, for a probe or `--ui-demo`.
     [[nodiscard]] std::string display_row(int32_t index) const { return display(index); }
@@ -185,8 +183,8 @@ public:
         farlands::Color colour{1.0f, 1.0f, 1.0f, 1.0f};
         bool has_colour = false;
         // True when the row belongs to a shader's own page. A shader parameter may carry a key
-        // the game's table also uses -- the CRT shader's `contrast` and `saturation` are the
-        // game's Image rows' keys -- so the page it came from decides where the change goes.
+        // the settings table also uses -- the CRT shader's `contrast` and `saturation` are the
+        // table's Image rows' keys -- so the page it came from decides where the change goes.
         bool shader = false;
     };
     // Takes and clears the changes since the last call: every `adjust` and every
@@ -201,16 +199,16 @@ public:
     // Where the binding rows read the name they show. The screen still owns no knob: it shows
     // what the map says and hands a press back through `activate`, exactly like every other row.
     void set_actions(ActionMap* actions) { actions_ = actions; }
-    // The binding row waiting for a key, by its row key: it prints the game's own `<Press>`
+    // The binding row waiting for a key, by its row key: it prints `<Press>`
     // while it waits, and a bind, a cancel or a refusal clears it.
     void set_armed_binding(std::string_view key) { armed_binding_.assign(key); }
     // A row pressed with the pointer asked to arm its capture. The HUD owns the next key, so the
     // screen only hands the row's key back and arms nothing itself.
     [[nodiscard]] bool take_arm_request(std::string& out);
-    // One line under the search field, where the game prints its own answer -- a refused key is
-    // named here rather than only in the log.
+    // One line under the search field, where the page prints its own answer -- a refused
+    // key is named here rather than only in the log.
     void set_note(std::string text) { share_note_ = std::move(text); }
-    // Whether a row carries the game's undo button: every row with a value, and a binding row,
+    // Whether a row carries the undo button: every row with a value, and a binding row,
     // which is a button with a value of its own. Reset All and Quit are buttons and have none.
     [[nodiscard]] bool row_has_reset(int32_t index) const;
 
@@ -251,8 +249,8 @@ public:
     [[nodiscard]] int32_t hover_pin() const { return hover_pin_; }
     // The frame cap the loop should pace this frame to. A menu draws no world, so the cap the
     // world's `fps_cap` row sets must not make the screens unusable: with a menu open the cap
-    // is raised to a floor of 60, and a cap of zero stays uncapped. The game has no such floor
-    // -- `Engine::set_max_fps` slows its menus with the world -- so this is V1's own rule.
+    // is raised to a floor of 60, and a cap of zero stays uncapped. That floor is the
+    // menu's own rule.
     [[nodiscard]] int32_t frame_cap(int32_t fps_cap) const;
 
     // --- Reset, Back and Done (brief 49) ---
@@ -263,14 +261,15 @@ public:
     // A row drawn dim because a switch it depends on is off (`ui/settings_dim.hpp`). Dim is a
     // hint: the row stays usable.
     [[nodiscard]] bool row_dimmed(int32_t index) const;
-    // Back and Done, under the page. Back is the game's: to the pause column. Done closes the
+    // Back and Done, under the page. Back goes to the pause column; Done closes the
     // screen onto the world. The driver reads the press (`take_footer`) after acting on it.
     using Footer = farlands::ui::menu_screen::Footer;
     void press_footer(Footer button);
     [[nodiscard]] Footer take_footer();
     [[nodiscard]] farlands::ui::Rect footer_rect(Footer button) const;
-    // The game's buttons are focusable, so Tab reaches Back and Done and Space or Enter presses
-    // the one it holds. kNone leaves the rows in charge, which is where the page starts.
+    // The footer buttons are focusable, so Tab reaches Back and Done and Space or Enter
+    // presses the one it holds. kNone leaves the rows in charge, which is where the page
+    // starts.
     // The round trip is none -> Back -> Done -> none, which is the order the buttons stand in.
     void cycle_footer_focus(int32_t direction) {
         if (flow_.mode() == ScreenMode::kPause) {
@@ -293,25 +292,25 @@ public:
     void jump_to_section(int32_t index);
     // The rail itself: one labelled button a category down the panel's right side, the lit one
     // brighter, each one clickable. `vk_menu_draw.cpp` calls it after the rows; a page with one
-    // section draws nothing, which is the game's own rule for a page that fits its pane.
+    // section draws nothing, which is the rule for a page that fits its pane.
     void draw_rail(UiRenderer& ui, VkExtent2D extent, float hud_scale) const;
-    // The one plate the whole rail stands on, before its buttons: the game gives the jump
-    // column the same section shadow a section gets (`build_section_jumps`).
+    // The one plate the whole rail stands on, before its buttons: the jump
+    // column gets the same section shadow a section gets.
     void draw_rail_shadow(UiRenderer& ui, VkExtent2D extent, float hud_scale) const;
     [[nodiscard]] farlands::ui::Rect rail_rect(int32_t index) const;
     // The body's line grid: a heading a category, then a line a row pair. A page of sections
     // has one row a line, so its line is its index.
     [[nodiscard]] int32_t line_of(int32_t index) const;
-    // True for a page the game builds as its two-column grid with a heading a section: the
-    // Settings page, and the file's Shaders page (`build_shaders_page` passes `columns = 2`).
-    // The Controls page is V1's own one-column list, so it is not one.
+    // True for a page built as a two-column grid with a heading a section: the
+    // Settings page, and the file's Shaders page.
+    // The Controls page is a one-column list, so it is not one.
     [[nodiscard]] bool grid_page() const;
     [[nodiscard]] int32_t line_count() const;
 
     // --- The share codes (brief 51) ---
     //
-    // The crosshair's `FC-` code and the block outline's `FO-`, in the game's own byte layout
-    // (`vk_menu_codes.cpp`): a version byte, the area's fields, base32 in fives. The heading's
+    // The crosshair's `FC-` code and the block outline's `FO-`, in this client's own byte
+    // layout (`vk_menu_codes.cpp`): a version byte, the area's fields, base32 in fives. The heading's
     // export and import buttons write and read them; the import goes in as row changes, so it
     // reaches the world on the same path an arrow key does.
     [[nodiscard]] std::string export_share_code(bool outline) const;
@@ -369,8 +368,8 @@ private:
     // One row's action, by index: what the pointer presses and the keys already press.
     void toggle_row(int32_t index);
     void press_row(int32_t index);
-    // A choice row stepped an option, wrapping at both ends the way the game's own
-    // buttons cycle (`on_fog_pressed` is `(mode + 1) % count`).
+    // A choice row stepped an option, wrapping at both ends the way the choice
+    // buttons cycle.
     void cycle_choice(int32_t index, int32_t direction);
     // A slider row set from a pointer x across its track.
     void set_slider_from_pointer(int32_t index, float x);
@@ -382,17 +381,17 @@ private:
     bool drag_scroll_ = false;
     float scroll_grab_offset_ = 0.0f;
     int32_t hover_row_ = -1;
-    // The heading icon under the pointer, as category * 3 + which, or -1: the three the game
-    // gives a tooltip to.
+    // The heading icon under the pointer, as category * 3 + which, or -1: the three that
+    // carry a tooltip.
     int32_t hover_share_ = -1;
     // Brief 50: the rail entry under the pointer and the row a press is on, so the rail's lit
-    // entry and a pressed widget can be drawn in the game's art. And the pinned hover above.
+    // entry and a pressed widget can be drawn in the interface's art. And the pinned hover above.
     int32_t hover_rail_ = -1;
     int32_t pressed_row_ = -1;
     int32_t hover_pin_ = -1;
     // What the press under `pressed_row_` landed on, because a row holds three buttons: 0 the
     // row itself, 1 its reset arrow, 2 a shader's settings square. The action runs when the
-    // button comes up, on the same part, as a Godot button does.
+    // button comes up, on the same part, as a button does.
     int32_t pressed_part_ = 0;
     // The heading icon held down, as category * 3 + which, or -1.
     int32_t pressed_share_ = -1;
@@ -461,7 +460,7 @@ private:
     // Where the last `begin` put the panel, in framebuffer pixels and atlas units.
     float panel_x_ = 0.0f;
     float panel_y_ = 0.0f;
-    // The panel's width in atlas units. The settings page takes the game's 400; the pause column
+    // The panel's width in atlas units. The settings page takes 400; the pause column
     // keeps the inventory's 218, because its buttons are one column and a wide slab would be
     // mostly empty. A window too narrow for 400 falls back to 218.
     float panel_w_ = 218.0f;

@@ -10,7 +10,7 @@ namespace render {
 // The camera effect's arithmetic: a small offset that holds for a step and then jumps to a
 // new one, so the picture shakes at a rate rather than at the frame rate.
 //
-// Transcribed from `shader_overlay.gd`'s camera case: the effect writes the camera's own
+// The effect writes the camera's own
 // offset, the frame is drawn with it, and the offset is taken back before the next one. The
 // step is a whole number of `rate` per second, so a 144 fps run and a 30 fps run shake the
 // same way; a per-frame random offset would be a different effect at every frame rate.

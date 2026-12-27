@@ -1,4 +1,4 @@
-// V1's mob route: see vk_mob_route.hpp.
+// V1's mob route: see mob_route.hpp.
 
 #include "engine/mobs/mob_route.hpp"
 

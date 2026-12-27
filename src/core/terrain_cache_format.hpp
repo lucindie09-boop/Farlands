@@ -114,7 +114,7 @@ bool decode_terrain_cache_pack_chunk(const uint8_t* data, size_t size,
                                      ChunkData& out_chunk,
                                      std::vector<TerrainCacheSpill>& out_spill);
 
-// FNV-1a 64 over typed fields and length-prefixed raw config bytes. No Godot
+// FNV-1a 64 over typed fields and length-prefixed raw config bytes. No engine
 // types and no file access, so the key can be tested on the core target.
 class TerrainCacheKeyBuilder {
 public:

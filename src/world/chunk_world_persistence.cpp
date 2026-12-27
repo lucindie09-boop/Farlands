@@ -15,9 +15,9 @@ namespace VoxelEngine {
 
 namespace {
 
-// All file access goes through the platform seam (core/platform.hpp): the Godot
+// All file access goes through the platform seam (core/platform.hpp): the client
 // implementation resolves `user://`, the std one takes an OS path. The save layout is
-// unchanged -- the engine's little-endian store order is written down explicitly.
+// unchanged -- the save's little-endian store order is written down explicitly.
 constexpr const char* kChunksDir = "user://chunks";
 constexpr const char* kWorldMetaPath = "user://chunks/world.meta";
 constexpr const char* kInventoryPath = "user://chunks/inventory.bin";
@@ -92,7 +92,7 @@ std::string edit_map_path(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z) {
     return true;
 }
 
-// godot::String's two name helpers, over std::string, so the edit-file scan reads
+// The old string's two name helpers, over std::string, so the edit-file scan reads
 // the same names the same way it did before the platform took over the listing.
 bool contains(const std::string& text, std::string_view needle) {
     return text.find(needle.data(), 0, needle.size()) != std::string::npos;
@@ -109,7 +109,7 @@ std::string slice(const std::string& text, char separator, size_t index) {
     return text.substr(start, end == std::string::npos ? std::string::npos : end - start);
 }
 
-// godot::String::to_int: an optional sign and leading digits, 0 when there are
+// The old string's to_int: an optional sign and leading digits, 0 when there are
 // none (a chunk file whose name does not parse maps to chunk 0, which is what the
 // old parser did too).
 int32_t to_int(const std::string& text) {
@@ -290,8 +290,9 @@ bool ChunkWorld::save_world_metadata(const TerrainParams& params) {
     put_u32(data, static_cast<uint32_t>(params.seed));
     put_float(data, params.sea_level);
     put_u32(data, static_cast<uint32_t>(params.bedrock_height));
-    put_float(data, params.cave_threshold);
-    put_float(data, params.cave_scale);
+    // Reserved: the removed cave tuning occupied these two floats in metadata v3.
+    put_float(data, 0.0f);
+    put_float(data, 0.0f);
     put_u32(data, static_cast<uint32_t>(params.subsurface_cover_depth));
     put_float(data, params.climate_temp_scale);
     put_float(data, params.climate_humidity_scale);
@@ -329,8 +330,8 @@ bool ChunkWorld::load_world_metadata(TerrainParams& out_params, int32_t& out_ver
     uint32_t bedrock_height = 0;
     if (!reader.read_u32(bedrock_height)) return false;
     out_params.bedrock_height = static_cast<int32_t>(bedrock_height);
-    if (!reader.read_float(out_params.cave_threshold)) return false;
-    if (!reader.read_float(out_params.cave_scale)) return false;
+    // Reserved floats: the removed cave tuning occupied these slots in v3.
+    if (!reader.skip_floats(2)) return false;
     if (meta_version <= 2) {
         // Dormant continentalness/ocean params, removed in metadata v3:
         // continentalness_scale, ocean_threshold, land_threshold, shelf_width,

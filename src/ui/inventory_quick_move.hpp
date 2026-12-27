@@ -1,8 +1,7 @@
 #pragma once
 
-// Shift on a slot: the whole stack leaves for the other range. This is the game's
-// `Inventory::quick_transfer_slot` and `quick_transfer_to_zone`
-// (`src/godot_bindings/inventory_input.cpp`) as a rule without the node:
+// Shift on a slot: the whole stack leaves for the other range, as a rule without
+// a scene node:
 //
 //   - the click moves the stack, not the cursor, so `held` is not read;
 //   - the target range is the other one: a hotbar slot sends to the pack, a pack slot
@@ -116,7 +115,7 @@ inline int32_t fill(int32_t id, int32_t count, Range to, int32_t max_stack, Read
         const int32_t add = remaining < max_stack ? remaining : max_stack;
         put(plan, slot, id, add);
         remaining -= add;
-        break;  // Only one empty slot, as the game's quick transfer uses.
+        break;  // Only one empty slot is used.
     }
     return count - remaining;
 }
@@ -137,8 +136,8 @@ template <typename Read>
     return plan;
 }
 
-// The crafting cells' half: the stack goes to the pack, and the cell keeps what did not fit
-// (the game's `shift_craft_input_to_inventory`). The cell is not in the pack, so no source
+// The crafting cells' half: the stack goes to the pack, and the cell keeps what did not fit.
+// The cell is not in the pack, so no source
 // write is needed here -- the caller sets the cell from `moved`.
 template <typename Read>
 [[nodiscard]] inline Plan transfer_to_pack(int32_t id, int32_t count, int32_t max_stack,

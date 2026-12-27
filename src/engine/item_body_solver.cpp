@@ -5,10 +5,8 @@
 #include <algorithm>
 #include <cmath>
 
-// A dropped item's substep, natively. Ported from scripts/dropped_items.gd's
-// _substep / _settle / _solve_item_pairs (the pair half is now its own class):
-// the comments that explain WHY each step is what it is are on that history and
-// in item_body_solver.hpp. What is here is the order and the numbers.
+// A dropped item's substep: the order and the numbers of one body per substep
+// (the pair half is its own class, ItemPairSolver).
 //
 // Everything here is the core's arithmetic (core/base_types.hpp): a body's state
 // is read into farlands:: types once per body per substep and written back once,
@@ -55,7 +53,7 @@ namespace {
     return len > 0.0f ? farlands::Quat{q.x / len, q.y / len, q.z / len, q.w / len} : q;
 }
 
-// The item physics, in blocks and seconds, exactly as the script had it. These
+// The item physics, in blocks and seconds, exactly as the game had it. These
 // are the GRAVITY / *_DAMPING / BOUNCE / FRICTION / REST_* constants: they live
 // here now because here is where they act.
 constexpr float kGravity = 16.0f;         // a touch under the player's

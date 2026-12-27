@@ -26,7 +26,7 @@ struct FarRegionRenderData {
     render::MeshHandle mesh_;
     render::DrawableHandle instance_;
     // As on ChunkRenderData: how far the compensation has grown this
-    // region's cull box, so an unchanged margin costs no RenderingServer
+    // region's cull box, so an unchanged margin costs no device
     // call. Negative = never touched.
     farlands::Vec2 cull_growth{-1.0f, -1.0f};
     bool dirty = false;
@@ -51,12 +51,12 @@ struct FarRegionRenderData {
     // inside the upload itself.
     std::vector<uint64_t> visibility_extra_keys;
     size_t visibility_extra_cursor = 0;
-    // What the region's mesh RID currently holds. Reset by
+    // What the region's mesh currently holds. Reset by
     // free_far_region_resources, so a skipped upload can never leave the
     // region without geometry.
     uint64_t uploaded_content_hash = 0;
     // Uploads in flight for this region. A newer build must not clear or
-    // reuse the RID that is on screen; the region keeps drawing the last
+    // reuse the mesh that is on screen; the region keeps drawing the last
     // complete mesh until the replacement is finished and swapped in.
     int32_t pending_uploads = 0;
     std::chrono::steady_clock::time_point last_dirty_at{};

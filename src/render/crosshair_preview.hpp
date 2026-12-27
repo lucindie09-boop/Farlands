@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // The reticle as a settings page shows it: the same spans, in a card, and when to redraw.
 //
-// `src/godot_bindings/crosshair_preview.cpp` draws the live crosshair's own shape in a card at
+// `src/client/app/vk_hud_overlay.cpp` draws the live crosshair's own shape in a card at
 // the middle of the card, with the settings' pixel values read at 1:1 -- a preview is the mark
 // the player will get, not a scaled picture of it. It also keeps a signature of every field the
 // card draws, so the card is rebuilt only when one of them moved.
@@ -20,7 +20,7 @@
 
 namespace VoxelEngine::crosshair_preview {
 
-// The card's side in GUI units. The game's card takes its size from the layout; V1 draws one
+// The card's side in GUI units. The game's card takes its size from the layout; the client draws one
 // square card under the page's rows, and 64 units is the width of the panel's body.
 inline constexpr int32_t kCardUnits = 64;
 

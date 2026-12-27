@@ -15,8 +15,7 @@
 
 namespace VoxelEngine {
 
-// No `using namespace godot;`: it only compiled because `chunk_world.hpp` pulled the
-// engine in for a node pointer nothing read, and this file names no godot type.
+// No engine namespace import: this file names no engine type.
 
 namespace {
 
@@ -94,7 +93,7 @@ struct GenerationMemo {
 };
 
 GenerationMemo& generation_memo() {
-    static GenerationMemo memo;  // no godot types, built on first use
+    static GenerationMemo memo;  // no engine types, built on first use
     return memo;
 }
 

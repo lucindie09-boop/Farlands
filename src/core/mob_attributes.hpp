@@ -8,22 +8,18 @@
 // costs, how fast it walks, how far it will follow, how far its shout carries, how
 // long its anger lasts, how high a ledge it steps over, how far it may fall and what a
 // landing costs, the armor it starts with and how much of a shove its weight shrugs
-// off — were constants in scripts/goblin.gd, so tuning one was a code change and the
-// second mob would copy a sheet of them. They live in
-// res://data/mobs.json now, the way blocks, biomes, items and shaders do: the
-// walker reads the entry named by its own `mob`, and the next mob is a data entry
-// with a model.
+// off — live in `data/mobs.json`, the
+// way blocks, biomes, items and shaders do: the walker reads the entry named by its
+// own `mob`, and the next mob is a data entry with a model.
 //
 // Three units are easy to mix up and every field says which it is: health and
-// damage are in HALF-HEARTS (the unit `PlayerController.get_health()` counts in),
-// speed is vanilla's movement value (the acceleration a body adds per tick — see
-// MOVEMENT_SPEED in scripts/goblin.gd for the arithmetic that turns it into blocks
-// a second), and every distance is in blocks — the follow and alert ranges, the step
-// height, and the distance a fall stays harmless. `armor` is a count of defense points
+// damage are in HALF-HEARTS, speed is vanilla's movement value (the acceleration a
+// body adds per tick), and every distance is in blocks — the follow and alert
+// ranges, the step height, and the distance a fall stays harmless. `armor` is a count of defense points
 // (the same points a worn chestplate is worth) and `knockback_resistance` is a share
 // from 0 to 1, not a distance.
 //
-// Godot-free: the document is parsed with `schematic::parse_json`, so the test
+// Engine-free: the document is parsed with `schematic::parse_json`, so the test
 // binary reads an entry straight out of a string and holds the shipped file to what
 // a goblin is.
 // -----------------------------------------------------------------------------
@@ -65,7 +61,7 @@ struct MobAttributes {
     int32_t anger_max_ticks = 799;
 };
 
-// Every mob the game loaded, by name. Filled once at startup from
+// Every mob this client loads, by name. Filled once at startup from
 // res://data/mobs.json, read together with res://data/behaviors.json by
 // `MobBehaviors::load` -> `load_mob_config`, which stages both and commits only when
 // both parse; this half owns the parsing and the rules, not the file read.

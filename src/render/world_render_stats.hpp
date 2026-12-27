@@ -9,7 +9,7 @@ struct WorldRenderStats {
     int32_t mesh_rids = 0;
     int32_t chunk_instances = 0;
     int32_t far_region_instances = 0;
-    // Actual RenderingServer visibility, not the logical "not covered by a
+    // Actual backend visibility, not the logical "not covered by a
     // region" count above. A chunk can have an instance that is hidden, and a
     // chunk can be both logically visible and still covered by an old region
     // mesh during a handoff; the two must be distinguishable in a draw spike.
@@ -33,7 +33,7 @@ struct WorldRenderStats {
     int32_t visible_far_debounced_region = 0;
     int32_t chunk_mesh_rids = 0;
     int32_t far_region_mesh_rids = 0;
-    // Active regions whose RID carries no surface. Must stay 0: a region is
+    // Active regions whose mesh carries no surface. Must stay 0: a region is
     // published only after its worker upload finishes, and an instance with no
     // geometry would hide the members that cover it (the loading flash).
     int32_t far_region_meshes_without_surfaces = 0;

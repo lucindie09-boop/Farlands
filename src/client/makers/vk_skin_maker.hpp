@@ -2,20 +2,20 @@
 #define FARLANDS_VK_SKIN_MAKER_HPP
 
 // -----------------------------------------------------------------------------
-// The Skin Maker, as a screen over the world -- the game's own page.
+// The Skin Maker, as a screen over the world.
 //
-// `src/godot_bindings/settings_menu_maker.cpp`'s `build_skin_maker_page`: an opaque page in
+// The page: an opaque page in
 // the light/dark palette, the "SKIN MAKER" band, the shared VHS-circle picker at (20, 20)
 // with its hex readout under the title band, the player body as the paint surface in the
-// middle (V1's `pick_skin_body` ray cast standing in for the game's triangle raycast), the
+// middle (`pick_skin_body`'s ray cast standing in for a mesh raycast), the
 // tool column at the top right, the name field and LOAD/SAVE at the bottom right, the NOISE
 // slider and "ESC to exit" along the bottom, and LOAD's grid as a dialog of the interface.
 //
 // The rules are `render/skin_paint.hpp` (the brush, fill, box and one-stroke undo) over the
 // whole atlas: a press on the body names the face its ray hit, the fill floods that face and
-// the box stays inside it, and a press on empty space orbits the camera the way
-// `SkinPreview`'s does. Save writes `userdata/skins/<name>.png` plus the `<name>.json` noise
-// sidecar, the pair the game's own save makes.
+// the box stays inside it, and a press on empty space orbits the camera. Save writes
+// `userdata/skins/<name>.png` plus the `<name>.json` noise sidecar, the pair a skin save
+// makes.
 // -----------------------------------------------------------------------------
 
 #include "core/skin_pixels.hpp"
@@ -56,8 +56,8 @@ public:
     // before the screen opens, and the row's press marks it for the save.
     [[nodiscard]] bool dark() const { return dark_; }
     void set_dark(bool dark) { dark_ = dark; }
-    // The page's noise slider (`gui/skin_noise`), 0..100: the grain the body preview wears,
-    // the way the game's `SkinPreview::set_noise` grain its render. It is a display effect
+    // The page's noise slider (`gui/skin_noise`), 0..100: the grain the body preview wears.
+    // It is a display effect
     // and never touches the painted texels, so a save writes what was painted.
     [[nodiscard]] float noise() const { return noise_; }
     void set_noise(float amount);
@@ -78,7 +78,7 @@ public:
 
 private:
     // LOAD's dialog: the dim, the panel, the five-column grid of cards, each a spinning body
-    // over its name and its delete. Decoded once on open, like the game's refresh.
+    // over its name and its delete. Decoded once on open.
     static constexpr int32_t kGalleryMax = 24;
     static constexpr int32_t kGalleryColumns = 5;
     struct GallerySkin {
@@ -89,7 +89,7 @@ private:
     };
 
     // Every rect the frame draws, in framebuffer pixels, recomputed per frame because the
-    // pointer hit-tests the picture on screen. The units are the game's own: the picker and
+    // pointer hit-tests the picture on screen. The units are the page's own: the picker and
     // the preview are fixed pixels, the controls scale with `scale`.
     struct Layout {
         farlands::ui::Rect picker{};
@@ -105,7 +105,7 @@ private:
         farlands::ui::Rect grid{};
         farlands::ui::Rect close{};
         // The body as draw_skin_body/pick_skin_body take it: `height` frames the figure the
-        // way the game's fov-70 camera at distance 34 does -- 34/47.6 of the box's height.
+        // way a 70-degree camera at distance 34 does -- 34/47.6 of the box's height.
         float body_x = 0.0f;
         float body_y = 0.0f;
         float body_h = 0.0f;
@@ -132,7 +132,7 @@ private:
                       UiColour hint, const WidgetColours& colours);
     void update_noise_preview();
 
-    // The body's camera, the game's own starting values (`skin_preview.hpp`).
+    // The body's camera, the preview's starting values.
     float yaw_ = -35.0f;
     float pitch_ = 14.0f;
     float dist_ = 34.0f;
@@ -149,7 +149,7 @@ private:
     bool have_pointer_ = false;
     bool undo_down_ = false;
     // The last texel a body press or drag hit, so a release off the body still ends the
-    // stroke where the ray last touched, the game's `commit_stroke`.
+    // stroke where the ray last touched.
     int32_t last_tx_ = 0;
     int32_t last_ty_ = 0;
 
@@ -163,7 +163,7 @@ private:
     farlands::skin::Image preview_image_;
     bool preview_stale_ = true;
 
-    // The name field: the game's LineEdit, 32 characters, "skin name" its placeholder.
+    // The name field: 32 characters, "skin name" its placeholder.
     farlands::ui::TextField name_;
     char current_name_[48] = "skin";
     bool current_from_user_ = false;

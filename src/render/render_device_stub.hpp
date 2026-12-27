@@ -3,7 +3,7 @@
 // A RenderDevice that draws nothing and remembers everything.
 //
 // Why a stub rather than a mock framework: the mesh manager's bugs are ordering
-// bugs -- a RID freed before its instance is rebound, an upload that skips the
+// bugs -- a mesh freed before its drawable is rebound, an upload that skips the
 // dedup, a region published with no surface (the loading flash the region upload
 // comment describes). Those are questions about the SEQUENCE of calls, so the stub
 // keeps an ordered log and answers handle liveness honestly, including the

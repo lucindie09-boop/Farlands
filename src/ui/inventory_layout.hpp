@@ -4,19 +4,16 @@
 // where a slot or a crafting cell lands, and what the crafting grid's debris box
 // is. Everything here is a function of the art's own numbers and the UI scale.
 //
-// It lives in src/ui because that directory is held Godot-free by
-// `cmake --build --preset debug --target enginefree`, the node keeps the Rect2s and the drawing, and the numbers
-// were measured from inventory.png -- the node's header (inventory_internal.hpp)
-// now takes its geometry from this file rather than repeating it, so there is one
+// It lives in src/ui because that directory is held engine-free by
+// `cmake --build --preset debug --target enginefree`; the numbers
+// were measured from inventory.png, so there is one
 // copy of what the atlas says.
 //
-// The arithmetic is a lift of
-// src/godot_bindings/inventory_slots.cpp as it stood, including two details worth
-// keeping: the hotbar is the first row of the same 9-wide grid rather than a
+// Two details worth keeping: the hotbar is the first row of the same 9-wide grid rather than a
 // separate table (so `slot < 9` decides which top to use, not a second lookup),
 // and a craft cell past the four inputs is the output preview, at its own size.
-// `contains` matches godot::Rect2::has_point: the near edges are inside and the
-// far edges are not, so adjacent slots do not both claim the pixel between them.
+// `contains` treats the near edges as inside and the far edges as outside, so
+// adjacent slots do not both claim the pixel between them.
 
 #include <cmath>
 #include <cstdint>
@@ -66,12 +63,12 @@ struct Rect {
     double w = 0.0;
     double h = 0.0;
 
-    // godot::Rect2::has_point: near edges in, far edges out.
+    // Near edges in, far edges out.
     [[nodiscard]] bool contains(double px, double py) const {
         return w > 0.0 && h > 0.0 && px >= x && py >= y && px < x + w && py < y + h;
     }
 
-    // godot::Rect2::merge: the smallest box holding both.
+    // The smallest box holding both.
     [[nodiscard]] Rect merge(const Rect& other) const {
         if (w <= 0.0 || h <= 0.0) return other;
         if (other.w <= 0.0 || other.h <= 0.0) return *this;

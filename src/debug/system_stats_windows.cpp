@@ -38,8 +38,8 @@ struct GpuQuery {
 
 GpuQuery& gpu_query() {
     // Function-local static of plain Win32 handles and a std::wstring: safe to
-    // construct before the engine exists, unlike anything holding a godot-cpp
-    // type (AGENTS.md).
+    // construct before the engine exists, unlike anything holding an
+    // engine-bound type (AGENTS.md).
     static GpuQuery query;
     return query;
 }

@@ -7,7 +7,7 @@
 // The game's body plays idle under walk under run, blended by how fast it is going:
 // standing is all idle, a walk is walk, and past the walk's full speed the run clip fades
 // in. V1's body has one cycle (`mob_rig`), so the tree is the weights and the time scale
-// the clips would have been played at -- the numbers an AnimationTree would use, kept
+// the clips would have been played at -- the numbers the game's animation tree would use, kept
 // plain so a test can check them.
 //
 // The walk's weight is the swing amount itself (speed over the full-swing speed), and the

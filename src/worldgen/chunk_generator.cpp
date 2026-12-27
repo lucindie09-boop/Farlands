@@ -140,10 +140,8 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
         return;
     }
 
-    if (below_terrain && !kCavesEnabled) {
-        // All density is solid: plain stone over the bedrock base. Skipping the
-        // material pass must NOT be done while cave carving is enabled — deep
-        // chunks lie inside the cave band.
+    if (below_terrain) {
+        // All density is solid: plain stone over the bedrock base.
         // Optimized: use O(1) fill instead of 32K individual set_block calls
         chunk.fill_blocks(BlockIDs::STONE);
         
@@ -327,8 +325,6 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
     for (int32_t x = 0; x < CHUNK_WIDTH; x++) {
         for (int32_t z = 0; z < CHUNK_DEPTH; z++) {
             const ChunkColumn& col = columns[x][z];
-            const int32_t wx = world_x_start + x;
-            const int32_t wz = world_z_start + z;
             const int32_t water_top = col.water_level >= 0
                 ? col.water_level
                 : (col.surface_y >= 0 && col.surface_y < sea_level
@@ -351,20 +347,14 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
                 const int32_t wy = world_y_start + ly;
                 if (wy > top_wy && wy > water_top) break;  // above both: air already
 
-                // Bedrock region takes priority (also keeps cave noise out of it).
+                // Bedrock region takes priority.
                 if (wy < bed) {
                     dense(x, ly, z) = BlockIDs::AIR;
                     continue;
                 }
 
                 const float density = dens(x, ly, z);
-                bool solid = density > 0.0f;
-
-                // Caves carve the solid geometry (kept separate from the surface
-                // density for now).
-                if (solid && is_cave(wx, wy, wz)) {
-                    solid = false;
-                }
+                const bool solid = density > 0.0f;
 
                 if (!solid) {
                     // Water: fill air voxels between the terrain floor and the
@@ -372,7 +362,7 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
                     // heightmap or the actual density surface — so that 3D shape
                     // deformation doesn't leave dry gaps whether it pushes
                     // terrain down (surface_y < macro) or up (macro < surface_y
-                    // peaks).  Caves below the reference stay dry.
+                    // peaks).
                     const int32_t macro_h = static_cast<int32_t>(macro_height_f);
                     const int32_t ref_surface = col.surface_y >= 0
                         ? std::min(col.surface_y, macro_h)

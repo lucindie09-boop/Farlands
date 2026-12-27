@@ -4,13 +4,13 @@
 // -----------------------------------------------------------------------------
 // Which rows go dim because the switch they depend on is off, without a screen.
 //
-// The game's half is `src/godot_bindings/settings_menu_graphics.cpp:97-126`: `tag_needs` stores
-// a list of parent keys on a row's control, and `repaint_needs` sets the control's alpha to
+// The game's half stored
+// a list of parent keys on a row's control, and its repaint set the control's alpha to
 // `kDependentAlpha` (0.55) when ANY parent is off, back to 1.0 when all of them are on. A bool
 // parent is on when it is true; a number parent is on when it is not zero.
 //
-// The relations exist only inside two Godot builders, so this header is the table itself, once,
-// for every client: `src/godot_bindings/settings_menu_pages_sections.cpp:76-259` is where it
+// The relations live in two builders' worth of rows, so this header is the table itself, once,
+// for the client: the settings page's sections are where it
 // was read from. A dimmed row stays usable -- dim is a hint, not a disable -- so nothing here
 // refuses an edit; it only answers whether the row is drawn dim.
 //

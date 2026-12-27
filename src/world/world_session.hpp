@@ -62,7 +62,7 @@ public:
     WorldSession& operator=(const WorldSession&) = delete;
 
     // Wires the world, the mesh manager, the light pass and the updater together the
-    // way the engine's controller does, against `device` (which must already be the
+    // way the game's controller did, against `device` (which must already be the
     // installed render device or become one here). `water_material` is the device's
     // liquid surface id; `kInvalidMaterial` makes water draw as solid. False with a
     // reason when the device will not take a material.

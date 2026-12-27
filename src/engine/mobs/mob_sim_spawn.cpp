@@ -1,8 +1,8 @@
-// The spawn rule's wiring and the loot walk. See vk_mobs.hpp.
+// The spawn rule's wiring and the loot walk. See mob_sim.hpp.
 //
-// Two small things the frame loop asks of `Mobs` rather than owning itself: a goblin that turns up
-// on its own (the rule is `core/mob_spawn_rule.hpp`, the ground search is `vk_mob_spawn.*`), and an
-// idle body walking to something lying on the ground. Both are here, not in `vk_mobs.cpp`, so the
+// Two small things the frame loop asks of `MobSim` rather than owning itself: a goblin that turns up
+// on its own (the rule is `core/mob_spawn_rule.hpp`, the ground search is `mob_spawn.*`), and an
+// idle body walking to something lying on the ground. Both are here, not in the sim's frame file, so the
 // loop's own file stays under the line cap and this one is the whole of the two behaviours.
 
 #include "engine/mobs/mob_sim.hpp"
@@ -58,9 +58,9 @@ void MobSim::spawn_if_due(const VoxelEngine::ChunkMap& map, const farlands::Vec3
 
 namespace {
 
-// The game's `GoblinSpawn` constants (src/godot_bindings/goblin_spawn.hpp): one block between
-// grid columns, rings out to 24, ground looked for in a band around the player's own feet, and
-// the two keep-out radii -- one body's width for an occupied column, 1.5 for the player's.
+// The spawn rule's constants: one block between grid columns, rings out to 24,
+// ground looked for in a band around the player's own feet, and the two keep-out
+// radii -- one body's width for an occupied column, 1.5 for the player's.
 constexpr float kSpacing = 1.0f;
 constexpr int32_t kSummonRings = 24;
 constexpr int32_t kGroundUp = 4;
@@ -68,7 +68,7 @@ constexpr int32_t kGroundDown = 8;
 constexpr float kOccupiedRadius = 0.75f;
 constexpr float kPlayerRadius = 1.5f;
 
-// The game's `_ground_y`: the top solid cell of this column in the band around `feet_y`, with
+// The ground scan: the top solid cell of this column in the band around `feet_y`, with
 // two cells of air over it. `found` false when the whole band is air or roofed.
 bool column_ground(const VoxelEngine::ChunkMap& map, float x, float z, float feet_y, int32_t& out) {
     const int32_t cx = static_cast<int32_t>(std::floor(x));
@@ -95,7 +95,7 @@ int32_t MobSim::spawn_many(int32_t count, const std::string& name, const farland
     if (VoxelEngine::MobRegistry::get_instance().find(name) == nullptr) return 0;
     int32_t made = 0;
     for (int32_t ring = 1; ring <= kSummonRings && made < count; ++ring) {
-        // The game's `_ring`: the square of max(|dx|, |dz|) == ring, near row, far row, then
+        // The ring walk: the square of max(|dx|, |dz|) == ring, near row, far row, then
         // the two side columns between them.
         for (int32_t pass = 0; pass < 4 && made < count; ++pass) {
             const int32_t begin = pass < 2 ? -ring : -ring + 1;
@@ -119,7 +119,7 @@ int32_t MobSim::spawn_many(int32_t count, const std::string& name, const farland
                 int32_t ground = 0;
                 if (!column_ground(*map, x, z, origin.y, ground)) continue;
                 const farlands::Vec3 at{x, static_cast<float>(ground) + 1.0f, z};
-                // The game's `_yaw_facing_player` on the new body, in this build's own yaw
+                // The new body's yaw faces the player, in this build's own yaw
                 // convention (`mob_head::yaw_to`): the model's -Z onto the mob-to-player line.
                 const float dir_x = origin.x - at.x;
                 const float dir_z = origin.z - at.z;
@@ -139,10 +139,10 @@ bool MobSim::loot_wish(MobBody& body, const ItemDrops& drops, const VoxelEngine:
     id = 0;
     out = farlands::Vec3{};
     if (drops.count() <= 0) return false;
-    // A body already holding a kept item does not go again -- the game's own stop, because a
-    // goblin's main hand holds one (`goblin_loot.cpp`: main_hand_item_ set ends every errand).
+    // A body already holding a kept item does not go again: a goblin's main hand holds one,
+    // and a hand full of loot ends every errand.
     if (body.has_target || body.dead || body.main_hand > 0 || body.looting) return false;
-    // The game scans every 5 ticks (`kLootScanTicks`), and the counter is the BODY's own, so
+    // The scan is every 5 ticks (`kLootScanTicks`), and the counter is the BODY's own, so
     // each body looks on its own tick in five and they do not all look together.
     if (body.loot_scan_ticks > 0) {
         --body.loot_scan_ticks;

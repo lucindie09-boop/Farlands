@@ -12,7 +12,7 @@
 //
 // V1's clone is the box rig, not `player.glb`, so the page says so: the markers sit on the rig's
 // own joints (`render/pose_marker.hpp`), and the route comes from the same planner the crowd
-// walks (`vk_mob_route.hpp`).
+// walks (`pathfinding/`).
 // -----------------------------------------------------------------------------
 
 #include <cstdint>

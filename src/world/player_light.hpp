@@ -10,14 +10,14 @@ namespace VoxelEngine {
 // Player light — the level, the colour and the on/off switch of the glow that
 // follows the player. It is a set of values and nothing else.
 //
-// The colour is farlands::Color, not godot::Color: this is a value the shader
-// eventually receives, not a thing the engine owns, and a file that stores it as
-// the engine's type cannot be built without the engine. The boundary converts
-// once (src/godot_bindings/convert.hpp).
+// The colour is farlands::Color: this is a value the shader
+// eventually receives, not a thing a client type owns, and a file that stores it as
+// a client type cannot be built without the client. The boundary converts
+// once at the client's edge.
 //
-// The light the player actually sees is the shader-uniform glow pushed by
-// MaterialManager::update_player_light (see EnvironmentController::update), and
-// a held item claims these values through PlayerController::update_held_light.
+// The light the player actually sees is the shader-uniform glow the client's
+// environment pushes each frame, and
+// a held item claims these values through the client's held-light setter.
 //
 // An earlier design ALSO injected a real light block into the chunk map's light
 // grid, marching it from block to block in step with the player. That call was
@@ -30,7 +30,7 @@ class PlayerLight {
 public:
     // The level and colour a light has before any held item claims it. Named so
     // that handing the light back after a torch is put away restores exactly the
-    // state the scene started with rather than a copied guess.
+    // state the world started with rather than a copied guess.
     static constexpr uint8_t DEFAULT_LEVEL = 12;
     static farlands::Color default_color() { return farlands::Color{1.0f, 0.9f, 0.7f, 1.0f}; }
 

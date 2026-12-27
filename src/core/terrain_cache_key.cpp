@@ -43,8 +43,6 @@ uint64_t terrain_cache_key(const TerrainParams& params,
     key.add_i32(params.seed);
     key.add_float(params.sea_level);
     key.add_i32(params.bedrock_height);
-    key.add_float(params.cave_threshold);
-    key.add_float(params.cave_scale);
     key.add_i32(params.subsurface_cover_depth);
     key.add_float(params.climate_temp_scale);
     key.add_float(params.climate_humidity_scale);

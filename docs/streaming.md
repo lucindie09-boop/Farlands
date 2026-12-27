@@ -1697,12 +1697,10 @@ install, not by what else the workers were doing**, so no amount of moved-off wo
   drain takes **3/4 of the frame's generation budget** (the frustum pass had 1/2): its offers
   are neighbours of just-built terrain — the walk's own near rings, which the walk re-walks
   after every crossing — so a chain offer spends the budget better than the walk's next check,
-  but the walk keeps a quarter for the disc beyond what has been built. The vertical arm
-  (offering the chunk ABOVE when the column's cached bounds say content could reach it) is built
-  and gated OFF: **18.4k offers per flight, zero generations** on this terrain — pure queue
-  traffic. It is one bool (`kVerticalChain` in `on_chunk_installed`) to turn back on when
-  terrain that crosses borders upward exists; the counters that judged it
-  (`chain_vertical_offered/generated`) stay in `/genstats` Two implementation notes that were
+  but the walk keeps a quarter for the disc beyond what has been built. (A vertical arm
+  offering the chunk ABOVE when the column's cached bounds said content could reach it was
+  measured at **18.4k offers per flight, zero generations** on this terrain — pure queue
+  traffic — and removed along with its counters.) Two implementation notes that were
   each a real bug: the listener reads `is_all_air()` BEFORE the chunk data is moved into the map
   (after the move it is null — segfault on the first boot, caught by the benchmark), and a
   REFUSED offer must be dropped, not re-queued: the queue is refilled by installs far faster

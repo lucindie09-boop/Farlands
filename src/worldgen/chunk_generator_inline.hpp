@@ -21,17 +21,18 @@ namespace VoxelEngine {
 // without making the horizontal terrain too busy. This is the LATTICE NODE
 // sampler — call sample_shape_3d_interp for the actual field.
 inline float ChunkGenerator::sample_shape_3d(float x, float y, float z) const {
-    if (kShapeDomainWarpEnabled) {
-        // Displace the sample point in the horizontal plane before reading
-        // the field. ~250-block warp wavelength with anisotropic amplitudes
-        // (params.shape_warp_amp_x/z) vs the ~38-block shape features:
-        // small enough to shear and orient the craggy detail without
-        // smearing it into blobs.
-        float wx1 = density_noise.noise_2d(x * 0.004f, z * 0.004f) * params.shape_warp_amp_x;
-        float wz1 = density_noise.noise_2d((x + 5000.0f) * 0.004f, (z + 5000.0f) * 0.004f) * params.shape_warp_amp_z;
-        x += wx1;
-        z += wz1;
-    }
+    // Displace the sample point in the horizontal plane before reading
+    // the field: a light 2D domain warp (the same recursive scheme as the
+    // macro height warp, at much smaller scale) so the craggy micro-detail
+    // curves with the terrain instead of reading as static noise. Vertical
+    // shelves are preserved: only x/z are warped. ~250-block warp wavelength
+    // with anisotropic amplitudes (params.shape_warp_amp_x/z) vs the ~38-block
+    // shape features: small enough to shear and orient the craggy detail
+    // without smearing it into blobs.
+    float wx1 = density_noise.noise_2d(x * 0.004f, z * 0.004f) * params.shape_warp_amp_x;
+    float wz1 = density_noise.noise_2d((x + 5000.0f) * 0.004f, (z + 5000.0f) * 0.004f) * params.shape_warp_amp_z;
+    x += wx1;
+    z += wz1;
     return density_noise.fbm_3d(
         x, y * SHAPE_Y_ANISOTROPY, z, 3, 0.5f, SHAPE_FREQUENCY);
 }

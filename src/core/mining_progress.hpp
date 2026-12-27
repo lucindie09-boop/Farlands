@@ -5,9 +5,8 @@
 // Holding the button until a block breaks: the numbers, in one place.
 //
 // Before this file the rule was two places. `core/mining.hpp` had the tool-vs-block
-// multiplier (engine-free, tested), and the per-tick accumulation lived only in
-// `src/godot_bindings/player_controller_interact.cpp` -- the adapter the game is
-// being converted away from -- so V1 could only break a block instantly. This is the
+// multiplier (engine-free, tested), and the per-tick accumulation used to live
+// only in the old adapter, so V1 could only break a block instantly. This is the
 // integration half extracted, with the game's own numbers:
 //
 //     progress += delta * tool_speed / hardness          (per second, so 1.0 is done)

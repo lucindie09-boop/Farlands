@@ -22,10 +22,6 @@ int run_shift_demo();
 // The mob simulation is the engine's now (`engine/mobs/mob_sim.hpp`), so the demo is
 // `VoxelEngine`'s and declared there.
 
-// `--parity`: the simulation parity report, the same `run_sim_parity` `bin/parity_sim` and
-// the extension's `sim_parity` run. `argc`/`argv` are the flags after `--parity` itself.
-int run_parity_probe(int argc, char** argv);
-
 } // namespace detail
 } // namespace vk1
 

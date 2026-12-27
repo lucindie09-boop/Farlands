@@ -1,10 +1,10 @@
-// The wand's build menu: the game's `wand_menu.cpp` two pages drawn immediate-mode -- the
+// The wand's build menu: two pages drawn immediate-mode -- the
 // tools page's function cards and the schematics page's build-file cards, the tab row, the
 // build line, and the backdrop and panel the load menu's look gives it. Split from
 // `vk_hud_wand_input.cpp`, which owns the pointer; the card rects the draw records are what
 // the pointer hit-tests, the same hand-off the chat's links use.
 //
-// The numbers are `src/godot_bindings/wand_internal.hpp`'s, kept here rather than shared
+// The numbers below are this file's own, kept here rather than shared
 // because this is the only reader: the panel is the load menu's shape (660 x 504 units at
 // four times the UI scale, clamped to 92% of the window per axis) and the content inside is
 // drawn at the UI scale itself, so a card is 72 units square.
@@ -28,7 +28,7 @@ using namespace hud_detail;
 
 namespace {
 
-// wand_internal.hpp's numbers, named for the widget they size.
+// The menu's numbers, named for the widget they size.
 constexpr double kUnitFont = 8.0;
 constexpr double kUnitButtonH = 20.0;
 constexpr double kMenuScale = 4.0;
@@ -41,11 +41,11 @@ constexpr double kMenuGap = 8.0;
 constexpr double kMenuTabW = 130.0;
 constexpr double kMenuPanelPadH = 22.0;
 
-// The two pages, the game's own ids and titles.
+// The two pages' ids and titles.
 constexpr const char* kToolsPage = "tools";
 constexpr const char* kSchematicsPage = "schematics";
 
-// The one function the tools page carries today (`kFunctions`): the paste, which needs a
+// The one function the tools page carries today: the paste, which needs a
 // build file chosen before its clicks mean anything.
 constexpr const char* kFunctionName = "PASTE BUILD";
 constexpr const char* kFunctionHint =
@@ -65,7 +65,7 @@ const UiColour kTabCurrent = colour(0.7f, 1.0f, 0.8f, 1.0f);
 const UiColour kTabIdle = colour(0.72f, 0.72f, 0.72f, 1.0f);
 const UiColour kBuildLine = colour(0.75f, 1.0f, 0.95f, 1.0f);
 const UiColour kMissingLine = colour(1.0f, 0.8f, 0.8f, 1.0f);
-// The card states the game's modulate tints stand in for: the interface has no HDR
+// The card states the interface's tint factors stand in for: there is no HDR
 // multiply, so hover brightens and press darkens with a wash instead.
 const UiColour kCardHover = colour(1.0f, 1.0f, 1.0f, 0.18f);
 const UiColour kCardChosen = colour(0.7f, 1.0f, 0.8f, 0.28f);
@@ -73,7 +73,7 @@ const UiColour kTextShadow = colour(0.0f, 0.0f, 0.0f, 0.7f);
 
 bool sprite_has_area(const GuiSprite& sprite) { return sprite.u1 > sprite.u0 && sprite.v1 > sprite.v0; }
 
-// A state wash that follows the art's own coverage: the game's modulate tints the texture,
+// A state wash that follows the art's own coverage: a tint multiplies the texture,
 // so the highlight never squares off into the sprite's transparent margin. The no-art
 // fallback's button IS the rectangle, so there the wash is the rect.
 void state_wash(UiRenderer& ui, const HudWandCard& card, const GuiSprite& art,
@@ -86,9 +86,9 @@ void state_wash(UiRenderer& ui, const HudWandCard& card, const GuiSprite& art,
     }
 }
 
-// A modulate factor as the gui tint's bytes: `kGuiTint` reads rgb as factor/56 per channel
-// (up to ~4.5) and alpha as opacity, which is exactly the game's `set_modulate`/`button_*_tint`
-// multiply -- texel * factor, clamped at white.
+// A tint factor as the gui tint's bytes: `kGuiTint` reads rgb as factor/56 per channel
+// (up to ~4.5) and alpha as opacity, which is the multiply the card states want --
+// texel * factor, clamped at white.
 UiColour tint_factor(float r, float g, float b) {
     const auto byte = [](float f) {
         const int32_t v = static_cast<int32_t>(std::lround(static_cast<double>(f) * 56.0));
@@ -97,8 +97,8 @@ UiColour tint_factor(float r, float g, float b) {
     return UiColour{byte(r), byte(g), byte(b), 255};
 }
 
-// The card's state as one factor: the game's hover stylebox is the texture times 1.2 and a
-// chosen card's `set_modulate` still multiplies on top, so chosen+hover is the product.
+// The card's state as one factor: the hover state is the texture times 1.2 and a
+// chosen card's tint still multiplies on top, so chosen+hover is the product.
 UiColour card_tint(bool chosen, bool hovered) {
     const float lift = hovered ? 1.2f : 1.0f;
     return tint_factor((chosen ? 0.7f : 1.0f) * lift, lift, (chosen ? 0.8f : 1.0f) * lift);
@@ -108,7 +108,7 @@ float text_w(UiRenderer& ui, const std::string& text) {
     return static_cast<float>(text_width(ui.font(), text.c_str()));
 }
 
-// The name clipped to the card the way the game's `set_clip_text` does: cut, not wrapped.
+// The name clipped to the card: cut, not wrapped.
 std::string clip_label(UiRenderer& ui, const std::string& label, float max_w, float text_scale) {
     std::string shown = label;
     while (!shown.empty() && text_w(ui, shown) * text_scale > max_w) shown.pop_back();
@@ -116,7 +116,7 @@ std::string clip_label(UiRenderer& ui, const std::string& label, float max_w, fl
 }
 
 // The outline of a rounded rectangle as a fan polygon, clockwise from the top edge's left
-// end: the game's `corner_radius_all`. Each corner is `kCornerSteps` arc steps; the caller's
+// end: the panel border's corner radius. Each corner is `kCornerSteps` arc steps; the caller's
 // buffer holds the ~40 points the four arcs and four edge ends make.
 constexpr int32_t kCornerSteps = 8;
 constexpr float kPi = 3.14159265f;
@@ -172,7 +172,7 @@ void rounded_rect_ring(UiRenderer& ui, float x, float y, float w, float h, float
     }
 }
 
-// One widget of the tab row: the row button's art under the game's own modulate -- the
+// One widget of the tab row: the row button's art under its own tint -- the
 // current page green, the idle one grey, the pointer's hover times both by 1.2 -- with the
 // label centred on it.
 void draw_tab(UiRenderer& ui, const HudWandCard& card, const char* label, bool current,
@@ -198,13 +198,13 @@ void draw_tab(UiRenderer& ui, const HudWandCard& card, const char* label, bool c
 }
 
 // One card of either page: the large square stretched over the whole tile, the chosen and
-// hover washes over it, and the name centred and clipped.
+// hover tints over it, and the name centred and clipped.
 void draw_card(UiRenderer& ui, const HudWandCard& card, const std::string& label, bool chosen,
                int32_t hover_index, int32_t index, float text_scale, float line_h) {
     const GuiSprite& art = ui.art_card_button();
     const bool hovered = hover_index == index;
     if (sprite_has_area(art)) {
-        // The game's states are modulates on the texture, not washes over it: the redraw
+        // The states are tints on the texture, not washes over it: the redraw
         // carries the whole factor, so a chosen card under the pointer is the product.
         if (chosen || hovered) {
             ui.add_gui_tint(card.x, card.y, card.w, card.h, art.u0, art.v0, art.u1, art.v1,
@@ -224,7 +224,7 @@ void draw_card(UiRenderer& ui, const HudWandCard& card, const std::string& label
     const float width = text_w(ui, shown) * text_scale;
     const float tx = card.x + (card.w - width) * 0.5f;
     const float ty = card.y + (card.h - line_h) * 0.5f;
-    // The game's `set_modulate(chosen_tint)` covers the label too, so the chosen card's
+    // The chosen tint covers the label too, so the chosen card's
     // name wears the same green the art does; hover leaves the font colour alone.
     const UiColour ink = chosen ? kTabCurrent : UiColour{255, 255, 255, 255};
     ui.add_text(tx + text_scale, ty, shown, kTextShadow, text_scale);
@@ -283,7 +283,7 @@ void Hud::draw_wand_menu(VkExtent2D extent) {
     wand_.cards.clear();
 
     ui_.add_rect(0.0f, 0.0f, w, h, kBackdrop);
-    // The game's panel is a flat StyleBoxFlat -- panel_bg at half alpha inside a two-unit
+    // The panel is a flat fill -- panel_bg at half alpha inside a two-unit
     // border with rounded corners -- not the settings pages' textured `effect_background`
     // slice, so the world reads through it. `draw_slice_panel` would draw that sprite opaque
     // over the fill. The fill is the whole rounded rect first and the border ring draws over
@@ -311,8 +311,8 @@ void Hud::draw_wand_menu(VkExtent2D extent) {
         draw_tab(ui_, schematics, "SCHEMATICS", wand_.page == kSchematicsPage,
                  wand_.hover == 1, text_scale, line_h);
         wand_.cards.push_back(schematics);
-        // The close button: the icon at the row's right end, the game's `MenuClose`, under
-        // the same hover brighten the game's icon buttons take.
+        // The close button: the icon at the row's right end, under
+        // the same hover brighten the interface's icon buttons take.
         const float close_side = static_cast<float>(kUnitButtonH) * m;
         const GuiSprite& close_art = ui_.art_close_button();
         const float close_x = panel_x + panel_w - static_cast<float>(kMenuPanelPadH) * m -
@@ -338,7 +338,7 @@ void Hud::draw_wand_menu(VkExtent2D extent) {
     y += tab_h + static_cast<float>(kMenuGap) * m;
 
     // The body: the cards' scroll region over the build line. The build line sits on the
-    // panel's bottom edge, the way the game's `menu_body_` puts its state line there.
+    // panel's bottom edge, above the hint text.
     const float body_bottom = panel_y + panel_h - (14.0f + 4.0f) * m - line_h - 2.0f * m;
     const float view_h = body_bottom - y;
     const float tile = static_cast<float>(kMenuTileUnits) * m;
@@ -374,7 +374,7 @@ void Hud::draw_wand_menu(VkExtent2D extent) {
         const float cx = grid_x + static_cast<float>(col) * (tile + gap);
         const float cy = y + static_cast<float>(row) * (tile + gap) - wand_.scroll;
         // The scroll region's own clip, as rectangles: a card outside it is neither drawn
-        // nor clickable, which is what the ScrollContainer's clip does in the game.
+        // nor clickable.
         if (cy + tile <= y || cy >= body_bottom) continue;
         if (wand_.page == kToolsPage) {
             HudWandCard card{cx, cy, tile, tile, 3, i};
@@ -402,8 +402,8 @@ void Hud::draw_wand_menu(VkExtent2D extent) {
                      none, kMissingLine, text_scale);
     }
 
-    // The build line, on the bottom edge: the chosen file and the plan's cell count, or the
-    // game's own "(none chosen)".
+    // The build line, on the bottom edge: the chosen file and the plan's cell count, or
+    // "(none chosen)".
     const float line_y = panel_y + panel_h - (14.0f + 4.0f) * m;
     std::string build;
     if (wand_.file.empty()) {
@@ -429,7 +429,7 @@ void Hud::draw_wand_menu(VkExtent2D extent) {
             }
         }
     }
-    // The hover's own line: a card's hint is its tooltip, the game's `set_tooltip_text`.
+    // The hover's own line: a card's hint is its tooltip.
     if (wand_.hover >= 0) {
         const HudWandCard& card = wand_.cards[static_cast<size_t>(wand_.hover)];
         if (card.kind == 3) {

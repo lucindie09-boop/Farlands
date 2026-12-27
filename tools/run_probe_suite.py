@@ -61,9 +61,6 @@ PROBES = [
     ("biome", ["--biome", "100,200"]),
     ("nearest-biome", ["--nearest-biome", "ocean"]),
     ("far-hole-demo", ["--far-hole-demo"]),
-    # `--parity` is deliberately absent: its hashes fold raw float bits, so a golden made
-    # on one platform cannot pin them on another. It is covered per-platform by
-    # tests/test_parity.cpp and across legs by tools/check_parity.py.
 ]
 
 TIMEOUT_SECONDS = 180

@@ -5,8 +5,9 @@
 // The Liquid Texture Lab as data: its rows, its ranges and the three rules that decide
 // what a tuned strip becomes.
 //
-// The game's half is `LiquidTextureLab` (`src/godot_bindings/liquid_texture_lab*.cpp`): an
-// authoring panel with thirty rows over the generator in `render/liquid_texture.hpp`, three
+// The client's half is `src/client/makers/vk_liquid_lab.cpp` +
+// `src/client/makers/vk_liquid_screen*.cpp`, over the generator in `render/liquid_texture.hpp`:
+// an authoring panel with thirty rows, three
 // previews, eight frame thumbnails, and three ways out -- Save (a strip plus a json sidecar),
 // Live (the frames pushed into the world's texture layer) and Bind (saved under the liquid's
 // own name for the animator to read on launch).
@@ -15,7 +16,7 @@
 // them: what a row is, where the panel puts it, which file a named strip becomes, and whether
 // this build can push a strip into the world at all.
 //
-// What V1 does not have: the panel itself is drawn by the settings menu, and the world's
+// What the client does not have: the world's
 // liquid layer is the static atlas row, so a live push is refused by measuring the two widths
 // rather than by flipping compression off, which is what the game had to do.
 // -----------------------------------------------------------------------------
@@ -28,7 +29,7 @@
 
 namespace VoxelEngine::liquid_lab {
 
-// The game's own paths and panel constants (`liquid_texture_lab_internal.hpp`), kept
+// The game's own paths and panel constants, kept
 // unchanged: a port that moves a number moves the panel's layout with it.
 inline constexpr const char* kSaveDir = "user://liquids";
 inline constexpr const char* kDefaultName = "water_anim";

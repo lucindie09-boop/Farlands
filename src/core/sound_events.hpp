@@ -3,7 +3,7 @@
 // The three sounds the game ships and when each of them plays.
 //
 // `assets/sounds/` holds exactly three files -- `bip.mp3`, `clop.mp3` and `pop.mp3` -- and no code
-// in the tree played any of them: the Godot build has no audio node, so there is no rule here to
+// in the tree played any of them: there is no audio node, so there is no rule here to
 // port, and this table is V1's own. It is written down in an engine-free directory anyway, for the
 // same reason every other decision is: the sound a placement makes, and how loud, is a game rule
 // and not a property of the client that plays it.

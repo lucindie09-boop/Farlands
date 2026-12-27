@@ -10,7 +10,7 @@ namespace VoxelEngine {
 // re-meshed. The only question left is whether that neighbour can draw at all:
 // a chunk that is all air never can, whatever arrived beside it, so queueing it
 // buys a pop that frees the RIDs it never made - a third of the fill's drain
-// pops were exactly this (docs/streaming.md). Every non-air neighbour is worth
+// pops were exactly this (docs/streaming-notes.md). Every non-air neighbour is worth
 // a rebuild on any face, the X faces included: their boundary is shared by
 // construction, and the old face-by-face test only ever fired for an all-air
 // neighbour anyway.

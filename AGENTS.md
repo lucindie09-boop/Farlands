@@ -19,11 +19,12 @@ the port was finished. Use the seams that exist rather than adding another:
 - How it works now: [ARCHITECTURE.md](ARCHITECTURE.md). Build and run: [README.md](README.md).
   Conventions: [CONTRIBUTING.md](CONTRIBUTING.md). Plan: [roadmap.md](roadmap.md).
 - Per system, in [docs/](docs/README.md): shapes ([shapes](docs/shapes.md),
-  [notes](docs/shapes-notes.md)), [streaming](docs/streaming.md),
+  [notes](docs/shapes-notes.md)), [streaming](docs/streaming.md)
+  ([notes](docs/streaming-notes.md)),
   [rendering](docs/rendering-notes.md), inventory and GUI ([gui-notes](docs/gui-notes.md)),
   build files ([schematic](docs/schematic-notes.md)),
-  [terrain](docs/terrain-notes.md), [pathfinding](docs/pathfinding.md), [light](docs/light.md),
-  [fluids](docs/fluids.md), [tests and CI](docs/testing.md).
+  [terrain](docs/terrain-notes.md), [pathfinding](docs/pathfinding-notes.md), [light](docs/light.md),
+  [fluids](docs/fluids-notes.md), [tests and CI](docs/testing.md).
 - What was built and what it measured, subsystem by subsystem, plus the long form of every
   constraint below: [docs/engineering-record.md](docs/engineering-record.md).
 
@@ -59,7 +60,7 @@ record; the summary is a claim.
   clang-tidy, which only CI runs: a finding it reports there is the one to fix. They are text
   checks; none of them compiles anything. `clientlayers` holds `src/client`'s include
   direction: app -> render -> ui -> base -> core, with makers/mobs/player/platform/probes
-  on top ([docs/client-layers-plan.md](docs/client-layers-plan.md)). Run one gate with
+  on top ([docs/archive/client-layers-plan.md](docs/archive/client-layers-plan.md)). Run one gate with
   `cmake --build --preset debug --target <gate>`. `python tools/check_docs.py --fix` rewrites
   the counts a file-adding change invalidates -- never hand-edit a count.
 - **What stays local on every change**: the build, the test suite, and the probes (CI cannot run

@@ -68,7 +68,7 @@ TEST_CASE("The heuristic never overestimates a route that ends in a hop down") {
     // block however it is paid). The estimate is 2.0 + 1.2 = 3.2 for a 3.2 route -- admissible,
     // and exact, so the search never closes the genuine route as though it were too expensive.
     // A hop that is cheaper than a drop would need this term cheaper too, and a looser estimate
-    // is not free: see the expansion counts in docs/pathfinding.md.
+    // is not free: see the expansion counts in docs/pathfinding-notes.md.
     nt::World w;
     w.default_ground = 12;
     for (int32_t z = -6; z <= 6; ++z) {

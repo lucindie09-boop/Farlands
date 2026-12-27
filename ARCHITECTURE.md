@@ -361,7 +361,8 @@ returned reference would outlive the call expression it came from.
 - `key_to_shard` - a shard per COLUMN, not per chunk - is what turned the shard-lock
   convoy into a bounded wait.
 
-The full write-up, measurements included: [docs/streaming.md](docs/streaming.md).
+The mechanism is [docs/streaming.md](docs/streaming.md); the measurements behind every
+choice are [docs/streaming-notes.md](docs/streaming-notes.md).
 
 ### LOD System
 - Per-chunk distance-based reduction (not chunk merging), in three tiers:
@@ -1141,7 +1142,7 @@ See [docs/gui-notes.md](docs/gui-notes.md) for the inventory, crafting and viewm
   - `assets/textures/Archive (Unused)/` — Archived/deprecated textures (old versions kept for reference)
 
 ### Testing
-- `tests/` — 155 `.cpp` files (1,366 test cases / 412,409 assertions, declared across 206 of them:
+- `tests/` — 155 `.cpp` files (1,366 test cases / 412,408 assertions, declared across 206 of them:
   `test_main.cpp` is the doctest entry point; `src/world` and `src/mesh` link into the suite through
   `farlands_core`, so ChunkWorld and MeshManager run with no engine),
   auto-discovered via `Glob("tests/*.cpp")`. A split test file keeps the original name for its

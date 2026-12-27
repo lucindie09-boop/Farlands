@@ -5,7 +5,7 @@
 // The bounded answer to "why doesn't the sea flow?".
 //
 // Worldgen emits `surface_water`, a static block that declares no fluid state, so
-// the simulation never ticks it (see docs/fluids.md). Making every ocean cell live
+// the simulation never ticks it (see docs/fluids-notes.md). Making every ocean cell live
 // would put a source in every sea-level cell and let runoff creep along every
 // shore; instead this scan is the LOCAL half: an edit next to generated water
 // converts only the cells within a small radius into the live `water` source, and

@@ -520,7 +520,7 @@ if(FARLANDS_BUILD_CLIENT)
         # batch API) <- render (device passes) <- the rest (app orchestration, makers,
         # mobs, player, platform). Each lib links only the one below it, so a symbol can
         # never point up the stack; tools/check_client_layers.py keeps the includes to
-        # the same shape. docs/client-layers-plan.md has the reasoning.
+        # the same shape. docs/archive/client-layers-plan.md has the reasoning.
         file(GLOB_RECURSE _client_base CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/client/base/*.cpp")
         file(GLOB_RECURSE _client_ui CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/client/ui/*.cpp")
         file(GLOB_RECURSE _client_render CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/client/render/*.cpp")

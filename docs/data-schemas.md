@@ -9,7 +9,7 @@ Two rules apply to all of them:
 
 - **A file says what, a system page says why.** A block or shape that exists for a reason has it
   in [shapes.md](shapes.md) / [shapes-notes.md](shapes-notes.md), a fluid state in
-  [fluids.md](fluids.md) — so nothing below is written twice, and what a reader opens to change
+  [fluids-notes.md](fluids-notes.md) — so nothing below is written twice, and what a reader opens to change
   a number is only the numbers. Two files still carry a `_comment` key (`recipes.json`,
   `minecraft_blocks.json`), because there the note is one line about one entry of a long table;
   every reader ignores the key wherever it appears, as a string or a list of strings.
@@ -55,7 +55,7 @@ with the cross-block references resolved in `src/core/block_types_families.cpp`.
 
 The entries are what they are for reasons this page does not repeat: a block that exists for a
 shape is in [shapes.md](shapes.md) / [shapes-notes.md](shapes-notes.md), a fluid state in
-[fluids.md](fluids.md), and the still form a paste writes in
+[fluids-notes.md](fluids-notes.md), and the still form a paste writes in
 [schematic-notes.md](schematic-notes.md). What is left here is the array itself — the table
 above and the two ordering rules at the top of this page.
 

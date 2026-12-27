@@ -62,7 +62,7 @@ struct WorldRenderStats {
     // Far-region upload volume since the process started: merged region surfaces
     // queued for the upload channel and the vertices in them. A region rebuild
     // re-uploads its whole surface, so this is what a coalescing window is meant
-    // to cut (see docs/streaming.md).
+    // to cut (see docs/streaming-notes.md).
     uint64_t far_region_uploads = 0;
     uint64_t far_region_upload_vertices = 0;
 

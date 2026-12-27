@@ -101,7 +101,7 @@ struct FrameBudgets {
     int32_t mesh_rebuilds_immediate = 4;
     // Post-load share of the eager queue. The post-load caps were the fill's
     // limiter: raised with the clocks below, the tail fell 2.57/3.03 -> 1.26/1.51 s
-    // and the wall 7.67/8.32 -> 6.31/6.55 s, load unchanged. See docs/streaming.md.
+    // and the wall 7.67/8.32 -> 6.31/6.55 s, load unchanged. See docs/streaming-notes.md.
     int32_t mesh_rebuilds_immediate_loading = 512;
     int32_t mesh_rebuilds_idle = 4;
     int32_t mesh_rebuilds_active = 8;
@@ -256,7 +256,7 @@ struct FrameBudgets {
     // ~0.5 s sooner on 16 and ~0.1 s sooner on 6. The matched 4-core arm (3
     // workers, hold off) reaches chunk load 18.38 s and end 19.14 s with the
     // corrected Unrendered gate; the old 19.84 s/90 s no-end figure counted
-    // chunks already drawn by their own instances. See docs/streaming.md.
+    // chunks already drawn by their own instances. See docs/streaming-notes.md.
     // `FARLANDS_HOLD_MESH_MAX_SEC` overrides the deadline for an A/B arm.
     // The hold is only a win when the pool can drain it: at 5 workers it bought
     // ~0.1 s of end-to-end fill for ~1.6 s of extra blank; at 15 workers it

@@ -5,7 +5,7 @@ jobs that run on every push.
 
 ## The suite
 
-- **1,366 test cases / 412,409 assertions**, declared across 206 of the 207 `.cpp` files in
+- **1,366 test cases / 412,408 assertions**, declared across 206 of the 207 `.cpp` files in
   `tests/`
   (`test_main.cpp` is the doctest entry point, and `src/world` + `src/mesh` link into the suite
   through `farlands_core`, so ChunkWorld and MeshManager run with no engine; both are picked up
@@ -152,7 +152,7 @@ jobs that run on every push.
   because its metrics are CPU arithmetic on hosted runners. What this catches is
   a regression the size of the cloud-layer stall (4.2 s of first frame in a 1 s
   boot) or a fill that tripled. What it cannot catch is 20 ms: use the probes and
-  the numbers in `docs/streaming.md` for that.
+  the numbers in `docs/streaming-notes.md` for that.
 - **`--write`** prints the ceilings a run on your machine would produce and
   **`--selftest`** proves the comparison fires (pass, fail and missing-entry
   paths) without launching a game.

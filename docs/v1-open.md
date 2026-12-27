@@ -7,7 +7,8 @@ reviews it was cut from are in [archive/v1-gaps.md](archive/v1-gaps.md) and
 
 Kinds: **substitute** (the rule is ported, V1 draws or does something simpler), **unproven** (code
 exists, no run or picture shows it), **structural** (the engine gave it for free), **leftover**
-(the Godot extension is still in the tree).
+(the Godot extension is still in the tree). The one done/partial/planned table over the whole
+game is [status.md](status.md); this page stays the detailed gap list.
 
 ## Substitutes a player can see
 

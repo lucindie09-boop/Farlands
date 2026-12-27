@@ -396,7 +396,7 @@ Full notes: [docs/terrain-notes.md](terrain-notes.md). The fields of each file:
 - `NavPath::truncated` means a budget ran out, not that no route exists; every cost
   lives in `NavCosts`.
 
-Full notes: [docs/pathfinding.md](pathfinding.md).
+Full notes: [docs/pathfinding-notes.md](pathfinding-notes.md).
 
 ## Block files from other tools (`src/schematic/`)
 - A read-only decoder for both families of build file, with no Godot and no zlib, that
@@ -417,7 +417,7 @@ Full notes: [docs/schematic-notes.md](schematic-notes.md).
 - The driver is single-threaded: a wake that comes from a worker is POSTED and drained
   on the main thread, never applied where it was raised.
 
-Full notes: [docs/fluids.md](fluids.md).
+Full notes: [docs/fluids-notes.md](fluids-notes.md).
 
 ## Mob behaviour (`src/core/mob_behavior*`)
 - A mob is a combination of orthogonal axes — disposition, movement, group, reactions, hunting,
@@ -447,7 +447,7 @@ Full notes: [docs/fluids.md](fluids.md).
 Full notes: [docs/mob-behavior.md](mob-behavior.md).
 
 ## Testing & CI
-- 1,366 test cases / 412,409 assertions, written with `CHECK`/`CHECK_FALSE` by convention:
+- 1,366 test cases / 412,408 assertions, written with `CHECK`/`CHECK_FALSE` by convention:
   the build keeps exceptions on, so `REQUIRE` and the `INFO`/`CAPTURE` forms also work.
 - Move work off the frame before making it cheaper, and prove the move with a total:
   the phases must add up to the frame.

@@ -183,7 +183,7 @@ double apply_measurement_overrides(FrameBudgets& budgets) {
     // Measurement-only: one ceiling for the three post-load clocks. The shipping
     // value is 8 ms: the 1000 ms "effectively open" arm let a latch frame pop
     // hundreds of rebuilds and cost 50 ms+ frames mid-flight; the tail-clock A/B
-    // (docs/streaming.md) found no tail-duration cost to the ceiling, and the
+    // (docs/streaming-notes.md) found no tail-duration cost to the ceiling, and the
     // vk fly A/B cut worst frames 51 -> 32 ms with zero over 33 ms.
     const double loading_tail_budget_ms =
         latch_seconds_from_env("FARLANDS_LOADING_TAIL_BUDGET_MS", 8.0);

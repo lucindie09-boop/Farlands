@@ -28,6 +28,45 @@ cmake --preset release && cmake --build --preset release  # release client
 ./bin/vulkan_v1_release.exe            # plays directly (launcher + player + edit)
 ```
 
+Linux and macOS are supported — CI builds the client on both (`v1-linux`,
+`v1-macos` in `.github/workflows/build.yml`). The presets and fetch logic are
+platform-neutral; what differs is the Vulkan stack and the window library:
+
+**Linux** (Ubuntu packages shown; equivalents exist for other distros):
+
+```bash
+sudo apt-get install -y cmake ninja-build python3 \
+  libvulkan-dev vulkan-validationlayers mesa-vulkan-drivers glslc \
+  libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev
+cmake --workflow --preset debug
+./bin/run_tests
+./bin/vulkan_v1                       # needs a Vulkan driver and a display
+```
+
+Headless (CI does exactly this): Mesa's lavapipe is a software Vulkan device and
+Xvfb supplies the display —
+
+```bash
+sudo apt-get install -y xvfb xauth
+xvfb-run -a ./bin/vulkan_v1 --stream --chunks 2 --window 320x180 --frames 2 \
+  --novsync --validate-strict --shot /tmp/shot.bmp
+```
+
+**macOS** (Homebrew; there is no Vulkan SDK, MoltenVK provides Vulkan):
+
+```bash
+brew install cmake ninja molten-vk vulkan-headers vulkan-loader shaderc
+cmake --workflow --preset debug
+./bin/run_tests
+./bin/vulkan_v1                       # runs on the Mac's GPU through MoltenVK
+```
+
+On both, `FARLANDS_FETCH_DEPS` (on by default) fetches GLFW and the Vulkan
+Memory Allocator headers through CMake; `-DFARLANDS_FETCH_DEPS=OFF` or
+`GLFW_DIR=/path/to/glfw-3.5.1` uses a local GLFW checkout instead (default
+`/usr/local/glfw-3.5.1`). `VK_WINDOW=sdl` with `SDL3_DIR` builds the SDL3
+window backend instead of GLFW.
+
 `bin/vulkan_v1.exe --help`-style flags (`--stream`, `--fly`, `--shot`, `--set`, …) are the
 benchmark and probe surface — [docs/archive/v1-plan.md](docs/archive/v1-plan.md) and
 [docs/archive/v1-runs.md](docs/archive/v1-runs.md) record what each run proved.

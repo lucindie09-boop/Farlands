@@ -22,6 +22,7 @@ documents are the map; the substance of a system is here.
 | How should the main menu look, and what is the evidence for it? | [main-menu.md](main-menu.md) |
 | How should the settings screen be organised, and what is the evidence? | [settings-menu.md](settings-menu.md) |
 | What still differs from the old Godot game? | [v1-open.md](v1-open.md) -- the one open-gaps list; closed items leave it |
+| Is a feature done, partial or planned? | [status.md](status.md) -- the one status table; the lists it indexes stay where they are detailed |
 
 Closed reviews, finished plans, one-off verification records and the run log are
 history and live in [archive/](archive/): [v1-gaps.md](archive/v1-gaps.md),
@@ -33,7 +34,10 @@ conversion, all waves done), [cutover-verification.md](archive/cutover-verificat
 build's timing baseline), [v1-plan.md](archive/v1-plan.md) (V1's plan and measurement
 log), [migration-checklist.md](archive/migration-checklist.md) (the Godot feature map),
 [save-cross-check.md](archive/save-cross-check.md) (the save compatibility record) and
-[file_size_plan.md](archive/file_size_plan.md) (the finished file-size reduction plan).
+[file_size_plan.md](archive/file_size_plan.md) (the finished file-size reduction plan)
+and [client-layers-plan.md](archive/client-layers-plan.md) (the finished `src/client`
+layer split, status: done), and [mob-plan-done.md](archive/mob-plan-done.md) (the mob
+plan's finished items and their measurements).
 
 ## By system
 
@@ -44,15 +48,15 @@ description of how the system works today.
 | System | Description | Notes |
 |---|---|---|
 | Block shapes, collision, liquids | [shapes.md](shapes.md) | [shapes-notes.md](shapes-notes.md) |
-| Chunk streaming, LOD priority, shard locks | [streaming.md](streaming.md) | — |
+| Chunk streaming, LOD priority, shard locks | [streaming.md](streaming.md) | [streaming-notes.md](streaming-notes.md) |
 | Far-field LOD (the seed-grid mode was removed; the voxel tiers remain) | — | [lod-modes.md](lod-modes.md) |
 | Sky light, block light, what a shadow looks like | [light.md](light.md) | — |
 | Rendering, liquids, the shader stack | — | [rendering-notes.md](rendering-notes.md) |
 | Inventory, crafting, editors, viewmodel | — | [gui-notes.md](gui-notes.md) |
 | Build files from other tools | — | [schematic-notes.md](schematic-notes.md) |
 | Terrain generation and the worldgen data | [ARCHITECTURE.md](../ARCHITECTURE.md) | [terrain-notes.md](terrain-notes.md) |
-| Pathfinding | — | [pathfinding.md](pathfinding.md) |
-| Fluid flow | — | [fluids.md](fluids.md) |
+| Pathfinding | — | [pathfinding-notes.md](pathfinding-notes.md) |
+| Fluid flow | — | [fluids-notes.md](fluids-notes.md) |
 | Mob behaviour: the axes, the policy, the data | [mob-behavior.md](mob-behavior.md) | — |
 | Tests, benchmarks and CI | [CONTRIBUTING.md](../CONTRIBUTING.md) | [testing.md](testing.md) |
 

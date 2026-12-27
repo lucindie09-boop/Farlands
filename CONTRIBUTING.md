@@ -11,7 +11,7 @@ Vulkan SDK and `glslc`; GLFW and VMA come from CMake FetchContent by default
 # Standard build (debug preset; tests, tools and the client when deps are found)
 cmake --workflow --preset debug
 
-# Run tests (1,366 test cases / 412,409 assertions across the 207 `.cpp` files in `tests/`)
+# Run tests (1,366 test cases / 412,408 assertions across the 207 `.cpp` files in `tests/`)
 ./bin/run_tests.exe
 
 # Benchmark with regression check

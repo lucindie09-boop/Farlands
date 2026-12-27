@@ -2,8 +2,9 @@
 
 Ten worked-out UI ideas live in [possibility.md](possibility.md) - small, precise,
 felt-every-second things. They are ideas, not tasks; move one in here when it gets picked up.
-Open gaps against the old Godot game live in [docs/v1-open.md](docs/v1-open.md), and the
-remaining mob work lives in [docs/mob-plan.md](docs/mob-plan.md).
+Open gaps against the old Godot game live in [docs/v1-open.md](docs/v1-open.md), the
+remaining mob work lives in [docs/mob-plan.md](docs/mob-plan.md), and the one
+feature status table (done / partial / planned) is [docs/status.md](docs/status.md).
 
 ## Open work
 

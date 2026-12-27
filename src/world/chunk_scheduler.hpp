@@ -89,7 +89,7 @@ public:
 
         // A band task generates several slices of one column in a single worker, so
         // the column pass they share is computed once (see chunk_scheduler.hpp's
-        // band note and docs/streaming.md). Every key is claimed here, before the
+        // band note and docs/streaming-notes.md). Every key is claimed here, before the
         // task starts, or the walk would race the task and generate the other
         // slices a second time; the walk's own offers for those keys are then
         // refused by the claim, which is the intended answer.

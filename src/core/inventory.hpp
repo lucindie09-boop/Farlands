@@ -61,11 +61,17 @@ private:
 };
 
 // -------------------------------------------------------------------------
-// INVE binary persistence. Format v2 (v1 read for compatibility):
-//   [magic:u32=0x494E5645 "INVE"][version:u32][hotbar HOTBAR_SIZE×2:u32]
-//   [inventory INVENTORY_SIZE×2:u32][selected_slot:u32]
-//   v2 appends [crc32:u32] over every byte before it (same protection the
-//   edit-map format has always had).
+// INVE binary persistence. Format v3 (v1 and v2 read for compatibility):
+//   v1/v2: [magic:u32=0x494E5645 "INVE"][version:u32]
+//          [hotbar HOTBAR_SIZE×2:u32][inventory INVENTORY_SIZE×2:u32]
+//          [selected_slot:u32]  (v2 appends [crc32:u32] over all before it)
+//   v3:    [magic][version=3][dict_count:u32]
+//          [old_id:u32][name_len:u16][name utf8] x dict_count
+//          [slots as v2][selected_slot:u32][crc32:u32]
+//          The dictionary maps each used slot id to the block or item NAME it
+//          was registered under (core/save_names.hpp): a save survives the data
+//          files being reordered because the name, not the position, is what
+//          the file remembers. v3's crc32 covers every byte before it, as v2's.
 // All integers little-endian. Pure shared logic so ChunkWorld (Godot
 // FileAccess orchestration) and tests encode/decode identically. The decoder
 // validates like deserialize_edit_map does: a slot id must name a block OR an
@@ -76,8 +82,9 @@ private:
 // worse than one that fell back to the default inventory.
 // -------------------------------------------------------------------------
 constexpr uint32_t INVENTORY_MAGIC = 0x494E5645; // "INVE"
-constexpr uint32_t INVENTORY_VERSION = 2;
-// The layout version the previous build wrote, still readable.
+constexpr uint32_t INVENTORY_VERSION = 3;
+// The layout versions the previous builds wrote, still readable.
+constexpr uint32_t INVENTORY_VERSION_V2 = 2;
 constexpr uint32_t INVENTORY_VERSION_V1 = 1;
 
 void serialize_inventory(const Inventory& inventory, std::vector<uint8_t>& out);

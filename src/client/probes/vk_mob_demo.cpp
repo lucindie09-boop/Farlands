@@ -18,8 +18,8 @@
 #include "core/mob_pace.hpp"
 #include "pathfinding/nav_types.hpp"
 #include "src/client/render/vk_blocks.hpp"
-#include "src/client/render/vk_items.hpp"
-#include "src/client/mobs/vk_mob_route.hpp"
+#include "engine/item_drops.hpp"
+#include "engine/mobs/mob_route.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -74,10 +74,15 @@ float player_x(int32_t tick) {
 
 } // namespace
 
+} // namespace detail
+} // namespace vk1
+
+namespace VoxelEngine {
+
 void run_mob_demo() {
     // The game's three tables, through the same loads the frame loop uses.
-    const std::string mobs_text = read_text("data/mobs.json");
-    const std::string behaviors_text = read_text("data/behaviors.json");
+    const std::string mobs_text = vk1::detail::read_text("data/mobs.json");
+    const std::string behaviors_text = vk1::detail::read_text("data/behaviors.json");
     std::string error;
     if (mobs_text.empty() ||
         !VoxelEngine::load_mob_config(mobs_text, behaviors_text, &error)) {
@@ -97,7 +102,7 @@ void run_mob_demo() {
         std::fflush(stdout);
         return;
     }
-    const std::string loot_text = read_text("data/loot_tables.json");
+    const std::string loot_text = vk1::detail::read_text("data/loot_tables.json");
     if (loot_text.empty() ||
         !VoxelEngine::LootRegistry::get_instance().load_from_json(loot_text, &error)) {
         std::printf("[v1] mob-demo: data/loot_tables.json did not load: %s\n", error.c_str());
@@ -141,7 +146,7 @@ void run_mob_demo() {
     for (int32_t tick = 0; tick < kTicks; ++tick) {
         // From the first swing the player keeps its own punch reach on the body, wherever the
         // body has run to: a swing from four blocks away is not a swing, and a hurt goblin runs.
-        const float px = tick >= kSwingStart ? mob_x + 2.0f : player_x(tick);
+        const float px = tick >= kSwingStart ? mob_x + 2.0f : vk1::detail::player_x(tick);
         const float gap = std::fabs(px - mob_x);
 
         VoxelEngine::BehaviorState state;
@@ -200,11 +205,11 @@ void run_mob_demo() {
                       "tick %03d player x %.2f gap %.2f mob x %.2f mode %s chase %d press %d "
                       "blow %d health %.1f anger %d player %.1f swing %d dead %d",
                       tick, static_cast<double>(px), static_cast<double>(gap),
-                      static_cast<double>(mob_x), mode_name(step.mode), step.chase ? 1 : 0,
+                      static_cast<double>(mob_x), vk1::detail::mode_name(step.mode), step.chase ? 1 : 0,
                       step.press ? 1 : 0, step.hit ? 1 : 0, static_cast<double>(fight.health),
                       anger, player_health, swung ? 1 : 0, fight.dead ? 1 : 0);
         std::printf("[v1] mob-demo: %s\n", line);
-        fold(hash, line);
+        vk1::detail::fold(hash, line);
         ++lines;
 
         if (died_this_tick) {
@@ -228,7 +233,7 @@ void run_mob_demo() {
                   static_cast<double>(attributes->health), static_cast<double>(fight.health),
                   fight.dead ? 1 : 0, left.c_str(), lines);
     std::printf("[v1] mob-demo: %s\n", summary);
-    fold(hash, summary);
+    vk1::detail::fold(hash, summary);
 
     // The route, through the same planner the live chase uses, over a small synthetic world: a
     // stone floor with a three-cell wall across the straight line. A machine with no world can
@@ -258,7 +263,7 @@ void run_mob_demo() {
                   way.empty() ? 0 : static_cast<int>(std::floor(way.back().x)),
                   way.empty() ? 0 : static_cast<int>(std::floor(way.back().z)), widest);
     std::printf("[v1] mob-demo: %s\n", route_line);
-    fold(hash, route_line);
+    vk1::detail::fold(hash, route_line);
 
     // Items 1 to 4, one scripted line each, folded into the same hash: nothing here needs a world.
     //
@@ -284,7 +289,7 @@ void run_mob_demo() {
                       static_cast<double>(landed), opened, static_cast<double>(refused),
                       static_cast<double>(excess), static_cast<double>(cut));
         std::printf("[v1] mob-demo: %s\n", line);
-        fold(hash, line);
+        vk1::detail::fold(hash, line);
     }
 
     // Death then respawn, with the inventory kept: blows every 25 ticks, so every window has shut
@@ -318,7 +323,7 @@ void run_mob_demo() {
                       "0.00 with %.1f, inventory kept",
                       blow_count, kBlow, kHealth, death_tick, after);
         std::printf("[v1] mob-demo: %s\n", line);
-        fold(hash, line);
+        vk1::detail::fold(hash, line);
     }
 
     // The spawn rule: one body every ten seconds until the cap, then nothing.
@@ -348,7 +353,7 @@ void run_mob_demo() {
                       "spawn: %d goblins in 1000 ticks, first at %d, last ring %d, cap %d kept",
                       spawned, first, last_ring, VoxelEngine::spawn_rule::kCap);
         std::printf("[v1] mob-demo: %s\n", line);
-        fold(hash, line);
+        vk1::detail::fold(hash, line);
     }
 
     // The jump decisions: a step, a corner, and a run-up spent.
@@ -377,7 +382,7 @@ void run_mob_demo() {
                       VoxelEngine::mob_jump::wants_jump(runup_query) ? 1 : 0,
                       VoxelEngine::mob_jump::wants_jump(flat_query) ? 1 : 0, jumped);
         std::printf("[v1] mob-demo: %s\n", line);
-        fold(hash, line);
+        vk1::detail::fold(hash, line);
     }
     std::printf("[v1] mob-demo: hash 0x%016llx\n", static_cast<unsigned long long>(hash));
     std::fflush(stdout);
@@ -386,7 +391,7 @@ void run_mob_demo() {
 int run_mob_loot_demo() {
     MobSim mobs;
     if (!mobs.load()) return 1;
-    if (!load_block_table()) return 1;
+    if (!vk1::detail::load_block_table()) return 1;
     const farlands::Vec3 feet{0.5f, 250.0f, 0.5f};
     if (!mobs.spawn_at("goblin", feet)) return 1;
     const VoxelEngine::BlockID stone = VoxelEngine::BlockRegistry::get_instance()
@@ -422,5 +427,4 @@ int run_mob_loot_demo() {
     return taken > 0 ? 0 : 1;
 }
 
-} // namespace detail
-} // namespace vk1
+} // namespace VoxelEngine

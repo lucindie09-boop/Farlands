@@ -19,6 +19,15 @@ namespace VoxelEngine {
 class BlockEditor;
 }
 
+namespace VoxelEngine {
+class ItemDrops;
+struct MobBody;
+class MobSim;
+class MobTarget;
+class MobSpawner;
+struct ItemDrop;
+} // namespace VoxelEngine
+
 namespace vk1 {
 
 // The window is vk1's, not detail's: one class in the driver's namespace.
@@ -27,12 +36,17 @@ class Context;
 class TextureArray;
 
 namespace detail {
+using VoxelEngine::ItemDrops;
+using VoxelEngine::MobBody;
+using VoxelEngine::MobSim;
+using VoxelEngine::MobTarget;
+using VoxelEngine::MobSpawner;
+using VoxelEngine::ItemDrop;
+
 
 // `struct`, because MSVC mangles a forward-declared class and struct differently.
 struct Camera;
 class Hud;
-class ItemDrops;
-class MobSim;
 class PlayerBody;
 class Environment;
 class StreamedWorld;

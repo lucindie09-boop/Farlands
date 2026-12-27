@@ -344,11 +344,24 @@ bool BlockRegistry::load_from_json(const std::string& text, std::string* error) 
 
     const ShapeTable& shape_table = shapes;
     const auto& entries = document.items();
+    // "aliases" wait for the second pass: a canonical name registered later in
+    // the file must win over an earlier entry's alias for the same spelling.
+    std::vector<std::pair<size_t, std::string>> pending_aliases;
     for (size_t i = 0; i < entries.size(); ++i) {
         bool hidden = false;
         const BlockType bt = parse_block_entry(entries[i], shape_table, hidden);
         hidden_[static_cast<BlockID>(i)] = hidden;
         register_block(bt);
+        if (const JsonValue* aliases = block_json::array(entries[i], "aliases")) {
+            for (const JsonValue& alias : aliases->items()) {
+                if (alias.is_string()) {
+                    pending_aliases.emplace_back(i, alias.as_string());
+                }
+            }
+        }
+    }
+    for (const auto& [index, alias] : pending_aliases) {
+        add_block_alias(alias, static_cast<BlockID>(index));
     }
 
     // The two passes that need every id to exist first, in the order their results

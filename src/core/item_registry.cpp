@@ -40,12 +40,27 @@ BlockID ItemRegistry::get_item_id_by_name(const char* name) const noexcept {
     if (name == nullptr) {
         return BlockIDs::AIR;
     }
-    for (size_t i = 0; i < items_.size(); ++i) {
-        if (std::strcmp(items_[i].name.c_str(), name) == 0) {
-            return static_cast<BlockID>(FIRST_ITEM_ID + i);
-        }
+    const auto it = name_index_.find(name);
+    if (it != name_index_.end() && is_item(it->second)) {
+        return it->second;
+    }
+    const auto alias = alias_index_.find(name);
+    if (alias != alias_index_.end() && is_item(alias->second)) {
+        return alias->second;
     }
     return BlockIDs::AIR;
+}
+
+bool ItemRegistry::has_item_name(const char* name) const noexcept {
+    if (name == nullptr) {
+        return false;
+    }
+    const auto it = name_index_.find(name);
+    if (it != name_index_.end() && is_item(it->second)) {
+        return true;
+    }
+    const auto alias = alias_index_.find(name);
+    return alias != alias_index_.end() && is_item(alias->second);
 }
 
 const char* ItemRegistry::get_item_name(BlockID id) const noexcept {
@@ -119,6 +134,7 @@ bool ItemRegistry::load_from_json(const std::string& text, std::string* error) {
     }
 
     const std::vector<schematic::JsonValue>& entries = items->items();
+    std::vector<std::pair<BlockID, std::string>> pending_aliases;
     for (size_t i = 0; i < entries.size(); ++i) {
         const schematic::JsonValue& entry = entries[i];
         std::string name;
@@ -360,6 +376,22 @@ bool ItemRegistry::load_from_json(const std::string& text, std::string* error) {
             }
         }
         items_.push_back(std::move(def));
+        const BlockID id = static_cast<BlockID>(FIRST_ITEM_ID + items_.size() - 1);
+        name_index_.emplace(items_.back().name, id);
+        // "aliases" wait for the second pass below: a canonical name later in
+        // the file must win over an earlier entry's alias for the same spelling.
+        if (const schematic::JsonValue* aliases = json_config::member(entry, "aliases")) {
+            if (aliases->is_array()) {
+                for (const schematic::JsonValue& alias : aliases->items()) {
+                    if (alias.is_string()) {
+                        pending_aliases.emplace_back(id, alias.as_string());
+                    }
+                }
+            }
+        }
+    }
+    for (const auto& [id, alias] : pending_aliases) {
+        alias_index_.emplace(alias, id);
     }
 
     // Swap partners resolve last, once every entry exists: items name each other,

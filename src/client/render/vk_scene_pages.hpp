@@ -9,11 +9,26 @@
 
 #include <cstdint>
 
+namespace VoxelEngine {
+class ItemDrops;
+struct MobBody;
+class MobSim;
+class MobTarget;
+class MobSpawner;
+struct ItemDrop;
+} // namespace VoxelEngine
+
 namespace vk1 {
 namespace detail {
+using VoxelEngine::ItemDrops;
+using VoxelEngine::MobBody;
+using VoxelEngine::MobSim;
+using VoxelEngine::MobTarget;
+using VoxelEngine::MobSpawner;
+using VoxelEngine::ItemDrop;
+
 
 class Hud;
-class MobSim;
 class StreamedWorld;
 struct Camera;
 

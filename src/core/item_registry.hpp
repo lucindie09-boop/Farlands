@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <deque>
 #include <string>
+#include <unordered_map>
 #include <utility>
 
 namespace VoxelEngine {
@@ -151,8 +152,11 @@ public:
     // untouched; entries without a name are skipped.
     [[nodiscard]] bool load_from_json(const std::string& text, std::string* error = nullptr);
 
-    // AIR (0) when unknown.
+    // AIR (0) when unknown — and AIR is never an item, so a miss and a hit on
+    // id 0 cannot be confused here; has_item_name exists for symmetry with the
+    // block registry's lookups.
     [[nodiscard]] BlockID get_item_id_by_name(const char* name) const noexcept;
+    [[nodiscard]] bool has_item_name(const char* name) const noexcept;
     // nullptr when the id is not an item.
     [[nodiscard]] const char* get_item_name(BlockID id) const noexcept;
     // nullptr when the id is not an item. Returns the texture filename, which
@@ -203,6 +207,12 @@ private:
         ItemSheet sheet;
     };
     std::deque<ItemDef> items_;  // deque: name pointers stay valid on growth
+
+    // Name -> id lookups, filled as entries load: canonical names plus the
+    // "aliases" list, so a rename does not strand saves that spell it the old
+    // way. Maps, not scans, for the same reason the block registry keeps them.
+    std::unordered_map<std::string, BlockID> name_index_;
+    std::unordered_map<std::string, BlockID> alias_index_;
 };
 
 } // namespace VoxelEngine

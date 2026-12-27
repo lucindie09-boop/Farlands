@@ -37,13 +37,25 @@ BlockID BlockRegistry::get_block_id_by_name(const char* name) const noexcept {
     if (name == nullptr) {
         return BlockIDs::AIR;
     }
-    for (size_t i = 0; i < count; ++i) {
-        const BlockType& bt = block_types[i];
-        if (bt.name != nullptr && std::strcmp(bt.name, name) == 0) {
-            return bt.id;
-        }
+    const auto it = name_index_.find(name);
+    if (it != name_index_.end() && it->second < count) {
+        return it->second;
     }
     return BlockIDs::AIR;
+}
+
+void BlockRegistry::add_block_alias(const std::string& alias, BlockID id) noexcept {
+    if (id < count) {
+        name_index_.emplace(alias, id);  // first name wins, like register_block
+    }
+}
+
+bool BlockRegistry::has_block_name(const char* name) const noexcept {
+    if (name == nullptr) {
+        return false;
+    }
+    const auto it = name_index_.find(name);
+    return it != name_index_.end() && it->second < count;
 }
 
 const BlockRegistry::SlabFamily* BlockRegistry::get_slab_family(BlockID id) const noexcept {

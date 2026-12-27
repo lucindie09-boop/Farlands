@@ -162,16 +162,79 @@ TEST_CASE("save_dump: a corrupt edit body is reported, not hidden") {
     CHECK(save_dump::format_edit_file(0, 0, 0, bytes).find("crc_ok=no") != std::string::npos);
 }
 
-TEST_CASE("save_dump: an edit-map version decides the coordinate width") {
-    // Version 1 packs 5 bits a axis; version 2 packs 6. A file that says 2 must not be
-    // read with version 1's field size, which is what the game refuses too.
-    CHECK(save_dump::coord_field_bytes(1) == 2);
-    CHECK(save_dump::coord_field_bytes(2) == 4);
-    CHECK(save_dump::coord_field_bytes(3) == 0);
-    const save_dump::EditFile bad = save_dump::parse_edit_file(std::vector<uint8_t>{3, 0, 0, 0, 0, 0, 0, 0,
+TEST_CASE("save_dump: an edit-map version decides the coordinate width and layout") {
+    // Versions 1/2 are the legacy positional layouts, 3/4 the named ones at the
+    // same widths. A file that says 4 must not be read with version 1's field
+    // size, which is what the game refuses too.
+    CHECK(save_dump::edit_layout(1).field_bytes == 2);
+    CHECK_FALSE(save_dump::edit_layout(1).named);
+    CHECK(save_dump::edit_layout(2).field_bytes == 4);
+    CHECK_FALSE(save_dump::edit_layout(2).named);
+    CHECK(save_dump::edit_layout(3).field_bytes == 2);
+    CHECK(save_dump::edit_layout(3).named);
+    CHECK(save_dump::edit_layout(4).field_bytes == 4);
+    CHECK(save_dump::edit_layout(4).named);
+    CHECK(save_dump::edit_layout(5).field_bytes == 0);
+    const save_dump::EditFile bad = save_dump::parse_edit_file(std::vector<uint8_t>{5, 0, 0, 0, 0, 0, 0, 0,
                                                                                    0, 0, 0, 0});
     CHECK_FALSE(bad.parsed);
     CHECK(bad.why == "unknown edit-map version");
+}
+
+namespace {
+
+// A named (v3) edit file as serialize_edit_map writes it: a 16-byte header
+// [version][count][dict_count][crc32], the dictionary [old_id u16][name_len u16]
+// [name] x dict_count, then the body [(coord u16, old_id u16) x count]. The crc32
+// covers the dictionary and the body.
+std::vector<uint8_t> named_edit_bytes(
+        const std::vector<std::pair<uint16_t, std::string>>& dict,
+        const std::vector<Edit>& body_entries) {
+    std::vector<uint8_t> tail;
+    for (const auto& entry : dict) {
+        tail.push_back(static_cast<uint8_t>(entry.first & 0xFFu));
+        tail.push_back(static_cast<uint8_t>(entry.first >> 8));
+        tail.push_back(static_cast<uint8_t>(entry.second.size() & 0xFFu));
+        tail.push_back(static_cast<uint8_t>(entry.second.size() >> 8));
+        tail.insert(tail.end(), entry.second.begin(), entry.second.end());
+    }
+    for (const Edit& entry : body_entries) {
+        tail.push_back(static_cast<uint8_t>(entry.coord & 0xFFu));
+        tail.push_back(static_cast<uint8_t>(entry.coord >> 8));
+        tail.push_back(static_cast<uint8_t>(entry.block & 0xFFu));
+        tail.push_back(static_cast<uint8_t>(entry.block >> 8));
+    }
+    std::vector<uint8_t> out;
+    put_u32(out, 3);
+    put_u32(out, static_cast<uint32_t>(body_entries.size()));
+    put_u32(out, static_cast<uint32_t>(dict.size()));
+    put_u32(out, save_dump::crc32(tail.data(), tail.size()));
+    out.insert(out.end(), tail.begin(), tail.end());
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("save_dump: a named edit file prints names and crcs them, not keys") {
+    const std::vector<std::pair<uint16_t, std::string>> dict = {{7, "stone"}, {9, "torch"}};
+    const std::vector<Edit> body = {{pack(10, 20, 12), 7}, {pack(11, 20, 12), 9}};
+    const std::string line = save_dump::format_edit_file(0, 0, 0, named_edit_bytes(dict, body));
+    CHECK(line == "chunk 0 0 0 edits=2 version=3 crc=0x2736A165 file_crc=0xFDD5BDAA"
+                  " crc_ok=yes bytes=42\n"
+                  "edit 10 20 12 stone\n"
+                  "edit 11 20 12 torch\n");
+}
+
+TEST_CASE("save_dump: the same names under different keys print the same digest") {
+    // The dictionary exists so a reordered data file cannot move an edit: two
+    // saves whose ids differ but whose names match must digest identically.
+    const std::vector<Edit> first_body = {{pack(10, 20, 12), 7}, {pack(11, 20, 12), 9}};
+    const std::vector<Edit> second_body = {{pack(10, 20, 12), 4}, {pack(11, 20, 12), 2}};
+    const std::string first = save_dump::format_edit_file(
+        0, 0, 0, named_edit_bytes({{7, "stone"}, {9, "torch"}}, first_body));
+    const std::string second = save_dump::format_edit_file(
+        0, 0, 0, named_edit_bytes({{4, "stone"}, {2, "torch"}}, second_body));
+    CHECK(without_file_crc(first) == without_file_crc(second));
 }
 
 TEST_CASE("save_dump: the inventory prints its slots and refuses an unknown version") {
@@ -186,6 +249,31 @@ TEST_CASE("save_dump: the inventory prints its slots and refuses an unknown vers
     CHECK(save_dump::format_inventory(future) == "inventory error=unknown_version version=7"
                                                 " bytes=304");
     CHECK(save_dump::format_inventory(std::vector<uint8_t>{}).empty() == false);
+}
+
+TEST_CASE("save_dump: a named inventory prints slot names, not dictionary keys") {
+    // INVE v3: [magic][version][dict_count][old_id u32][name_len u16][name] x n,
+    // then the v2 slot body, selection and crc32 trailer.
+    std::vector<uint8_t> out;
+    put_u32(out, 0x494E5645u);
+    put_u32(out, 3);
+    put_u32(out, 1);                    // one dictionary entry
+    put_u32(out, 5);                    // old_id
+    out.push_back(5);
+    out.push_back(0);                   // name_len u16
+    const char name[] = "stone";
+    out.insert(out.end(), name, name + 5);
+    for (int i = 0; i < 9 + 27; ++i) {
+        put_u32(out, i == 0 ? 5u : 0u);
+        put_u32(out, i == 0 ? 64u : 0u);
+    }
+    put_u32(out, 1);                    // selected slot
+    put_u32(out, save_dump::crc32(out.data(), out.size()));
+
+    const std::string line = save_dump::format_inventory(out);
+    CHECK(line.rfind("inventory magic=INVE version=3 selected=1 crc=0x", 0) == 0);
+    CHECK(line.find(" crc_ok=yes bytes=319") != std::string::npos);
+    CHECK(save_dump::format_inventory_slots(out) == "slot hotbar 0 name=stone count=64\n");
 }
 
 TEST_CASE("save_dump: chunk file names parse by the game's own rule") {

@@ -14,6 +14,15 @@ class ChunkMap;
 class Inventory;
 }
 
+namespace VoxelEngine {
+class ItemDrops;
+struct MobBody;
+class MobSim;
+class MobTarget;
+class MobSpawner;
+struct ItemDrop;
+} // namespace VoxelEngine
+
 namespace vk1 {
 
 class Context;
@@ -22,14 +31,19 @@ class Overlay;
 class Window;
 
 namespace detail {
+using VoxelEngine::ItemDrops;
+using VoxelEngine::MobBody;
+using VoxelEngine::MobSim;
+using VoxelEngine::MobTarget;
+using VoxelEngine::MobSpawner;
+using VoxelEngine::ItemDrop;
+
 
 class BreakChips;
 class CloudPass;
 class Environment;
 class Hud;
-class ItemDrops;
 class Launcher;
-class MobSim;
 class PlayerBody;
 class StreamedWorld;
 class ThirdPersonBody;

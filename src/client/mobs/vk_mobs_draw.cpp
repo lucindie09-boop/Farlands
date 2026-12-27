@@ -16,7 +16,7 @@
 
 #include "core/skin_pixels.hpp"
 #include "src/client/mobs/vk_mob_mesh.hpp"
-#include "src/client/mobs/vk_mobs_head.hpp"
+#include "engine/mobs/mob_head.hpp"
 #include "src/client/mobs/vk_mobs_held.hpp"
 #include "src/client/mobs/vk_mobs_pose.hpp"
 #include "src/client/mobs/vk_mobs_shade.hpp"

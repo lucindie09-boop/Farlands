@@ -16,10 +16,25 @@ namespace VoxelEngine {
 class Inventory;
 }
 
+namespace VoxelEngine {
+class ItemDrops;
+struct MobBody;
+class MobSim;
+class MobTarget;
+class MobSpawner;
+struct ItemDrop;
+} // namespace VoxelEngine
+
 namespace vk1 {
 namespace detail {
+using VoxelEngine::ItemDrops;
+using VoxelEngine::MobBody;
+using VoxelEngine::MobSim;
+using VoxelEngine::MobTarget;
+using VoxelEngine::MobSpawner;
+using VoxelEngine::ItemDrop;
 
-class MobSim;
+
 
 // One right press, with the item in hand's `use` already resolved (`use` is null for an item
 // with none, and for a block). Writes through the editor's own path, or says why it wrote

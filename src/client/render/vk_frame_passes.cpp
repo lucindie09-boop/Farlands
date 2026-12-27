@@ -15,7 +15,7 @@
 #include "src/client/render/vk_environment.hpp"
 #include "src/client/render/vk_far_hole_pass.hpp"
 #include "src/client/ui/vk_hud.hpp"
-#include "src/client/render/vk_items.hpp"
+#include "engine/item_drops.hpp"
 #include "src/client/mobs/vk_mobs.hpp"
 #include "src/client/ui/vk_overlay.hpp"
 #include "src/client/ui/vk_overlay_marks.hpp"

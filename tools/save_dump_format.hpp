@@ -27,13 +27,23 @@
 //                       [(coord u16 or u32, block u16) x count]
 //                       Version 1 packs the coordinate in 2 bytes (5 bits a axis),
 //                       version 2 in 4 (6 bits); the FILE's version decides, not this
-//                       build's.
+//                       build's. Versions 3 and 4 are the named layouts: a 16-byte
+//                       header [version][count][dict_count][crc32], a dictionary of
+//                       [old_id u16][name_len u16][name utf8] x dict_count, then the
+//                       same body with the dictionary key for the block id. The crc32
+//                       covers dictionary AND body, and the digest prints the NAME,
+//                       so two saves of one world under different block orderings
+//                       compare equal -- the point of the dictionary.
 //
 //   chunks/inventory.bin
 //                       [magic u32 "INVE"][version u32]
 //                       [hotbar 9 x (id u32, count u32)][inventory 27 x (id u32, count u32)]
 //                       [selected u32]
 //                       Version 2 then carries a crc32 of everything before it.
+//                       Version 3 puts a dictionary between version and body:
+//                       [dict_count u32] then [old_id u32][name_len u16][name] x
+//                       dict_count; the slots keep the v2 layout (dictionary key
+//                       for id) and the crc32 trailer covers everything before it.
 //
 // Nothing here opens a file or knows what a directory is: the caller hands over the
 // bytes. That is what keeps the header engine-free, and what lets the test pin the
@@ -93,12 +103,18 @@ inline std::string fmt(const char* format, ...) {
                                    : sizeof(buffer) - 1);
 }
 
-// One edit cell, in the chunk's own local coordinates.
+// One edit cell, in the chunk's own local coordinates. `block` is the id the file
+// carries: the positional id in a legacy file, the dictionary key in a named one.
+// `name` is the dictionary's name for that key (empty in a legacy file, and when a
+// named file's dictionary has no entry -- a file the game would refuse, which the
+// digest still reports rather than hides).
 struct EditEntry {
     int32_t x = 0;
     int32_t y = 0;
     int32_t z = 0;
     uint32_t block = 0;
+    std::string name;
+    bool named = false;
 };
 
 struct EditFile {
@@ -112,13 +128,20 @@ struct EditFile {
     std::vector<EditEntry> entries;  // sorted by (x, y, z)
 };
 
-// The coordinate width a version packs: 2 bytes (5 bits a axis) at version 1, 4 (6
-// bits) at version 2. A version this reader does not know is refused, like the game
-// refuses it, rather than decoded as whatever its bytes happen to mean.
-inline int32_t coord_field_bytes(uint32_t version) {
-    if (version == 1) return 2;
-    if (version == 2) return 4;
-    return 0;
+// The layout a version is: the coordinate field's byte width and whether a name
+// dictionary sits between header and body (versions 1/2 legacy, 3/4 named). A
+// version this reader does not know is refused, like the game refuses it.
+struct EditLayout {
+    int32_t field_bytes = 0;
+    bool named = false;
+};
+
+inline EditLayout edit_layout(uint32_t version) {
+    if (version == 1) return {2, false};
+    if (version == 2) return {4, false};
+    if (version == 3) return {2, true};
+    if (version == 4) return {4, true};
+    return {0, false};
 }
 
 inline EditFile parse_edit_file(const std::vector<uint8_t>& bytes) {
@@ -129,32 +152,74 @@ inline EditFile parse_edit_file(const std::vector<uint8_t>& bytes) {
     }
     out.version = read_u32(bytes.data());
     out.count = read_u32(bytes.data() + 4);
-    out.stored_crc = read_u32(bytes.data() + 8);
-    const int32_t field = coord_field_bytes(out.version);
-    if (field == 0) {
+    const EditLayout layout = edit_layout(out.version);
+    if (layout.field_bytes == 0) {
         out.why = "unknown edit-map version";
         return out;
     }
-    const size_t entry_size = static_cast<size_t>(field) + 2u;
-    const size_t body_size = bytes.size() - 12u;
-    if (body_size != static_cast<size_t>(out.count) * entry_size) {
+    const size_t header_size = layout.named ? 16 : 12;
+    if (bytes.size() < header_size) {
+        out.why = layout.named ? "shorter than the 16-byte header"
+                               : "shorter than the 12-byte header";
+        return out;
+    }
+    out.stored_crc = read_u32(bytes.data() + (layout.named ? 12 : 8));
+
+    size_t pos = header_size;
+    std::vector<std::pair<uint16_t, std::string>> dictionary;
+    if (layout.named) {
+        const uint32_t dict_count = read_u32(bytes.data() + 8);
+        for (uint32_t i = 0; i < dict_count; ++i) {
+            if (pos + 4 > bytes.size()) {
+                out.why = "dictionary entry runs past the file";
+                return out;
+            }
+            const uint16_t old_id = static_cast<uint16_t>(bytes[pos] |
+                                                         (bytes[pos + 1] << 8));
+            const uint16_t name_len = static_cast<uint16_t>(bytes[pos + 2] |
+                                                           (bytes[pos + 3] << 8));
+            pos += 4;
+            if (pos + name_len > bytes.size()) {
+                out.why = "dictionary name runs past the file";
+                return out;
+            }
+            dictionary.emplace_back(old_id,
+                std::string(reinterpret_cast<const char*>(bytes.data() + pos), name_len));
+            pos += name_len;
+        }
+    }
+
+    const size_t entry_size = static_cast<size_t>(layout.field_bytes) + 2u;
+    const size_t body_size = static_cast<size_t>(out.count) * entry_size;
+    if (bytes.size() - pos != body_size) {
         out.why = "body is not count times the entry size";
         return out;
     }
-    out.body_crc = crc32(bytes.data() + 12, body_size);
+    out.body_crc = crc32(bytes.data() + header_size, bytes.size() - header_size);
     out.crc_ok = out.body_crc == out.stored_crc;
-    const int32_t bits = field == 2 ? 5 : 6;
+    const int32_t bits = layout.field_bytes == 2 ? 5 : 6;
     const uint32_t mask = (uint32_t{1} << bits) - 1u;
     out.entries.reserve(out.count);
     for (uint32_t i = 0; i < out.count; ++i) {
-        const uint8_t* p = bytes.data() + 12 + static_cast<size_t>(i) * entry_size;
-        const uint32_t packed = field == 2 ? static_cast<uint32_t>(p[0] | (p[1] << 8))
-                                           : read_u32(p);
+        const uint8_t* p = bytes.data() + pos + static_cast<size_t>(i) * entry_size;
+        const uint32_t packed = layout.field_bytes == 2
+            ? static_cast<uint32_t>(p[0] | (p[1] << 8))
+            : read_u32(p);
         EditEntry entry;
         entry.x = static_cast<int32_t>(packed & mask);
         entry.y = static_cast<int32_t>((packed >> bits) & mask);
         entry.z = static_cast<int32_t>((packed >> (2 * bits)) & mask);
-        entry.block = static_cast<uint32_t>(p[field]) | (static_cast<uint32_t>(p[field + 1]) << 8);
+        entry.block = static_cast<uint32_t>(p[layout.field_bytes]) |
+                      (static_cast<uint32_t>(p[layout.field_bytes + 1]) << 8);
+        entry.named = layout.named;
+        if (layout.named) {
+            for (const auto& pair : dictionary) {
+                if (pair.first == entry.block) {
+                    entry.name = pair.second;
+                    break;
+                }
+            }
+        }
         out.entries.push_back(entry);
     }
     // The writer stores them in whatever order the map iterates; the digest sorts.
@@ -174,7 +239,8 @@ inline EditFile parse_edit_file(const std::vector<uint8_t>& bytes) {
 
 // The digest's own crc: over the decoded entries, sorted, in a fixed encoding. Two
 // files holding the same edits give the same number whatever order or version their
-// bytes used.
+// bytes used. A named file's entries crc their NAME, not the dictionary key, so the
+// number survives the data files being reordered -- the point of the dictionary.
 inline uint32_t canonical_edit_crc(const std::vector<EditEntry>& entries) {
     std::vector<uint8_t> body;
     body.reserve(entries.size() * 16);
@@ -182,7 +248,21 @@ inline uint32_t canonical_edit_crc(const std::vector<EditEntry>& entries) {
         put_u32(body, static_cast<uint32_t>(entry.x));
         put_u32(body, static_cast<uint32_t>(entry.y));
         put_u32(body, static_cast<uint32_t>(entry.z));
-        put_u32(body, entry.block);
+        if (entry.named) {
+            // Tagged so a name can never collide with a legacy id of the same
+            // bytes; the legacy encoding below is unchanged, so digests of old
+            // saves keep their numbers.
+            if (!entry.name.empty()) {
+                put_u32(body, 1);
+                put_u32(body, static_cast<uint32_t>(entry.name.size()));
+                body.insert(body.end(), entry.name.begin(), entry.name.end());
+            } else {
+                put_u32(body, 0);
+                put_u32(body, entry.block);
+            }
+        } else {
+            put_u32(body, entry.block);
+        }
     }
     return crc32(body.data(), body.size());
 }
@@ -241,6 +321,32 @@ inline std::string format_meta(const std::vector<uint8_t>& bytes) {
                cave_scale, subsurface, temp, humidity, biome, chunk_format, bytes.size());
 }
 
+// Where an inventory file's slot body starts and, for version 3, the id->name
+// dictionary between the version and the body. False when either is truncated.
+inline bool inventory_slots_at(const std::vector<uint8_t>& bytes, size_t& slots_at,
+                               std::vector<std::pair<uint32_t, std::string>>& dict) {
+    slots_at = 8;
+    dict.clear();
+    if (bytes.size() < 8) return false;
+    const uint32_t version = read_u32(bytes.data() + 4);
+    if (version != 3) return version == 1 || version == 2;
+    if (bytes.size() < slots_at + 4) return false;
+    const uint32_t dict_count = read_u32(bytes.data() + slots_at);
+    slots_at += 4;
+    for (uint32_t i = 0; i < dict_count; ++i) {
+        if (slots_at + 6 > bytes.size()) return false;
+        const uint32_t old_id = read_u32(bytes.data() + slots_at);
+        const uint16_t name_len = static_cast<uint16_t>(bytes[slots_at + 4] |
+                                                       (bytes[slots_at + 5] << 8));
+        slots_at += 6;
+        if (slots_at + name_len > bytes.size()) return false;
+        dict.emplace_back(old_id,
+            std::string(reinterpret_cast<const char*>(bytes.data() + slots_at), name_len));
+        slots_at += name_len;
+    }
+    return true;
+}
+
 // `inventory ...` one line plus one `slot ...` line per filled slot, in slot order.
 inline std::string format_inventory(const std::vector<uint8_t>& bytes) {
     if (bytes.size() < 8) {
@@ -253,39 +359,57 @@ inline std::string format_inventory(const std::vector<uint8_t>& bytes) {
     }
     constexpr size_t kHotbar = 9;
     constexpr size_t kSlots = 27;
-    const size_t body = 8 + (kHotbar + kSlots) * 8 + 4;
-    if (version != 1 && version != 2) {
+    const size_t body = (kHotbar + kSlots) * 8 + 4;
+    if (version != 1 && version != 2 && version != 3) {
         return fmt("inventory error=unknown_version version=%u bytes=%zu", version, bytes.size());
     }
-    if (bytes.size() < body || (version == 2 && bytes.size() < body + 4)) {
+    size_t slots_at = 0;
+    std::vector<std::pair<uint32_t, std::string>> dict;
+    if (!inventory_slots_at(bytes, slots_at, dict)) {
+        return fmt("inventory error=truncated version=%u bytes=%zu", version, bytes.size());
+    }
+    if (bytes.size() < slots_at + body || (version >= 2 && bytes.size() < slots_at + body + 4)) {
         return fmt("inventory error=truncated version=%u bytes=%zu", version, bytes.size());
     }
     uint32_t stored_crc = 0;
     bool crc_ok = true;
-    if (version == 2) {
-        stored_crc = read_u32(bytes.data() + body);
-        crc_ok = crc32(bytes.data(), body) == stored_crc;
+    if (version >= 2) {
+        stored_crc = read_u32(bytes.data() + slots_at + body);
+        crc_ok = crc32(bytes.data(), slots_at + body) == stored_crc;
     }
-    const uint32_t selected = read_u32(bytes.data() + 8 + (kHotbar + kSlots) * 8);
+    const uint32_t selected = read_u32(bytes.data() + slots_at + body - 4);
     return fmt("inventory magic=INVE version=%u selected=%u crc=%s crc_ok=%s bytes=%zu",
-               version, selected, version == 2 ? fmt("0x%08X", stored_crc).c_str() : "none",
+               version, selected, version >= 2 ? fmt("0x%08X", stored_crc).c_str() : "none",
                crc_ok ? "yes" : "no", bytes.size());
 }
 
-// The `slot ...` lines for format_inventory, in slot order, filled slots only.
+// The `slot ...` lines for format_inventory, in slot order, filled slots only. A
+// v3 slot prints the NAME its dictionary gives the id, like the edit lines do.
 inline std::string format_inventory_slots(const std::vector<uint8_t>& bytes) {
     std::string out;
     constexpr size_t kHotbar = 9;
     constexpr size_t kSlots = 27;
-    const size_t body = 8 + (kHotbar + kSlots) * 8 + 4;
-    const uint32_t version = bytes.size() >= 8 ? read_u32(bytes.data() + 4) : 0;
-    if (bytes.size() < body || (version != 1 && version != 2)) return out;
+    const size_t body = (kHotbar + kSlots) * 8 + 4;
+    size_t slots_at = 0;
+    std::vector<std::pair<uint32_t, std::string>> dict;
+    if (bytes.size() < 8 || !inventory_slots_at(bytes, slots_at, dict)) return out;
+    const uint32_t version = read_u32(bytes.data() + 4);
+    if (bytes.size() < slots_at + body) return out;
     for (size_t i = 0; i < kHotbar + kSlots; ++i) {
-        const uint32_t id = read_u32(bytes.data() + 8 + i * 8);
-        const uint32_t count = read_u32(bytes.data() + 8 + i * 8 + 4);
+        const uint32_t id = read_u32(bytes.data() + slots_at + i * 8);
+        const uint32_t count = read_u32(bytes.data() + slots_at + i * 8 + 4);
         if (id == 0 && count == 0) continue;
-        out += fmt("slot %s %zu id=%u count=%u\n", i < kHotbar ? "hotbar" : "bag",
-                   i < kHotbar ? i : i - kHotbar, id, count);
+        std::string token = fmt("id=%u", id);
+        if (version == 3 && id != 0) {
+            for (const auto& pair : dict) {
+                if (pair.first == id && !pair.second.empty()) {
+                    token = "name=" + pair.second;
+                    break;
+                }
+            }
+        }
+        out += fmt("slot %s %zu %s count=%u\n", i < kHotbar ? "hotbar" : "bag",
+                   i < kHotbar ? i : i - kHotbar, token.c_str(), count);
     }
     return out;
 }
@@ -305,7 +429,12 @@ inline std::string format_edit_file(int32_t cx, int32_t cy, int32_t cz,
                           cx, cy, cz, file.count, file.version, canonical_edit_crc(file.entries),
                           file.stored_crc, file.crc_ok ? "yes" : "no", bytes.size());
     for (const EditEntry& entry : file.entries) {
-        out += fmt("edit %d %d %d %u\n", entry.x, entry.y, entry.z, entry.block);
+        // A named file's cell is its name -- the stable identity across builds;
+        // a legacy file's is the positional id it stored.
+        const std::string token = entry.named && !entry.name.empty()
+            ? entry.name
+            : fmt("%u", entry.block);
+        out += fmt("edit %d %d %d %s\n", entry.x, entry.y, entry.z, token.c_str());
     }
     return out;
 }

@@ -7,7 +7,8 @@
 #include "render/debug_marks.hpp"
 #include "src/client/makers/vk_block_tools.hpp"
 #include "src/client/mobs/vk_mobs.hpp"
-#include "src/client/mobs/vk_nav_trace.hpp"
+#include "engine/mobs/nav_trace.hpp"
+#include "src/client/render/vk_ghost.hpp"
 #include "src/client/ui/vk_overlay.hpp"
 #include "src/client/player/vk_paste.hpp"
 #include "src/client/player/vk_pose_tools.hpp"
@@ -24,6 +25,9 @@ namespace {
 constexpr float kBorderColour[3] = {0.35f, 0.85f, 1.0f};
 // A body's box: the game's own red, so a hitbox reads as a mark and not as a block.
 constexpr float kHitboxColour[3] = {1.0f, 0.35f, 0.35f};
+// The nav trail's amber: the paste ghost is cyan, a hitbox is red and the chunk lattice is
+// cold blue, so a fourth trace colour has to be one no mark above takes.
+constexpr float kTrailColour[3] = {1.0f, 0.72f, 0.25f};
 
 } // namespace
 
@@ -39,7 +43,11 @@ void draw_debug_marks(Overlay& overlay, const Camera& camera, const MobSim& mobs
     // run, and a run that never asked for a box still wants it. Only the drawing waits for a flag.
     nav_trace::frame(mobs);
     if (!borders && !hitboxes) return;
-    nav_trace::overlay(overlay);
+    // The trail the sim keeps (`nav_trace::trail_cells`, newest first): one amber wire box a
+    // cell, the same cells the engine used to draw itself before the overlay stayed client-side.
+    for (const VoxelEngine::nav_trace::TrailCell& cell : nav_trace::trail_cells()) {
+        draw_cell_ghost(overlay, cell.x, cell.y, cell.z, cell.x, cell.y, cell.z, kTrailColour);
+    }
     // The line is printed when what it counts changes: the first frame draws no chunks and no
     // bodies, and a run that spawns a mob later should say so rather than keep the first answer.
     static int32_t reported_boxes = -1;

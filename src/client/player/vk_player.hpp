@@ -24,6 +24,7 @@
 #include "core/base_types.hpp"
 #include "core/chunk_map.hpp"
 #include "core/mob_hurt.hpp"
+#include "engine/mobs/mob_target.hpp"
 #include "engine/player_damage.hpp"
 #include "ui/vitals_bar.hpp"
 #include "engine/player_controller.hpp"
@@ -37,7 +38,10 @@ class ActionMap;
 namespace vk1 {
 namespace detail {
 
-class PlayerBody {
+// The body the mob simulation notices, chases and hurts: `MobSim::drive` takes a
+// `MobTarget*`, and this is the implementation the client hands it -- the same
+// shape a remote body will answer later.
+class PlayerBody : public VoxelEngine::MobTarget {
 public:
     // The eye follows the body from the first frame, so `spawn` sets both the body
     // and the camera it will drive.

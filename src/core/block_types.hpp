@@ -267,9 +267,13 @@ public:
         }
         block_types[count] = block_type;
         block_types[count].id = static_cast<BlockID>(count);
+        if (block_type.name != nullptr) name_index_.emplace(block_type.name, block_types[count].id);
         ++count;
         return block_types[count - 1].id;
     }
+
+    // An old name a block still answers to ("aliases" in block_definitions.json).
+    void add_block_alias(const std::string& alias, BlockID id) noexcept;
 
     // Unchecked fast access for hot paths where id is guaranteed valid.
     // In debug builds, asserts id is in range; in release builds, no overhead.
@@ -325,9 +329,10 @@ public:
     [[nodiscard]] const StairFamily* get_stair_family(BlockID id) const noexcept;
     [[nodiscard]] const WallFamily* get_wall_family(BlockID id) const noexcept;
 
-    // Resolves a block name to its registered id (case-sensitive, matches
-    // block_definitions.json "name" fields). Returns AIR (0) when unknown.
+    // Resolves a block name (or alias) to its id; AIR (0) when unknown — also
+    // for "air" itself, so id-0 hits vs misses ask has_block_name.
     [[nodiscard]] BlockID get_block_id_by_name(const char* name) const noexcept;
+    [[nodiscard]] bool has_block_name(const char* name) const noexcept;
 
     // A block that exists only as a PLACEMENT VARIANT of another: a stair's other
     // seven orientations, a slab's top half or a merged full slab. Such a block is
@@ -383,6 +388,9 @@ private:
     std::array<BlockType, MAX_BLOCK_TYPES> block_types{};
     size_t count = 0;
     std::unordered_map<std::string, BlockShape> shapes{};
+
+    // Name -> id (canonical names and "aliases" alike): a map, not a scan.
+    std::unordered_map<std::string, BlockID> name_index_;
 
     // Slab family lookup: maps block id → 1-indexed family (0 = not in any).
     std::vector<SlabFamily> families_;

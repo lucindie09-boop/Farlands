@@ -15,13 +15,28 @@
 
 #include "core/base_types.hpp"
 
+namespace VoxelEngine {
+class ItemDrops;
+struct MobBody;
+class MobSim;
+class MobTarget;
+class MobSpawner;
+struct ItemDrop;
+} // namespace VoxelEngine
+
 namespace vk1 {
 
 class Overlay;
 
 namespace detail {
+using VoxelEngine::ItemDrops;
+using VoxelEngine::MobBody;
+using VoxelEngine::MobSim;
+using VoxelEngine::MobTarget;
+using VoxelEngine::MobSpawner;
+using VoxelEngine::ItemDrop;
 
-class MobSim;
+
 struct Camera;
 struct PasteScript;
 

@@ -21,9 +21,11 @@ Two rules apply to all of them:
 
 ## data/block_definitions.json
 
-**A JSON array, not an object.** The block id is the entry's *position*, so the
-order is the save format: **append new blocks, never insert one.** Inserting
-shifts every later id and corrupts existing worlds. 175 entries today, against
+**A JSON array, not an object.** The block id is the entry's *position*. Saves
+written by the current build carry a name→id dictionary (`src/core/save_names.hpp`),
+so they survive entries being reordered; saves in the older positional layouts
+still decode by position, so **append new blocks, never insert one** — an insert
+shifts every later id and corrupts those. 181 entries today, against
 `MAX_BLOCK_TYPES` = 256 (`src/core/block_types.hpp`). Read by
 `src/core/block_types_load.cpp` (`parse_block_entry` and its per-group helpers),
 with the cross-block references resolved in `src/core/block_types_families.cpp`.
@@ -31,6 +33,7 @@ with the cross-block references resolved in `src/core/block_types_families.cpp`.
 | Key | Type | Meaning |
 |---|---|---|
 | `name` | string | The block's name, and the id every other file uses to refer to it |
+| `aliases` | list of strings | Other names that resolve to this block — in saves' dictionaries and anywhere a name is looked up. Applied after every entry registers, so an alias can never shadow a canonical name |
 | `properties` | list of strings | Capability flags: `Solid`, `Transparent`, `Opaque`, `Liquid`, `RenderAllFaces`, `NoOcclusion`, `Emissive` (`src/core/block_properties.hpp`). `Liquid` is what makes `stops_bodies()` false, i.e. a body walks through it |
 | `visible_faces` | 6 booleans | Per face, whether it is drawn. Face order is the mesh's own (`+x, -x, +y, -y, +z, -z`) |
 | `textures` | 6 strings | Per face, a bare texture name resolved to `res://assets/textures/blocks/<name>.png`. Empty means that face draws nothing |
@@ -105,7 +108,8 @@ part of the block texture array.
 
 | Key | Type | Meaning |
 |---|---|---|
-| `name` | string | The item's name. Entry order is the item id, so append |
+| `name` | string | The item's name. Entry order is the item id; current-format saves name it, so reordering is survivable there and appending is still the rule for older ones |
+| `aliases` | list of strings | Other names that resolve to this item, applied after every entry registers like the block aliases |
 | `texture` | string | Bare name under `assets/textures/items/` |
 | `display` | string | What a player reads instead of the entry's `name` — for an item whose STATE is a second id (the rods' thrown version), so both states read as one item. Read by `src/godot_bindings/item_names.cpp`, not the registry |
 | `attack_damage` | number | What a swing with the item lands, in the same half-heart units mobs.json `damage` is written in (2 is one half-heart). Vanilla quotes the sum of the player's base and the item's own modifier as one number and so does this file, which is why a bare hand's 1 is the floor rather than an addend (`src/godot_bindings/goblin.cpp::PUNCH_DAMAGE`, `player_controller_internal.hpp::kBareHandDamage`). Voluntary: 0, a missing entry and a negative all read as "states none", so a stick claims no damage and a healing item cannot be written by accident. Read by `BlockTextures.get_item_stats` for the inventory's tooltip, and landed on the body a swing hits by `PlayerController::try_punch_dummy` -- so the number the tooltip states is the number a hit costs |

@@ -43,12 +43,28 @@ namespace VoxelEngine {
 class ChunkMap;
 }
 
+namespace VoxelEngine {
+class ItemDrops;
+struct MobBody;
+class MobSim;
+class MobTarget;
+class MobSpawner;
+struct ItemDrop;
+} // namespace VoxelEngine
+
 namespace vk1 {
 
 class Context;
 class Window;
 
 namespace detail {
+using VoxelEngine::ItemDrops;
+using VoxelEngine::MobBody;
+using VoxelEngine::MobSim;
+using VoxelEngine::MobTarget;
+using VoxelEngine::MobSpawner;
+using VoxelEngine::ItemDrop;
+
 
 // The tooltip row and the grouped state structs live in vk_hud_internal.hpp at the cap.
 using hud_detail::TooltipLine;
@@ -59,7 +75,6 @@ int run_ui_rules_demo();
 
 class ScenePasses;
 
-class ItemDrops;
 
 class Hud {
 public:

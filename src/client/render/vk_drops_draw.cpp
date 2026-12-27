@@ -13,7 +13,7 @@
 // Split out of `vk_items.cpp` at the line cap: the body's physics and life are there, the
 // picture of it here.
 
-#include "src/client/render/vk_items.hpp"
+#include "engine/item_drops.hpp"
 
 #include "core/block_types.hpp"
 #include "core/chunk_map.hpp"
@@ -32,20 +32,19 @@
 #include <cstdint>
 #include <set>
 
-namespace vk1 {
-namespace detail {
+namespace VoxelEngine {
 namespace {
 
 // A block's top face, or an item's sprite: a pile can hold either, and an item id is not a
 // block index (`BlockRegistry::get_block` must not see one).
 uint8_t atlas_layer(int32_t block_id) {
-    const int32_t layer = item_art::layer_for_id(block_id);
+    const int32_t layer = vk1::item_art::layer_for_id(block_id);
     return static_cast<uint8_t>(layer > 0 ? layer : 0);
 }
 
 } // namespace
 
-int32_t ItemDrops::draw(UiRenderer& ui, VkExtent2D extent, const float view_projection[16],
+int32_t ItemDrops::draw(vk1::detail::UiRenderer& ui, VkExtent2D extent, const float view_projection[16],
                         const VoxelEngine::ChunkMap* world) const {
     // Nothing is drawn here any more: resting piles and the collect flights are both
     // `draw_world`'s, through the depth-tested pass, the way the game keeps one mesh node
@@ -83,7 +82,7 @@ farlands::Vec3 turn(const farlands::Vec4& q, const farlands::Vec3& v) {
 
 } // namespace
 
-void ItemDrops::draw_world(Overlay& overlay, SkinPass& skins, const VoxelEngine::ChunkMap* world,
+void ItemDrops::draw_world(vk1::Overlay& overlay, vk1::SkinPass& skins, const VoxelEngine::ChunkMap* world,
                            const farlands::Vec3& eye) const {
     (void)overlay;
     (void)eye;
@@ -143,7 +142,7 @@ void ItemDrops::draw_world(Overlay& overlay, SkinPass& skins, const VoxelEngine:
     }
 }
 
-void ItemDrops::draw_pile(SkinPass& skins, int32_t block_id, int32_t shape,
+void ItemDrops::draw_pile(vk1::SkinPass& skins, int32_t block_id, int32_t shape,
                           const farlands::Vec3& origin, const farlands::Vec4& q, float grow,
                           float fade, const float light[4]) const {
     if (shape < 0 || shape >= static_cast<int32_t>(box_start_.size())) return;
@@ -157,7 +156,7 @@ void ItemDrops::draw_pile(SkinPass& skins, int32_t block_id, int32_t shape,
     // sprite's bounds solve as, so the two agree on size and only the picture differed.
     if (VoxelEngine::ItemRegistry::get_instance().is_item(
             static_cast<VoxelEngine::BlockID>(block_id))) {
-        const VoxelEngine::MeshGeometry* mesh = item_art::sprite_mesh(block_id);
+        const VoxelEngine::MeshGeometry* mesh = vk1::item_art::sprite_mesh(block_id);
         if (mesh != nullptr) {
             // The mesh is unit size; the draw scale is the shape row's own (`kBaseScale *
             // merge_scale`, the same `body_scale` the plate was built with) times `grow`,
@@ -189,7 +188,7 @@ void ItemDrops::draw_pile(SkinPass& skins, int32_t block_id, int32_t shape,
                 if (nl > 1.0e-6f) {
                     n = farlands::Vec3{n.x / nl, n.y / nl, n.z / nl};
                 }
-                const float shade = mob_shade::face_shade(n) * fade;
+                const float shade = vk1::detail::mob_shade::face_shade(n) * fade;
                 const float colour[3] = {shade, shade, shade};
                 skins.add_triangle(w[0], w[1], w[2], uv, colour, layer, 1, light);
             }
@@ -276,7 +275,7 @@ void ItemDrops::draw_pile(SkinPass& skins, int32_t block_id, int32_t shape,
                                   kFaceNormals[face][2]});
             // The game's own face shade, a continuous function of the turned normal --
             // the same weights `item_lighting.gdshaderinc` gives a tumbling body.
-            const float shade = mob_shade::face_shade(normal) * fade;
+            const float shade = vk1::detail::mob_shade::face_shade(normal) * fade;
             const float colour[3] = {shade, shade, shade};
             // The texture slice the box covers on this face, the partial-block UV
             // walk `build_box_mesh` writes position-wise (u along the face's
@@ -303,5 +302,4 @@ void ItemDrops::draw_pile(SkinPass& skins, int32_t block_id, int32_t shape,
     }
 }
 
-} // namespace detail
-} // namespace vk1
+} // namespace VoxelEngine

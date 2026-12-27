@@ -7,7 +7,7 @@
 
 #include "src/client/ui/vk_hud.hpp"
 
-#include "src/client/render/vk_items.hpp"
+#include "engine/item_drops.hpp"
 
 namespace vk1 {
 namespace detail {

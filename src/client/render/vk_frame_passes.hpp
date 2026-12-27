@@ -27,6 +27,15 @@ class ChunkMap;
 class Inventory;
 }
 
+namespace VoxelEngine {
+class ItemDrops;
+struct MobBody;
+class MobSim;
+class MobTarget;
+class MobSpawner;
+struct ItemDrop;
+} // namespace VoxelEngine
+
 namespace vk1 {
 
 class Context;
@@ -40,15 +49,20 @@ class TextureArray;
 class VulkanRenderDevice;
 
 namespace detail {
+using VoxelEngine::ItemDrops;
+using VoxelEngine::MobBody;
+using VoxelEngine::MobSim;
+using VoxelEngine::MobTarget;
+using VoxelEngine::MobSpawner;
+using VoxelEngine::ItemDrop;
+
 
 class BreakChips;
 class CloudPass;
 class Hud;
 class ThirdPersonBody;
 class Viewmodel;
-class ItemDrops;
 class MobDraw;
-class MobSim;
 class PostChain;
 struct AimResult;
 struct Camera;

@@ -216,13 +216,13 @@ int main(int argc, char** argv) {
     // `--mob-demo`: one goblin's whole loop -- notice, chase, blow, its own death, its loot --
     // on a scripted player, tick by tick, with a hash of the trace. No window, no world, no GPU.
     if (options.mob_demo) {
-        vk1::detail::run_mob_demo();
+        VoxelEngine::run_mob_demo();
         return 0;
     }
 
     // `--mob-loot-demo`: one body, one pile at its feet, the take and the throw, printed.
     if (options.mob_loot_demo) {
-        return vk1::detail::run_mob_loot_demo();
+        return VoxelEngine::run_mob_loot_demo();
     }
 
     // `--mine-demo block,tool[,ticks]`: the hold-to-break rule on a named block, printed a

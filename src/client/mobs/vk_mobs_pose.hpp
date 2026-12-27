@@ -15,6 +15,7 @@
 // -----------------------------------------------------------------------------
 
 #include "core/base_types.hpp"
+#include "engine/mobs/mob_body.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -58,9 +59,9 @@ struct ModelPose {
     bool kicks = false;
 };
 
-// How long a landed blow keeps the attack swing playing, seconds: long enough to read as a
-// strike, short enough to be done before the next blow's clock can land one.
-inline constexpr double kAttackSwingSeconds = 1.0 / 3.0;
+// How long a landed blow keeps the attack swing playing, seconds: the sim's own number
+// (`engine/mobs/mob_body.hpp`), so the countdown and the strike cannot disagree.
+inline constexpr double kAttackSwingSeconds = VoxelEngine::kAttackSwingSeconds;
 
 struct Rigid {
     double r[9] = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};

@@ -4,9 +4,11 @@
 #include "core/block_types.hpp"
 #include "core/chunk_data.hpp"
 #include "core/crc32.hpp"
+#include "core/save_names.hpp"
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <vector>
 #include <memory>
 #include <algorithm>
@@ -71,8 +73,8 @@ TEST_CASE("empty edit map serializes to empty") {
     std::vector<uint8_t> data;
     serialize_edit_map(empty, data);
     
-    // Header only: version (4) + count (4) + crc (4) = 12 bytes
-    CHECK(data.size() == 12);
+    // Header only: version (4) + count (4) + dict count (4) + crc (4) = 16 bytes
+    CHECK(data.size() == 16);
     
     EditMap loaded;
     bool ok = deserialize_edit_map(data.data(), data.size(), loaded, BlockRegistry::get_instance());
@@ -88,8 +90,8 @@ TEST_CASE("edit map CRC32 mismatch detection") {
     std::vector<uint8_t> data;
     serialize_edit_map(original, data);
     
-    // Corrupt the CRC32
-    data[11] ^= 0xFF;
+    // Corrupt the CRC32 (the named layout's crc is the header's last word)
+    data[15] ^= 0xFF;
 
     EditMap loaded;
     bool ok = deserialize_edit_map(data.data(), data.size(), loaded, BlockRegistry::get_instance());
@@ -104,8 +106,9 @@ TEST_CASE("edit map body corruption detection") {
     std::vector<uint8_t> data;
     serialize_edit_map(original, data);
     
-    // Corrupt a byte in the body (after the 12-byte header)
-    data[12] ^= 0xFF;
+    // Corrupt a byte in the body: 16-byte header, then the dictionary (one
+    // "stone" entry: 4 + 5 bytes), then the first edit's coordinate.
+    data[16 + 4 + 5] ^= 0xFF;
 
     EditMap loaded;
     bool ok = deserialize_edit_map(data.data(), data.size(), loaded, BlockRegistry::get_instance());
@@ -142,9 +145,20 @@ TEST_CASE("edit map serialization size scales with edit count") {
         
         std::vector<uint8_t> data;
         serialize_edit_map(edit_map, data);
-        
-        // Expected size: 12-byte header + 4 bytes per edit
-        size_t expected_size = 12 + (edit_map.size() * 4);
+
+        // Expected size: 16-byte header + the dictionary (4 + name bytes per
+        // distinct id) + 4 bytes per edit
+        size_t dict_bytes = 0;
+        {
+            std::map<uint16_t, bool> distinct;
+            for (const auto& entry : edit_map.edits) distinct[entry.second] = true;
+            for (const auto& entry : distinct) {
+                dict_bytes += 4 + save_name_for_id(entry.first,
+                                                 BlockRegistry::get_instance(),
+                                                 ItemRegistry::get_instance()).size();
+            }
+        }
+        size_t expected_size = 16 + dict_bytes + (edit_map.size() * 4);
         CHECK(data.size() == expected_size);
     }
 }
@@ -308,4 +322,85 @@ TEST_CASE("ChunkWorld edit persistence integration test") {
     
     // Clean up
     std::remove(test_file);
+}
+
+namespace {
+
+// A named-layout (v3) edit-map file, hand-built: [version][count][dict_count]
+// [crc32][dict][body]. `dict_name` is the one name the single entry carries.
+std::vector<uint8_t> named_edit_file(const char* dict_name, uint32_t old_id,
+                                     uint32_t packed_coord) {
+    std::vector<uint8_t> out;
+    const auto put16 = [&out](uint16_t v) {
+        out.push_back(static_cast<uint8_t>(v & 0xFF));
+        out.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+    };
+    out.resize(16);  // header placeholder, filled once the crc is known
+    // Dictionary: [old_id:u16][name_len:u16][name]
+    put16(static_cast<uint16_t>(old_id));
+    put16(static_cast<uint16_t>(std::strlen(dict_name)));
+    out.insert(out.end(), dict_name, dict_name + std::strlen(dict_name));
+    // Body: [coord][old_id] at this build's field width (2 bytes at 32)
+    for (int b = 0; b < EDIT_COORD_FIELD_BYTES; ++b) {
+        out.push_back(static_cast<uint8_t>((packed_coord >> (8 * b)) & 0xFF));
+    }
+    put16(static_cast<uint16_t>(old_id));
+    const uint32_t crc = crc32(out.data() + 16, out.size() - 16);
+    const auto put32_at = [&out](size_t at, uint32_t v) {
+        for (int s = 0; s < 32; s += 8) {
+            out[at + s / 8] = static_cast<uint8_t>((v >> s) & 0xFF);
+        }
+    };
+    put32_at(0, EDIT_MAP_VERSION);
+    put32_at(4, 1);  // count
+    put32_at(8, 1);  // dict_count
+    put32_at(12, crc);
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("named edit map resolves names, aliases and the placeholder") {
+    BlockRegistry& registry = BlockRegistry::get_instance();
+    registry.initialize_default_blocks();
+    // An alias stands in for a rename: the save spells the old name, the registry
+    // answers it with the block's current id.
+    registry.add_block_alias("old_stone_name", BlockIDs::STONE);
+
+    const uint32_t coord = EditMap::pack_coord(3, 4, 5);
+
+    // The canonical name resolves to its id.
+    {
+        std::vector<uint8_t> file = named_edit_file("stone", 1, coord);
+        EditMap loaded;
+        CHECK(deserialize_edit_map(file.data(), file.size(), loaded, registry));
+        CHECK(loaded.edits.at(coord) == BlockIDs::STONE);
+    }
+    // The alias resolves to the same id -- this is what a rename survives on.
+    {
+        std::vector<uint8_t> file = named_edit_file("old_stone_name", 1, coord);
+        EditMap loaded;
+        CHECK(deserialize_edit_map(file.data(), file.size(), loaded, registry));
+        CHECK(loaded.edits.at(coord) == BlockIDs::STONE);
+    }
+    // A name nothing answers lands on the placeholder. The built-in registry has
+    // no "missing_block" (that entry lives in block_definitions.json), so the
+    // placeholder is AIR here -- the mechanism is what is under test.
+    {
+        std::vector<uint8_t> file = named_edit_file("no_such_block", 1, coord);
+        EditMap loaded;
+        CHECK(deserialize_edit_map(file.data(), file.size(), loaded, registry));
+        CHECK(loaded.edits.at(coord) == save_placeholder_id(registry));
+    }
+    // An id the dictionary never names is a corrupt file, not an empty edit.
+    {
+        std::vector<uint8_t> file = named_edit_file("stone", 1, coord);
+        // Point the body's id at 77, which the dictionary does not carry.
+        file[file.size() - 2] = 77;
+        file[file.size() - 1] = 0;
+        const uint32_t crc = crc32(file.data() + 16, file.size() - 16);
+        for (int s = 0; s < 32; s += 8) file[12 + s / 8] = static_cast<uint8_t>((crc >> s) & 0xFF);
+        EditMap loaded;
+        CHECK_FALSE(deserialize_edit_map(file.data(), file.size(), loaded, registry));
+    }
 }

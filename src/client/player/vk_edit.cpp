@@ -349,8 +349,10 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
     // is a dummy; whichever of the two is NEAREST wins, and a body further away than the block it
     // stands in front of loses to that block. The swing's number is the held item's own, the same
     // rule the game's damage chain uses.
+    const farlands::Vec3 aim_origin{camera.x, camera.y, camera.z};
+    const farlands::Vec3 aim_look{look[0], look[1], look[2]};
     const float mob_at = mobs != nullptr
-                             ? mobs->aimed_at(camera, VoxelEngine::mob_loop::kPunchReach)
+                             ? mobs->aimed_at(aim_origin, aim_look, VoxelEngine::mob_loop::kPunchReach)
                              : -1.0f;
     const float dummy_at =
         dummy_aimed_at(eye_point, look, VoxelEngine::mob_loop::kPunchReach);
@@ -391,14 +393,14 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
             }
         }
         if (actions.pressed(Action::kMouseLeft)) {
-            mobs->player_swing(camera, VoxelEngine::mob_loop::kPunchReach,
+            mobs->player_swing(aim_origin, aim_look, VoxelEngine::mob_loop::kPunchReach,
                                VoxelEngine::mob_loop::player_swing_damage(held_block), extra);
             state.punch_cooldown = VoxelEngine::mob_loop::kPunchInterval;
             ++state.swings;
         }
         state.punch_cooldown = std::max(0.0f, state.punch_cooldown - delta);
         if (state.punch_cooldown <= 0.0f) {
-            mobs->player_swing(camera, VoxelEngine::mob_loop::kPunchReach,
+            mobs->player_swing(aim_origin, aim_look, VoxelEngine::mob_loop::kPunchReach,
                                VoxelEngine::mob_loop::player_swing_damage(held_block), extra);
             state.punch_cooldown = VoxelEngine::mob_loop::kPunchInterval;
             ++state.swings;

@@ -2,7 +2,12 @@
 #include "core/crc32.hpp"
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"
+#include "core/save_names.hpp"
 #include <algorithm>
+#include <cstdio>
+#include <map>
+#include <string>
+#include <unordered_map>
 
 namespace VoxelEngine {
 
@@ -302,13 +307,37 @@ void serialize_inventory(const Inventory& inventory, std::vector<uint8_t>& out) 
         out.push_back((v >> 16) & 0xFF);
         out.push_back((v >> 24) & 0xFF);
     };
+    auto put16 = [&out](uint16_t v) {
+        out.push_back(static_cast<uint8_t>(v & 0xFF));
+        out.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+    };
 
     out.clear();
-    // Header (magic + version) + body + trailing CRC32 over everything before it.
-    out.reserve(8 + (Inventory::HOTBAR_SIZE + Inventory::INVENTORY_SIZE + 1) * 4 + 4);
+    // Header (magic + version) + dictionary + body + trailing CRC32 over
+    // everything before it. The dictionary names each id the slots use, so a
+    // reordered data file cannot move a stack onto a different item.
+    const BlockRegistry& blocks = BlockRegistry::get_instance();
+    const ItemRegistry& items = ItemRegistry::get_instance();
+    std::map<uint32_t, std::string> names;
+    const auto collect = [&](const InventorySlot& slot) {
+        if (slot.block_id != 0 && names.find(slot.block_id) == names.end()) {
+            names.emplace(slot.block_id, save_name_for_id(slot.block_id, blocks, items));
+        }
+    };
+    for (int i = 0; i < Inventory::HOTBAR_SIZE; i++) collect(inventory.get_hotbar_slot(i));
+    for (int i = 0; i < Inventory::INVENTORY_SIZE; i++) collect(inventory.get_inventory_slot(i));
+
+    out.reserve(12 + names.size() * 8 +
+                (Inventory::HOTBAR_SIZE + Inventory::INVENTORY_SIZE + 1) * 4 + 4);
 
     put32(INVENTORY_MAGIC);
     put32(INVENTORY_VERSION);
+    put32(static_cast<uint32_t>(names.size()));
+    for (const auto& entry : names) {
+        put32(entry.first);
+        put16(static_cast<uint16_t>(entry.second.size()));
+        out.insert(out.end(), entry.second.begin(), entry.second.end());
+    }
     put_inventory_body(out, inventory);
 
     put32(crc32(out.data(), out.size()));
@@ -321,23 +350,23 @@ bool deserialize_inventory(const uint8_t* data, size_t size, Inventory& out_inve
              | (static_cast<uint32_t>(d[offset + 2]) << 16)
              | (static_cast<uint32_t>(d[offset + 3]) << 24);
     };
+    auto get16 = [](const uint8_t* d) -> uint32_t {
+        return static_cast<uint32_t>(d[0]) | (static_cast<uint32_t>(d[1]) << 8);
+    };
 
-    // v1 has no trailer; v2 adds the 4-byte CRC32. Each slot is TWO u32s (id
-    // and count), so the body is 2×4 bytes per slot plus the one selection u32.
+    // Each slot is TWO u32s (id and count), so the body is 2×4 bytes per slot
+    // plus the one selection u32. v1 has no trailer; v2 adds the 4-byte CRC32;
+    // v3 puts a name dictionary between the version and the body and keeps the
+    // v2 trailer.
     constexpr size_t body_size =
         (Inventory::HOTBAR_SIZE + Inventory::INVENTORY_SIZE) * 2 * 4 + 4;
     constexpr size_t v1_size = 8 + body_size;
-    constexpr size_t v2_size = v1_size + 4;
     if (data == nullptr || size < v1_size) return false;
     if (get32(data, 0) != INVENTORY_MAGIC) return false;
 
     const uint32_t version = get32(data, 4);
-    if (version == INVENTORY_VERSION) {
-        if (size < v2_size) return false;
-        const uint32_t stored_crc = get32(data, v1_size);
-        const uint32_t actual_crc = crc32(data, v1_size);
-        if (stored_crc != actual_crc) return false;
-    } else if (version != INVENTORY_VERSION_V1) {
+    if (version != INVENTORY_VERSION && version != INVENTORY_VERSION_V2
+        && version != INVENTORY_VERSION_V1) {
         // A version from a build newer than this one: refused, like an edit map
         // from the future, rather than read as whatever its bytes happen to mean.
         return false;
@@ -366,18 +395,88 @@ bool deserialize_inventory(const uint8_t* data, size_t size, Inventory& out_inve
         return raw > 64 ? 0 : static_cast<int>(raw);
     };
 
-    out_inventory.clear();
     size_t pos = 8;
+    // v3's dictionary: each used id once, named. Every nonzero slot id must be a
+    // key -- one that is not is a file this build did not write.
+    std::unordered_map<uint32_t, BlockID> translate;
+    if (version == INVENTORY_VERSION) {
+        if (size < pos + 4) return false;
+        const uint32_t dict_count = get32(data, pos);
+        pos += 4;
+        const BlockID placeholder = save_placeholder_id(blocks);
+        std::vector<std::string> unresolved;
+        for (uint32_t i = 0; i < dict_count; ++i) {
+            if (pos + 6 > size) return false;
+            const uint32_t old_id = get32(data, pos);
+            const uint32_t name_len = get16(data + pos + 4);
+            pos += 6;
+            if (pos + name_len > size) return false;
+            const std::string name(reinterpret_cast<const char*>(data + pos), name_len);
+            pos += name_len;
+            bool resolved = false;
+            BlockID live = resolve_save_name(name, blocks, items, &resolved);
+            if (!resolved) {
+                unresolved.push_back(name);
+                live = placeholder;
+            }
+            translate[old_id] = live;
+        }
+        if (!unresolved.empty()) {
+            std::fprintf(stderr,
+                         "WARNING: inventory: %zu saved name(s) unknown to this build; "
+                         "using missing_block (first: \"%s\")\n",
+                         unresolved.size(), unresolved.front().c_str());
+        }
+        if (size < pos + body_size + 4) return false;
+        const uint32_t stored_crc = get32(data, pos + body_size);
+        const uint32_t actual_crc = crc32(data, pos + body_size);
+        if (stored_crc != actual_crc) return false;
+    } else {
+        if (version == INVENTORY_VERSION_V2) {
+            if (size < v1_size + 4) return false;
+            const uint32_t stored_crc = get32(data, v1_size);
+            const uint32_t actual_crc = crc32(data, v1_size);
+            if (stored_crc != actual_crc) return false;
+        }
+    }
+
+    // One slot reader for all three layouts: v3 ids come through the dictionary,
+    // older ones are already this build's positional ids.
+    auto read_id = [&](uint32_t raw) -> BlockID {
+        if (raw == 0) return BlockIDs::AIR;
+        if (version == INVENTORY_VERSION) {
+            const auto it = translate.find(raw);
+            if (it == translate.end()) return BlockIDs::AIR;
+            return it->second;
+        }
+        return static_cast<BlockID>(raw);
+    };
+    // A v3 id missing from the dictionary is corruption, not an empty slot: the
+    // serializer writes every id it uses. Checked while reading, so a hole fails
+    // the file the same way an unknown legacy id does.
+    auto dict_miss = [&](uint32_t raw) {
+        return version == INVENTORY_VERSION && raw != 0 && translate.count(raw) == 0;
+    };
+
+    out_inventory.clear();
     for (int i = 0; i < Inventory::HOTBAR_SIZE; i++) {
         const uint32_t id = get32(data, pos);
-        if (!is_known_id(id)) return false;
-        out_inventory.set_hotbar_slot(i, static_cast<BlockID>(id), sanitize_count(get32(data, pos + 4)));
+        if (version == INVENTORY_VERSION) {
+            if (dict_miss(id)) return false;
+        } else if (!is_known_id(id)) {
+            return false;
+        }
+        out_inventory.set_hotbar_slot(i, read_id(id), sanitize_count(get32(data, pos + 4)));
         pos += 8;
     }
     for (int i = 0; i < Inventory::INVENTORY_SIZE; i++) {
         const uint32_t id = get32(data, pos);
-        if (!is_known_id(id)) return false;
-        out_inventory.set_inventory_slot(i, static_cast<BlockID>(id), sanitize_count(get32(data, pos + 4)));
+        if (version == INVENTORY_VERSION) {
+            if (dict_miss(id)) return false;
+        } else if (!is_known_id(id)) {
+            return false;
+        }
+        out_inventory.set_inventory_slot(i, read_id(id), sanitize_count(get32(data, pos + 4)));
         pos += 8;
     }
     const uint32_t selection = get32(data, pos);

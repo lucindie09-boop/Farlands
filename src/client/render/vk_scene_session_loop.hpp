@@ -19,7 +19,7 @@
 #include "src/client/player/vk_edit.hpp"
 #include "src/client/render/vk_frame_passes.hpp"
 #include "src/client/platform/vk_input_script.hpp"
-#include "src/client/render/vk_items.hpp"
+#include "engine/item_drops.hpp"
 #include "src/client/ui/vk_launcher.hpp"
 #include "src/client/mobs/vk_mobs.hpp"
 #include "src/client/player/vk_paste.hpp"

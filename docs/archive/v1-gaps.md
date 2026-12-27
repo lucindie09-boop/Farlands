@@ -41,7 +41,7 @@ Ordered by how much of the game's look it holds. Effort is `S` under about a day
 | Cloud layer | **closed**: the game's own greedy mesh with a wall under every covered edge (`src/client/render/vk_clouds.cpp`, `41336 walls of 57192 quads`) | extruded four-block walls and the two upper layers | M |
 | Far field beyond the clip | **closed 14 December**: the fill runs the far tier's own ACES tonemap and sRGB encode (`src/client/render/vk_far_hole_pass.cpp`, `far_hole_fill_colour`), so a fill fragment and a fogged tile write the same byte; the residual is the tile's lit albedo near the hole. It stays opt-in behind `--far-hole` | the fill in the far field's own colour | L |
 | Anime ink | the picture's colour edges *and* the scene depth's jumps: the depth image is sampled by the chain now, so a silhouette against a flat sky inks (`src/client/render/vk_post.cpp`, `anime.frag`) | the game's own depth term, and the anime's cost on the frame report | S |
-| Item lighting | **not a gap**: `assets/shaders/item_lighting.gdshaderinc` has no rim and no specular; the game's item model is the cell's light, the face shade and the finish, which V1 has (`src/client/render/vk_items.cpp`, `viewmodel.frag`) | both, from `item_lighting.gdshaderinc` | S |
+| Item lighting | **not a gap**: `assets/shaders/item_lighting.gdshaderinc` has no rim and no specular; the game's item model is the cell's light, the face shade and the finish, which V1 has (`src/engine/item_drops.cpp`, `viewmodel.frag`) | both, from `item_lighting.gdshaderinc` | S |
 | Screen wipe | closed 14 December, with a limit: the cover is now a falling pile of black squares (`src/ui/curtain_bodies.hpp` since run 275, drawn by `src/client/ui/vk_launcher_scrim.cpp`), covered when 90% is on screen and the top is still, then the lattice falls away in rows | a block lattice dropped with 2D physics | M |
 | Thrown icon, heart shards | closed: the icon turns (`UiRenderer::add_icon_quad`, four given corners, runs 137-139); a heart shard has no angle because the game's own shards do not turn either (`src/godot_bindings/ui_shatter.hpp`) | rotated quads, and a shard angle in the rule | S |
 | Settings page | **closed 14 December**: a shader's parameters are their own sub-page (`vk_menu_shaders.cpp`). The game's "cards" are its `FARLANDS_SETTINGS_RAIL` / `--settings-cards` preview (`settings_menu_state.cpp:141`), not its shipped page, so V1's plain page is the game's page | the preview card, and the shader's own sub-page | S |
@@ -197,7 +197,7 @@ scale -- 1.8 blocks tall, hips 0.675, torso 1.0125, neck and shoulders 1.35, sho
 of a block out -- and `render/pose_marker.hpp` reads the same table instead of its own numbers.
 Run 206 closed three box-level faults on top of that: the yaw turned a box the way Godot's basis
 does, so the head looked away from the look ray and the pivot markers stood on the mirror side
-(`vk_player_body_geometry.cpp` now turns the way `vk_mobs_head.hpp` and the camera measure yaw, and
+(`vk_player_body_geometry.cpp` now turns the way `mob_head.hpp` and the camera measure yaw, and
 the game's own chest twist and strike yaw enter it with their sign flipped); the head's `Turn` was
 missing a field, so the hit's lean turned the head instead of leaning it; and the arms read the
 classic 4-texel skin squares where `player.glb`'s arms are 3 wide, so a slim skin needs the 4+3+4+3
@@ -243,7 +243,7 @@ The limits as they stand after the 14 December check: the far-hole fill's colour
 far tier (ACES tonemap and sRGB encode in `far_hole_fill_colour`), and it stays opt-in behind
 `--far-hole`. `Proc` and `Mem` print their numbers (`src/client/platform/vk_monitor.hpp`). A body's F3 row has
 its index and distance but not its name or state. The trace now prints its `replans` count and
-reason word (closed 14 December, set in `src/client/mobs/vk_mob_fight.cpp`).
+reason word (closed 14 December, set in `src/engine/mobs/mob_fight.cpp`).
 
 ### P5 -- Retire the extension (the end, and only after P0 to P4)
 

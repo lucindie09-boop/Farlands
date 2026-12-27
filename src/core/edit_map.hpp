@@ -3,6 +3,7 @@
 
 #include "core/chunk_coords.hpp"
 #include "core/block_types.hpp"
+#include "core/item_registry.hpp"
 #include <cstdint>
 #include <string_view>
 #include <unordered_map>
@@ -33,7 +34,15 @@ static_assert(CHUNK_WIDTH <= (1 << EDIT_COORD_BITS),
               "a local coordinate must fit the bits this file packs it in");
 constexpr uint32_t EDIT_COORD_MASK = (uint32_t{1} << EDIT_COORD_BITS) - 1;
 constexpr int32_t EDIT_COORD_FIELD_BYTES = (EDIT_COORD_BITS <= 5) ? 2 : 4;
-constexpr uint32_t EDIT_MAP_VERSION = (EDIT_COORD_FIELD_BYTES == 2) ? 1 : 2;
+// Two layouts per field width. The legacy one (1 at 5 bits, 2 at 6) stores the
+// positional block id straight into the body; the named one (3 at 5 bits, 4 at
+// 6) keeps the same body but adds a dictionary between header and body that maps
+// each used id to the block or item NAME it was registered under, so a save
+// survives content being reordered in the data files (see core/save_names.hpp).
+// A build reads the two versions of its own width and rejects the other width,
+// the same rule as before: edits do not cross chunk sizes.
+constexpr uint32_t EDIT_MAP_VERSION_LEGACY = (EDIT_COORD_FIELD_BYTES == 2) ? 1 : 2;
+constexpr uint32_t EDIT_MAP_VERSION = (EDIT_COORD_FIELD_BYTES == 2) ? 3 : 4;
 
 struct EditMap {
     std::unordered_map<uint32_t, BlockID> edits;
@@ -96,17 +105,29 @@ struct EditMap {
     }
 };
 
-// Serialization format for edit maps:
-// Header: [version:u32][count:u32][crc32:u32]
-// Body: [coord_packed:u16|u32][block_id:u16] repeated count times
+// Serialization formats for edit maps:
+// Legacy:  Header: [version:u32][count:u32][crc32:u32]
+//          Body: [coord_packed:u16|u32][block_id:u16] x count
+// Named:   Header: [version:u32][count:u32][dict_count:u32][crc32:u32]
+//          Dict:  [old_id:u16][name_len:u16][name utf8] x dict_count
+//          Body:  [coord_packed:u16|u32][old_id:u16] x count
+//          (crc32 covers the dictionary and the body)
 
-// Serialize an edit map to a byte buffer
-void serialize_edit_map(const EditMap& edit_map, std::vector<uint8_t>& out);
+// Serialize an edit map to a byte buffer. The registries name the ids the
+// dictionary carries; the singletons are the default because every caller in
+// the game and the tests resolves against the same loaded data files.
+void serialize_edit_map(const EditMap& edit_map, std::vector<uint8_t>& out,
+                        const BlockRegistry& blocks = BlockRegistry::get_instance(),
+                        const ItemRegistry& items = ItemRegistry::get_instance());
 
-// Deserialize an edit map from a byte buffer
-// Returns true on success, false if the buffer is malformed, CRC mismatch, or contains
-// block IDs not registered in the current session (cross-version save safety)
-bool deserialize_edit_map(const uint8_t* data, size_t size, EditMap& out_edit_map, const BlockRegistry& registry);
+// Deserialize an edit map from a byte buffer, both layouts this build's chunk
+// width writes. Returns true on success, false if the buffer is malformed, CRC
+// mismatch, a version this build does not read, or (legacy layout) block IDs
+// not registered in the current session. In the named layout a name nothing
+// resolves becomes the missing_block placeholder rather than failing the file.
+bool deserialize_edit_map(const uint8_t* data, size_t size, EditMap& out_edit_map,
+                          const BlockRegistry& registry,
+                          const ItemRegistry& items = ItemRegistry::get_instance());
 
 class ChunkData;
 
@@ -120,13 +141,16 @@ void apply_edit_map_to_chunk(const EditMap& edit_map, ChunkData& chunk_data);
 // bytes are staged and flushed before the previous primary is rotated to `.bak`
 // (only when keep_backup is true). Returns false when any step fails.
 [[nodiscard]] bool save_edit_map_to_file(farlands::Platform& platform, std::string_view path,
-                                         const EditMap& edit_map, bool keep_backup);
+                                         const EditMap& edit_map, bool keep_backup,
+                                         const BlockRegistry& blocks = BlockRegistry::get_instance(),
+                                         const ItemRegistry& items = ItemRegistry::get_instance());
 
 // Load an edit map from `path` with `<path>.bak` as the fallback. When the
 // backup wins, the primary is rewritten from it with keep_backup=false, so the
 // good backup stays in place until the new primary lands.
 bool load_edit_map_from_file(farlands::Platform& platform, std::string_view path,
-                             EditMap& out_edit_map, const BlockRegistry& registry);
+                             EditMap& out_edit_map, const BlockRegistry& registry,
+                             const ItemRegistry& items = ItemRegistry::get_instance());
 
 // Outcome of recovering an edit map from the atomic on-disk layout
 // (.edit primary + .bak backup produced by the .tmp -> .bak -> target write).
@@ -146,7 +170,8 @@ struct EditMapRecovery {
 EditMapRecovery recover_edit_map(const std::vector<uint8_t>& primary,
                                  const std::vector<uint8_t>& backup,
                                  EditMap& out_edit_map,
-                                 const BlockRegistry& registry);
+                                 const BlockRegistry& registry,
+                                 const ItemRegistry& items = ItemRegistry::get_instance());
 
 } // namespace VoxelEngine
 

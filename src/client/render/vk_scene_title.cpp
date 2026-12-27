@@ -2,7 +2,7 @@
 
 #include "src/client/render/vk_scene_title.hpp"
 
-#include "src/client/render/vk_items.hpp"
+#include "engine/item_drops.hpp"
 #include "src/client/ui/vk_launcher.hpp"
 #include "src/client/render/vk_scene.hpp"
 #include "src/client/render/vk_stream.hpp"

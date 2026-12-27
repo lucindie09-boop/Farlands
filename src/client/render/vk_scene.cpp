@@ -20,7 +20,7 @@
 #include "src/client/player/vk_actions.hpp"
 #include "src/client/platform/vk_audio.hpp"
 #include "src/client/platform/vk_input_script.hpp"
-#include "src/client/render/vk_items.hpp"
+#include "engine/item_drops.hpp"
 #include "src/client/makers/vk_liquid.hpp"
 #include "src/client/player/vk_look.hpp"
 #include "src/client/render/vk_environment.hpp"
@@ -40,7 +40,7 @@
 #include "src/client/render/vk_scene_setup.hpp"
 #include "src/client/ui/vk_crosshair_target.hpp"
 #include "src/client/render/vk_debug_marks.hpp"
-#include "src/client/mobs/vk_nav_trace.hpp"
+#include "engine/mobs/nav_trace.hpp"
 #include "src/client/render/vk_scene_seed.hpp"
 #include "src/client/render/vk_scene_session.hpp"
 #include "src/client/render/vk_scene_session_loop.hpp"
@@ -141,9 +141,9 @@ int run(Window* window, int argc, char** argv) {
                                session.camera, session.flight->start_x, session.flight->frames,
                                session.total.frames, session.view_projection);
         session.drops.print_summary();
-        session.mobs.print_summary(&session.mob_draw);
+        session.mobs.print_summary(session.mob_draw.goblin_model());
         // The session trace's own file under the `--user` directory; a no-op without a body.
-        detail::nav_trace::write_session((options.user_dir + "/nav_trace.txt").c_str());
+        VoxelEngine::nav_trace::write_session((options.user_dir + "/nav_trace.txt").c_str());
         if (session.body) session.body->print_summary();
         print_stats("ran", session.total, session.bounds, true, &context);
         integrity_drops = session.device->integrity_drops();

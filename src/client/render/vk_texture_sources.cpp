@@ -4,6 +4,7 @@
 
 #include "src/client/render/vk_texture_sources.hpp"
 
+#include "engine/item_drops.hpp"
 #include "src/client/ui/vk_item_art.hpp"
 
 #include "core/block_types.hpp"
@@ -270,6 +271,9 @@ bool load_block_textures(uint32_t layer_size, uint32_t layer_count, BlockTexture
     // changes a block layer index.
     (void)item_art::append_item_layers(layer_size, layer_count,
                                        static_cast<uint32_t>(next_layer), out);
+    // The drop sim's item body box is the sprite mesh's own bounds, which only this side can
+    // decode; the engine calls back through the source it was given.
+    VoxelEngine::set_item_drop_box_source(&item_art::drop_box);
 
     if (!pack_name().empty()) {
         std::printf("[v1] texturepack: %s, %u faces resolved\n",

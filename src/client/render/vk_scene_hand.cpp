@@ -22,7 +22,7 @@
 #include "src/client/render/vk_environment.hpp"
 #include "src/client/render/vk_frame_passes.hpp"
 #include "src/client/ui/vk_hud.hpp"
-#include "src/client/render/vk_items.hpp"
+#include "engine/item_drops.hpp"
 #include "src/client/ui/vk_launcher.hpp"
 #include "src/client/mobs/vk_mobs.hpp"
 #include "src/client/platform/vk_options.hpp"

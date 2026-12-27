@@ -25,6 +25,15 @@
 #include <cstdint>
 #include <string>
 
+namespace VoxelEngine {
+class ItemDrops;
+struct MobBody;
+class MobSim;
+class MobTarget;
+class MobSpawner;
+struct ItemDrop;
+} // namespace VoxelEngine
+
 namespace vk1 {
 class Window;
 class ActionMap;
@@ -37,8 +46,14 @@ class Inventory;
 
 namespace vk1 {
 namespace detail {
+using VoxelEngine::ItemDrops;
+using VoxelEngine::MobBody;
+using VoxelEngine::MobSim;
+using VoxelEngine::MobTarget;
+using VoxelEngine::MobSpawner;
+using VoxelEngine::ItemDrop;
 
-class MobSim;
+
 class PlayerBody;
 
 // The selection ray's reach in blocks: the game's own 10.0, which every one of its interactions

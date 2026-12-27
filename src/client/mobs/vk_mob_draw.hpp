@@ -12,7 +12,7 @@
 #include "core/base_types.hpp"
 #include "core/frustum_planes.hpp"
 #include "core/obj_model.hpp"
-#include "src/client/mobs/vk_mob_body.hpp"
+#include "src/client/mobs/vk_mob_names.hpp"
 #include "src/client/mobs/vk_mob_mesh.hpp"
 #include "src/client/mobs/vk_mobs_held.hpp"
 #include "src/client/mobs/vk_mobs_pose.hpp"
@@ -28,9 +28,6 @@ class Overlay;
 class SkinPass;
 
 namespace detail {
-
-class MobSim;
-struct Camera;
 
 class MobDraw {
 public:

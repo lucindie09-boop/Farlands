@@ -24,9 +24,10 @@
 [v1] merged page: category 4 'Render' heading line 28, 6 rows
 [v1] merged page: category 5 'Advanced Rendering' heading line 32, 12 rows
 [v1] merged page: category 6 'Vulkan' heading line 39, 14 rows
-[v1] tools page: 5 rows, 5 available
+[v1] tools page: 6 rows, 6 available
 [v1] tools page: 'Skin Maker' key 'tool_skin_maker' opens -- Opening the skin maker
 [v1] tools page: 'Block Maker' key 'tool_block_maker' opens -- Opening the block tools
 [v1] tools page: 'Liquid Texture Lab' key 'tool_liquid_lab' opens -- Opening the liquid lab
 [v1] tools page: 'Spawn Goblin' key 'tool_spawn_goblin' opens -- Summoned 1 goblin
 [v1] tools page: 'Spawn Zombie' key 'tool_spawn_zombie' opens -- Summoned 1 zombie
+[v1] tools page: 'Spawn Skeleton' key 'tool_spawn_skeleton' opens -- Summoned 1 skeleton

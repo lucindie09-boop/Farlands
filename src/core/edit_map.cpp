@@ -91,7 +91,10 @@ bool deserialize_named(const uint8_t* data, size_t size, EditMap& out_edit_map,
     size_t pos = kNamedHeaderSize;
 
     // Dictionary: [old_id:u16][name_len:u16][name] x dict_count. Names longer than
-    // the field can hold are a corrupt file, not a long name.
+    // the field can hold are a corrupt file, not a long name. Every entry costs
+    // at least its 4-byte header, so a count the remaining bytes cannot hold is
+    // rejected here -- before `reserve` turns it into a multi-GB allocation.
+    if (dict_count > (size - kNamedHeaderSize) / 4) return false;
     std::unordered_map<uint16_t, BlockID> translate;
     translate.reserve(dict_count);
     const BlockID placeholder = save_placeholder_id(registry);

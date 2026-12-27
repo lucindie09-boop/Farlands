@@ -28,8 +28,14 @@ bool VulkanRenderDevice::staging_write(VkDeviceSize size, VkDeviceSize& offset,
     }
     const VkDeviceSize want = size > kStagingBlockBytes ? size : kStagingBlockBytes;
     StagingBlock* block = staging_blocks_.empty() ? nullptr : &staging_blocks_.back();
-    if (block != nullptr && block->capacity - block->used < size) {
-        block = nullptr;
+    if (block != nullptr) {
+        // `used` is 4-aligned before a write lands (below), so the fit check
+        // has to be against the aligned offset: checking the raw `used` lets a
+        // write that only fit unaligned run up to three bytes past the block.
+        const VkDeviceSize aligned = (block->used + 3u) / 4u * 4u;
+        if (aligned >= block->capacity || block->capacity - aligned < size) {
+            block = nullptr;
+        }
     }
     if (block == nullptr) {
         // A landed block first: its memory is back from the GPU and it is already mapped.

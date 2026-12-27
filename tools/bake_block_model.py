@@ -8,8 +8,9 @@ the geometry the mesher consumes -- per box, the six face UVs in the corner orde
 the mesher emits; per quad, four corners with their own UVs.
 
 Coordinates come out in cell space: the OBJ's origin is the cell's centre on X/Z
-and its floor on Y, so X and Z are shifted by +0.5. UVs are kept verbatim -- the
-same convention the mob models already render with.
+and its floor on Y, so X and Z are shifted by +0.5. UVs are flipped on V: Wavefront
+vt has its origin at the image's bottom-left while the PNG rows the GPU samples run
+top-down, so the stored v is 1 - vt_v -- the same correction every OBJ loader makes.
 
     py tools/bake_block_model.py assets/models/Campfire_off.obj campfire campfire_off \
         assets/models/Campfire_on.obj campfire_lit campfire_on
@@ -149,7 +150,7 @@ def bake_box(part, vertices, texcoords):
                     break
             if match is None or match >= len(texcoords):
                 return None
-            ordered.append([texcoords[match][0], texcoords[match][1]])
+            ordered.append([texcoords[match][0], 1.0 - texcoords[match][1]])
         face_uvs.append(ordered)
 
     return {
@@ -169,7 +170,7 @@ def bake_quad(face, vertices, texcoords):
         positions.append([round(c, 6) for c in cell_point(vertices[vi])])
         if ti is None or ti >= len(texcoords):
             return None
-        uvs.append([texcoords[ti][0], texcoords[ti][1]])
+        uvs.append([texcoords[ti][0], 1.0 - texcoords[ti][1]])
     return {"v": positions, "uv": uvs}
 
 

@@ -187,12 +187,24 @@ void emit_model_quad(std::vector<Vertex>& vertices, std::vector<uint32_t>& indic
         v.sky_light = static_cast<uint8_t>(kBlockBrightness[unpack_sky(light)] * 255.0f);
         vertices.push_back(v);
     }
-    indices.push_back(vertex_count + 0);
-    indices.push_back(vertex_count + 1);
-    indices.push_back(vertex_count + 2);
-    indices.push_back(vertex_count + 0);
-    indices.push_back(vertex_count + 2);
-    indices.push_back(vertex_count + 3);
+    // The AO diagonal, the same choice add_aabb_face makes: which way the quad is
+    // split decides which corners the occlusion gradient runs between.
+    const bool flip = (face_ao[0] + face_ao[2]) < (face_ao[1] + face_ao[3]);
+    if (!flip) {
+        indices.push_back(vertex_count + 0);
+        indices.push_back(vertex_count + 1);
+        indices.push_back(vertex_count + 2);
+        indices.push_back(vertex_count + 0);
+        indices.push_back(vertex_count + 2);
+        indices.push_back(vertex_count + 3);
+    } else {
+        indices.push_back(vertex_count + 1);
+        indices.push_back(vertex_count + 2);
+        indices.push_back(vertex_count + 3);
+        indices.push_back(vertex_count + 1);
+        indices.push_back(vertex_count + 3);
+        indices.push_back(vertex_count + 0);
+    }
 
     if (record_quads) {
         CachedQuad q;
@@ -205,7 +217,8 @@ void emit_model_quad(std::vector<Vertex>& vertices, std::vector<uint32_t>& indic
         q.ey = 1;
         q.ez = 1;
         for (int i = 0; i < 4; ++i) q.verts[i] = vertices[vertex_count + i];
-        q.idx = {0, 1, 2, 0, 2, 3};
+        q.idx = flip ? std::array<uint32_t, 6>{1, 2, 3, 1, 3, 0}
+                     : std::array<uint32_t, 6>{0, 1, 2, 0, 2, 3};
         quads.push_back(q);
     }
 }
@@ -368,15 +381,16 @@ void MeshBuilder::add_model_geometry(const ChunkNeighborAccessor& neighbors,
             corners[c].uv[0] = quad.uv[c][0];
             corners[c].uv[1] = quad.uv[c][1];
         }
-        // Both windings: emit_model_quad always writes (0,1,2,0,2,3), so the
-        // reverse pass swaps corners 1 and 3 to flip the face.
+        // Both windings: emit_model_quad always writes the same corner order, so
+        // the reverse pass swaps corners 1 and 3 to flip the face. The shading
+        // normal stays the same on both — the two quads are coplanar, and under
+        // LESS_OR_EQUAL depth two different shades would z-fight all the way to
+        // the pixel. (The cross emitter does the same: one normal, two windings.)
         emit_model_quad(vertices, indices, quads, record_quads_, x, y, z, qdir,
                         texture_index, corners, quad_lights, quad_ao, qnx, qny, qnz);
         ModelFaceVertex flipped[4] = {corners[0], corners[3], corners[2], corners[1]};
         emit_model_quad(vertices, indices, quads, record_quads_, x, y, z, qdir,
-                        texture_index, flipped, quad_lights, quad_ao,
-                        static_cast<int8_t>(-qnx), static_cast<int8_t>(-qny),
-                        static_cast<int8_t>(-qnz));
+                        texture_index, flipped, quad_lights, quad_ao, qnx, qny, qnz);
     }
 }
 

@@ -26,6 +26,12 @@ namespace {
 
 constexpr const char* kValidationLayer = "VK_LAYER_KHRONOS_validation";
 
+// Older Vulkan headers predate VK_KHR_portability_subset; the extension's
+// name string is fixed by the spec, so the fallback is the same request.
+#ifndef VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME
+#define VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME "VK_KHR_portability_subset"
+#endif
+
 // The layer's ERROR messages, counted rather than merely printed. A warning is a smell; an error is
 // a mistake the spec names. `--validate-strict` turns a non-zero count into a failing exit code, so
 // a CI step or a script can fail on the layer rather than on someone reading a log.

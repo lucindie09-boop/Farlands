@@ -128,6 +128,7 @@ set(FARLANDS_CORE_SOURCES
     "src/ui/chat_command.cpp"
     "src/ui/icon_throw.cpp"
     "src/render/cloud_mesh.cpp"
+    "src/render/cloud_layer_generation.cpp"
     "src/render/screen_effects.cpp"
     "src/core/mob_pace.cpp"
     "src/core/obj_model.cpp"
@@ -651,6 +652,9 @@ if(FARLANDS_BUILD_FUZZ)
         src/core/block_types_load.cpp
         src/core/block_types_defaults.cpp
         src/core/edit_map.cpp
+        src/core/save_names.cpp
+        src/core/item_registry.cpp
+        src/schematic/minimal_json.cpp
         src/lighting/block_light_region.cpp)
     function(farlands_fuzz_target name)
         add_executable(${name} ${ARGN})
@@ -661,7 +665,8 @@ if(FARLANDS_BUILD_FUZZ)
     set(_fuzz_edit
         src/core/chunk_data.cpp src/core/edit_map.cpp src/core/block_types.cpp
         src/core/block_types_shapes.cpp src/core/block_types_load.cpp
-        src/core/block_types_defaults.cpp)
+        src/core/block_types_defaults.cpp src/core/save_names.cpp
+        src/core/item_registry.cpp src/schematic/minimal_json.cpp)
     farlands_fuzz_target(fuzz_chunk_load tools/fuzz_chunk_load.cpp ${_fuzz_edit})
     farlands_fuzz_target(fuzz_chunk_recovery tools/fuzz_chunk_recovery.cpp ${_fuzz_edit})
     farlands_fuzz_target(fuzz_light_propagation tools/fuzz_light_propagation.cpp ${_fuzz_common})

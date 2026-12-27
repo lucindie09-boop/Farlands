@@ -61,7 +61,8 @@ void serialize_inventory(const Inventory& inventory, std::vector<uint8_t>& out) 
     for (int i = 0; i < Inventory::INVENTORY_SIZE; i++) collect(inventory.get_inventory_slot(i));
 
     out.reserve(12 + names.size() * 8 +
-                (Inventory::HOTBAR_SIZE + Inventory::INVENTORY_SIZE + 1) * 4 + 4);
+                static_cast<size_t>(Inventory::HOTBAR_SIZE + Inventory::INVENTORY_SIZE + 1) * 4
+                + 4);
 
     put32(INVENTORY_MAGIC);
     put32(INVENTORY_VERSION);

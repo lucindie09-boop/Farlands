@@ -42,7 +42,7 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
    edit maps (`218 settled`, water still at `-4,250,0`).
 3. **No chunk mesh LOD and no region merging.** V1 never called `set_lod_distance`, so every chunk
    kept full detail and was its own drawable: 1,291 draws and 2.86 M triangles against the game's
-   229 draws and 1.40 M. **Closed on 12 December** (`src/client/render/vk_stream_lod.cpp`): 171 draws,
+   229 draws and 1.40 M. **Closed on 12 December** (`src/world/world_session_lod.cpp`): 171 draws,
    0.93 M triangles, a 0.63 ms still frame against the game's 0.83. The fill paid 10%. Numbers in
    `docs/archive/godot-baseline.md`.
 4. **Chunks reach the disk only at exit.** `save_state` (which flushes dirty chunks) is called from
@@ -70,7 +70,7 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 
 | gap | the game | V1 today | kind | size |
 |---|---|---|---|---|
-| Per-chunk distance LOD | `Main.tscn:199` `lod_distance = 6`; `mesh_manager_lifecycle.cpp:379-395` | set in `vk_stream_lod.cpp` (12 December), detail tiers live | closed | S |
+| Per-chunk distance LOD | `Main.tscn:199` `lod_distance = 6`; `mesh_manager_lifecycle.cpp:379-395` | set in `world_session_lod.cpp` (12 December), detail tiers live | closed | S |
 | Region merging (4x4 mid, 8x8 far) | `mesh_manager_far.cpp:17-30`, `mesh_manager.hpp:294` | live: 171 drawables at rd 32, one a region | closed | S |
 | LOD transition remesh | `mesh_manager.cpp:115-258`, 512 a frame cap | runs; it is why rd 8 costs 0.19 ms more than before | closed | S |
 | MSAA 3D | `settings_menu_render_page.cpp:100-101` | done, 14 December: the scene target is multisampled with a resolve into the post chain's source, `Context::set_sample_count` clamps the row to what the device offers, and every pipeline follows the pass (run 177: `msaa: 4 samples`, five `pass: rebuilt` lines) | closed | M |

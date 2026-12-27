@@ -463,7 +463,7 @@ void streamed_world_tick(StreamedTick& t, AimResult& aim) {
         pour_once(t.world->block_editor(), t.world->chunk_map(), *t.camera, t.options->pond,
                   t.options->cam_fields > 0, *t.pond_done);
     }
-    const StreamTotals totals = t.world->totals();
+    const VoxelEngine::StreamTotals totals = t.world->totals();
     if (t.bounds != nullptr) {
         t.bounds->columns = t.world->render_distance() * 2 + 1;
         t.bounds->chunks = totals.resident_chunks;

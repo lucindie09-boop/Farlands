@@ -39,7 +39,7 @@ float advance_title_cover(Launcher& launcher, bool title_before, bool title_up,
     return cover_fade;
 }
 
-void report_boot_phase(Launcher& launcher, const StreamTotals& totals,
+void report_boot_phase(Launcher& launcher, const VoxelEngine::StreamTotals& totals,
                        farlands::ui::BootPhase& phase) {
     // The game's five boot names, from the streamer's own counters rather than a second
     // phase machine that could disagree with it.

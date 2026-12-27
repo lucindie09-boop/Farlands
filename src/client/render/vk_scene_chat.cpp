@@ -17,7 +17,7 @@
 #include "src/client/render/vk_stream.hpp"
 #include "src/client/render/vk_texture_sources.hpp"
 #include "src/client/ui/vk_tools_screen.hpp"
-#include "src/client/render/vk_worldgen.hpp"
+#include "world/worldgen_files.hpp"
 
 #include "world/block_editor.hpp"
 
@@ -202,7 +202,7 @@ void install_chat(Hud& hud, const ChatWorld& world) {
     };
     session.hooks.genstats = [world]() -> std::string {
         if (world.world == nullptr) return "Not available in this run.";
-        const StreamTotals totals = world.world->totals();
+        const VoxelEngine::StreamTotals totals = world.world->totals();
         char line[256];
         std::snprintf(line, sizeof(line),
                       "%d chunks resident, %d surfaces, fill %.0f ms over %d chunks, %s; %.0f "
@@ -266,15 +266,15 @@ void install_chat(Hud& hud, const ChatWorld& world) {
     };
     session.hooks.locate_biome = [world](const std::string& name) -> ChatAnswer {
         // The generator is the one a run would stream with: same data/biomes.json.
-        static VoxelEngine::ChunkGenerator generator = make_generator();
+        static VoxelEngine::ChunkGenerator generator = VoxelEngine::make_generator();
         VoxelEngine::BiomeType type;
         if (!VoxelEngine::biome_from_name(name.c_str(), type)) {
             return ChatAnswer{chat_world::biome_unknown(name), ChatLink{}};
         }
         const int32_t x = world.camera != nullptr ? static_cast<int32_t>(world.camera->x) : 0;
         const int32_t z = world.camera != nullptr ? static_cast<int32_t>(world.camera->z) : 0;
-        const BiomeAnswer answer =
-            nearest_biome(generator, name.c_str(), x, z, VoxelEngine::biome_search::kRadiusBlocks);
+        const VoxelEngine::BiomeAnswer answer =
+            VoxelEngine::nearest_biome(generator, name.c_str(), x, z, VoxelEngine::biome_search::kRadiusBlocks);
         if (!answer.found) {
             return ChatAnswer{answer.gave_up
                                   ? chat_world::biome_gave_up(name, answer.reached)

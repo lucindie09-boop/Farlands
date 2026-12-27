@@ -53,7 +53,6 @@ class StreamedWorld;
 struct Options;
 struct PasteScript;
 struct EditInput;
-struct StreamTotals;
 
 // What the chat may move. Pointers, because the frame loop owns the objects for the
 // whole run and the hooks are installed once.

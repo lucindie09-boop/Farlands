@@ -860,7 +860,7 @@ Three things the body got wrong, all in the boxes rather than in the numbers the
 |---|---|---|---|
 | 206 | `--stream --chunks 4 --novsync --novalidation --player --third-person --press F5 --cam 90,0 --frames 50 --shot <bmp>`, and the same at `--cam 0,25` in both views | 0 | The front view at a quarter turn still shows the head's face and the torso's front, which the mirrored turn cannot: the body and the head now face where the look ray points. The zoom shows the arms' sleeves reading one island a face with no bleed from the next, and the head sitting on its neck. `assets/textures/skin.png` was measured first: its arm tops are 3+3 painted texels at 44 and 47 and its arm sides end at 53 |
 | 207 | `--stream --chunks 4 --novsync --novalidation --player --third-person --cam 0,-8 --frames 60 --shot <bmp>`, and the same run without `--third-person` at `--cam 0,-3` | 0 | The projection is the game's own field of view now. `Main.tscn` gives its `Camera3D` `fov = 81.7`, and with Godot's default `keep_aspect` (KEEP_HEIGHT) the docs measure that angle VERTICALLY; V1 drew a vertical 70. The third-person shot shows the body four blocks back smaller in the frame and the horizon lower in the picture than the 70-degree run, and the first-person shot still draws sky, terrain and the hand with no seam |
-| 208 | `--stream --chunks 16 --novsync --novalidation --player --third-person --cam 0,-8 --frames 200 --shot <bmp>`, and the same at `--chunks 4` and `--chunks 32 --frames 400` | 0, 0, 139 | The other third-person difference is how far the world is DRAWN, not the camera. V1's `--stream` default is 4 chunks (`vk_stream_internal.hpp`: `render_distance = 4`), and the game ships Render Distance 32 (`src/ui/settings_table_general.hpp`), so the 4-chunk picture stops at a hard pale edge about 40 blocks out -- the bound the view seems to have. The 16-chunk run prints `filled 6612 chunks ... 5099 resident now` and its shot has the far hills and the fog band in it, which is the game's own third-person depth. 32 chunks printed its lines and ran 30 frames, but the 400-frame run segfaulted (139) after 426,140 `GLFW error 65539: Invalid key -1` lines, so 16 is the distance to recommend until that is looked at |
+| 208 | `--stream --chunks 16 --novsync --novalidation --player --third-person --cam 0,-8 --frames 200 --shot <bmp>`, and the same at `--chunks 4` and `--chunks 32 --frames 400` | 0, 0, 139 | The other third-person difference is how far the world is DRAWN, not the camera. V1's `--stream` default is 4 chunks (`world_session_internal.hpp`: `render_distance = 4`), and the game ships Render Distance 32 (`src/ui/settings_table_general.hpp`), so the 4-chunk picture stops at a hard pale edge about 40 blocks out -- the bound the view seems to have. The 16-chunk run prints `filled 6612 chunks ... 5099 resident now` and its shot has the far hills and the fog band in it, which is the game's own third-person depth. 32 chunks printed its lines and ran 30 frames, but the 400-frame run segfaulted (139) after 426,140 `GLFW error 65539: Invalid key -1` lines, so 16 is the distance to recommend until that is looked at |
 | 209 | `bin/vulkan_v1.exe --look-demo 0,-10000` and `0,10000`, then `--stream --chunks 4 --novsync --novalidation --player --third-person --cam 0,90 --frames 40 --shot <bmp>`; `bin/run_tests.exe -tc="look*"` | 0 | The only rotation limits the camera had were 89.9 degrees for the mouse (`core/look.hpp`) and 89 for the arrow keys, and the game's own is 90 (`kMaxLookPitch`). The right vector was normalised from the forward one, which is degenerate at the pole and is why the mouse stopped 0.1 early; `camera_axes_raw` now takes it from the yaw (`right = (cos yaw, 0, sin yaw)`, the same direction, already unit), so the clamp is the game's number: the two `--look-demo` runs print `pitch 1.5708 rad (90.00 deg)` and `-90.00 deg`. The `--cam 0,90` shot shows the body from below against the sky, not a black frame, and the five look cases in `bin/run_tests.exe -tc="look*"` pass with no failure |
 
 ## Synthetic input (18 December)
@@ -1176,7 +1176,7 @@ the tier's aggressiveness -- not the renderer -- sets most of the remaining
 triangle load. The saved settings row (`lod_distance 6 / detail 0.5 /
 far 16 / far detail 0.25` in `settings.cfg`), applied AFTER
 `apply_game_lod`'s defaults, so probes must edit the cfg, not the tool's
-constants (two earlier probes that only touched `vk_stream_lod.cpp` measured
+constants (two earlier probes that only touched `world_session_lod.cpp` measured
 nothing). Same rd=48 1080p settled scene:
 
 | LOD row | tris drawn | `scene:opaque` | GPU total |
@@ -2178,7 +2178,7 @@ pass.
 The hitch tail got a per-phase probe and three bounded drains, all
 measured on `--stream --chunks 32 --fly` rd 32 at LOD 16/32.
 
-**Probe**: `tick_world_update` (vk_stream_internal.hpp, called from
+**Probe**: `tick_world_update` (world_session_internal.hpp, called from
 `StreamedWorld::tick`) snapshots the perf timers around
 `WorldUpdater::update` and prints `[slow-world] <ms>: <phase> <ms> ...`
 when the update alone passes 12 ms. It named the causes directly

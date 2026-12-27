@@ -492,7 +492,7 @@ as a startup frame.
 ## The chunk LOD arrives, and V1 takes the lead
 
 The gap this page measured was that V1 never set the mesh manager's LOD distance: every chunk kept
-full detail and was its own drawable. It does now (`src/client/render/vk_stream_lod.cpp`): `lod_distance 6`,
+full detail and was its own drawable. It does now (`src/world/world_session_lod.cpp`): `lod_distance 6`,
 `lod_detail_level 0.5`, `far_lod_distance 16`, `far_lod_detail_level 0.25` -- Main.tscn's value and
 the manager's three defaults. Same runs, same conditions (rd 32, 1152x648, `--novsync`, fresh
 world), before and after:

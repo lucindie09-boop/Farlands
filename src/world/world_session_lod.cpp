@@ -1,4 +1,4 @@
-// The streaming LOD tiers, in one place: see vk_stream.hpp's declaration.
+// The streaming LOD tiers and the settings rows, in one place.
 //
 // The values are the game's own: `Main.tscn` sets `lod_distance = 6`, and the other
 // three are the mesh manager's defaults (`lod_detail_level 0.5`, `far_lod_distance
@@ -6,18 +6,16 @@
 // detail level, past 16 at the far one, and every reduced chunk is merged into one
 // region surface -- 4x4 chunks at the mid tier, 8x8 at the far one.
 //
-// V1 ran with all four at zero, and `lod_distance = 0` makes the manager answer a
-// detail level of 1.0 for every chunk (`mesh_manager_lifecycle.cpp`), so no chunk
-// was ever reduced and no region was ever built: 1,291 full-detail draws and 2.86 M
-// triangles at rd 32 against the game's 229 draws and 1.40 M (docs/archive/godot-baseline.md).
-//
 // They are set on the updater rather than the mesh manager because the updater owns
 // them: it pushes all four to the manager whenever the player's chunk changes
-// (`world_updater.cpp:122-125`), which the first tick already is.
+// (`world_updater.cpp`), which the first tick already is.
+//
+// The fourth tier is a tuning knob, not one of the game's own: it lives in
+// mesh/far2_lod.hpp, which the mesh manager reads on every rebuild decision
+// and the updater never touches, so the value set here is the one every later
+// chunk-change keeps.
 
-#include "src/client/render/vk_stream.hpp"
-
-#include "src/client/render/vk_stream_internal.hpp"
+#include "world/world_session_internal.hpp"
 
 #include "mesh/far2_lod.hpp"
 #include "mesh/mesh_manager.hpp"
@@ -25,11 +23,9 @@
 
 #include <cstdio>
 
-namespace vk1 {
-namespace detail {
+namespace VoxelEngine {
 
-void apply_game_lod(VoxelEngine::MeshManager& mesh, VoxelEngine::WorldUpdater& updater,
-                    int32_t render_distance) {
+void apply_game_lod(MeshManager& mesh, WorldUpdater& updater, int32_t render_distance) {
     mesh.set_mesh_render_distance(render_distance);
     updater.set_lod_distance(6);
     updater.set_lod_detail_level(0.5f);
@@ -49,12 +45,8 @@ void apply_game_lod(VoxelEngine::MeshManager& mesh, VoxelEngine::WorldUpdater& u
     std::fflush(stdout);
 }
 
-// The fourth tier is a V1 tuning knob, not one of the game's own: it lives in
-// mesh/far2_lod.hpp, which the mesh manager reads on every rebuild decision
-// and the updater never touches, so the value set here is the one every later
-// chunk-change keeps.
-void apply_far2_lod(VoxelEngine::MeshManager& mesh, int32_t distance, float detail) {
-    VoxelEngine::set_far2_lod(distance, detail);
+void apply_far2_lod(MeshManager& mesh, int32_t distance, float detail) {
+    set_far2_lod(distance, detail);
     if (distance > mesh.get_far_lod_distance()) {
         std::printf("[v1] lod: far2 tier from %d chunks at detail %.3f\n",
                     distance, static_cast<double>(detail));
@@ -68,7 +60,7 @@ void apply_far2_lod(VoxelEngine::MeshManager& mesh, int32_t distance, float deta
 // at its old tier, which reads as a row that does nothing. `mark_all_chunks_dirty` rebuilds them,
 // once a value that really moved -- a drag delivers a change a frame and the queue dedups, but a
 // repeat of the value already in force has nothing to rebuild.
-void StreamedWorld::set_smooth_lighting(bool on) {
+void WorldSession::set_smooth_lighting(bool on) {
     if (!impl_) return;
     if (impl_->mesh.is_smooth_lighting_enabled() == on) return;
     impl_->mesh.set_smooth_lighting(on);
@@ -77,7 +69,7 @@ void StreamedWorld::set_smooth_lighting(bool on) {
     std::fflush(stdout);
 }
 
-void StreamedWorld::set_lod_distance(int32_t chunks) {
+void WorldSession::set_lod_distance(int32_t chunks) {
     if (!impl_ || chunks < 0) return;
     impl_->updater.set_lod_distance(chunks);
     if (impl_->mesh.get_lod_distance() == chunks) return;
@@ -87,7 +79,7 @@ void StreamedWorld::set_lod_distance(int32_t chunks) {
     std::fflush(stdout);
 }
 
-void StreamedWorld::set_lod_detail_level(float level) {
+void WorldSession::set_lod_detail_level(float level) {
     if (!impl_) return;
     impl_->updater.set_lod_detail_level(level);
     if (impl_->mesh.get_lod_detail_level() == level) return;
@@ -97,7 +89,7 @@ void StreamedWorld::set_lod_detail_level(float level) {
     std::fflush(stdout);
 }
 
-void StreamedWorld::set_far_lod_distance(int32_t chunks) {
+void WorldSession::set_far_lod_distance(int32_t chunks) {
     if (!impl_ || chunks < 0) return;
     impl_->updater.set_far_lod_distance(chunks);
     if (impl_->mesh.get_far_lod_distance() == chunks) return;
@@ -107,7 +99,7 @@ void StreamedWorld::set_far_lod_distance(int32_t chunks) {
     std::fflush(stdout);
 }
 
-void StreamedWorld::set_far_lod_detail_level(float level) {
+void WorldSession::set_far_lod_detail_level(float level) {
     if (!impl_) return;
     impl_->updater.set_far_lod_detail_level(level);
     if (impl_->mesh.get_far_lod_detail_level() == level) return;
@@ -117,23 +109,31 @@ void StreamedWorld::set_far_lod_detail_level(float level) {
     std::fflush(stdout);
 }
 
-void StreamedWorld::set_far2_lod_distance(int32_t chunks) {
+void WorldSession::set_far2_lod_distance(int32_t chunks) {
     if (!impl_ || chunks < 0 || chunks == impl_->far2_distance) return;
     impl_->far2_distance = chunks;
-    VoxelEngine::set_far2_lod(chunks, impl_->far2_detail);
+    set_far2_lod(chunks, impl_->far2_detail);
     impl_->mesh.mark_all_chunks_dirty();
     std::printf("[v1] settings: far2 LOD distance %d chunks\n", chunks);
     std::fflush(stdout);
 }
 
-void StreamedWorld::set_far2_lod_detail_level(float level) {
+void WorldSession::set_far2_lod_detail_level(float level) {
     if (!impl_ || level == impl_->far2_detail) return;
     impl_->far2_detail = level;
-    VoxelEngine::set_far2_lod(impl_->far2_distance, level);
+    set_far2_lod(impl_->far2_distance, level);
     impl_->mesh.mark_all_chunks_dirty();
     std::printf("[v1] settings: far2 LOD detail level %.3f\n", static_cast<double>(level));
     std::fflush(stdout);
 }
 
-} // namespace detail
-} // namespace vk1
+void WorldSession::set_world_bend(float amount) {
+    if (!impl_) return;
+    // The game's own radius and rise (`data/shaders.json`: 256 blocks, 1.0), and the amount
+    // clamped the way `Environment::set_bend` clamps it, so the boxes are grown for the
+    // curve the shader is actually drawing rather than the one `/squish` was asked for.
+    const float bent = amount < 0.0f ? 0.0f : (amount > 1.0f ? 1.0f : amount);
+    impl_->mesh.set_world_bend(bent > 0.0f, bent, 256.0f, 1.0f);
+}
+
+} // namespace VoxelEngine

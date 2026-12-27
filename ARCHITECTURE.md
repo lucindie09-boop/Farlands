@@ -1082,8 +1082,8 @@ See [docs/gui-notes.md](docs/gui-notes.md) for the inventory, crafting and viewm
 - `src/client/render/vk_context.cpp` + `vk_pipeline.cpp` / `vk_water.cpp` / `vk_sky.cpp` /
   `vk_sky_image.cpp` / `vk_clouds.cpp` / `vk_post.cpp` / `vk_presenter.cpp` — Vulkan context and
   pipelines, sky/cloud/water passes, post-processing and presentation
-- `src/client/render/vk_stream.cpp` + `vk_stream_cull.cpp` / `vk_stream_lod.cpp` /
-  `vk_stream_view.cpp` / `vk_render_device.cpp` / `vk_scene_session.cpp` /
+- `src/client/render/vk_stream.cpp` + `world_session.cpp` / `world_session_lod.cpp` /
+  `world_session_report.cpp` / `vk_render_device.cpp` / `vk_scene_session.cpp` /
   `vk_scene_session_loop.cpp` / `vk_scene_setup.cpp` / `vk_frame_passes.cpp` —
   chunk streaming, frustum/LOD selection, the `RenderDevice` implementation over Vulkan and the
   V1 frame loop

@@ -21,6 +21,7 @@ class MobSim;
 class MobTarget;
 class MobSpawner;
 struct ItemDrop;
+struct StreamTotals;
 } // namespace VoxelEngine
 
 namespace vk1 {
@@ -35,7 +36,6 @@ using VoxelEngine::ItemDrop;
 
 struct Camera;   // a struct in vk_scene.hpp: the class-key is part of the mangled name
 class Launcher;
-struct StreamTotals;
 
 // The title's page of black: 1 when the title closes, eased to 0 over the run's reveal
 // time. Returns the new remaining time and sets the cover it implies.
@@ -44,7 +44,7 @@ struct StreamTotals;
 
 // The five boot names, read from the streamer's own counters. Sets the launcher's phase
 // and prints one line per change, so a run shows the world coming up behind the title.
-void report_boot_phase(Launcher& launcher, const StreamTotals& totals,
+void report_boot_phase(Launcher& launcher, const VoxelEngine::StreamTotals& totals,
                        farlands::ui::BootPhase& phase);
 
 // A dropped stack leaves the eye along the look ray at a hand's throw, through the same

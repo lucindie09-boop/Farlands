@@ -1,4 +1,4 @@
-#include "src/client/render/vk_worldgen.hpp"
+#include "world/worldgen_files.hpp"
 
 #include "worldgen/biome_search_config.hpp"
 
@@ -10,8 +10,7 @@
 #include <sstream>
 #include <string>
 
-namespace vk1::detail {
-
+namespace VoxelEngine {
 namespace {
 
 // One data file's bytes, or an empty string and a line on stderr.
@@ -26,9 +25,13 @@ std::string read_file(const char* path) {
     return bytes.str();
 }
 
+const char* biome_at(const ChunkGenerator& generator, int32_t x, int32_t z) {
+    return biome_name(generator.get_biome(x, z));
+}
+
 } // namespace
 
-void set_biome_size(VoxelEngine::TerrainParams& terrain, float size) {
+void set_biome_size(TerrainParams& terrain, float size) {
     terrain.biome_size = size;
     terrain.climate_temp_scale = terrain.climate_temp_base_scale / size;
     terrain.climate_humidity_scale = terrain.climate_humidity_base_scale / size;
@@ -46,7 +49,7 @@ bool load_worldgen(WorldGenConfig& out) {
 
     // The engine-free loader reads the file itself, and it is the same entry point the
     // tests use, so there is no second reader here.
-    if (!VoxelEngine::BiomeConfig::load("data/biomes.json", out.biomes)) {
+    if (!BiomeConfig::load("data/biomes.json", out.biomes)) {
         // The game resets to defaults here rather than carrying a half-read table, because a
         // partial biome table would classify some columns twice and others not at all.
         out.biomes.reset_defaults();
@@ -75,30 +78,26 @@ bool load_worldgen(WorldGenConfig& out) {
     return complete;
 }
 
-VoxelEngine::ChunkGenerator make_generator() {
+ChunkGenerator make_generator() {
     WorldGenConfig config;
     (void)load_worldgen(config);
-    VoxelEngine::ChunkGenerator generator(config.terrain);
+    ChunkGenerator generator(config.terrain);
     generator.set_biome_config(config.biomes);
     generator.set_vegetation_config(config.vegetation);
     return generator;
 }
 
-const char* biome_at(const VoxelEngine::ChunkGenerator& generator, int32_t x, int32_t z) {
-    return VoxelEngine::biome_name(generator.get_biome(x, z));
-}
-
-BiomeAnswer nearest_biome(const VoxelEngine::ChunkGenerator& generator, const char* name,
+BiomeAnswer nearest_biome(const ChunkGenerator& generator, const char* name,
                           int32_t x, int32_t z, int32_t max_radius_blocks) {
     BiomeAnswer answer;
-    VoxelEngine::BiomeType target = VoxelEngine::BiomeType::Plains;
-    if (name == nullptr || !VoxelEngine::biome_from_name(name, target)) {
+    BiomeType target = BiomeType::Plains;
+    if (name == nullptr || !biome_from_name(name, target)) {
         return answer;
     }
     int32_t found_x = 0;
     int32_t found_z = 0;
     float height = 0.0f;
-    VoxelEngine::ChunkGenerator::BiomeSearchReport report;
+    ChunkGenerator::BiomeSearchReport report;
     answer.found = generator.find_nearest_biome(target, x, z, max_radius_blocks, found_x, found_z,
                                                 height, &report);
     answer.x = found_x;
@@ -111,18 +110,18 @@ BiomeAnswer nearest_biome(const VoxelEngine::ChunkGenerator& generator, const ch
     return answer;
 }
 
-void print_biome_at(const VoxelEngine::ChunkGenerator& generator, int32_t x, int32_t z) {
+void print_biome_at(const ChunkGenerator& generator, int32_t x, int32_t z) {
     std::printf("[v1] biome: %s at %d,%d\n", biome_at(generator, x, z), x, z);
     std::fflush(stdout);
 }
 
-void print_nearest_biome(const VoxelEngine::ChunkGenerator& generator, const char* name,
+void print_nearest_biome(const ChunkGenerator& generator, const char* name,
                          int32_t x, int32_t z) {
     const BiomeAnswer answer = nearest_biome(generator, name, x, z,
-                                             VoxelEngine::biome_search::kRadiusBlocks);
+                                             biome_search::kRadiusBlocks);
     if (!answer.found) {
         std::printf("[v1] biome: no %s within %d blocks of %d,%d (%d probes%s)\n", name,
-                    VoxelEngine::biome_search::kRadiusBlocks, x, z, answer.probes,
+                    biome_search::kRadiusBlocks, x, z, answer.probes,
                     answer.gave_up ? ", gave up" : "");
     } else {
         std::printf("[v1] biome: nearest %s at %d,%d, %d blocks (%d probes%s)\n", name,
@@ -132,4 +131,4 @@ void print_nearest_biome(const VoxelEngine::ChunkGenerator& generator, const cha
     std::fflush(stdout);
 }
 
-} // namespace vk1::detail
+} // namespace VoxelEngine

@@ -145,6 +145,30 @@ TEST_CASE("the arrow resets when the input or the output stops it") {
     CHECK(fire.lit());
 }
 
+TEST_CASE("wipe empties a fire but keeps its position") {
+    const CampfireBook book = fixture_book();
+    CampfireStore store;
+    CampfireState& fire = fire_with(store, block_id("sand"), block_id("wood"));
+    cook_tick(fire, 0.1f, book);
+    cook_tick(fire, 2.0f, book);
+    REQUIRE(fire.lit());
+    REQUIRE(fire.cook_left > 0.0f);
+
+    fire.wipe();
+    CHECK(fire.x == 1);
+    CHECK(fire.y == 64);
+    CHECK(fire.z == -2);
+    CHECK(fire.input.count == 0);
+    CHECK(fire.fuel.count == 0);
+    CHECK(fire.output.count == 0);
+    CHECK(fire.burn_left == 0.0f);
+    CHECK(fire.cook_left == 0.0f);
+    CHECK_FALSE(fire.lit());
+    // The entry is still there: that is what lets the sync pass downgrade a
+    // lit block when the chunk reloads.
+    CHECK(store.find(1, 64, -2) == &fire);
+}
+
 TEST_CASE("the store keys a fire by position and drops it on erase") {
     CampfireStore store;
     CampfireState& fire = store.at(-300, 64, 700);

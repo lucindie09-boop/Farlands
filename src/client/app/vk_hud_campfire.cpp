@@ -12,7 +12,10 @@
 // fire once a frame -- lit or not, menu up or not -- then writes each fire's
 // lit flag back to its block, because the lit state IS a different block id
 // (`campfire_lit`), the same swap the old right-click toggle used to make by
-// hand. A fire whose block is gone loses its state.
+// hand. A fire whose block cannot be read -- its chunk unloaded, which reads
+// as air -- is WIPED, not dropped: walking away loses the contents, and the
+// kept entry is what lets a `campfire_lit` block downgrade when its chunk
+// reloads.
 
 #include "src/client/app/vk_hud.hpp"
 
@@ -28,7 +31,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <vector>
 
 namespace vk1 {
 namespace detail {
@@ -68,8 +70,8 @@ void HudScreens::tick_campfires(float dt, VoxelEngine::BlockEditor& editor) {
         lit == static_cast<int32_t>(VoxelEngine::BlockIDs::AIR)) {
         return;
     }
-    std::vector<uint64_t> gone;
     for (auto& [key, fire] : campfires_.fires()) {
+        (void)key;
         const int block = editor.query_block(fire.x, fire.y, fire.z);
         if (block == unlit && fire.lit()) {
             editor.place_block(fire.x, fire.y, fire.z,
@@ -78,11 +80,12 @@ void HudScreens::tick_campfires(float dt, VoxelEngine::BlockEditor& editor) {
             editor.place_block(fire.x, fire.y, fire.z,
                                static_cast<VoxelEngine::BlockID>(unlit), true);
         } else if (block != unlit && block != lit) {
-            gone.push_back(key);
+            // Neither campfire id: the chunk is unloaded (it reads as air) or
+            // the block is gone. The contents are wiped -- walking away loses
+            // the fire -- but the entry stays so that a `campfire_lit` block
+            // which reloads is still downgraded by the branch above.
+            fire.wipe();
         }
-    }
-    for (const uint64_t key : gone) {
-        campfires_.fires().erase(key);
     }
 }
 

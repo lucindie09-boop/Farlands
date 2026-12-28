@@ -19,7 +19,10 @@
 //
 // State does NOT persist: a `CampfireStore` lives in the client's HUD screens,
 // so a fire's contents are gone on reload while its lit block id survives in
-// the edit map (the tick pass then finds no fire and leaves the block alone).
+// the edit map. The client copes by WIPING the entry rather than dropping it
+// when its chunk unloads (`CampfireState::wipe`): the position stays known,
+// so a `campfire_lit` block that comes back is downgraded by the sync pass,
+// and a `campfire_lit` with no entry at all is downgraded when the menu opens.
 // -----------------------------------------------------------------------------
 
 #include "core/block_types.hpp"
@@ -86,6 +89,20 @@ struct CampfireState {
     float cook_total = 0.0f;
 
     [[nodiscard]] bool lit() const { return burn_left > 0.0f; }
+
+    // Empties the fire but keeps its position: an unloaded chunk reads as air,
+    // and walking away wipes what was in it. The entry itself stays so the
+    // client's sync pass can still downgrade a lit block when the chunk comes
+    // back -- erasing it would strand `campfire_lit` with nothing behind it.
+    void wipe() {
+        input = CampfireSlot{};
+        fuel = CampfireSlot{};
+        output = CampfireSlot{};
+        burn_left = 0.0f;
+        burn_total = 0.0f;
+        cook_left = 0.0f;
+        cook_total = 0.0f;
+    }
 };
 
 // One tick of the rules above. `dt` is seconds; callers clamp hitches themselves.

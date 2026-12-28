@@ -123,7 +123,7 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
     // The use signals, not the button: a placed block or an opened table plays the weaker
     // place stroke on both hands, a swap plays the full punch, and a right press that
     // wrote nothing swings nothing.
-    if (edit.placed || edit.table_used) {
+    if (edit.placed || edit.table_used || edit.campfire_used) {
         viewmodel.place();
         body_view.place();
         report_event(state, VoxelEngine::PlayerEvent::kPlace);
@@ -138,6 +138,7 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
     edit.swapped = false;
     edit.placed = false;
     edit.table_used = false;
+    edit.campfire_used = false;
     state.prev_break = edit.break_down;
     chips.update(dt);
     if (edit.broke) {

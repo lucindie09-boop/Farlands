@@ -74,6 +74,13 @@ struct GuiAtlas {
     // The player's own skin (`assets/textures/skin.png`), for the profile card's portrait:
     // the game draws its 8x8 head region, so the sprite handed out is that sub-rect.
     GuiSprite skin_head;
+    // The campfire menu's own art (`campfire_menu.png`, 218 x 235) and the two
+    // overlays it composites per frame: the flame's remaining height
+    // (`campfire_flame.png`, 16 x 19, drawn bottom-up) and the arrow's progress
+    // (`campfire_arrow.png`, 23 x 15, drawn left-right).
+    GuiSprite campfire_menu;
+    GuiSprite campfire_flame;
+    GuiSprite campfire_arrow;
 };
 
 // Loads the game's files and lays them out side by side. False, with the file named, when one

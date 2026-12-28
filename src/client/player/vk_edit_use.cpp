@@ -159,10 +159,11 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
         }
         return;
     }
-    // A block naming a toggle partner swaps the aimed cell for it on right-click:
-    // the campfire's lit state is reached by using the fire itself, not by a
-    // second item. This runs only on the plain-placement path -- a held item with
-    // a `use` action above keeps its own answer.
+    // A block naming a toggle partner swaps the aimed cell for it on right-click.
+    // This runs only on the plain-placement path -- a held item with a `use`
+    // action above keeps its own answer. No shipped block names one today: the
+    // campfire's lit state moved to its cook sim (`core/campfire.hpp`), which
+    // writes the swap itself.
     if (aim.hit) {
         const VoxelEngine::BlockType& aimed =
             VoxelEngine::BlockRegistry::get_instance().get_block(

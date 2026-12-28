@@ -100,7 +100,7 @@ GuiSprite rect_of(const UiImage& canvas, int32_t x, int32_t y, int32_t width, in
 bool build_gui_atlas(GuiAtlas& out) {
     out = GuiAtlas{};
 
-    Piece pieces[23] = {{"assets/textures/gui/hotbar.png", {}, 0},
+    Piece pieces[26] = {{"assets/textures/gui/hotbar.png", {}, 0},
                         {"assets/textures/gui/heart_empty.png", {}, 0},
                         {"assets/textures/gui/heart_half.png", {}, 0},
                         {"assets/textures/gui/heart_full.png", {}, 0},
@@ -131,7 +131,12 @@ bool build_gui_atlas(GuiAtlas& out) {
                         {"assets/textures/gui/close_button.png", {}, 0},
                         // The profile card's portrait source: the player's skin, from which
                         // the head's 8x8 region is cropped below.
-                        {"assets/textures/skin.png", {}, 0}};
+                        {"assets/textures/skin.png", {}, 0},
+                        // The campfire menu and its two overlays: the panel already shows
+                        // both empty, so only the filled part of each is drawn.
+                        {"assets/textures/gui/campfire_menu.png", {}, 0},
+                        {"assets/textures/gui/campfire_flame.png", {}, 0},
+                        {"assets/textures/gui/campfire_arrow.png", {}, 0}};
     int32_t width = 0;
     int32_t height = 0;
     for (Piece& piece : pieces) {
@@ -245,6 +250,12 @@ bool build_gui_atlas(GuiAtlas& out) {
     out.slot_hover = crop_of(crops[1]);
     out.craft_hover = crop_of(crops[2]);
     out.out_hover = crop_of(crops[3]);
+    out.campfire_menu =
+        rect_of(out.image, pieces[23].x, 0, pieces[23].image.width, pieces[23].image.height);
+    out.campfire_flame =
+        rect_of(out.image, pieces[24].x, 0, pieces[24].image.width, pieces[24].image.height);
+    out.campfire_arrow =
+        rect_of(out.image, pieces[25].x, 0, pieces[25].image.width, pieces[25].image.height);
     return true;
 }
 

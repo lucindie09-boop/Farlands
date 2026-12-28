@@ -144,6 +144,7 @@ set(FARLANDS_CORE_SOURCES
     "src/core/inventory_serialize.cpp"
     "src/core/save_names.cpp"
     "src/core/crafting.cpp"
+    "src/core/campfire.cpp"
     "src/core/item_registry.cpp"
     "src/core/item_use.cpp"
     "src/core/item_pose_table.cpp"

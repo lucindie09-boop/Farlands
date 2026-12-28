@@ -159,6 +159,12 @@ struct EditInput {
     // Set when the right press was a use of a crafting table: the frame loop opens the
     // table's screen.
     bool table_used = false;
+    // Set when the right press was a use of a campfire: the frame loop opens the fire's
+    // screen at `campfire_x/y/z`, which `use_press` recorded when it answered the use.
+    bool campfire_used = false;
+    int32_t campfire_x = 0;
+    int32_t campfire_y = 0;
+    int32_t campfire_z = 0;
     // Set when a bucket filled: the frame loop puts the named item in the selected slot.
     // `filled_item_id` is the registry id a fill resolved (0 for a swap, whose partner is
     // only a name until the session looks it up).

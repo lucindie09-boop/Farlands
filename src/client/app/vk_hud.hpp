@@ -40,6 +40,7 @@
 #include <vector>
 
 namespace VoxelEngine {
+class BlockEditor;
 class ChunkMap;
 }
 
@@ -133,7 +134,8 @@ public:
     [[nodiscard]] bool inventory_open() const { return screens_.inventory_open(); }
     // Whether anything that takes the cursor is up -- one answer, so capture cannot misorder.
     [[nodiscard]] bool screen_open() const {
-        return screens_.inventory_open() || screens_.table_open() || menu_.is_open() ||
+        return screens_.inventory_open() || screens_.table_open() ||
+               screens_.campfire_open() || menu_.is_open() ||
                chat_.is_open() || launcher_.active() || fx_.is_dead() || maker_open() ||
                wand_.open;
     }
@@ -169,6 +171,15 @@ public:
                          bool pause = false, int32_t maker = 0);
     // The crafting table's 3x3 screen (`HudScreens::open_table`).
     bool open_table() { return screens_.open_table(); }
+    // The campfire's screen at a world position (`HudScreens::open_campfire`),
+    // and the per-frame tick that burns every fire and writes the lit block
+    // swap. The world loop calls both; the HUD owns the fires' contents.
+    void open_campfire(int32_t x, int32_t y, int32_t z) {
+        screens_.open_campfire(x, y, z);
+    }
+    void tick_campfires(float dt, VoxelEngine::BlockEditor& editor) {
+        screens_.tick_campfires(dt, editor);
+    }
 
     // GUI scale choice from General > GUI Scale (0..3 -> 1x..4x, -1 = window auto).
     void set_gui_scale_choice(int32_t choice);

@@ -37,6 +37,8 @@ bool UiRenderer::upload_interface_images(Context& context) {
     art_slot_selected_ = atlas.slot_selected; art_slot_hover_ = atlas.slot_hover;
     art_craft_hover_ = atlas.craft_hover; art_out_hover_ = atlas.out_hover;
     art_card_button_ = atlas.card_button; art_close_button_ = atlas.close_button;
+    art_campfire_menu_ = atlas.campfire_menu; art_campfire_flame_ = atlas.campfire_flame;
+    art_campfire_arrow_ = atlas.campfire_arrow;
     UiImage panel;
     const bool have_panel = load_ui_image(kPanelPath, panel);
     if (!build_font_atlas(kFontPath, kFontPixelHeight, font_)) {

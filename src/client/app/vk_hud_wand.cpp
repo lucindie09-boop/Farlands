@@ -71,8 +71,6 @@ const UiColour kCardHover = colour(1.0f, 1.0f, 1.0f, 0.18f);
 const UiColour kCardChosen = colour(0.7f, 1.0f, 0.8f, 0.28f);
 const UiColour kTextShadow = colour(0.0f, 0.0f, 0.0f, 0.7f);
 
-bool sprite_has_area(const GuiSprite& sprite) { return sprite.u1 > sprite.u0 && sprite.v1 > sprite.v0; }
-
 // A state wash that follows the art's own coverage: a tint multiplies the texture,
 // so the highlight never squares off into the sprite's transparent margin. The no-art
 // fallback's button IS the rectangle, so there the wash is the rect.

@@ -199,6 +199,11 @@ public:
     [[nodiscard]] const GuiSprite& art_out_hover() const { return art_out_hover_; }
     [[nodiscard]] const GuiSprite& art_card_button() const { return art_card_button_; }
     [[nodiscard]] const GuiSprite& art_close_button() const { return art_close_button_; }
+    // The campfire menu's panel and its two overlays (`campfire_menu.png` and
+    // friends); the overlays are drawn as sub-rects of these sprites.
+    [[nodiscard]] const GuiSprite& art_campfire_menu() const { return art_campfire_menu_; }
+    [[nodiscard]] const GuiSprite& art_campfire_flame() const { return art_campfire_flame_; }
+    [[nodiscard]] const GuiSprite& art_campfire_arrow() const { return art_campfire_arrow_; }
 
 private:
     // create()'s two halves, each in its own file (vk_ui_device_images.cpp and
@@ -241,6 +246,9 @@ private:
     GuiSprite art_out_hover_;
     GuiSprite art_card_button_;
     GuiSprite art_close_button_;
+    GuiSprite art_campfire_menu_;
+    GuiSprite art_campfire_flame_;
+    GuiSprite art_campfire_arrow_;
     // The device half, owned and defined by the render layer's vk_ui_device*.cpp files.
     UiDevice* device_ = nullptr;
     uint32_t capacity_ = 0;  // quads

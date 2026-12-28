@@ -90,6 +90,7 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
                       MobSim* mobs) {
     state.placed = false;
     state.table_used = false;
+    state.campfire_used = false;
     state.wand_menu_toggle = false;
     if (demo) {
         // Two one-shot windows, half a second apart: wide enough for a frame to land in
@@ -319,6 +320,23 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
         // table-used flag, which opens the 3x3 screen; the frame loop reads the flag.
         state.table_used = true;
         std::printf("[v1] table: the press uses the table at %d,%d,%d\n",
+                    static_cast<int>(aim.position.x), static_cast<int>(aim.position.y),
+                    static_cast<int>(aim.position.z));
+        std::fflush(stdout);
+    } else if (place_pressed && aim.hit &&
+               (aim.block_id == static_cast<int>(
+                    VoxelEngine::BlockRegistry::get_instance().get_block_id_by_name(
+                        "campfire")) ||
+                aim.block_id == static_cast<int>(
+                    VoxelEngine::BlockRegistry::get_instance().get_block_id_by_name(
+                        "campfire_lit")))) {
+        // A campfire under the crosshair is USED, not built against: the press opens its
+        // cook screen, and the lit state belongs to its fuel and cook, not to a click.
+        state.campfire_used = true;
+        state.campfire_x = static_cast<int32_t>(aim.position.x);
+        state.campfire_y = static_cast<int32_t>(aim.position.y);
+        state.campfire_z = static_cast<int32_t>(aim.position.z);
+        std::printf("[v1] campfire: the press opens the fire at %d,%d,%d\n",
                     static_cast<int>(aim.position.x), static_cast<int>(aim.position.y),
                     static_cast<int>(aim.position.z));
         std::fflush(stdout);

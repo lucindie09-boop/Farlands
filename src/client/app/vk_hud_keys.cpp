@@ -66,6 +66,7 @@ void Hud::handle_escape_stack(bool escape_press) {
     screen_stack_.sync(ui::Screen::kMenu, menu_.is_open());
     screen_stack_.sync(ui::Screen::kInventory, screens_.inventory_open());
     screen_stack_.sync(ui::Screen::kTable, screens_.table_open());
+    screen_stack_.sync(ui::Screen::kCampfire, screens_.campfire_open());
     screen_stack_.sync(ui::Screen::kChat, chat_.is_open());
     screen_stack_.sync(ui::Screen::kWand, wand_.open);
     if (!escape_press) {
@@ -124,6 +125,7 @@ void Hud::handle_escape_stack(bool escape_press) {
     }
     screens_.set_inventory_open(screen_stack_.contains(ui::Screen::kInventory));
     screens_.set_table_open(screen_stack_.contains(ui::Screen::kTable));
+    screens_.set_campfire_open(screen_stack_.contains(ui::Screen::kCampfire));
     wand_.open = screen_stack_.contains(ui::Screen::kWand);
     if (!screen_stack_.contains(ui::Screen::kChat) && chat_.is_open()) chat_.close();
 }
@@ -412,7 +414,7 @@ void Hud::handle_inventory_toggle() {
     // `Inventory::_input` returns while the settings page or the table is up, so E is a letter
     // there and not a second screen over the first (`inventory.cpp:62-72`).
     if (input_.pressed(Action::kToggleInventory) && !menu_.is_open() && !screens_.table_open() &&
-        !wand_.open) {
+        !screens_.campfire_open() && !wand_.open) {
         const bool opening = !screens_.inventory_open();
         screens_.set_inventory_open(opening);
         if (opening) {
@@ -451,11 +453,11 @@ void Hud::handle_pointer(Window* window, VoxelEngine::Inventory& inventory, int&
         }
         return;
     }
-    // The pack OR the table: the table's own pointer rules live in `vk_hud_crafting_input.cpp`,
-    // reached through the same `inventory_pointer` dispatch. Without the table here its clicks
-    // never ran -- `open_table` closes the pack, so the inventory flag alone locked the screen
-    // out.
-    if (!screens_.inventory_open() && !screens_.table_open()) {
+    // The pack, the table OR the campfire: each screen's own pointer rules live in its own
+    // input file, reached through the same `inventory_pointer` dispatch. Without them here
+    // their clicks never ran -- `open_table`/`open_campfire` close the pack, so the
+    // inventory flag alone locked the screen out.
+    if (!screens_.inventory_open() && !screens_.table_open() && !screens_.campfire_open()) {
         pointer_.hover_slot = -1;
         return;
     }

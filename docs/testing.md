@@ -5,7 +5,7 @@ jobs that run on every push.
 
 ## The suite
 
-- **1,368 test cases / 412,481 assertions**, declared across 207 of the 208 `.cpp` files in
+- **1,373 test cases / 412,517 assertions**, declared across 208 of the 209 `.cpp` files in
   `tests/`
   (`test_main.cpp` is the doctest entry point, and `src/world` + `src/mesh` link into the suite
   through `farlands_core`, so ChunkWorld and MeshManager run with no engine; both are picked up

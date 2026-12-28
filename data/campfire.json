@@ -1,0 +1,15 @@
+{
+  "fuels": {
+    "stick": 10,
+    "oak_planks": 25,
+    "pine_planks": 25,
+    "spruce_planks": 25,
+    "holly_planks": 25,
+    "oak_log": 60,
+    "coal": 160
+  },
+  "recipes": [
+    { "input": "iron_ore", "output": "iron_ingot", "seconds": 8 },
+    { "input": "sand", "output": "glass", "seconds": 6 }
+  ]
+}

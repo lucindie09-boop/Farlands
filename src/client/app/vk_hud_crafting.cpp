@@ -55,12 +55,6 @@ bool g_reported = false;
 // silent one would look like a layout bug.
 bool g_missing_art_reported = false;
 
-// Whether a sprite names a real piece of the atlas. A file the atlas could not load comes back
-// as a zero-size sprite, which is the one thing a GuiSprite cannot say about itself.
-bool sprite_has_area(const GuiSprite& sprite) {
-    return sprite.u1 > sprite.u0 && sprite.v1 > sprite.v0;
-}
-
 // The output hover crop is the inventory's, not the table's (see the file's header): the atlas
 // builds its four recoloured crops from `inventory.png`, and the output's is that screen's
 // 17-unit box. Drawn at its own size, so its 1-pixel frame stays 1 pixel.
@@ -94,6 +88,19 @@ bool HudScreens::load() {
     } else {
         std::printf("[v1] recipes: %zu loaded, %d-wide grid\n", recipes_.recipes().size(),
                     recipes_.grid_size);
+    }
+    // The campfire's own book: fuels and cook recipes from data/campfire.json,
+    // the same read-the-file pattern the recipes above use.
+    std::ifstream campfire_file("data/campfire.json", std::ios::binary);
+    std::ostringstream campfire_text;
+    campfire_text << campfire_file.rdbuf();
+    std::string campfire_error;
+    if (!campfire_file ||
+        !campfire_book_.load_from_json(campfire_text.str(), &campfire_error)) {
+        std::fprintf(stderr, "[v1] campfire: no book (%s)\n", campfire_error.c_str());
+    } else {
+        std::printf("[v1] campfire: %zu fuels, %zu recipes\n", campfire_book_.fuel_count(),
+                    campfire_book_.recipe_count());
     }
     return true;
 }
@@ -135,6 +142,7 @@ bool HudScreens::open_table() {
     // The table's screen and the pack's are exclusive: a right press on a table uses it, and the
     // pack it was opened from goes, because a button belongs to one screen at a time.
     set_inventory_open(false);
+    set_campfire_open(false);
 
     // The proof: the same grid read back through the game's matcher.
     return refresh_table_result();

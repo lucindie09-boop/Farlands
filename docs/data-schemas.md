@@ -48,7 +48,7 @@ with the cross-block references resolved in `src/core/block_types_families.cpp`.
 | `slipperiness` | number | Ice-like friction; 0.6 is the default |
 | `shape` | string | A key in `block_shapes.json`. A name that does not resolve leaves the block a full cube and only logs |
 | `model` | string | A key in `block_models.json`: baked geometry (textured boxes with per-face UVs, plus free quads) the mesher draws instead of the shape's boxes. The model's boxes still become the selection/collision set, so raycast and outline work unchanged. A name that does not resolve only logs |
-| `toggle_block` | string | A block name a right-click on this one swaps it for (`BlockEditor::place_block` with `replace_occupied`): the campfire's lit state is reached by using the fire, not by a second item. `0`/absent is none |
+| `toggle_block` | string | A block name a right-click on this one swaps it for (`BlockEditor::place_block` with `replace_occupied`). No shipped block uses it today — the campfire's lit state moved to its cook sim, which writes the swap itself. `0`/absent is none |
 | `hidden` | bool | Not offered by `/give` or its autocomplete |
 | `drops` | string | What mining yields — a block name, or an **item** name. A crush wins over it |
 | `crush_result` | string | A hammer yields this block instead of the block itself (cobblestone → gravel) |
@@ -327,6 +327,23 @@ grid the shaped patterns are written for.
 There are 43 recipes. A key entry that expands to a list multiplies the recipe
 count at load, which is intentional: matching stays exact rather than
 approximate.
+
+## data/campfire.json
+
+Read by `src/core/campfire.cpp` into `CampfireBook` — the cook rules behind the
+campfire screen. Names resolve against blocks first, then items, the same
+shared namespace `recipes.json` uses; an entry that resolves to neither is
+skipped with a warning.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `fuels` | object | name → seconds one piece burns. The flame overlay's height is the current piece's `burn_left / burn_total` |
+| `recipes` | list | `{ "input", "output", "seconds" }`: one cookable item, its result, and the time one item takes (the arrow's fill) |
+
+Cook rules: a fire lights only while the input cooks, the output has room and
+a fuel piece is available — one piece per light. The arrow resets when the
+input is removed or the output fills, but a lit fire keeps burning until its
+fuel does. `seconds` must be positive.
 
 ## data/shaders.json
 

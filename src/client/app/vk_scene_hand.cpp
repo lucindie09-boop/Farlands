@@ -133,6 +133,10 @@ void streamed_world_tick(StreamedTick& t, AimResult& aim) {
                          t.held_block, t.body, t.options->player_demo, t.now, *t.edit_input,
                          t.mobs);
         if (t.edit_input->table_used) t.hud->open_table();  // a press uses a table
+        if (t.edit_input->campfire_used) {
+            t.hud->open_campfire(t.edit_input->campfire_x, t.edit_input->campfire_y,
+                                 t.edit_input->campfire_z);
+        }
         if (t.edit_input->wand_menu_toggle) t.hud->toggle_wand_menu();
         // Putting the wand away puts its menu and its ghost away too: the menu is the
         // tool's, and a plan left behind would look like a pending paste.
@@ -155,6 +159,9 @@ void streamed_world_tick(StreamedTick& t, AimResult& aim) {
     }
     // The world's own tick, for this frame, at this camera position.
     t.world->tick(*t.camera, t.dt);
+    // Every campfire burns and cooks on this tick, lit state written back to the
+    // block it stands in.
+    t.hud->tick_campfires(static_cast<float>(t.dt), t.world->block_editor());
     note_air(t.body);
     if (t.scripts != nullptr) step_world_scripts(*t.scripts, t.frame);
     // The drops, after the world has moved: their own resolver and solver, and the map

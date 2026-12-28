@@ -87,6 +87,13 @@ inline constexpr float kDebugFontUnits = 8.0f;
 // One stack's limit, the number the game's screens pass to the same click rules.
 inline constexpr int32_t kMaxStack = 64;
 
+// Whether a sprite names a real piece of the atlas. A file the atlas could not
+// load comes back as a zero-size sprite, which is the one thing a GuiSprite
+// cannot say about itself.
+[[nodiscard]] inline bool sprite_has_area(const GuiSprite& sprite) {
+    return sprite.u1 > sprite.u0 && sprite.v1 > sprite.v0;
+}
+
 // A screen slot's id and count: 0..8 is the bar, the rest the pack. Both open screens --
 // the pack and the crafting table -- number their 36 slots the same way, so the reads and
 // writes live here once (`vk_hud_inventory.cpp` used to keep its own copies).

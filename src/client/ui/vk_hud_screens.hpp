@@ -10,8 +10,10 @@
 // (`vk_hud_inventory*.cpp`, `vk_hud_crafting*.cpp`, `vk_hud_shift.cpp`).
 // -----------------------------------------------------------------------------
 
+#include "core/campfire.hpp"
 #include "core/crafting.hpp"
 #include "src/client/ui/vk_hud_internal.hpp"
+#include "ui/campfire_layout.hpp"
 #include "ui/crafting_table_layout.hpp"
 #include "ui/craft_cells.hpp"
 
@@ -19,6 +21,10 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
+namespace VoxelEngine {
+class BlockEditor;
+}
 
 namespace vk1 {
 
@@ -43,12 +49,28 @@ public:
     void set_inventory_open(bool open) { open_ = open; }
     [[nodiscard]] bool table_open() const { return table_open_; }
     void set_table_open(bool open) { table_open_ = open; }
+    // The campfire's screen: its three stations are the fire's own slots in the
+    // store, so closing the menu does not put the items back -- the fire keeps
+    // them and keeps burning.
+    [[nodiscard]] bool campfire_open() const { return campfire_open_; }
+    void set_campfire_open(bool open) { campfire_open_ = open; }
+    // Opens the fire at a world position, creating its state on first use, and
+    // closes the pack and the table the way `open_table` closes them.
+    void open_campfire(int32_t x, int32_t y, int32_t z);
+    // Every fire's tick, once a frame from the world loop: the book's rules run
+    // whether or not the menu is up, then each fire's lit flag is written back
+    // to its block (campfire <-> campfire_lit) and a fire whose block is gone is
+    // dropped. Needs the world's editor, which the HUD does not own.
+    void tick_campfires(float dt, VoxelEngine::BlockEditor& editor);
+    // The fire's state for the open menu, or nullptr when the store lost it.
+    [[nodiscard]] VoxelEngine::CampfireState* open_fire();
     // The crafting table's 3x3 screen: its cells filled from the first recipe that needs a
     // wider grid, matched back through the game's own matcher (a printed line is the proof).
     bool open_table();
 
     void draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& inventory);
     void draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inventory);
+    void draw_campfire(VkExtent2D extent, const VoxelEngine::Inventory& inventory);
     // The tooltip's text for the hovered row or slot this frame; empty when nothing is
     // hovered. The box and its place beside the pointer are `ui/tooltip_box.hpp`'s.
     [[nodiscard]] std::vector<hud_detail::TooltipLine> tooltip_lines(
@@ -99,6 +121,20 @@ private:
     // double-click gather and the drag across both zones -- the game's `_gui_input`.
     void table_pointer(Window* window, VoxelEngine::Inventory& inventory, int& held_block,
                        float px, float py, double wheel_notches);
+    // The campfire screen's pointer, in `vk_hud_campfire_input.cpp`: the three
+    // stations (the output is take-only), the 36 slots the panel's art carries,
+    // the wheel's zone transfers, the double-click gather and the drag.
+    void campfire_pointer(Window* window, VoxelEngine::Inventory& inventory,
+                          int& held_block, float px, float py, double wheel_notches);
+    // One press on a campfire station: the shared click rules on input and fuel,
+    // the take rules on the output.
+    void campfire_station_click(int32_t station, bool right);
+    // Shift on a campfire station's stack: the whole stack goes to the pack.
+    int32_t campfire_shift_station(VoxelEngine::Inventory& inventory, int32_t station);
+    // A wheel notch over a station: down pushes one unit into the zones, up pulls
+    // one matching unit out; the output only gives.
+    void campfire_wheel_station(VoxelEngine::Inventory& inventory, int32_t station,
+                                bool out);
     // One press on the table screen's output: takes results into the hand, again and
     // again while `craft_all` (the game's `take_craft_output`).
     void table_take_output(bool craft_all);
@@ -134,6 +170,18 @@ private:
     int32_t seeded_shape_width_ = 0;
     // The inventory slot the table's pointer is over (-1 for none), for the hover art.
     int32_t table_hover_slot_ = -1;
+    // The campfire screen's state: whether it is up and which block it belongs
+    // to. The fire's own contents are NOT here -- they live in `campfires_`,
+    // keyed by the position, so they survive the menu closing.
+    bool campfire_open_ = false;
+    int32_t campfire_x_ = 0;
+    int32_t campfire_y_ = 0;
+    int32_t campfire_z_ = 0;
+    // The station the pointer is over (-1 for none), for the hover outline.
+    int32_t campfire_hover_station_ = -1;
+    // The cook book (data/campfire.json) and every fire's state this session.
+    VoxelEngine::CampfireBook campfire_book_;
+    VoxelEngine::CampfireStore campfires_;
     // The recipes the game ships, read from the same data/recipes.json the game reads.
     VoxelEngine::RecipeBook recipes_;
     // The 2x2 grid, row-major, and the stack the cursor carries -- shared by the pack's slots

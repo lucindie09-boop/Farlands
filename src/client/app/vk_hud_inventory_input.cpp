@@ -41,6 +41,13 @@ void HudScreens::inventory_pointer(Window* window, VoxelEngine::Inventory& inven
     // at its own origin, so the press is hit-tested there and the pack's four-cell test never
     // sees a click made over the 3x3. The two down flags are kept current so that the frame
     // after the table closes does not read as a fresh edge.
+    if (campfire_open_) {
+        // The campfire is a screen of its own, like the table: its stations and
+        // the pack's slots are `vk_hud_campfire_input.cpp`'s rules.
+        campfire_pointer(window, inventory, held_block, px, py, wheel_notches);
+        hud_->pointer_.hover_slot = -1;
+        return;
+    }
     if (table_open_) {
         // The table is a screen of its own: its 36 slots, nine cells, output, wheel, drag and
         // double-click are `vk_hud_crafting_input.cpp`'s own rules.

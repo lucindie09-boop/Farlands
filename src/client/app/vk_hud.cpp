@@ -249,6 +249,9 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     if (screens_.table_open()) {
         screens_.draw_table(extent, inventory);
     }
+    if (screens_.campfire_open()) {
+        screens_.draw_campfire(extent, inventory);
+    }
     if (screens_.inventory_open()) {
         screens_.draw_inventory(extent, inventory);
         fx_.set_tooltip_lines(screens_.tooltip_lines(inventory));

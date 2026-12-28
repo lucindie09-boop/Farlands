@@ -8,71 +8,8 @@
 // debug forwarders live in chunk_generator_sampling_setup.cpp.
 
 #include "worldgen/chunk_generator.hpp"
-#include "worldgen/eroded_field.hpp"
-#include "worldgen/eroded_field_cache.hpp"
 
 namespace VoxelEngine {
-
-namespace {
-
-// Field height units -> blocks around sea level. The field's land range is
-// roughly kErodedSeaLevel to ~0.9; this scale puts that at ~200..600 blocks,
-// and the ocean amplification then pulls seabeds toward (but not into)
-// bedrock. Tunable constant until the macro field earns a TerrainParams knob.
-constexpr float kErodedHeightScale = 800.0f;
-// Discharge (field flow units) at which a cell carries a visible stream —
-// the same threshold the terrain preview uses to draw rivers.
-constexpr float kErodedRiverFlow = 90.0f;
-
-// Fractional grid coordinate of world block wx inside field f, for
-// sample_channel's bilinear read. origin_* are world CELL coordinates.
-float field_gx(const ErodedField& f, int32_t wx) {
-    return static_cast<float>(static_cast<double>(wx) / kErodedCellBlocks -
-                              static_cast<double>(f.origin_x));
-}
-float field_gz(const ErodedField& f, int32_t wz) {
-    return static_cast<float>(static_cast<double>(wz) / kErodedCellBlocks -
-                              static_cast<double>(f.origin_z));
-}
-
-} // namespace
-
-// The field covering world block (wx, wz), or nullptr when no cache is wired
-// or the region is not baked yet (non-blocking callers only — see
-// set_field_source).
-std::shared_ptr<const ErodedField> ChunkGenerator::field_for(int32_t wx, int32_t wz) const {
-    if (field_cache_ == nullptr) return nullptr;
-    return field_blocking_ ? field_cache_->field_at(wx, wz)
-                           : field_cache_->field_at_try(wx, wz);
-}
-
-// Lake/river surface for a column from the field's water and flow channels.
-// Lakes carry their own surface height (mapped like terrain); rivers are
-// thin water over the carved bed. -1 means dry land — the caller keeps
-// whatever water_level the procedural column sample produced (ocean seas).
-float ChunkGenerator::field_water_level(int32_t wx, int32_t wz,
-                                        float terrain_height) const {
-    const auto f = field_for(wx, wz);
-    if (!f) return -1.0f;
-    // Ocean columns keep the procedural sea level: a river's discharge can
-    // reach the coast, and overriding water_level there would drain the sea
-    // to the river's height. (Under the squish test toggle every height sits
-    // below sea_level, so field water simply never applies — safe.)
-    if (terrain_height < params.sea_level) return -1.0f;
-    const float gx = field_gx(*f, wx);
-    const float gz = field_gz(*f, wz);
-    const float w = sample_channel(f->water, f->size, gx, gz);
-    if (w > 0.0f) {
-        const float level = params.sea_level + (w - kErodedSeaLevel) * kErodedHeightScale;
-        // The column's biome amplification can sit the terrain above the raw
-        // mapping; the surface must still be water, not buried ground.
-        return std::max(level, terrain_height + 1.0f);
-    }
-    if (sample_channel(f->flow, f->size, gx, gz) >= kErodedRiverFlow) {
-        return terrain_height + 2.0f;
-    }
-    return -1.0f;
-}
 
 // -------------------------------------------------------------------------
 // Noise sampling
@@ -110,13 +47,6 @@ void ChunkGenerator::warp_climate_point(float x, float z, float& out_x, float& o
 // below. The coarse field is read at a domain-warped position so its
 // contours flow and meander instead of drawing smooth lines.
 float ChunkGenerator::sample_temperature_raw(float x, float z) const {
-    // Baked macro field wins when its region is available: the climate the
-    // world was actually eroded under, not a lookalike noise field.
-    if (const auto f = field_for(static_cast<int32_t>(x), static_cast<int32_t>(z))) {
-        return clamp01(sample_channel(f->temperature, f->size,
-                                      field_gx(*f, static_cast<int32_t>(x)),
-                                      field_gz(*f, static_cast<int32_t>(z))));
-    }
     // One coarse feature spans ~1/scale blocks (0.000125 -> ~8000).
     float wx, wz;
     warp_climate_point(x, z, wx, wz);
@@ -125,11 +55,6 @@ float ChunkGenerator::sample_temperature_raw(float x, float z) const {
 }
 
 float ChunkGenerator::sample_humidity_raw(float x, float z) const {
-    if (const auto f = field_for(static_cast<int32_t>(x), static_cast<int32_t>(z))) {
-        return clamp01(sample_channel(f->wetness, f->size,
-                                      field_gx(*f, static_cast<int32_t>(x)),
-                                      field_gz(*f, static_cast<int32_t>(z))));
-    }
     float wx, wz;
     warp_climate_point(x, z, wx, wz);
     return clamp01((humidity_noise.noise_2d(wx * params.climate_humidity_scale,
@@ -168,17 +93,6 @@ float ChunkGenerator::sample_humidity(float x, float z) const {
 
 void ChunkGenerator::sample_climate_raw(float x, float z, float& out_temperature,
                                         float& out_humidity) const {
-    // The chunk-cached climate lattice calls this directly (not the two
-    // single-field samplers), so the field branch has to live here too.
-    if (const auto f = field_for(static_cast<int32_t>(x), static_cast<int32_t>(z))) {
-        const int32_t wx = static_cast<int32_t>(x);
-        const int32_t wz = static_cast<int32_t>(z);
-        out_temperature = clamp01(sample_channel(f->temperature, f->size,
-                                                  field_gx(*f, wx), field_gz(*f, wz)));
-        out_humidity = clamp01(sample_channel(f->wetness, f->size,
-                                              field_gx(*f, wx), field_gz(*f, wz)));
-        return;
-    }
     // One warp for both fields: the two per-field samplers below warp the same
     // point with the same amplitudes, so sharing it halves the warp's noise
     // reads wherever both are needed (the climate lattice does so at every node).
@@ -215,18 +129,6 @@ BiomeType ChunkGenerator::biome_from_climate(float temperature, float humidity, 
 // the 4-block lattice, and the chunk generator caches it on a per-chunk
 // lattice (81 evaluations instead of 4 per column).
 float ChunkGenerator::sample_land_shape_raw(float x, float z) const {
-    // Baked macro field: the eroded height channel IS the macro surface, in
-    // field units mapped to blocks around sea level. The procedural relief
-    // fields stay out — they are not erosion-aware and would fill the carved
-    // channels and lake beds the field just cut; sub-cell detail comes from
-    // the 3D density shaping instead.
-    if (const auto f = field_for(static_cast<int32_t>(x), static_cast<int32_t>(z))) {
-        const int32_t wx = static_cast<int32_t>(x);
-        const int32_t wz = static_cast<int32_t>(z);
-        const float h = sample_channel(f->height, f->size,
-                                       field_gx(*f, wx), field_gz(*f, wz));
-        return params.sea_level + (h - kErodedSeaLevel) * kErodedHeightScale;
-    }
     // Domain warp: displace the sample point with a low-frequency noise
     // field before reading the terrain, so contour lines and ridges flow
     // instead of reading as isotropic noise blobs. Two warp octaves, the

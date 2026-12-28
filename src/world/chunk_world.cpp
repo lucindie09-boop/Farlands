@@ -3,32 +3,7 @@
 #include "world/chunk_world_completion_internal.hpp"
 #include "world/chunk_world_install_budget.hpp"
 
-#include <cstdlib>
-#include <cctype>
-#include <string>
-#include <algorithm>
-
 namespace VoxelEngine {
-
-ChunkWorld::ChunkWorld() {
-    // The eroded macro-terrain field is the default terrain source; its bake
-    // runs on the cache's own thread so construction stays cheap. Disable with
-    // FARLANDS_ERODED_FIELD=0 for the procedural fallback (probes, debugging,
-    // or a machine that cannot spare the ~120 MB per cached region).
-    static const bool enabled = [] {
-        // NOLINTNEXTLINE(concurrency-mt-unsafe) - read once at construction, env is fixed
-        const char* raw = std::getenv("FARLANDS_ERODED_FIELD");
-        if (raw == nullptr || raw[0] == '\0') return true;
-        std::string value(raw);
-        std::transform(value.begin(), value.end(), value.begin(), [](unsigned char ch) {
-            return static_cast<char>(std::tolower(ch));
-        });
-        return value != "0" && value != "false" && value != "no" && value != "off";
-    }();
-    if (enabled) {
-        field_cache_ = std::make_shared<ErodedFieldCache>(ErodedFieldCache::Config{0});
-    }
-}
 
 // Main-thread half of ChunkWorld — see chunk_world_generate.cpp for the
 // worker-side generation closure. The drain's three stages live in

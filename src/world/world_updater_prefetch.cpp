@@ -20,8 +20,6 @@ void WorldUpdater::refresh_prefetch_config() {
     config.terrain    = terrain_params;
     config.biomes     = biome_config;
     config.vegetation = vegetation_config;
-    config.eroded_cache = chunk_world != nullptr
-        ? chunk_world->eroded_field_cache_shared() : nullptr;
     column_prefetch->set_config(config);
 }
 
@@ -47,7 +45,6 @@ bool WorldUpdater::enqueue_column_prefetch(int32_t cx, int32_t cz, uint32_t epoc
             generator.set_params(config.terrain);
             generator.set_biome_config(config.biomes);
             generator.set_vegetation_config(config.vegetation);
-            generator.set_field_source(config.eroded_cache.get(), false);
         }
         const ChunkGenerator::HeightRange range = generator.get_chunk_height_range(cx, cz);
         // Same helper the main thread's fallback path uses, so an answer cannot

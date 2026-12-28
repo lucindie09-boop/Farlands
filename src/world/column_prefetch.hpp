@@ -14,8 +14,6 @@
 
 namespace VoxelEngine {
 
-class ErodedFieldCache;
-
 // One column's content bounds, in blocks: everything below `land_h` is solid
 // rock and everything above `top_h` is air. The generation sweep's band filter
 // needs both (see sweep_band.hpp).
@@ -68,10 +66,6 @@ public:
         TerrainParams terrain;
         BiomeConfig biomes;
         VegetationConfig vegetation;
-        // Shared ownership: a bounds task can outlive the updater that queued
-        // it, and the cache itself can be mid-bake when the task runs — the
-        // worker's non-blocking lookup then reports the wide unbaked bounds.
-        std::shared_ptr<ErodedFieldCache> eroded_cache;
     };
 
     struct Stats {

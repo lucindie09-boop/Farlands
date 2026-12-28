@@ -4,7 +4,6 @@
 // the fast path in chunk_generator.cpp.
 
 #include "worldgen/chunk_generator.hpp"
-#include "worldgen/eroded_field_cache.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -15,18 +14,6 @@ namespace VoxelEngine {
 // Fast chunk content estimation (for surface-aware generation)
 // -------------------------------------------------------------------------
 ChunkGenerator::HeightRange ChunkGenerator::get_chunk_height_range(int32_t chunk_x, int32_t chunk_z) const {
-    // Baked macro field wired in but this chunk's region still rendering: the
-    // lattice below would silently fall back to procedural noise and report
-    // bounds for terrain that will never exist, and the band filter would
-    // then skip chunks the real terrain does occupy. Report the widest honest
-    // range instead — generation blocks on the bake and recomputes anyway.
-    if (field_cache_ != nullptr &&
-        field_cache_->field_at_try(chunk_x * CHUNK_WIDTH + CHUNK_WIDTH / 2,
-                                   chunk_z * CHUNK_DEPTH + CHUNK_DEPTH / 2) == nullptr) {
-        return HeightRange{static_cast<float>(params.bedrock_height) + 1.0f,
-                           static_cast<float>(WORLD_HEIGHT_Y),
-                           static_cast<float>(WORLD_HEIGHT_Y)};
-    }
     // Lattice-based: the land-shape and blended-amplification fields are
     // evaluated once on the chunk's 4-block nodes (81 each) and combined per
     // cell. This is ~2x cheaper than the old 5 per-column queries (which each

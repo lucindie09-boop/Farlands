@@ -52,15 +52,6 @@
     float sample_mid_relief(float x, float z) const;
     float sample_weirdness(float x, float z) const;
 
-    // Baked eroded macro-field lookup: the field covering world block
-    // (wx, wz), or nullptr when no cache is wired or — in non-blocking mode —
-    // the region's bake has not landed. See worldgen/eroded_field_cache.hpp.
-    std::shared_ptr<const ErodedField> field_for(int32_t wx, int32_t wz) const;
-    // Lake/river water surface in blocks for a column, or -1 for none. Only
-    // meaningful while a field is wired; reads the same channels the land
-    // shape does so the water sits in the carved channel.
-    float field_water_level(int32_t wx, int32_t wz, float terrain_height) const;
-
     // -------------------------------------------------------------------------
     // Amplification blending across biome borders
     //

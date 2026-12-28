@@ -124,7 +124,6 @@ set(FARLANDS_CORE_SOURCES
     "src/worldgen/eroded_field_erode.cpp"
     "src/worldgen/eroded_field_climate.cpp"
     "src/worldgen/eroded_field_hydro.cpp"
-    "src/worldgen/eroded_field_cache.cpp"
     "src/core/block_types.cpp"
     "src/core/block_table.cpp"
     "src/core/item_body_shape.cpp"

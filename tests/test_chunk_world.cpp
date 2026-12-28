@@ -27,9 +27,6 @@ TEST_CASE("ChunkWorld installs a generated chunk through the completion drain") 
 
     ThreadPool pool(2);
     ChunkWorld world;
-    // The default field cache bakes a ~2048-block region for minutes; this
-    // test exercises the generation path, not the bake, so run procedural.
-    world.set_eroded_field_cache(nullptr);
     world.set_thread_pool(&pool);
 
     world.increment_epoch();

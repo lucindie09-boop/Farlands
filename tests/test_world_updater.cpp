@@ -30,9 +30,6 @@ TEST_CASE("WorldUpdater streams chunks around the player with no engine") {
     // (generation, light, mesh-build and prefetch tasks); if the pool
     // outlived them those tasks would dereference freed objects.
     ChunkWorld world;
-    // Procedural terrain only: the default field cache would block generation
-    // on a multi-minute region bake this test is not exercising.
-    world.set_eroded_field_cache(nullptr);
     PerformanceTimer timer;
     MeshManager meshes;
     WorldUpdater updater;

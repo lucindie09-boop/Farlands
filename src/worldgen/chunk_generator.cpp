@@ -5,7 +5,6 @@
 
 #include "worldgen/chunk_generator.hpp"
 #include "worldgen/chunk_generator_cleanup.hpp"
-#include "worldgen/eroded_field_cache.hpp"
 #include "core/chunk_data.hpp"
 #include "worldgen/vegetation_generator.hpp"
 #include "worldgen/generation_slice_profile.hpp"
@@ -35,15 +34,6 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
     int32_t world_y_start = chunk_y * CHUNK_HEIGHT;
     int32_t world_z_start = chunk_z * CHUNK_DEPTH;
     int32_t world_y_end = world_y_start + CHUNK_HEIGHT;
-
-    // Baked macro field: make sure this chunk's region finished baking before
-    // any sampler below reads it, so the lattices and every column agree on
-    // the same field the height bounds were computed from. Estimation callers
-    // never reach here — they use the non-blocking lookup instead.
-    if (field_cache_ != nullptr) {
-        static_cast<void>(field_cache_->field_at(world_x_start + CHUNK_WIDTH / 2,
-                                                  world_z_start + CHUNK_DEPTH / 2));
-    }
 
     // Single struct-of-arrays for all per-column data (replaces 7 separate stack arrays).
     ChunkColumn columns[CHUNK_WIDTH][CHUNK_DEPTH];
@@ -86,10 +76,6 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
                 lattice.humidity(wx, wz),
                 lattice.land_shape(wx, wz),
                 blended);
-            // Field lakes and rivers override the procedural water_level
-            // (which only knows the ocean sea). -1 keeps the column's own.
-            const float field_water = field_water_level(wx, wz, col.height);
-            if (field_water >= 0.0f) col.water_level = field_water;
             columns[x][z].sample       = col;
             columns[x][z].height       = static_cast<int32_t>(std::round(col.height));
             columns[x][z].biome        = col.biome;

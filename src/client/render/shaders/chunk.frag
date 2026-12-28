@@ -59,7 +59,7 @@ vec3 decode_normal(float encoded) {
 // byte indexes the 64 px model array rather than the 16 px block one.
 vec3 decode_material_normal(float encoded, out bool model_face) {
     float raw = encoded * 255.0;
-    model_face = raw >= 128.0;
+    model_face = raw >= 127.5;
     return decode_normal(model_face ? (raw - 128.0) / 255.0 : encoded);
 }
 

@@ -1,0 +1,148 @@
+// Top-down terrain preview through the real chunk-generation pipeline.
+//
+// Samples ChunkGenerator::sample_column over a square of world columns --
+// the same climate, land-shape, biome and squish path generate_chunk uses --
+// and writes a 16-bit height PGM plus a biome-shaded PPM. This is the
+// "what would the world look like" image for the procedural generator; the
+// eroded macro field has its own preview (tools/terrain_preview.cpp).
+//
+// Build: cmake --build --preset debug --target chunk_heightmap
+// Run:   bin/chunk_heightmap [seed] [size] [outdir]
+//        (run from the repo root so data/*.json resolve; default 1337 2048
+//        chunk_preview, world coords centred on the origin)
+
+#include "core/terrain_params.hpp"
+#include "world/worldgen_files.hpp"
+#include "worldgen/biome_config.hpp"
+#include "worldgen/chunk_generator.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace VoxelEngine;
+
+namespace {
+
+struct Column {
+    float height;
+    float water_level;
+    uint8_t biome;
+};
+
+// Rows are split into bands, one band per worker; each worker owns its
+// ChunkGenerator so the const samplers never share state.
+void sample_band(const WorldGenConfig& cfg, int32_t x0, int32_t z0, int32_t size,
+                 int32_t z_begin, int32_t z_end, std::vector<Column>& out) {
+    ChunkGenerator gen(cfg.terrain);
+    gen.set_biome_config(cfg.biomes);
+    gen.set_vegetation_config(cfg.vegetation);
+    for (int32_t z = z_begin; z < z_end; ++z) {
+        Column* row = out.data() + static_cast<size_t>(z - z0) * size;
+        for (int32_t i = 0; i < size; ++i) {
+            const int32_t x = x0 + i;
+            const ChunkGenerator::ColumnSample s = gen.sample_column_debug(x, z);
+            row[i] = Column{s.height, s.water_level, static_cast<uint8_t>(s.biome)};
+        }
+    }
+}
+
+void write_pgm16(const std::filesystem::path& path, int32_t w, int32_t h,
+                 const std::vector<Column>& cols, float hmin, float hmax) {
+    std::ofstream f(path, std::ios::binary);
+    f << "P5\n" << w << " " << h << "\n65535\n";
+    const float span = std::max(1e-6f, hmax - hmin);
+    for (const Column& c : cols) {
+        const uint32_t v = static_cast<uint32_t>(
+            std::clamp((c.height - hmin) / span, 0.0f, 1.0f) * 65535.0f + 0.5f);
+        const char bytes[2] = {static_cast<char>(v >> 8), static_cast<char>(v & 0xFF)};
+        f.write(bytes, 2);
+    }
+}
+
+// Water where the column's surface sits below its water level; biome colour
+// shaded by height so relief reads at a glance.
+void write_ppm(const std::filesystem::path& path, int32_t w, int32_t h,
+               const std::vector<Column>& cols, float hmin, float hmax) {
+    std::ofstream f(path, std::ios::binary);
+    f << "P6\n" << w << " " << h << "\n255\n";
+    const float span = std::max(1e-6f, hmax - hmin);
+    for (const Column& c : cols) {
+        const float t = std::clamp((c.height - hmin) / span, 0.0f, 1.0f);
+        uint8_t r, g, b;
+        if (c.water_level > c.height) {
+            // Depth below the surface: deep blue to shallow teal.
+            const float d = std::clamp((c.water_level - c.height) / 48.0f, 0.0f, 1.0f);
+            r = static_cast<uint8_t>(20 + 40 * (1.0f - d));
+            g = static_cast<uint8_t>(60 + 120 * (1.0f - d));
+            b = static_cast<uint8_t>(140 + 100 * (1.0f - d));
+        } else if (c.biome == static_cast<uint8_t>(BiomeType::Ocean)) {
+            r = 40; g = 90; b = 160;
+        } else if (c.biome == static_cast<uint8_t>(BiomeType::Hills)) {
+            r = static_cast<uint8_t>(40 + 60 * t);
+            g = static_cast<uint8_t>(110 + 80 * t);
+            b = static_cast<uint8_t>(50 + 40 * t);
+        } else {
+            r = static_cast<uint8_t>(120 + 80 * t);
+            g = static_cast<uint8_t>(140 + 60 * t);
+            b = static_cast<uint8_t>(70 + 40 * t);
+        }
+        const char px[3] = {static_cast<char>(r), static_cast<char>(g), static_cast<char>(b)};
+        f.write(px, 3);
+    }
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    const int32_t seed = (argc > 1) ? std::atoi(argv[1]) : 1337;
+    const int32_t size = (argc > 2) ? std::atoi(argv[2]) : 2048;
+    const std::string outdir = (argc > 3) ? argv[3] : "chunk_preview";
+
+    WorldGenConfig cfg;
+    const bool worldgen_ok = load_worldgen(cfg);
+    if (!worldgen_ok) {
+        std::fprintf(stderr, "chunk_heightmap: worldgen data incomplete, using defaults\n");
+    }
+    cfg.terrain.seed = seed;
+
+    const int32_t x0 = -size / 2;
+    const int32_t z0 = -size / 2;
+    std::vector<Column> cols(static_cast<size_t>(size) * size);
+
+    const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
+    const int32_t bands = static_cast<int32_t>(std::min<unsigned>(hw, 16));
+    std::vector<std::thread> workers;
+    workers.reserve(bands);
+    for (int32_t b = 0; b < bands; ++b) {
+        const int32_t z_begin = z0 + size * b / bands;
+        const int32_t z_end = z0 + size * (b + 1) / bands;
+        workers.emplace_back(sample_band, std::cref(cfg), x0, z0, size, z_begin, z_end,
+                             std::ref(cols));
+    }
+    for (std::thread& t : workers) {
+        t.join();
+    }
+
+    float hmin = cols.front().height, hmax = hmin;
+    for (const Column& c : cols) {
+        hmin = std::min(hmin, c.height);
+        hmax = std::max(hmax, c.height);
+    }
+
+    std::filesystem::create_directories(outdir);
+    write_pgm16(std::filesystem::path(outdir) / "height.pgm", size, size, cols, hmin, hmax);
+    write_ppm(std::filesystem::path(outdir) / "preview.ppm", size, size, cols, hmin, hmax);
+
+    std::printf("chunk_heightmap: seed %d, %dx%d columns centred on origin, "
+                "height %.1f..%.1f -> %s/height.pgm, %s/preview.ppm\n",
+                seed, size, size, static_cast<double>(hmin), static_cast<double>(hmax),
+                outdir.c_str(), outdir.c_str());
+    return 0;
+}

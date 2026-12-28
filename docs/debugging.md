@@ -311,6 +311,28 @@ It is diagnostic only: nothing in it changes the game, a session with no goblin 
 and a stub-world probe records nothing either, because the trace is installed only where the
 chunk manager can plan.
 
+## 6. Flag thresholds in shaders sit *inside* the encoded range
+
+A vertex attribute is bytes until the shader sees it: the material byte, the
+normal's packed direction, the UV's unorm decode. When a flag is packed into the
+same byte as a small value — the model-face bit is direction + 128 — the shader
+tests it as a float (`raw >= 128.0`), and the round-trip is not exact. A value
+that encodes to exactly the threshold can decode a hair under it, and only on
+some pixels: the failure looks like z-fighting or speckled wrong textures, not
+like a missing feature. The campfire's top faces were direction 0, hence byte
+128, hence the only faces that flickered — green where the block array's layer
+happened to be grass, dark grey where it was the lit campfire's.
+
+Two habits keep this class from coming back:
+
+- **Test thresholds strictly inside the encoded range**, never at its edge —
+  `>= 127.5`, not `>= 128.0`. The safe test is "could any unflagged value reach
+  this?" (here the codes only reach 5).
+- **When a bug is pixel-speckled rather than geometric, suspect the decode, not
+  the geometry.** Dump the mesh first (the model-dump probe prints every quad);
+  if the geometry is clean, the wrong pixels are sampling the wrong resource —
+  check which array a vertex's flag byte routes it to before suspecting overlap.
+
 ## Symptom → first instrument
 
 | Symptom | Look at |
@@ -325,6 +347,7 @@ chunk manager can plan.
 | A pasted build is partly placed | The writer handed cells back because their chunk was not resident. The controller retries them; request/pin is the mechanism |
 | Placing an item does nothing | The item has no `place` object. That is the only bridge into block space |
 | The world is darker/different after a terrain change | `weirdness_scale` / `shape_strength_*` in `data/terrain_config.json`, then the biome amplification knobs, which blend across borders |
+| Speckled wrong texture / flicker on one face direction only | A packed-flag threshold at the byte's edge (§6) — the decode is losing pixels, not the geometry |
 | A doc claim no longer holds | `cmake --build --preset debug --target docscheck` recounts the tree instead of you |
 
 ## Before you believe a change is good

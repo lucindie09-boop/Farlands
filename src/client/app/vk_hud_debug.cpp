@@ -23,7 +23,7 @@ namespace {
 
 using namespace hud_detail;
 
-// The game's own two colours for the screen: a warm heading over cooler rows. V1 keeps its
+// The two colours for the screen: a warm heading over cooler rows. V1 keeps its
 // warm heading where Godot uses its own grey; the rows stay white and shadowed.
 constexpr UiColour kHeadingColour{255, 220, 90, 255};
 
@@ -65,8 +65,8 @@ float draw_section(const DebugText& text, float x, float y, float pitch, bool ri
     return y;
 }
 
-// `512 / 8192 MB (6%)`, or the used figure alone when the total is unknown (the game's
-// `format_memory` / `vram_reading` rule).
+// `512 / 8192 MB (6%)`, or the used figure alone when the total is unknown, matching
+// `format_memory` / `vram_reading`.
 void format_pair(double used_mb, double total_mb, int32_t used_whole, char* out, std::size_t size) {
     if (total_mb > 0.0) {
         const int32_t total_whole = static_cast<int32_t>(std::llround(total_mb));
@@ -79,7 +79,7 @@ void format_pair(double used_mb, double total_mb, int32_t used_whole, char* out,
 }
 
 // The P page: the report replaces the whole readout (`debug_screen_report.cpp`). Its columns are
-// the game's two fixed halves: the report left-aligned from the left margin, and the crowd's
+// two fixed halves: the report left-aligned from the left margin, and the crowd's
 // rows mirrored at the right wall.
 void draw_report_page(const DebugText& text, const farlands::ui::debug_screen::ReportPlacement& place,
                       const farlands::ui::debug_report::Readings& report,
@@ -170,7 +170,7 @@ void HudEffects::handle_debug_key(Window* window) {
     // The window's F3, or the one `--press F3` holds: the panel is opened by a key the window
     // reads directly, so the virtual key has to reach the same test or the flag is a no-op.
     const bool down = window->key_down(Key::kF3) || hud_->input_.virtual_key_down(Key::kF3);
-    // Gameplay only: the game's debug screen toggles with the mouse captured and leaves the key
+    // Gameplay only: the debug screen toggles with the mouse captured and leaves the key
     // to whatever is open otherwise (`debug_screen.cpp:74-97`). The edge is tracked either way so
     // a key held while a page is up cannot read as a new press when it closes.
     if (down && !debug_key_down_ && window->cursor_captured()) {
@@ -227,8 +227,8 @@ void HudEffects::draw_fps_counter(VkExtent2D extent) {
         return;
     }
     const float text_scale = hud_->scale_ * hud_detail::font_scale(hud_detail::kFpsFontUnits);
-    // The game's own words (`FpsCounter::_process`: "FPS: " then the count) in the game's own
-    // place: `Main.tscn` puts the label's box on the frame's top-left corner, left aligned, so
+    // The wording (`FpsCounter::_process`: "FPS: " then the count) and placement:
+    // `Main.tscn` puts the label's box on the frame's top-left corner, left aligned, so
     // the readout's first line starts on the corner at every scale.
     const std::string text = "FPS: " + std::to_string(fps_.value);
     const float x = 0.0f;
@@ -243,8 +243,8 @@ void HudEffects::draw_debug_panel(VkExtent2D extent) {
         return;
     }
     namespace ds = farlands::ui::debug_screen;
-    // The game's own size for the report (`debug_screen_internal.hpp` kFontUnits); 0.5 was
-    // 7.16 units, a tenth smaller than the game's 8.
+    // The report's font size (`debug_screen_internal.hpp` kFontUnits); 0.5 was
+    // 7.16 units, a tenth smaller than 8.
     const float text_scale = hud_->scale_ * hud_detail::font_scale(hud_detail::kDebugFontUnits);
     const float line_height = static_cast<float>(hud_->ui_.font().line_height) * text_scale;
     const float width = static_cast<float>(extent.width);

@@ -2,7 +2,7 @@
 //
 // Split from vk_liquid_screen.cpp at the line cap, along the responsibility: that file
 // owns the state and the files, this one turns a framebuffer point into the control
-// under it -- settings rows first (the game's ScrollContainer clips them to its
+// under it -- settings rows first (the scroll container clips them to its
 // viewport), then the footer, then whatever popup is open on top.
 
 #include "src/client/makers/vk_liquid_screen.hpp"
@@ -284,7 +284,7 @@ void LiquidLabScreen::press_footer(const FootWidget& widget) {
                              : "live: off";
             return;
         case kBind: {
-            // The game's bind saves the strip under the TARGET's own name, which is the
+            // Bind saves the strip under the TARGET's own name, which is the
             // file the world animator reads. V1 writes its own pair the same way.
             const std::string target = lab::kTargets[target_index_];
             const std::string pixels_path = lab::strip_path(target, "rgba");
@@ -330,9 +330,8 @@ void LiquidLabScreen::pointer(Window& window, float px, float py) {
 
     if (picker_open()) {
         // The colour picker's popup owns the pointer while it is up: the picker
-        // itself applies live (the game's color_changed marks dirty on every move),
-        // then OK keeps it, Cancel restores the stop it opened with, and an outside
-        // click closes keeping the live colour, as the game's popup does.
+        // itself applies live (each move marks dirty), then OK keeps it, Cancel restores
+        // the stop it opened with, and an outside click closes keeping the live colour.
         if (picker_.pointer(px, py, down, edge)) {
             settings_.ramp[picker_stop_][0] = picker_.colour().r;
             settings_.ramp[picker_stop_][1] = picker_.colour().g;

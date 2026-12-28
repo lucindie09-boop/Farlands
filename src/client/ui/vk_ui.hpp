@@ -13,7 +13,7 @@
 //     world already sampled, so an icon is the block's own art at layer L);
 //   * a glyph of the font atlas (see vk_ui_font.hpp).
 //
-// Pixels, y down from the top left, because that is how the game's UI numbers read
+// Pixels, y down from the top left, because that is how the UI numbers read
 // (`src/ui/inventory_layout.hpp` measures the atlas in texture units with y down).
 //
 // The pipeline is one set at 1 for the two UI images (the interface atlas and the
@@ -104,11 +104,11 @@ public:
                  UiColour colour);
     // The same piece of the gui atlas, but only its coverage: the colour is drawn where the texel
     // is opaque. A hover's white wash is the button art's own shape, not the rectangle round it
-    // (the game's hover is a modulate on the texture, so its corners are the art's).
+    // (hover modulates the texture, so its corners are the art's).
     void add_gui_mask(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
                       UiColour colour);
     // The gui image times a factor that can pass 1 (`UiMode::kGuiTint`): the title rows'
-    // per-row hover, which is the game's button modulate -- target over the art's own fill,
+    // per-row hover, a button modulate -- target over the art's own fill,
     // and several of those run past a plain colour's 1.0. `colour`'s rgb bytes are the
     // factor on a /56 scale (up to ~4.5), its alpha the opacity.
     void add_gui_tint(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
@@ -127,7 +127,7 @@ public:
     void add_lit_face(const float (&corners)[4][2], uint8_t layer, float gain, float sheen,
                       uint8_t alpha);
     // One heart of the health row, `state` in `farlands::ui::vitals::Heart`'s order (0 empty,
-    // 1 half, 2 full), and one bubble of the breath row. Both are the game's own 9x9 art, which
+    // 1 half, 2 full), and one bubble of the breath row. Both are 9x9 art, which
     // the atlas put beside the hotbar strip.
     void add_heart(float x, float y, float size, int32_t state);
     // The hotbar strip itself: its own place in the atlas, which is no longer the whole image now
@@ -154,7 +154,7 @@ public:
     // corner a corner, in `add_solid_quad`'s order.
     void add_icon_quad(const float (&corners)[4][2], uint8_t layer, UiColour colour);
 
-    // The pane's two edges, both halves of the game's treatment (`settings_menu_frame.cpp`,
+    // The pane's two edges, both halves of the same treatment (`settings_menu_frame.cpp`,
     // `pane_fade_texture`): a quad is cut at `top` and `bottom`, so nothing stands outside the
     // pane, and its alpha is scaled by the band's smoothstep from 0 on the edge to 1 `depth`
     // pixels inside it, so a row scrolling out thins away instead of stopping at a line. Set it
@@ -176,12 +176,12 @@ public:
     // back to rectangles instead of sampling the wrong texels.
     [[nodiscard]] const GuiSlice& art_panel() const { return art_panel_; }
     [[nodiscard]] const GuiSlice& art_button() const { return art_button_; }
-    // The game's widget art: the row button and the slider's track (nine-sliced), the slider's
+    // The widget art: the row button and the slider's track (nine-sliced), the slider's
     // handle, and the three icon buttons (`undo_button.png`, `export_button.png`,
     // `import_button.png`), each a whole 20 x 20 sprite stretched to its square.
     [[nodiscard]] const GuiSlice& art_row_button() const { return art_row_button_; }
     [[nodiscard]] const GuiSlice& art_slider_track() const { return art_slider_track_; }
-    // The title rows' own art: the game's 200 x 40 `test_menu_button.png`, which is not the
+    // The title rows' own art: the 200 x 40 `test_menu_button.png`, which is not the
     // settings screens' 200 x 20 `button.png`.
     [[nodiscard]] const GuiSprite& art_title_button() const { return art_title_button_; }
     [[nodiscard]] const GuiSprite& art_slider_handle() const { return art_slider_handle_; }
@@ -190,7 +190,7 @@ public:
     [[nodiscard]] const GuiSprite& art_import() const { return art_import_; }
     // `settings_button.png`: the square a shader's row carries to open that shader's own page.
     [[nodiscard]] const GuiSprite& art_settings() const { return art_settings_; }
-    // The crafting table's panel, and the game's recoloured slot crops.
+    // The crafting table's panel, and the recoloured slot crops.
     [[nodiscard]] const GuiSprite& art_table() const { return art_table_; }
     [[nodiscard]] const GuiSlice& art_tooltip() const { return art_tooltip_; }
     [[nodiscard]] const GuiSprite& art_slot_selected() const { return art_slot_selected_; }

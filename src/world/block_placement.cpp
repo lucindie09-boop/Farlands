@@ -104,7 +104,7 @@ Result resolve(const BlockRegistry& registry, int32_t offered_block, const Aim& 
     if (offered_block == 0) return result;
 
     int32_t final_block = offered_block;
-    // The game's order, and its guard: each family answers with the id that actually lands.
+    // The order, and its guard: each family answers with the id that actually lands.
     if (const auto* slab = registry.get_slab_family(static_cast<BlockID>(offered_block));
         slab != nullptr && offered_block != static_cast<int32_t>(slab->full)) {
         final_block = merge_slab(*slab, offered_block, aim, result.cell);

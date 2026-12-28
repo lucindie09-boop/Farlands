@@ -30,8 +30,8 @@ bool apply_block_noise(const farlands::ui::Value& value, const MenuKnobs&) {
     return true;
 }
 
-// The Skin Maker's own noise slider, which the game's page saves under `gui/skin_noise`. V1's
-// canvas grain with it, so the row is not a value nothing reads.
+// The Skin Maker's own noise slider, stored under `gui/skin_noise`. V1's
+// canvas grains from it, so the row is not a value nothing reads.
 bool apply_skin_noise(const farlands::ui::Value& value, const MenuKnobs&) {
     skin_maker().set_noise(static_cast<float>(value.number));
     std::printf("[v1] settings: skin maker noise %.0f\n", value.number);

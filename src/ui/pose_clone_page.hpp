@@ -4,11 +4,11 @@
 // -----------------------------------------------------------------------------
 // The pose clone tool's own rows, as data.
 //
-// The game's half is `pose_clone_debug.cpp`: K puts a frozen clone of the player model on the
-// aimed block (and takes it away again), P asks the planner for a route from the clone to the
-// player and clears it when one is already up, and L switches the overlay between the raw grid
-// and the string-pulled waypoints. The clone is frozen on purpose -- `skip_head_look` stops the
-// body's clip player -- so the pose it was spawned with is the pose the markers are read against.
+// K puts a frozen clone of the player model on the aimed block (and takes it away again), P
+// asks the planner for a route from the clone to the player and clears it when one is already
+// up, and L switches the overlay between the raw grid and the string-pulled waypoints. The
+// clone is frozen on purpose -- `skip_head_look` stops the body's clip player -- so the pose it
+// was spawned with is the pose the markers are read against.
 //
 // V1's clone is the box rig, not `player.glb`, so the page says so: the markers sit on the rig's
 // own joints (`render/pose_marker.hpp`), and the route comes from the same planner the crowd
@@ -35,7 +35,7 @@ inline constexpr Entry kEntries[] = {
 };
 inline constexpr int32_t kEntryCount = static_cast<int32_t>(sizeof(kEntries) / sizeof(kEntries[0]));
 
-// The two keys the game binds, under the game's own action names.
+// The two keys the tool binds, under the action names below.
 inline constexpr const char* kSpawnAction = "pose_clone";
 inline constexpr const char* kPathAction = "pose_clone_path";
 inline constexpr const char* kPathToggleAction = "pose_clone_path_toggle";

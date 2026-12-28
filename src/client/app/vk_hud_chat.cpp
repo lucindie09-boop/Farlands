@@ -113,7 +113,7 @@ void HudChatPanel::draw_chat(VkExtent2D extent) {
     if (lines.empty() && !open) {
         return;
     }
-    // The game's chat ignores the GUI scale (`Chat::chat_scale`): its numbers are pixels. The
+    // Chat ignores the GUI scale (`Chat::chat_scale`): its numbers are pixels. The
     // box is the lower-left third of the screen (`Main.tscn`), and the log stays up.
     const float node_w = std::floor(static_cast<float>(extent.width) / 3.0f);
     const float node_top = std::floor(static_cast<float>(extent.height) * (2.0f / 3.0f));
@@ -148,7 +148,7 @@ void HudChatPanel::draw_chat(VkExtent2D extent) {
         const float width =
             static_cast<float>(text_width(hud_->ui_.font(), hud_->chat_.input().c_str())) * input_scale;
         // The ghost sits right after the caret at the input's own size, measured by the same
-        // font, in the game's 30%-white that pulses (`chat.cpp`: `_process`'s `pulse_alpha`).
+        // font, in the 30%-white pulse (`chat.cpp`: `_process`'s `pulse_alpha`).
         // It is only a ghost until Tab: the caret stays where the typed word ends.
         if (!hud_->chat_.ghost().empty()) {
             const float alpha = static_cast<float>(
@@ -163,8 +163,8 @@ void HudChatPanel::draw_chat(VkExtent2D extent) {
     }
 
     // Newest at the bottom, each message wrapped at its words, up to the box's top. A line
-    // carrying a link records its block's rect as it is drawn, the game's click_spots_ and
-    // copy_spots_ in one list (`chat_draw.cpp::_draw`).
+    // carrying a link records its block's rect as it is drawn, the click_spots_ and
+    // copy_spots_ combined in one list (`chat_draw.cpp::_draw`).
     float baseline = bottom_y;
     for (std::size_t i = lines.size(); i > 0 && baseline >= node_top; --i) {
         const ChatMessage& message = lines[i - 1];

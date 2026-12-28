@@ -2,7 +2,7 @@
 #define FARLANDS_VK_APPLY_HPP
 
 // -----------------------------------------------------------------------------
-// The apply-hook table: for every row of the game's settings table, the object that honours
+// The apply-hook table: for every row of the settings table, the object that honours
 // it or the plain statement that V1 cannot.
 //
 // A row a person can move whose value nothing reads is worse than a missing one, so the
@@ -21,7 +21,7 @@
 //                           lighting and the four LOD tiers
 //
 // V1's own rows -- frustum_culling, hiz_occlusion, noisy_blocks,
-// look_sensitivity, quit and the bindings -- are not the game's table and
+// look_sensitivity, quit and the bindings -- are not in the settings table and
 // stay in vk_menu_apply.cpp.
 // -----------------------------------------------------------------------------
 
@@ -53,13 +53,13 @@ const ApplyHook* lighting_hooks(size_t& count);
 const ApplyHook* render_hooks(size_t& count);
 const ApplyHook* gui_hooks(size_t& count);
 const ApplyHook* advanced_hooks(size_t& count);
-// The makers' three `[gui]` rows: two of them are V1's screens, the third is the game's.
+// The makers' three `[gui]` rows: two of them are V1's screens, the third is a table row.
 const ApplyHook* maker_hooks(size_t& count);
 
 // The row's hook from any page, or nullptr when V1 has none for it.
 [[nodiscard]] const ApplyHook* find_hook(std::string_view key);
 
-// Whether a key is a row of the game's table at all. False for V1's own rows
+// Whether a key is a row of the settings table at all. False for V1's own rows
 // (`frustum_culling`, the bindings), which this table does not speak for.
 [[nodiscard]] bool is_table_row(std::string_view key);
 

@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
 
     // The block table first, before any window or driver exists: the texture array is
     // built from it and the recipes name its blocks, so both have to read the same
-    // table -- the game's data/block_definitions.json.
+    // table, data/block_definitions.json.
     VoxelEngine::load_block_table();
     // The item table too: a `use` action is the item registry's, and the fill path and the
     // hand both ask it. A missing file is said once and the run goes on without items.
@@ -72,9 +72,9 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "[v1] items: %s\n", items_error.c_str());
         }
     }
-    // 1152x648 is the game's own default resolution, which is what the Godot baseline
-    // was taken at: two runs at different pixel counts are not the same renderer under
-    // the same load, and the comparison would credit V1 for rendering fewer pixels.
+    // 1152x648 is the default resolution, which is what the baseline was taken at:
+    // two runs at different pixel counts are not the same renderer under the same load,
+    // and the comparison would credit V1 for rendering fewer pixels.
     vk1::Window window;
     if (!window.create(options.window_w, options.window_h,
                        "Farlands V1 -- Vulkan, no Godot", options.borderless)) {

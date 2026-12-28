@@ -4,12 +4,12 @@
 // -----------------------------------------------------------------------------
 // A mob's body turn and its head look.
 //
-// The game's mob model is the player's model with two overrides: the body
+// A mob's model is the player's model with two overrides: the body
 // follows what it walks at and the head tracks toward what it is looking at, on top of
-// it. Both are a turn with a LIMIT, and both limits are the game's own numbers:
+// it. Both are a turn with a LIMIT, and both limits are fixed numbers:
 // the neck turns 1.309 rad (75 degrees) off the body and 0.698 rad
 // (40 degrees) up or down, and takes at most 0.1745 rad (10 degrees, HEAD_TURN_PER_TICK) a 20 Hz
-// tick. The body's own turn reuses that step: the game's torso lag is the neck catching up with
+// tick. The body's own turn reuses that step: the torso lag is the neck catching up with
 // the body's facing, and one step is what this port spends on both.
 //
 // V1 draws the parts itself, so the turn is arithmetic on the part's local point:
@@ -29,13 +29,13 @@
 namespace VoxelEngine {
 namespace mob_head {
 
-// The game's own three numbers (its head yaw, pitch and per-tick turn limits). They are
+// The three turn limits (head yaw, pitch and per-tick step). They are
 // copied rather than reached for so a mob here depends on no engine header.
 inline constexpr double kYawLimit = 1.309;
 inline constexpr double kPitchLimit = 0.698;
 inline constexpr double kTurnPerTick = 0.1745;
 
-// The game's body-turn ease (0.3 a tick): the drawn yaw moves
+// The body-turn ease (0.3 a tick): the drawn yaw moves
 // this share of the way to its target per TICK, blended by the frame's own share of a tick, so a
 // 144 Hz display turns smoothly instead of stepping at the 20 Hz decisions.
 inline constexpr double kTurnEase = 0.3;
@@ -43,7 +43,7 @@ inline constexpr double kTurnEase = 0.3;
 // parked body stops paying for the ease.
 inline constexpr double kTurnSettled = 0.001;
 
-// The game's idle-look numbers, copied the same way: the glance's chance and hold,
+// The idle-look numbers, copied the same way: the glance's chance and hold,
 // the watch's chance, range and hold, the walk look's distance and droop, the sway, and the
 // most the body turns after what the head is on.
 inline constexpr double kLookChance = 1.0 / 120.0;
@@ -63,7 +63,7 @@ inline constexpr double kWalkSwayTicks = 44.0;
 inline constexpr double kWalkLookDistance = 2.0;
 inline constexpr double kWalkLookHeight = 1.0;
 
-// The game's two head eases:
+// The two head eases:
 // the drawn turn chases the tick-stepped one fast while a look is held and slowly when the
 // head is coming back to rest.
 inline constexpr double kHeadDrawEase = 0.02;
@@ -73,8 +73,8 @@ inline constexpr double kHeadRestEase = 0.12;
 inline constexpr double kHeadStepSeconds = 0.05;
 
 // The head's turn, relative to the body: yaw positive turns the head to its own left, pitch
-// positive lifts it. `yaw`/`pitch` are what is DRAWN; `step_yaw`/`step_pitch` are the game's
-// `step_q_` -- what the step clock turns, and what the frame ease chases. `limit_yaw`/
+// positive lifts it. `yaw`/`pitch` are what is DRAWN; `step_yaw`/`step_pitch` are the
+// `step_q_` values -- what the step clock turns, and what the frame ease chases. `limit_yaw`/
 // `limit_pitch` are the tick's clamped target the step turns toward.
 struct Look {
     double yaw = 0.0;

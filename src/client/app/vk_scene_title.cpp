@@ -41,7 +41,7 @@ float advance_title_cover(Launcher& launcher, bool title_before, bool title_up,
 
 void report_boot_phase(Launcher& launcher, const VoxelEngine::StreamTotals& totals,
                        farlands::ui::BootPhase& phase) {
-    // The game's five boot names, from the streamer's own counters rather than a second
+    // The five boot phase names, from the streamer's own counters rather than a second
     // phase machine that could disagree with it.
     farlands::ui::BootPhase next = farlands::ui::BootPhase::kGenerate;
     if (totals.resident_chunks > 0) next = farlands::ui::BootPhase::kLight;
@@ -70,8 +70,8 @@ void request_third_person(Camera& camera, bool on) {
 void spawn_drop(ItemDrops& drops, int32_t block_id, int32_t count, const Camera& camera) {
     float forward[3] = {0.0f, 0.0f, -1.0f};
     camera_forward(camera, forward);
-    // The game's throw (`DroppedItems::spawn`): along the whole aim, pitch included, so a throw can
-    // go up or down, at the game's speed with its roll and its upward kick.
+    // A throw (`DroppedItems::spawn`): along the whole aim, pitch included, so a throw can
+    // go up or down, at the throw's speed with its roll and its upward kick.
     drops.spawn_thrown(block_id, count, farlands::Vec3{camera.x, camera.y, camera.z},
                        farlands::Vec3{forward[0], forward[1], forward[2]});
 }

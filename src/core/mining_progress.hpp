@@ -7,7 +7,7 @@
 // Before this file the rule was two places. `core/mining.hpp` had the tool-vs-block
 // multiplier (engine-free, tested), and the per-tick accumulation used to live
 // only in the old adapter, so V1 could only break a block instantly. This is the
-// integration half extracted, with the game's own numbers:
+// integration half extracted, with these numbers:
 //
 //     progress += delta * tool_speed / hardness          (per second, so 1.0 is done)
 //     stage     = floor(min(progress * 10, 9.999))       (ten crack stages, 0..9)
@@ -17,7 +17,7 @@
 //     zero -- aiming the same block again restarts it;
 //   * a block with hardness <= 0 (bedrock, water) never progresses and never cracks;
 //   * a target the inventory has no room for does not progress, but keeps the crack
-//     it already had (the game's gate: no progress, no reset).
+//     it already had (the gate: no progress, no reset).
 //
 // No registry is touched: the caller passes the hardness it read from the block and
 // the multiplier it got from `mining_speed_multiplier`, which is what makes the table
@@ -30,12 +30,12 @@
 
 namespace VoxelEngine {
 
-// The crack overlay's stage count. The game's own texture set is ten pictures
+// The crack overlay's stage count. The texture set is ten pictures
 // (`assets/textures/blocks/destroy_stage_1..10`), so stage 9 is the last one drawn and
 // a progress of 1.0 is the break.
 inline constexpr int32_t kBreakStages = 10;
 
-// Progress -> stage, the game's mapping: ten equal slices, the last one nearly broken.
+// Progress -> stage: ten equal slices, the last one nearly broken.
 [[nodiscard]] inline int32_t break_stage(float progress) noexcept {
     if (!(progress > 0.0f)) return 0;  // also catches NaN
     const float scaled = std::min(progress * static_cast<float>(kBreakStages),
@@ -89,8 +89,8 @@ inline void mining_reset(MiningState& state) noexcept {
         step.stage = 0;
         return step;
     }
-    // No room for the drop: mining waits. The crack that is already there stays, which
-    // is the game's own behaviour -- it pauses rather than flickering to nothing.
+    // No room for the drop: mining waits. The crack that is already there stays --
+    // it pauses rather than flickering to nothing.
     if (!can_collect) {
         state.stage = break_stage(state.progress);
         step.stage = state.stage;

@@ -9,10 +9,10 @@
 // on the old engine's `Array` of `Dictionary` boxes, so a second renderer could not ask it and
 // would have had to write a copy -- the very thing this tree keeps out. The maths is
 // the same maths, moved to core types: which boxes a block has stays with the caller
-// (the game asks its shape registry, an item asks its mesh's bounds), and everything
+// (the caller asks its shape registry, an item asks its mesh's bounds), and everything
 // that follows from those boxes is here.
 //
-// The numbers are the game's own and are the rule, not decoration: a dropped block is
+// The numbers are the rule, not decoration: a dropped block is
 // half its cell (`kBaseScale`), a pile grows by a quarter of that per doubling of its
 // count up to twice the base, and a body's surface is sampled three points to an axis
 // for its contacts.
@@ -42,12 +42,12 @@ inline constexpr int32_t kSurfacePoints = 3;
 // degenerate mesh cannot produce a body with no volume at all.
 inline constexpr float kItemThickness = 0.01f;
 // A body is stepped in slices this long at most, so a fast throw cannot pass through a
-// block between two frames. The game's drop node and V1 both slice by it, so a body falls
+// block between two frames. Drops and V1 both slice by it, so a body falls
 // the same way in the client.
 inline constexpr float kMaxSubstep = 1.0f / 120.0f;
 // The least HALF extent the shape table is handed, per axis. A sprite's box is a plane
-// and its half extents are zero, which a contact cannot be pushed out of; the game's own
-// row floors them at this, so the solver reads the same box from the client.
+// and its half extents are zero, which a contact cannot be pushed out of; the shape row
+// floors them at this, so the solver reads the same box from the client.
 inline constexpr float kMinHalfExtent = 0.01f;
 
 // The pile is taken when the player's feet are within this much of it, and not before the
@@ -57,7 +57,7 @@ inline constexpr float kPickupDelay = 0.6f;
 
 // Whether a pile at `at`, `age` seconds old, may be taken by a body whose feet are at
 // `feet`: close enough sideways to be underfoot, and close enough vertically that a pile on
-// a ledge above is not collected from the floor. The game's drop node and V1 both ask this,
+// a ledge above is not collected from the floor. Drops and V1 both ask this,
 // so a pile is reached from the same distance in the client.
 [[nodiscard]] bool within_pickup(const farlands::Vec3& at, double age, const farlands::Vec3& feet);
 
@@ -66,8 +66,8 @@ struct Shape {
     // The boxes, scaled about the centre of their bounds, still in cell space: the
     // drawn thing and the solved thing are one box in one place.
     std::vector<Box> boxes;
-    // The body's origin in cell space -- the centre of the bounds, which is also the
-    // node's origin in the game's own drop.
+    // The body's origin in cell space -- the centre of the bounds, which is also
+    // a drop's origin.
     farlands::Vec3 centre;
     farlands::Vec3 size;
     farlands::Vec3 half;

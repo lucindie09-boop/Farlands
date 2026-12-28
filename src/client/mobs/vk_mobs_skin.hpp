@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // The mob's own picture, beside its model.
 //
-// `assets/models/Goblin.obj` is exported by Blockbench next to `Goblin.png`, and the game's
+// `assets/models/Goblin.obj` is exported by Blockbench next to `Goblin.png`, and the model
 // importer puts that image on the model through the OBJ's `vt` coordinates. V1 reads the
 // coordinates (`core/obj_model.hpp`) and this file reads the image, with the same PNG reader the
 // block art uses (`decode_image_rgba8`), so a body's triangles take the model's own colours

@@ -133,8 +133,8 @@ VkPlatform& install(const std::string& user_dir, const std::string& res_dir) {
         static VkPlatform platform(user_dir, res_dir);
         g_installed = &platform;
         farlands::install_platform(&platform);
-        // Made here rather than by the caller: the save code assumes the directory exists
-        // (the game's engine creates `user://` before anything writes into it).
+        // Made here rather than by the caller: the save code assumes the directory exists,
+        // so `user://` is created before anything writes into it.
         (void)platform.create_directories("user://chunks");
         std::printf("[v1] platform: user:// -> %s, res:// -> %s\n", platform.user_dir().c_str(),
                     res_dir.c_str());

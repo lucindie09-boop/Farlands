@@ -1,5 +1,6 @@
-// V1's mob SIMULATION: see mob_sim.hpp. The data is the game's, the movement is the game's,
-// the pace is the game's rule; the models and poses are `MobDraw`'s (`src/client/mobs/vk_mob_draw.hpp`).
+// V1's mob SIMULATION: see mob_sim.hpp. The data is the mob and behaviour tables, the
+// movement is the shared steering code, the pace is the profile's rule; the models and poses
+// are `MobDraw`'s (`src/client/mobs/vk_mob_draw.hpp`).
 
 #include "engine/mobs/mob_sim.hpp"
 
@@ -36,8 +37,8 @@ using mob_files::read_text;
 
 bool MobSim::load() {
     if (loaded_) return true;
-    // The kit's names are items: `data/items.json` through the game's own registry, so
-    // `torch` resolves to the item the game's mobs carry. The registry APPENDS on every
+    // The kit's names are items: `data/items.json` through `ItemRegistry`, so
+    // `torch` resolves to the item mobs carry. The registry APPENDS on every
     // load, so this is guarded the way `ensure_items_loaded`/`ensure_item_table` guard
     // theirs: a second load would double the table and shift every later id.
     if (VoxelEngine::ItemRegistry::get_instance().get_item_count() == 0) {
@@ -65,7 +66,8 @@ bool MobSim::load() {
         std::fflush(stdout);
         return false;
     }
-    // The loot tables, so a death has something to roll: the game's file, the game's parser.
+    // The loot tables, so a death has something to roll: `data/loot_tables.json` through the
+    // `LootRegistry` parser.
     const std::string loot_text = read_text("data/loot_tables.json");
     if (loot_text.empty() ||
         !VoxelEngine::LootRegistry::get_instance().load_from_json(loot_text, &error)) {
@@ -73,7 +75,7 @@ bool MobSim::load() {
                     error.c_str());
     }
     loaded_ = true;
-    std::printf("[v1] mob: %d mobs, %d behaviour profiles, from the game's own two-file load\n",
+    std::printf("[v1] mob: %d mobs, %d behaviour profiles, from the two-file mob and behaviour load\n",
                 static_cast<int>(VoxelEngine::MobRegistry::get_instance().mob_count()),
                 static_cast<int>(
                     VoxelEngine::BehaviorRegistry::get_instance().active().profile_count()));
@@ -208,7 +210,7 @@ int32_t MobSim::alive_count() const {
 void MobSim::roll_kit(MobBody& body) {
     const VoxelEngine::MobAttributes& attributes = *body.attributes;
     if (attributes.offhand_item.empty()) return;
-    // The item's id: a block first, then an item, the game's own order (`core/crafting.cpp`).
+    // The item's id: a block first, then an item, the lookup order in `core/crafting.cpp`.
     int32_t id = VoxelEngine::BlockRegistry::get_instance().get_block_id_by_name(
         attributes.offhand_item.c_str());
     if (id == static_cast<int32_t>(VoxelEngine::BlockIDs::AIR)) {

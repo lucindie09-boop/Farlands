@@ -3,9 +3,9 @@
 
 // The blur behind an open screen, and the player's own Screen Blur switch.
 //
-// The game's `Inventory::blur_begin` and `SettingsMenu::blur_begin` raise the player's own blur
+// `Inventory::blur_begin` and `SettingsMenu::blur_begin` raise the player's own blur
 // while a screen is up -- at the panel's numbers, 0.6 strength and 1.4 offset, which both screens
-// share -- and `blur_end` puts the player's values back. The game's `ShaderOverlay::handle_input`
+// share -- and `blur_end` puts the player's values back. `ShaderOverlay::handle_input`
 // turns the same registry entry on and off with N while the mouse is captured. V1 has one blur
 // and no per-screen copies of it, so both cases are the chain's `blur` effect added to the
 // chain's own list, at the numbers the case calls for. The frame loop calls this once a frame; it reads
@@ -24,9 +24,9 @@ namespace detail {
 class Hud;
 class PostChain;
 
-// True while a screen that blurs the world in the game is up: the pack, the pause menu and the
-// settings page, which are the game's two `blur_begin` callers. The title, the chat and the
-// death sheet do not blur, because the game's own rules do not.
+// True while a screen that blurs the world is up: the pack, the pause menu and the
+// settings page, the two `blur_begin` callers. The title, the chat and the death sheet do
+// not blur.
 [[nodiscard]] bool blur_screen_open(Hud& hud);
 
 // Brings the chain in line with `open` (a screen holds the pass) and with the N key when

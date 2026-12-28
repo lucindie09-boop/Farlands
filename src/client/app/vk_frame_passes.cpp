@@ -69,7 +69,7 @@ VoxelEngine::BlockID outline_neighbor(void* ctx, VoxelEngine::ShapeFace face) {
     return static_cast<VoxelEngine::BlockID>(c.map->get_block_world(nx, ny, nz));
 }
 
-// The aimed block's selection shape at its cell, the game's `get_selection_boxes_at`: a
+// The aimed block's selection shape at its cell (`get_selection_boxes_at`): a
 // shape with parts resolves against its six neighbours, so a fence's arms outline only
 // where they are drawn. Empty (no parts) borrows the static list, and a shape with no
 // boxes at all is the full cell. Returns how many boxes were written into `out`.
@@ -184,8 +184,8 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     // leave open closes as `scene:bodies` below.
     p.device->flush();
     // The break chips are world-space marks too, but they wear the block's texture, so they
-    // ride the textured pass with the bodies rather than the flat overlay (the game's own
-    // chips are `item_shader` particles). Terrain in front of them still hides them.
+    // ride the textured pass with the bodies rather than the flat overlay (the chips are
+    // `item_shader` particles). Terrain in front of them still hides them.
     // The textured bodies begin here and are drawn after every body has added its triangles. The
     // pass writes depth, so its order inside itself does not matter; it must still go after the
     // terrain, which is where the depth buffer it tests came from.
@@ -267,8 +267,8 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
                               p.edit != nullptr ? p.edit->mining.stage : 0, p.seconds, boxes,
                               box_count);
     }
-    // The clouds go on after every depth-writing surface -- the game's own order, its
-    // layers at render priority 2 and up. The shell writes no depth but does test it,
+    // The clouds go on after every depth-writing surface -- the cloud layers' order, at
+    // render priority 2 and up. The shell writes no depth but does test it,
     // so a hill in front hides the sheet and the sheet still blends over what is
     // behind it; drawing it before the terrain instead let the terrain paint over
     // clouds that were nearer than it.
@@ -294,15 +294,15 @@ void draw_hud_passes(const FramePasses& p) {
     // The compass reads the camera the frame was drawn with, not a second copy of the yaw.
     if (p.camera != nullptr) p.hud->set_compass_yaw(p.camera->yaw);
     // The reticle, built before the HUD's own drawing: over the world and under every screen,
-    // which is where the game's canvas puts it. It is built here and not with the world's marks
+    // which is where the HUD canvas puts it. It is built here and not with the world's marks
     // because each of its pixels takes the frame under itself, and the frame is only final here;
     // a screen or the title owns the screen, so a mark under it would be neither.
     if (p.health > 0 && !p.hud->screen_open() && p.overlay != nullptr) {
         build_crosshair_marks(p.overlay->settings(), p.extent);
     }
     // The batch opens first: the hearts and the frame's own drawing share it, so a screen's
-    // scrim lands on top of the hearts and they show through dimmed -- the game's Healthbar
-    // is a HUD child like the Hotbar. `begin_frame` is what `frame` used to do itself, and
+    // scrim lands on top of the hearts and they show through dimmed -- the Healthbar is
+    // a HUD child like the Hotbar. `begin_frame` is what `frame` used to do itself, and
     // doing it here is what lets the hearts sit under the screens instead of on top.
     p.hud->begin_frame(p.extent);
     p.hud->draw_vitals(p.extent, p.health, p.air, p.max_air);

@@ -38,9 +38,8 @@ struct HeartMasks {
 // a hit then throws nothing rather than a square that is not a heart.
 bool load_heart_masks(HeartMasks& out);
 
-// The hotbar art's top edge, scanned the way the game's `UIShatterSurface::from_top_edge`
-// scans it: `top[c]` is the first row with an opaque texel in column c, -1 for a column that
-// is all gap. This is the floor the hearts' shards land on -- per column, so a shard over a
+// The hotbar art's top edge: `top[c]` is the first row with an opaque texel in column c,
+// -1 for a column that is all gap. This is the floor the hearts' shards land on -- per column, so a shard over a
 // gap in the art falls through it instead of landing on a line the art never drew.
 struct HotbarFloor {
     int32_t columns = 0;

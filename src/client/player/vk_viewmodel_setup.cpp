@@ -52,8 +52,8 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
     block_view_ = array.view();
     block_sampler_ = array.sampler();
     viewmodel::build_cube(g_cube);
-    // The arm is the game's own mesh -- player.glb node 3 with the game's UV fix --
-    // when the file reads; the sleeve-textured cube stays as the fallback.
+    // The arm is player.glb's mesh -- node 3 with the same UV fix -- when the file
+    // reads; the sleeve-textured cube stays as the fallback.
     arm_vertex_count_ = 36;
     {
         std::vector<float> arm;
@@ -70,7 +70,7 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
             std::printf("[v1] viewmodel: arm mesh fallback (player.glb unread)\n");
         }
     }
-    // The item poses are the game's file, read the way the game reads it: by name, upper-cased.
+    // The item poses come from data/items.json, read by name, upper-cased.
     std::ifstream items_file("data/items.json", std::ios::binary);
     std::ostringstream items_text;
     items_text << items_file.rdbuf();

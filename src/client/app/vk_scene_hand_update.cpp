@@ -104,6 +104,9 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
     // drawn with, and the third-person body leans by it (`vk_player_body_motion.cpp`). Read
     // from the HUD because that is the one place the window's clock is kept.
     body_view.set_hurt(hud != nullptr ? hud->hurt_amount() : 0.0f);
+    // The model's own red flash, from the body's hurt clocks rather than the HUD's
+    // amount: the low-health beat holds the HUD's number up, and it is not a hit.
+    body_view.set_hurt_flash(body != nullptr ? body->hurt_flash_fraction() : 0.0f);
     // The hand is shaded by the light the eye stands in: the packed word itself, which the
     // viewmodel maps through the mesher's brightness curve the way `get_light_at` does, so a
     // torchlit room lights the block in hand and a cave does not.

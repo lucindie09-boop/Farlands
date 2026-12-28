@@ -7,8 +7,8 @@
 // `/up`, `/time`, `/locatebiome`, `/clearmobs`, `/genstats` and `/texturepack` end in the
 // driver's hands: only it has the body, the clock, the generator, the mobs and the pack
 // folder. What the chat owns is the wording, so the formatting lives here and the driver's
-// hooks return these strings. Every sentence keeps the game's own words where the game has
-// one (`chat_commands.cpp`, `chat_commands_world.cpp`).
+// hooks return these strings. Every sentence keeps the original wording where there is one
+// (`chat_commands.cpp`, `chat_commands_world.cpp`).
 // -----------------------------------------------------------------------------
 
 #include <cstdint>
@@ -35,7 +35,7 @@ namespace chat_world {
 [[nodiscard]] std::string biome_none(const std::string& name, int32_t radius);
 // The walk stopped at its probe budget rather than the radius: there may be one further out.
 [[nodiscard]] std::string biome_gave_up(const std::string& name, int32_t searched);
-// "Unknown biome: swamp (ocean, hills, plains)" -- the game's own list is the fallback.
+// "Unknown biome: swamp (ocean, hills, plains)" -- the known-biome list is the fallback.
 [[nodiscard]] std::string biome_unknown(const std::string& name);
 
 // "Cleared 2 mobs." and "No mobs to clear."

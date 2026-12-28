@@ -4,10 +4,10 @@
 // -----------------------------------------------------------------------------
 // The blend tree: three clips, one number that says how much of each.
 //
-// The game's body plays idle under walk under run, blended by how fast it is going:
+// The body plays idle under walk under run, blended by how fast it is going:
 // standing is all idle, a walk is walk, and past the walk's full speed the run clip fades
 // in. V1's body has one cycle (`mob_rig`), so the tree is the weights and the time scale
-// the clips would have been played at -- the numbers the game's animation tree would use, kept
+// the clips would have been played at -- the numbers an animation tree would use, kept
 // plain so a test can check them.
 //
 // The walk's weight is the swing amount itself (speed over the full-swing speed), and the
@@ -38,7 +38,7 @@ struct BlendWeights {
     [[nodiscard]] float run() const { return weight[static_cast<std::size_t>(Clip::kRun)]; }
 };
 
-// `run_speed` is where the run clip is whole; the game's own is twice the walk's full
+// `run_speed` is where the run clip is whole; the default is twice the walk's full
 // swing. A body slower than a whole walk keeps run at zero and idle as the remainder.
 [[nodiscard]] inline BlendWeights blend_for_speed(double speed, double run_speed = 2.0 * kFullSwingSpeed) {
     BlendWeights out;

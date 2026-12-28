@@ -39,6 +39,16 @@ float face_shade(const farlands::Vec3& unit) {
            (0.75f + 0.25f * unit.y) * unit.y * unit.y;
 }
 
+void hit_tint(float rgb[3], float flash) {
+    if (flash <= 0.0f) return;
+    const float f = flash > 1.0f ? 1.0f : flash;
+    const float peak = rgb[0] > rgb[1] ? (rgb[0] > rgb[2] ? rgb[0] : rgb[2])
+                                    : (rgb[1] > rgb[2] ? rgb[1] : rgb[2]);
+    rgb[0] += (peak - rgb[0]) * f;
+    rgb[1] *= 1.0f - f;
+    rgb[2] *= 1.0f - f;
+}
+
 } // namespace mob_shade
 } // namespace detail
 } // namespace vk1

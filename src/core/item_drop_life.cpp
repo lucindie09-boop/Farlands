@@ -1,7 +1,6 @@
-// The dropped item's life after it lands: see core/item_drop_life.hpp. The arithmetic is the
-// game's own, moved out of the old drop bindings
-// with no change of order, floor or constant, so that a pile merges, flies and fades the same
-// way in the client.
+// The dropped item's life after it lands: see core/item_drop_life.hpp. The arithmetic was
+// moved out of the old drop bindings with no change of order, floor or constant, so a pile
+// merges, flies and fades the same way in the client.
 
 #include "core/item_drop_life.hpp"
 

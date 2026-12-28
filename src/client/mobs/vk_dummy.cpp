@@ -14,11 +14,11 @@ namespace detail {
 namespace {
 
 // Twenty half-hearts, the player's own number: a dummy that takes forty punches is the same
-// number the game's dummy carries (`PoseCloneDebug`'s health), and the line says how far in
+// number the dummy carries (`PoseCloneDebug`'s health), and the line says how far in
 // the count the player is.
 constexpr float kFullHealth = 20.0f;
 
-// Its box, in world blocks: the game's own hitbox for the dummy, which is the vanilla player's
+// Its box, in world blocks: the dummy's hitbox, which is the vanilla player's
 // 0.6 wide by 0.6 deep by 1.8 tall. The drawn figure is wider than that at the arms, but the
 // target is the box the game gives a body, not its picture.
 // The box does not turn with `facing`: it is square on the ground plane, so a turn would cost the
@@ -85,7 +85,7 @@ void body_box(const Dummy& dummy, float lo[3], float hi[3]) {
     hi[2] = dummy.feet.z + kHalfDepth;
 }
 
-// The two tones the game's dummy reads as: a straw body and a slightly darker head, so the
+// The two tones the dummy reads as: a straw body and a slightly darker head, so the
 // figure has a top and a bottom from a distance. The glb carries no texture (see
 // `render/player_model.hpp`), so a colour a part is the whole of its albedo.
 const float kBodyColour[3] = {0.82f, 0.72f, 0.48f};

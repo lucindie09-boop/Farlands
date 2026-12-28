@@ -1,4 +1,4 @@
-// The gui atlas: see vk_ui_atlas.hpp. The game's own images, blitted into one.
+// The gui atlas: see vk_ui_atlas.hpp. The GUI images, blitted into one.
 
 #include "src/client/ui/vk_ui_atlas.hpp"
 
@@ -150,7 +150,7 @@ bool build_gui_atlas(GuiAtlas& out) {
         if (piece.image.height > height) height = piece.image.height;
     }
 
-    // The recoloured slots, after the files. The colours are the game's own: the hotbar's fill
+    // The recoloured slots, after the files. The colours are fixed: the hotbar's fill
     // and highlight, and the inventory's three fill bases.
     UiImage inventory;
     if (!load_ui_image("assets/textures/gui/inventory.png", inventory)) {

@@ -107,7 +107,7 @@ int run_brief43_demo() {
                 "turns the cube to %.1f,%.1f\n",
                 preview::gallery_columns(320, 24, 4), cell.x, cell.y, orbit.yaw, orbit.pitch);
 
-    // The cards the page draws, and the click that picks one: the game's 96-unit card with 4
+    // The cards the page draws, and the click that picks one: a 96-unit card with 4
     // between, as many as a 320-unit body holds, the block as a lit cube on each. A click in the
     // gap answers nothing, which is the hit test's far edge rule.
     constexpr float kCard = 96.0f;

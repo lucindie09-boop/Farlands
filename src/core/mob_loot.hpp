@@ -4,11 +4,11 @@
 // -----------------------------------------------------------------------------
 // A body's loot run: is the pile in reach, and what happens to what it took.
 //
-// The game's loot run, in two halves: the reach and height the take is gated on
+// The loot run, in two halves: the reach and height the take is gated on
 // (1.3 blocks flat and 1.2 blocks of level) and the three seconds the
 // body looks at what it took (60 ticks).
 //
-// The decision is the game's: a TOOL stays in the hand for good; a torch is the one item whose
+// The decision rule: a TOOL stays in the hand for good; a torch is the one item whose
 // kept hand is the offhand, so a free offhand takes it; anything else is thrown back on the ground
 // in front of the body. A kept item stops every further errand, because a goblin's main hand holds
 // one thing and there is no inventory.
@@ -21,14 +21,14 @@
 namespace VoxelEngine {
 namespace mob_loot {
 
-// The game's own two bounds on the take.
+// The two bounds on the take.
 inline constexpr double kReach = 1.3;
 inline constexpr double kTakeHeight = 1.2;
 // How long the body looks at what it took.
 inline constexpr int32_t kInspectTicks = 60;
 
-// Is a pile this far away, and this far off the feet's level, in reach? Both bounds are the
-// game's, and the height bound is symmetric: a pile below the feet counts as much as one above.
+// Is a pile this far away, and this far off the feet's level, in reach? Both bounds are fixed
+// constants, and the height bound is symmetric: a pile below the feet counts as much as one above.
 [[nodiscard]] inline bool in_reach(double flat, double dy) noexcept {
     const double level = dy < 0.0 ? -dy : dy;
     return flat <= kReach && level <= kTakeHeight;

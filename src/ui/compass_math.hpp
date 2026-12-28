@@ -33,15 +33,15 @@ inline constexpr double kTopUnits = 7.0;
 // enough that the letter is not a blur.
 inline constexpr double kPollInterval = 0.1;
 
-// Python's `%` and the game's `wrap_index`: a negative bearing wraps forward, not back.
+// Python's `%` rule (`wrap_index`): a negative bearing wraps forward, not back.
 [[nodiscard]] inline int32_t wrap_index(int32_t value, int32_t size) {
     if (size <= 0) return 0;
     const int32_t wrapped = value % size;
     return wrapped < 0 ? wrapped + size : wrapped;
 }
 
-// The letter for a bearing in degrees: 0 = north (-Z), 90 = east (+X). The rounding is the
-// game's, so 22.5 degrees is north-east and 22.4 is north.
+// The letter for a bearing in degrees: 0 = north (-Z), 90 = east (+X). Half-way
+// rounds up: 22.5 degrees is north-east and 22.4 is north.
 [[nodiscard]] inline const char* letter_for_bearing(double degrees) {
     if (!(degrees == degrees)) return kLetters[0];  // NaN: a readout with no bearing is north
     const double steps = std::round(degrees / 45.0);
@@ -50,7 +50,7 @@ inline constexpr double kPollInterval = 0.1;
 }
 
 // The letter for a camera's forward vector, on the ground plane. `forward.x` is east,
-// `forward.z` is south (north is -Z), which is the game's own `atan2(forward.x, -forward.z)`.
+// `forward.z` is south (north is -Z), using `atan2(forward.x, -forward.z)`.
 [[nodiscard]] inline const char* letter_for_forward(double x, double z) {
     constexpr double kRadiansToDegrees = 57.29577951308232;
     return letter_for_bearing(std::atan2(x, -z) * kRadiansToDegrees);

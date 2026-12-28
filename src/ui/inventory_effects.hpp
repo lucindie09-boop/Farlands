@@ -32,7 +32,7 @@ namespace farlands {
 namespace ui {
 namespace inventory_effects {
 
-// The game's own numbers, in interface units (the two lengths) and in alpha.
+// The numbers, in interface units (the two lengths) and in alpha.
 inline constexpr float kDimAlpha = 0.35f;
 inline constexpr float kVignetteStart = 0.62f;
 inline constexpr float kVignetteEnd = 1.05f;

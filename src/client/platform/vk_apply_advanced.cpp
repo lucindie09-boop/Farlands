@@ -7,7 +7,7 @@
 //   Image             -> the environment's grade, which `fog.glslinc` ends in.
 //   Level of Detail   -> the four tiers on the streamed world.
 //
-// Each one is the game's own knob on the object that honours it, so a row moved here takes
+// Each one is a knob on the object that honours it, so a row moved here takes
 // effect on the next frame or the next mesh -- not on the next run.
 //
 //   day_sky_color   -> Environment::set_day_sky_color     (the cycle's day ground light)

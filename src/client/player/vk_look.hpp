@@ -28,7 +28,7 @@ namespace detail {
 
 struct Camera;
 
-// The rate a run starts with, before the settings row moves it: the game's own default.
+// The rate a run starts with, before the settings row moves it: the default.
 inline constexpr float kDefaultLookSensitivity = farlands::look::kDefaultSensitivity;
 
 // Captures or releases the cursor to match `playing && !screen_open`. A no-op when the

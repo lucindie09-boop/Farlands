@@ -60,6 +60,31 @@ TEST_CASE("mob loop: a hurt window opens for twenty ticks and a flurry lands its
     CHECK(window.largest == doctest::Approx(0.0f));
 }
 
+TEST_CASE("mob loop: the hit flash opens on a landed hit and on the world's own hurt") {
+    Window window;
+    CHECK(VoxelEngine::mob_hurt::flash_amount(window, 0.0f) == doctest::Approx(0.0f));
+
+    VoxelEngine::mob_hurt::land(window, 4.0f);
+    // Full the instant it lands, easing by the sub-tick fraction, gone with the window.
+    CHECK(VoxelEngine::mob_hurt::flash_amount(window, 0.0f) == doctest::Approx(1.0f));
+    CHECK(VoxelEngine::mob_hurt::flash_amount(window, 0.5f) == doctest::Approx(0.95f));
+    for (int i = 0; i < VoxelEngine::kHurtAnimTime; ++i) VoxelEngine::mob_hurt::tick(window);
+    CHECK(VoxelEngine::mob_hurt::flash_amount(window, 0.0f) == doctest::Approx(0.0f));
+    // The flash is done but the flurry rule's clock is not: it runs to its own end.
+    for (int i = 0; i < VoxelEngine::kHurtResistTime; ++i) VoxelEngine::mob_hurt::tick(window);
+    CHECK(window.resist_ticks == 0);
+
+    // The ungated hurt opens only the animation clock: it flashes, and the flurry
+    // rule's resistance window stays shut.
+    VoxelEngine::mob_hurt::flash_only(window);
+    CHECK(window.anim_ticks == VoxelEngine::kHurtAnimTime);
+    CHECK(window.resist_ticks == 0);
+    CHECK(VoxelEngine::mob_hurt::flash_amount(window, 0.0f) == doctest::Approx(1.0f));
+    const auto next = VoxelEngine::mob_hurt::land(window, 4.0f);
+    CHECK(next.lands);
+    CHECK(next.amount == doctest::Approx(4.0f));
+}
+
 TEST_CASE("mob loop: armor on the receiver cuts the hit, and zero armor does not") {
     Window bare;
     DamageSource hit;

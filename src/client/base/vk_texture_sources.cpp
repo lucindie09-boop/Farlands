@@ -107,15 +107,15 @@ const VoxelEngine::texture_packs::Pack* active_pack(VoxelEngine::texture_packs::
         for (int face = 0; face < kFaces && face < static_cast<int>(items.size()); ++face) {
             if (items[face].is_string()) faces[static_cast<std::size_t>(face)] = items[face].as_string();
         }
-        // First entry wins: the ids are positional and a second entry of the same
-        // name would be the one the game also never reaches.
+        // First entry wins: the ids are positional, so a second entry of the same
+        // name is never reached.
         names.emplace(name->as_string(), faces);
     }
     return names;
 }
 
 // Nearest-neighbour, deliberately: block art is pixel art, and a smooth filter
-// would blur the edges the game's own nearest sampler keeps sharp. Only an image
+// would blur the edges the nearest sampler keeps sharp. Only an image
 // that is not already layer_size square gets here.
 void fit_nearest(const std::vector<uint8_t>& source, int width, int height, uint32_t size,
                  std::vector<uint8_t>& out) {
@@ -195,8 +195,7 @@ bool load_block_textures(uint32_t layer_size, uint32_t layer_count, BlockTexture
     registry.initialize_default_blocks();
 
     // The names, block by block, by name. A block the JSON does not describe keeps
-    // empty names and therefore layer 0, which is what the game's registry does for
-    // an unresolved name too.
+    // empty names and therefore layer 0, the same fallback an unresolved name gets.
     const auto json_names = read_json_texture_names();
     const size_t block_count = registry.get_count();
     for (size_t id = 0; id < block_count; ++id) {

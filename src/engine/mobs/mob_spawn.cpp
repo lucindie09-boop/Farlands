@@ -13,7 +13,7 @@ namespace VoxelEngine {
 namespace {
 
 // The ground scan's band: `kGroundUp` 4 and `kGroundDown` 8 around the player's own
-// feet, the game's height being the eye minus the body's own eye height here.
+// feet, computed from the eye minus the body's own eye height here.
 constexpr int32_t kGroundUp = 4;
 constexpr int32_t kGroundDown = 8;
 // The player's own column exclusion, in blocks (`kPlayerRadius` 1.5).

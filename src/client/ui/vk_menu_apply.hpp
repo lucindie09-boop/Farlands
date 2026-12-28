@@ -9,9 +9,9 @@
 //
 //   frustum_culling  -> VulkanRenderDevice::set_culling_enabled
 //   hiz_occlusion    -> VulkanRenderDevice::set_hiz_occlusion
-//   noisy_blocks     -> Environment::set_block_noise     (0 is off, the game's own rule)
+//   noisy_blocks     -> Environment::set_block_noise     (0 turns the effect off)
 //   render_distance  -> StreamedWorld::set_render_distance and the fog's own radius
-//   look_sensitivity -> the frame loop's own float         (V1's row, not the game's)
+//   look_sensitivity -> the frame loop's own float         (V1's own row, not a table row)
 //   quit             -> Window::request_close             (V1's button: Escape's old job)
 //   <action>         -> ActionMap::bind                   (armed by the HUD, not here)
 //   reset_all        -> ActionMap::reset_to_defaults      and a save
@@ -59,14 +59,14 @@ struct MenuKnobs {
     float* look_sensitivity = nullptr;
     // The window, for the one row whose knob is the program leaving: V1's Quit button.
     Window* window = nullptr;
-    // The action map, for Reset All: the bindings' own reset, not the game's settings table's.
+    // The action map, for Reset All: the bindings' own reset, not a settings-table reset.
     ActionMap* actions = nullptr;
     // V1's own settings file (`user://v1_settings.cfg`): the four rows that are this
     // driver's are recorded here, and the frame loop writes the file once after the
     // frame's changes rather than once a row. Null in a run that does not save.
     farlands::ui::launcher::V1Settings* v1_settings = nullptr;
     bool* v1_settings_dirty = nullptr;
-    // The game's table as the file holds it: every value the menu moves is written here, and
+    // The settings table as the file holds it: every value the menu moves is written here, and
     // the frame loop saves the file once after the frame's changes. Null in a run that does
     // not save.
     farlands::ui::table_file::Store* table = nullptr;

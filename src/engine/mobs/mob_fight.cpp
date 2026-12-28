@@ -48,7 +48,7 @@ farlands::Vec3 body_eye(const farlands::Vec3& feet, float height) {
     return farlands::Vec3{feet.x, feet.y + height * 0.9f, feet.z};
 }
 
-// Is the straight line between two points clear of blocks? The game's own sight question is the
+// Is the straight line between two points clear of blocks? The sight question is the
 // picking ray, which hits collision shapes -- tall grass and torch flames do not block it. This
 // samples the same line at a quarter block and asks the block table's own `stops_bodies`, the
 // predicate a body cannot occupy, which is what the ray's shapes amount to.
@@ -72,8 +72,8 @@ bool clear_line(const VoxelEngine::ChunkMap& map, const farlands::Vec3& from,
     return true;
 }
 
-// Whether a world point stands in a liquid cell -- the game's `sim_.is_liquid_at` for the
-// chase's wet-target rule, asked through the block table's own `is_liquid`.
+// Whether a world point stands in a liquid cell -- the chase's wet-target rule,
+// asked through the block table's own `is_liquid`.
 bool in_liquid(const VoxelEngine::ChunkMap& map, const farlands::Vec3& at) {
     const int32_t x = static_cast<int32_t>(std::floor(at.x));
     const int32_t y = static_cast<int32_t>(std::floor(at.y));
@@ -159,7 +159,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     }
 
     const farlands::Vec3 feet = body.sim.get_position();
-    // The target is the player's FEET -- the game's `enemy_at` is the node's global
+    // The target is the player's FEET -- `enemy_at` is the node's global
     // position, which is the feet. The route goal, the gap, `dy`, the flee and the
     // moved-check all measure from it; only the sight ray ends at the eye, which
     // `sees` lifts to `enemy_at + kPlayerEyeHeight` on its own.
@@ -202,7 +202,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     const bool target_wet =
         player != nullptr && in_liquid(map, player->position());
 
-    // The route, when the fight is not already in reach: the game's own clocks.
+    // The route, when the fight is not already in reach: the chase clocks.
     // The gap to the route's NEXT CELL has to close by more
     // than kStuckProgress a tick or the stuck count runs -- the player gap is not
     // the measure, because a body pressing a wall while the player stands still
@@ -241,7 +241,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
             body.planned_goal = target;
             body.has_planned_goal = true;
             // The escalating budget (the route accept's chase_ms_): expansions and milliseconds
-            // climb together on chase_search_scale, 1x up to the game's 8x cap, and the
+            // climb together on chase_search_scale, 1x up to the 8x cap, and the
             // answer spends it back down (`route_answered`).
             const int32_t scale = body.chase_search_scale;
             if (ask_route(body, map, feet, target, "chase", kChaseExpansions * scale,
@@ -276,7 +276,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     // fights back and answers a pack's shout, but it does not pick a fight on sight. Without
     // this test every body in the file was hostile, which is what made the goblins attack.
     // The sight ray costs, so a body with no target asks every kHuntScanTicks (half a second),
-    // not every tick (the game's own hunt scan clock).
+    // not every tick (the hunt scan clock).
     if (!body.has_target && profile->hunts) {
         if (body.hunt_sight_ticks > 0) --body.hunt_sight_ticks;
         if (body.hunt_scan_ticks > 0) {
@@ -339,7 +339,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
         if (body.attack_kick >= 0) kick_lunge(body, feet, target);
     }
     if (step.hit && player != nullptr) {
-        // The game's own receiving entry (`take_mob_hit`): the health chain, and the shove away
+        // The receiving entry (`take_mob_hit`): the health chain, and the shove away
         // from the attacker. Sending only `hurt` gave the player no knockback at all.
         const float blow_damage =
             step.hit_damage + (body.attack_kick >= 0 ? kKickDamageBonus : 0.0f);
@@ -356,7 +356,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
     if (body.fight.dead) body.has_target = false;
     // The give-up's patience: plans that keep answering empty get sixty ticks before the fight
     // ends -- the target, the anger and the route all go together. A pressing body and one
-    // still in water are walking, not waiting (the game's own chase-wait clock).
+    // still in water are walking, not waiting (the chase-wait clock).
     if (body.has_target && body.route_at >= body.route.size() && !step.press && !swim.stroke) {
         if (++body.chase_wait_ticks > kChaseWaitTicks) {
             forget_fight(body);
@@ -381,7 +381,7 @@ void MobSim::step_body(MobBody& body, const VoxelEngine::ChunkMap& map, const fa
 
     // The idle stroll: a grounded body with no target, no route, no
     // errand and nothing being looked at rolls 1 in 120 a tick for a walk 4 blocks off, and
-    // plans it with the same field the chase uses. Off the fight only; the game's own policy
+    // plans it with the same field the chase uses. Off the fight only; the behaviour policy
     // says which bodies wander.
     if (!step.chase && !step.flee && !step.press && !swim.stroke && !body.looting &&
         body.inspect_ticks <= 0) {

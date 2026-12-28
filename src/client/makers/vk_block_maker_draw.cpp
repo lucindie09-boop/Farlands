@@ -1,4 +1,4 @@
-// The Block Maker's frame: the opaque page in the game's own palette, the picker and its
+// The Block Maker's frame: the opaque page in the shared light/dark palette, the picker and its
 // hex readout, the lit cube preview, the two button columns, the name field, the NOISE
 // slider, the hints -- and LOAD's gallery dialog over it all. The geometry is
 // settings_menu_maker.cpp's block page: the picker is fixed pixels, the 400x360 preview
@@ -35,7 +35,7 @@ constexpr UiColour kLightHint{51, 51, 51, 255};
 constexpr UiColour kDarkHint{191, 191, 191, 255};
 constexpr UiColour kGalleryDim{0, 0, 0, 140};   // the dialog's 0.55 black
 
-// The game's own metrics, in interface units (`settings_menu.hpp`'s kUnit*).
+// The page's metrics, in interface units (`settings_menu.hpp`'s kUnit*).
 constexpr float kUnitFont = 8.0f;
 constexpr float kUnitButtonW = 200.0f;
 constexpr float kUnitButtonH = 20.0f;
@@ -49,7 +49,7 @@ constexpr float kCardGap = 12.0f;
 UiColour page_bg(bool dark) { return dark ? kDarkBg : kLightBg; }
 UiColour page_ink(bool dark) { return dark ? kDarkInk : kLightInk; }
 UiColour page_hint(bool dark) { return dark ? kDarkHint : kLightHint; }
-// A switch that is ON still wears the button art, not the pressed dim -- the game's own
+// A switch that is ON still wears the button art, not the pressed dim -- the same
 // rule (`style_skin_button`'s toggle branch).
 UiColour ink_or_disabled(UiColour ink, bool disabled) {
     if (!disabled) return ink;
@@ -101,7 +101,7 @@ BlockMakerScreen::Layout BlockMakerScreen::layout_of(VkExtent2D extent, float sc
     const float cy = h * 0.5f;
     const float s = scale;
 
-    // The picker and the hex readout are the game's fixed pixels; the preview's 400x360
+    // The picker and the hex readout are fixed pixels; the preview's 400x360
     // box and the cube's framing inside it are fixed too (its viewport is 400x400,
     // stretched onto the control's shorter rect).
     out.picker = farlands::ui::Rect{20.0f, 20.0f, ColourPicker::kWidth,
@@ -110,14 +110,14 @@ BlockMakerScreen::Layout BlockMakerScreen::layout_of(VkExtent2D extent, float sc
     out.preview = farlands::ui::Rect{cx - 200.0f, cy - 180.0f, 400.0f, 360.0f};
 
     // The top-right column: 200s x 20s buttons stepping down from the title band, the
-    // game's maker_row_top -- dark mode, UV overlay, the tool cycle and UNDO.
+    // maker_row_top layout -- dark mode, UV overlay, the tool cycle and UNDO.
     for (int32_t i = 0; i < 4; ++i) {
         const float top = (kUnitBarH + kUnitGap + i * (kUnitButtonH + kUnitGap)) * s;
         out.top[i] = farlands::ui::Rect{w - (kUnitButtonW + kUnitMargin) * s, top,
                                         kUnitButtonW * s, kUnitButtonH * s};
     }
     // The bottom-right column: the name field above SAVE above LOAD, each 200s x 20s with
-    // its bottom edge on the game's maker_slot.
+    // its bottom edge on the maker_slot line.
     const float col_x = w - (kUnitButtonW + kUnitMargin) * s;
     for (int32_t slot = 0; slot < 3; ++slot) {
         const float bottom_edge = h - (kUnitMargin + slot * (kUnitButtonH + kUnitGap)) * s;
@@ -180,7 +180,7 @@ void BlockMakerScreen::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
                                 UiColour{255, 255, 255, 220}, hint,
                                 UiColour{255, 255, 255, 40}, UiColour{255, 255, 255, 150}};
 
-    // The page is opaque ink, the game's ColorRect over the whole rect.
+    // The page is opaque ink, a full-screen ColorRect.
     ui.add_rect(0.0f, 0.0f, w, h, page_bg(dark));
 
     // The title band: "BLOCK MAKER" centred in 20s..60s.
@@ -190,7 +190,7 @@ void BlockMakerScreen::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
     picker_.draw(ui, layout.picker.x, layout.picker.y, dark);
     centred_line(ui, w * 0.5f, layout.hex.y, layout.hex.y + layout.hex.h, picker_.hex(), ink, s);
 
-    // The cube: the painted texture with the slider's grain baked on, the game's own
+    // The cube: the painted texture with the slider's grain baked on, the default
     // camera angles unless the pointer has orbited or zoomed it.
     update_noise_preview();
     if (!preview_image_.empty()) {
@@ -201,8 +201,8 @@ void BlockMakerScreen::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
         draw_block_cube(ui, preview_image_, camera, grid_);
     }
 
-    // The top-right column: the mode switch, the UV toggle, the tool cycle and UNDO, the
-    // game's own order and labels.
+    // The top-right column: the mode switch, the UV toggle, the tool cycle and UNDO, in
+    // that order and with those labels.
     const char* top_labels[4] = {dark ? "LIGHT MODE" : "DARK MODE", "UV OVERLAY",
                                  tool_label(painter_state_.tool), "UNDO"};
     for (int32_t i = 0; i < 4; ++i) {
@@ -264,7 +264,7 @@ void BlockMakerScreen::draw_gallery(UiRenderer& ui, const Layout& layout, float 
     }
     // The grid clips to its scroll area: a card row outside it is not drawn.
     const float grid_bottom = layout.grid.y + layout.grid.h;
-    // The cards spin the way the game's BlockGallerySpin timer turns them: 0.03 rad every
+    // The cards spin the way the BlockGallerySpin timer turns them: 0.03 rad every
     // 16 ms, about 107 degrees a second.
     const double spin_deg =
         std::fmod(std::chrono::duration<double>(
@@ -275,7 +275,7 @@ void BlockMakerScreen::draw_gallery(UiRenderer& ui, const Layout& layout, float 
     for (int32_t i = 0; i < gallery_count_; ++i) {
         const farlands::ui::Rect& card = layout.cards[i];
         if (card.y + card.h < layout.grid.y || card.y > grid_bottom) continue;
-        // The card's own plate: the game's card_state, light or dark by the page's ink.
+        // The card's own plate: the card_state colours, light or dark by the page's ink.
         const UiColour card_bg = dark ? UiColour{36, 36, 43, 255}
                                       : UiColour{252, 252, 252, 255};
         const UiColour border = dark ? UiColour{89, 89, 102, 255}

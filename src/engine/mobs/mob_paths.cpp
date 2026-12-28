@@ -1,11 +1,10 @@
 // V1's mob route plumbing: the worker planner's frame-side half. See mob_sim.hpp.
 //
-// The shape is the game's own: `PathService`
-// runs the A* + string-pull on a worker and `poll` hands the finished `PathResult`s back
-// once a frame; `NavFieldService` answers a crowd from one shared field built on the same
-// pool; a body whose ask got no synchronous answer carries the job id until the result
-// lands, and the route is replaced THEN -- never cleared at ask time, which would read
-// as "arrived".
+// `PathService` runs the A* + string-pull on a worker and `poll` hands the finished
+// `PathResult`s back once a frame; `NavFieldService` answers a crowd from one shared
+// field built on the same pool; a body whose ask got no synchronous answer carries the
+// job id until the result lands, and the route is replaced THEN -- never cleared at ask
+// time, which would read as "arrived".
 
 #include "engine/mobs/mob_sim.hpp"
 
@@ -59,15 +58,14 @@ void MobSim::poll_routes(const VoxelEngine::ChunkMap& map) {
         for (const std::unique_ptr<MobBody>& body : bodies_) {
             if (body->route_job != result.id) continue;
             // The walked cells are the plan's own support cells (`nodes`), the smoothed
-            // `waypoints` the fallback -- the game's route accept reads them the same way.
+            // `waypoints` the fallback.
             const std::vector<VoxelEngine::nav::NavNode>& cells =
                 result.nodes.empty() ? result.waypoints : result.nodes;
             accept_route(*body, body->route_role, cells, result.found, result.truncated,
                          true, &result, map);
             break;
         }
-        // No body waiting on it (dead, or the errand was cancelled): the answer drops,
-        // which is what the game's claim-by-id table does with an unclaimed result.
+        // No body waiting on it (dead, or the errand was cancelled): the answer drops.
     }
 }
 
@@ -97,8 +95,8 @@ bool MobSim::ask_route(MobBody& body, const VoxelEngine::ChunkMap& map,
                                        static_cast<int32_t>(std::floor(goal.z))};
     if (pool_ != nullptr) {
         // The crowd's shared field first: it answers synchronously when a field is built
-        // and this cell is inside it, and empty means "ask your own search". Its answer
-        // is the game's `flow` source -- it prints no ASK/PLAN pair.
+        // and this cell is inside it, and empty means "ask your own search". A field answer
+        // is the `flow` source -- it prints no ASK/PLAN pair.
         const std::vector<VoxelEngine::nav::NavNode> cells =
             nav_->fields->route(*pool_, from, to, kRouteCellCap, height);
         if (!cells.empty()) {
@@ -217,7 +215,7 @@ void MobSim::route_answered(MobBody& body, const char* role, bool found, bool tr
     }
     if (std::strcmp(role, "chase") == 0) {
         // The escalating budget (the route accept's chase_ms_): a whole answer spends it back
-        // down, an empty or cut-off one doubles it, 1x up to the game's 8x cap.
+        // down, an empty or cut-off one doubles it, 1x up to the 8x cap.
         body.chase_search_scale = found && !truncated && !body.route.empty()
                                       ? 1
                                       : std::min(body.chase_search_scale * 2, 8);

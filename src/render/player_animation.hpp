@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // The player body's blend, as arithmetic over the baked clip tables.
 //
-// It is the game's tree, in the game's order (`PlayerModel::build_tree`):
+// It is the model tree, in the order `PlayerModel::build_tree` builds:
 //
 //     rest --slerp(swing)--> run --time scale--> blend --*idle--> output
 //
@@ -25,7 +25,7 @@
 namespace VoxelEngine {
 namespace player_anim {
 
-// One quaternion, in the game's (x, y, z, w) order.
+// One quaternion, in (x, y, z, w) order.
 struct Quat {
     double x = 0.0;
     double y = 0.0;
@@ -33,7 +33,7 @@ struct Quat {
     double w = 1.0;
 };
 
-// One full leg cycle at a full walk: the game's own 0.4716 s. The run clip is one second long,
+// One full leg cycle at a full walk: 0.4716 s. The run clip is one second long,
 // so its time scale is `kRunLength / kCycleSeconds` and the phase's own rate is that over the
 // length -- which cancels to this number.
 inline constexpr double kCycleSeconds = 0.4716;
@@ -110,7 +110,7 @@ inline Quat part_pose(int part, double swing, double run_phase, double idle_phas
 }
 
 // One frame of the run's phase, 0..1. The clip's time scale is the walk amount times its length
-// over the game's cycle, so the phase advances by the amount over that cycle regardless of the
+// over that cycle, so the phase advances by the amount over that cycle regardless of the
 // clip's own length.
 inline double advance_run_phase(double phase, double swing, double delta) {
     if (!(kCycleSeconds > 0.0) || !(delta > 0.0)) return phase;

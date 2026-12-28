@@ -1,4 +1,4 @@
-// The campfire screen's pointer: the game's furnace-menu rules as one poll per
+// The campfire screen's pointer: the furnace-menu rules as one poll per
 // frame, on the same shared pieces the table's pointer uses -- `craft_cells`
 // for the click and drag rules, `quick_move` for shift, `hud_detail`'s slot
 // helpers for the pack.

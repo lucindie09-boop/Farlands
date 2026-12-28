@@ -37,7 +37,7 @@ using VoxelEngine::ChunkMap;
 }
 
 // A route waypoint is a FEET position (cells_to_waypoints): x/z the support
-// cell's centre, y the support block's top. The game's route_ cell is the
+// cell's centre, y the support block's top. The `route_` cell is the
 // support block itself, so cell.y + 1.0 -- its standing height -- is w.y.
 [[nodiscard]] inline int32_t cell_x(const Vec3& w) {
     return static_cast<int32_t>(std::floor(w.x));
@@ -71,7 +71,7 @@ using VoxelEngine::ChunkMap;
     return v.x == 0.0f && v.y == 0.0f && v.z == 0.0f;
 }
 
-// --- The world's questions (the game's ground probes) ---------------------------------------------
+// --- The world's questions (the ground probes) ----------------------------------------------------
 
 // Solid under the waypoint's own column: the support block it stands on.
 [[nodiscard]] inline bool has_floor_under(const Vec3& w, const CollisionResolver& r) {

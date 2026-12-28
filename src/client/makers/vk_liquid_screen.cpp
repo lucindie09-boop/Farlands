@@ -101,7 +101,7 @@ void LiquidLabScreen::regenerate() {
     frame_ = 0;
     accum_ = 0.0;
     ++generated_once_;
-    // The flatness readout, the game's own measure: sample at most 4096 pixels and count
+    // The flatness readout: sample at most 4096 pixels and count
     // the ones sitting exactly on the bottom/top ramp stop.
     flat_low_ = 0.0;
     flat_high_ = 0.0;
@@ -142,7 +142,7 @@ void LiquidLabScreen::regenerate() {
 
 void LiquidLabScreen::advance_frame() {
     if (!generated_ || strip_.frames <= 0) return;
-    // The game's own wrap: a looping strip's last frame IS the first frame's image, so the
+    // The wrap: a looping strip's last frame IS the first frame's image, so the
     // frame after it is index 1 (`liquid_texture_lab_generate.cpp` advance).
     int32_t next = frame_ + 1;
     if (next >= strip_.frames) next = (strip_.looped && strip_.frames > 1) ? 1 : 0;

@@ -2,11 +2,11 @@
 #define FARLANDS_MOB_ROUTE_HPP
 
 // -----------------------------------------------------------------------------
-// V1's mob route: one planned way along the game's own nav field.
+// V1's mob route: one planned way along the shared nav field.
 //
 // `src/pathfinding/nav_field.*` is the rule -- a bounded backward Dijkstra from the goal,
 // answering every body that chases it -- and this is the adapter: it classifies the streamed
-// world with the game's one block-to-cell rule (`src/pathfinding/block_class.hpp`), builds
+// world with the single block-to-cell rule (`src/pathfinding/block_class.hpp`), builds
 // the field around the two ends, and hands back the waypoints as world positions.
 //
 // Engine-free and map-agnostic on purpose: the demo builds the same field over a small
@@ -23,12 +23,12 @@
 namespace VoxelEngine {
 
 // The field's own node bound before the chase's escalation multiplies it (`mob_route.cpp`):
-// the trace's ASK line prints it as the plan's budget, the game's `expansions` slot.
+// the trace's ASK line prints it as the plan's budget, the `expansions` slot.
 inline constexpr int32_t kPlanNodeCap = 4000;
 
-// The worker planner's budgets, the game's own numbers: a chase's
+// The worker planner's budgets: a chase's
 // expansions and milliseconds climb together on `Body::chase_search_scale` (1x to 8x, the
-// game's kChaseMaxMs..kChaseBudgetLimitMs ratio), a stroll and a loot errand ask once at
+// kChaseMaxMs..kChaseBudgetLimitMs ratio), a stroll and a loot errand ask once at
 // theirs. `PathService::submit` takes both; the field-less `plan_route` keeps its node cap.
 inline constexpr int32_t kChaseExpansions = 20000;
 inline constexpr double kChasePlanMs = 24.0;
@@ -43,14 +43,14 @@ inline constexpr int32_t kRouteCellCap = 64;
 // ---------------------------------------------------------------------------
 // The chase's clocks and the route's tally
 //
-// The clocks themselves are the game's own numbers, kept on the body beside the route
+// The clocks themselves are these numbers, kept on the body beside the route
 // (`mob_sim.hpp`): the gap's progress rule, the stuck count, the random re-plan delay, the
 // empty-route patience and the hunt/loot scan intervals are all below. `RouteGiveup` is what
 // is left of the old give-up clock: the trace's tally -- how many times a route was planned
 // again or dropped, the closest gap it ever closed to, and the last reason word, printed by
 // `nav_trace::report`.
 
-// The chase's own clocks, the game's numbers word for word: the gap has to close
+// The chase's own clocks, these numbers word for word: the gap has to close
 // by more than 0.02 a tick or the stuck count runs; past kStuckTicks the body asks for a new
 // plan, which itself waits a random kChaseRepathMin..kChaseRepathMax ticks and only when the
 // route is empty or the target moved a block. A body whose plans keep answering empty has
@@ -62,10 +62,10 @@ inline constexpr int32_t kChaseRepathMax = 11;
 inline constexpr int32_t kChaseWaitTicks = 60;
 inline constexpr int32_t kHuntScanTicks = 10;
 
-// Walking a route (the game's "Walking a route" and "Water" blocks, word for
+// Walking a route (the "Walking a route" and "Water" blocks, word for
 // word): the probes' reach, the arrival test, the blocked/rise/hop clocks, the swim's
 // lip give-up and shore scan, the plan timeout and the failed-answer retry. The rules
-// themselves are `mob_steer.cpp`'s port of the game's walk and ground probes.
+// themselves are `mob_steer.cpp`'s walk and ground probes.
 inline constexpr double kStepProbe = 0.45;
 inline constexpr double kFallProbe = 3.0;
 inline constexpr double kClimbRise = 0.5;
@@ -95,17 +95,17 @@ inline constexpr int32_t kRiseRefusalTicks = 200;
 inline constexpr int32_t kFailedRetryTicks = 20;
 inline constexpr int32_t kShoreReach = 12;
 inline constexpr int32_t kShoreRescanTicks = 20;
-// The run-away's (the game's fight block): how far off it aims, the height the
+// The run-away's (the fight block): how far off it aims, the height the
 // aim carries, and how far down the stand scan looks for ground it can stand on.
 inline constexpr double kFleeRadius = 8.0;
 inline constexpr double kFleeScanDown = 8.0;
 inline constexpr double kStrollUp = 4.0;
 // The step/climb probes are solved as a player's box, not the mob's shorter one
-// (the game's own probe box).
+// (the 0.6 x 1.8 player probe box).
 inline constexpr double kProbeBodyWidth = 0.6;
 inline constexpr double kProbeBodyHeight = 1.8;
 
-// The loot errand's, the game's own: the scan's five-tick rest, the pile search's flat radius and
+// The loot errand's: the scan's five-tick rest, the pile search's flat radius and
 // height bound, the take's own two reaches, the repath cadence and move threshold, the
 // ten-second deadline, the one-second near-miss, and the spot a failure forgets for 200 ticks.
 inline constexpr double kLootRange = 8.0;

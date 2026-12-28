@@ -65,7 +65,7 @@ public:
                 int32_t far2_lod_distance = 50, float far2_lod_detail_level = 0.125f);
 
     // One frame: the camera's eye reaches the session, which moves the world's idea
-    // of the player to it and runs the game's own update -- generation, installs,
+    // of the player to it and runs the session's update -- generation, installs,
     // light, mesh queue, uploads.
     void tick(const Camera& camera, double delta);
 
@@ -76,15 +76,15 @@ public:
     [[nodiscard]] bool busy();
 
     [[nodiscard]] VoxelEngine::StreamTotals totals();
-    // The world's collision resolver, for the player body: the game's own resolver
+    // The world's collision resolver, for the player body: the engine's resolver
     // over the same `ChunkMap` the streamer fills, so a body collides with exactly
     // the world this run is drawing and nothing else.
     [[nodiscard]] VoxelEngine::CollisionResolver& collision_resolver();
     // The map itself, for the one question a resolver cannot answer: where the ground
     // is, so a body can be spawned on it rather than inside it.
     [[nodiscard]] VoxelEngine::ChunkMap& chunk_map();
-    // The game's own editor over this run's world: the selection ray and the write path
-    // (locking, light propagation, the dirty chunk) exactly as the game uses them, so an
+    // The shared editor over this run's world: the selection ray and the write path
+    // (locking, light propagation, the dirty chunk) are the same rules everywhere, so an
     // edit in V1 is not a second write path that has to agree with the first one.
     [[nodiscard]] VoxelEngine::BlockEditor& block_editor();
     // The pool's live thread count. Printed by the run's own `[v1] stream:` line, because
@@ -126,7 +126,7 @@ public:
     // the shape a headless parity line will take.
     void print_block(int32_t x, int32_t y, int32_t z);
 
-    // The game's own save, through the same `ChunkWorld` calls the controller makes
+    // The save, through the same `ChunkWorld` calls the controller makes
     // (src/world/chunk_world_persistence.cpp): `start` loads the world metadata -- seed and
     // terrain parameters -- before anything generates, and writes one when the world has none,
     // which is `chunk_manager.cpp`'s own rule. These two carry the inventory, and `save_state`
@@ -145,7 +145,7 @@ public:
     // so the cull boxes grow with the curve the shader actually draws.
     void set_world_bend(float amount);
 
-    // The Advanced Rendering page's world rows, each the game's own knob on the object that
+    // The Advanced Rendering page's world rows, each a knob on the object that
     // honours it: the smooth-lighting switch on the mesh builder and the four LOD tiers on the
     // updater and the mesh manager together.
     void set_smooth_lighting(bool on);

@@ -56,7 +56,7 @@ struct MobBody {
     int32_t route_trace_job = 0;
     farlands::Vec3 route_goal{};
     int32_t fight_tick = 0;
-    // The chase's clocks, the game's own: the gap has to close by
+    // The chase's clocks: the gap has to close by
     // more than kStuckProgress a tick or `giveup.stalled_ticks` runs; past kStuckTicks the
     // body asks for a new plan, which waits a random kChaseRepathMin..Max ticks and only
     // when the route is empty or the target moved a block (`planned_goal`). A body whose
@@ -67,7 +67,7 @@ struct MobBody {
     farlands::Vec3 planned_goal{};
     bool has_planned_goal = false;
     int32_t chase_wait_ticks = 0;
-    // The walk's own clocks and memory, the game's fields under V1's names: the
+    // The walk's own clocks and memory, under V1's names: the
     // blocked-tick count, the rise clock's head/gap/since, the swim's
     // lip clock and shore cell, the refused rise and its expiry, the plan's
     // standing-cell anchor, the ask's tick, the persistent
@@ -99,7 +99,7 @@ struct MobBody {
     // cut-off doubles what the next one may spend, from kChaseMaxMs up to
     // kChaseBudgetLimitMs, and a whole answer spends it back down. The multiplier lands on
     // the worker ask's expansions AND milliseconds together (`mob_route.hpp`'s
-    // kChaseExpansions/kChasePlanMs), the game's own pair.
+    // kChaseExpansions/kChasePlanMs), the paired budgets.
     int32_t chase_search_scale = 1;
     // The notice scan's own clock: a hunting body asks every kHuntScanTicks, not every tick.
     int32_t hunt_scan_ticks = 0;
@@ -137,7 +137,7 @@ struct MobBody {
     double walked = 0.0;
     // The walk: how much of it is on, and how far into the cycle the limbs are.
     VoxelEngine::mob_rig::Swing swing;
-    // The idle clip's own clock, seconds: the game's idle timer, advanced by the frame's
+    // The idle clip's own clock, seconds: the idle timer, advanced by the frame's
     // delta so a body's sway is its own rather than the crowd's (`pose_crowd` reads it).
     double idle_time = 0.0;
     double speed = 0.0;  // blocks a second, this frame's own
@@ -160,9 +160,9 @@ struct MobBody {
     // carried torch is not ported -- V1's chunk shader has no entity-light uniform.
     float carried_light = 0.0f;
     // The body's own facing (radians; 0 is the model's front, -Z) and the head's turn on top
-    // of it -- the game's two turns, eased at its 10-degree-a-tick step (`mob_head.hpp`).
+    // of it -- the two turns, eased at the 10-degree-a-tick step (`mob_head.hpp`).
     // A decision sets `facing_target` once a tick; the drawn `facing` eases toward it every
-    // frame, which is the game's own per-frame ease and not a second rule.
+    // frame, the same per-frame ease and not a second rule.
     double facing = 0.0;
     double facing_target = 0.0;
     mob_head::Look head{};
@@ -201,7 +201,7 @@ struct MobBody {
     int32_t model_index = kModelUnresolved;
     // What it carries (core/mob_equipment): the offhand the entry's dice gave it, and what a
     // loot run kept in the main hand. A kept main-hand item ends every further errand, which
-    // is the game's own stop.
+    // is the stop rule.
     int32_t main_hand = 0;
     int32_t offhand = 0;
     bool kit_reported = false;

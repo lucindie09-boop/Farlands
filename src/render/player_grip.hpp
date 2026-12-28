@@ -58,8 +58,8 @@ struct MeshBox {
 struct Grip {
     // The hand point: the held mesh's origin in body-local space, in blocks.
     double grip[3];
-    // The item's own turn, in degrees: the game's `set_rotation_degrees` YXZ order --
-    // X, Y and Z euler angles that `turn_point` applies as Z, then X, then Y.
+    // The item's own turn, in degrees: YXZ order -- X, Y and Z euler angles that
+    // `turn_point` applies as Z, then X, then Y.
     double turn[3];
     // The held mesh's scale (arm height times the fraction) and its turned depth.
     double size;

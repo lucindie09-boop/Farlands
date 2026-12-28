@@ -25,8 +25,8 @@ farlands::skin::Rect face_of(const farlands::skin::Image& image) {
     return farlands::skin::scaled(farlands::skin::kHeadFront, image.width);
 }
 
-// A texel clamped to the face: a release outside the canvas ends the box at its edge, which is
-// what the game's `clamp` does with a cursor past the mesh.
+// A texel clamped to the face: a release outside the canvas ends the box at its edge,
+// matching `clamp` with a cursor past the mesh.
 bool clamp_to_face(const farlands::skin::Rect& face, int32_t& x, int32_t& y) {
     if (!face.valid()) return false;
     x = std::clamp(x, face.x, face.x + face.w - 1);
@@ -84,7 +84,7 @@ int32_t skin_press(SkinPainter& painter, int32_t x, int32_t y) {
             break;
         case paint::Tool::kFill:
             // The face that was pressed floods, which on the body is the ray's own hit
-            // rectangle and on the canvas the head's front, as the game's fill_face does.
+            // rectangle and on the canvas the head's front, matching `fill_face`.
             paint::face_cells(press_face, painter.image.width, painter.image.height, cells);
             changed = paint::apply(painter.image, cells, painter.colour, stroke);
             if (painter.history.push(std::move(stroke))) ++painter.strokes;

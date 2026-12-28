@@ -87,7 +87,7 @@ void draw_pixels(UiRenderer& ui, const farlands::ui::Rect& rect, uint32_t cap,
     }
 }
 
-// A slider row the game's way (`slider_stack` in liquid_texture_lab_ui.cpp): the 140 px
+// A slider row laid out like `slider_stack` in liquid_texture_lab_ui.cpp: the 140 px
 // label, then the track art with the handle at the value's fraction and the number
 // centred ON the track (12 px, pale yellow).
 void draw_lab_slider(UiRenderer& ui, const farlands::ui::Rect& row,
@@ -117,7 +117,7 @@ void draw_lab_slider(UiRenderer& ui, const farlands::ui::Rect& row,
     if (hovered || dragging) {
         ui.add_rect(track.x, track.y, track.w, track.h, UiColour{255, 255, 255, 18});
     }
-    // The value, centred on the track: an int row prints whole, a float row the game's
+    // The value, centred on the track: an int row prints whole, a float row like
     // `String::num(value, 3)`.
     char buffer[32] = {};
     const int32_t decimals = panel::label_decimals(spec);
@@ -145,7 +145,7 @@ const std::uint8_t* frame_texel(const liquid::Strip& strip, int32_t frame, float
 }
 
 // The framed box a preview sits in: a thin edge keeps the three previews readable
-// against the dark panel (the game's TextureRects carry no frame of their own).
+// against the dark panel (the preview `TextureRect`s carry no frame of their own).
 void frame_edge(UiRenderer& ui, const farlands::ui::Rect& r) {
     ui.add_rect(r.x, r.y, r.w, 1.0f, dr::kPreviewEdge);
     ui.add_rect(r.x, r.y + r.h - 1.0f, r.w, 1.0f, dr::kPreviewEdge);
@@ -160,11 +160,11 @@ void LiquidLabScreen::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
     (void)scale;
     layout(extent);
     layout_footer(&ui);
-    // The debounce: a change that has settled for the game's 0.12 s generates once.
+    // The debounce: a change that has settled for 0.12 s generates once.
     if (changed_ && fd::now_seconds() - changed_at_ >= lab::kDebounceSeconds) {
         regenerate();
     }
-    // Playback on the game's clock: frame_time ticks at 20/s, Pause freezes it. The
+    // Playback on the lab clock: frame_time ticks at 20/s, Pause freezes it. The
     // delta is the wall clock between draws, clamped so a stall cannot fast-forward.
     {
         const double now = fd::now_seconds();
@@ -242,7 +242,7 @@ void LiquidLabScreen::draw_settings(UiRenderer& ui) {
                         std::max(40.0f, tw + 14.0f), panel::kButtonH};
                     dr::draw_lab_button(ui, button, label, 13.0f, hovered, on,
                                         dr::kRowLabel);
-                    // Left-aligned text, the game's text_alignment on the toggle.
+                    // Left-aligned text, matching the toggle's text_alignment.
                     // (draw_lab_button centres; the inset path is below.)
                     break;
                 }
@@ -437,7 +437,7 @@ void LiquidLabScreen::draw_preview(UiRenderer& ui) {
               dr::text_y(ui, lay_.thumbs_label.y, lay_.thumbs_label.h, 12.0f), "FRAMES 0-7",
               dr::kRowLabel, dr::px_scale(12.0f));
 
-    // The status readout, the game's own two lines.
+    // The status readout, in two lines.
     if (generated_) {
         char line1[160] = {};
         std::snprintf(line1, sizeof line1,

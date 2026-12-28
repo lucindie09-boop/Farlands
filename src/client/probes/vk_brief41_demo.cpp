@@ -74,7 +74,7 @@ int run_brief41_demo() {
                     row.kind == farlands::ui::RowKind::kToggle ? "toggle" : "slider");
     }
 
-    // The filter, over the Render page: the game's own substring rule, and the empty answer.
+    // The filter, over the Render page: the substring rule, and the empty answer.
     const farlands::ui::table::Page& render = farlands::ui::table::kPages[3];
     std::vector<farlands::ui::Row> rows;
     const size_t row_count = farlands::ui::table::page_row_count(render);

@@ -2,12 +2,13 @@
 #define FARLANDS_UI_V1_SETTINGS_TABLE_HPP
 
 // -----------------------------------------------------------------------------
-// Every row of the game's settings table, as text in V1's own settings file.
+// Every row of the settings table, as text in V1's own settings file.
 //
-// The table (`ui/settings_table.hpp` through `ui/settings_categories.hpp`) is the game's: 66
+// The table (`ui/settings_table.hpp` through `ui/settings_categories.hpp`) has 66
 // rows over six headings, each with the `section/key` address `settings.cfg` stores it under,
-// plus the makers' three `[gui]` rows (`kMakerRows`), which the game saves with the table and no
-// page holds. The walk is the categories' and not the table's pages, because the page has SEVEN
+// plus the makers' three `[gui]` rows (`kMakerRows`), which the settings file saves with the
+// table and no page holds. The walk is the categories' and not the table's pages, because the
+// page has SEVEN
 // areas -- Advanced Rendering is the categories' and not a `table::Page` -- and a walk that
 // missed it left its fifteen rows drawn by the screen and stored by nobody. V1 keeps its own file
 // (`v1_settings.cfg`) and never writes `settings.cfg`, so a row a person moves in V1 has
@@ -83,10 +84,10 @@ struct Store {
     }
 };
 
-// The makers' own rows: three keys of the game's `[gui]` section that belong to the Skin Maker
+// The makers' own rows: three keys of the `[gui]` section that belong to the Skin Maker
 // and the block maker rather than to a page of the table, so no page walk can reach them. The
-// game writes them with the rest of the table and reads them back when a maker opens, so a file V1 writes has to carry them or the
-// maker's dark mode and noise die with the run. The ranges are the game's sliders' own.
+// settings file writes them with the rest of the table and reads them back when a maker opens, so a file V1 writes has to carry them or the
+// maker's dark mode and noise die with the run. The ranges are the sliders' own.
 inline constexpr Row kMakerRows[] = {
     {"skin_dark_mode", "Dark mode", RowKind::kToggle, 0.0, 1.0, 1.0, 0, 0, 0.0, false, Color{1, 1, 1, 1}},
     {"skin_noise", "Noise", RowKind::kSlider, 0.0, 100.0, 1.0, 0, 0, 0.0, false, Color{1, 1, 1, 1}},
@@ -346,7 +347,7 @@ struct Load {
 [[nodiscard]] inline std::string format_file(const Store& store) {
     std::string text;
     text += "# Farlands V1 settings, game rows. One section/key=value a line.\n";
-    text += "# This is not the game's settings.cfg -- V1 never writes that file.\n";
+    text += "# This is not settings.cfg -- V1 never writes that file.\n";
     text += format_body(store);
     return text;
 }

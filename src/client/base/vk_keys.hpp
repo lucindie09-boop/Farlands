@@ -39,7 +39,7 @@ enum class Key : uint8_t {
     kLeftShift,
     kLeftControl,
     kA,
-    // The pose adjuster's mode cycle, the game's own B (`viewmodel_hud.cpp`). No action is
+    // The pose adjuster's mode cycle, on B (`viewmodel_hud.cpp`). No action is
     // bound to it, so it costs the walk nothing.
     kB,
     kD,
@@ -47,7 +47,7 @@ enum class Key : uint8_t {
     kF,
     // G is the goblin tool's key (`goblin_spawn`, tool_loader.cpp), H the hitbox overlay's
     // half of F3+H, and P the debug report's page key while F3 is up. None is an ActionMap
-    // action in the game either: they are read as keys, with their own gates.
+    // action either: they are read as keys, with their own gates.
     kG,
     kH,
     // K is the pose clone's own key (`pose_clone_toggle`, tool_loader.cpp), L the path
@@ -59,9 +59,9 @@ enum class Key : uint8_t {
     kS,
     kT,
     kW,
-    // Screen Blur's switch, the game's own N (`ShaderOverlay::handle_input`).
+    // Screen Blur's switch, on N (`ShaderOverlay::handle_input`).
     kN,
-    // The Skin Maker's undo, the game's own Ctrl+Z (`skin_preview.cpp`'s _input). Read as a
+    // The Skin Maker's undo, Ctrl+Z (`skin_preview.cpp`'s _input). Read as a
     // key like G/H/K/L, gated to the maker's own page.
     kZ,
     kF1,
@@ -69,7 +69,7 @@ enum class Key : uint8_t {
     kF3,
     kF4,
     kF5,
-    // F12 is the viewmodel's pose adjuster (`vk_viewmodel_pose.cpp`), the game's own dev key.
+    // F12 is the viewmodel's pose adjuster (`vk_viewmodel_pose.cpp`), its dev key.
     // It sits before the digits, which have to stay contiguous for the hotbar.
     kF12,
     // Contiguous on purpose: the hotbar reads `Key::k1 + slot`, and `key_digit`
@@ -182,7 +182,7 @@ inline constexpr KeyAlias kKeyAliases[] = {
 }
 
 // "Mouse:Left" / "Mouse:Right" / "Mouse:Middle", which is the same text a binding is
-// written in. Middle is the game's `wand_menu` button; nothing is bound to it until the
+// written in. Middle is the `wand_menu` button; nothing is bound to it until the
 // wand menu exists, but the name has to round trip for the day it does.
 [[nodiscard]] inline const char* mouse_name(MouseButton button) {
     switch (button) {

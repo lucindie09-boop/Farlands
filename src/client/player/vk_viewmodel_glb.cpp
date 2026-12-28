@@ -1,16 +1,15 @@
-// The first-person arm's mesh: `assets/models/player.glb` node 3, the same part the
-// game's `build_arm` pulls out of the PackedScene (`viewmodel_arm.cpp`, arm_index 3).
+// The first-person arm's mesh: `assets/models/player.glb` node 3, the same part
+// `build_arm` uses (`viewmodel_arm.cpp`, arm_index 3).
 //
 // The file is a Blockbench export: six nodes, one box mesh each, 24 vertices and 36
 // uint16 indices per part. This reads the JSON chunk for the node->mesh->accessor
-// chain and the BIN chunk for the floats, then applies the game's own UV fix --
+// chain and the BIN chunk for the floats, then applies the UV fix --
 // `_flip_arm_mesh_uvs`: side faces get V inverted against the 52/64 sleeve line and
 // the top and bottom faces swap UVs by matching XZ positions, because the glb's
-// Blockbench UVs do not line up with the skin atlas the way the game's expects.
+// Blockbench UVs do not line up with the skin atlas the way the skin atlas expects.
 //
 // Positions stay in the file's own units: the node transform that turns them into
-// the hand's frame is `arm_model_matrix`'s, exactly as the game's arm_node scale
-// does it.
+// the hand's frame is `arm_model_matrix`'s, matching the arm_node scale.
 
 #include "src/client/player/vk_viewmodel_rig.hpp"
 

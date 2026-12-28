@@ -1,6 +1,6 @@
 // The title's three pieces of art: the wordmark and its border, the steel rule under it, and a
-// row. Moved verbatim out of `vk_launcher.cpp` for the 500-line cap; every number is the game's
-// (`title_screen_internal.hpp`, `title_screen_layout.cpp`, `title_screen_draw.cpp`).
+// row. Moved verbatim out of `vk_launcher.cpp` for the 500-line cap; every number comes from
+// `title_screen_internal.hpp`, `title_screen_layout.cpp`, `title_screen_draw.cpp`.
 
 #include "src/client/ui/vk_launcher_internal.hpp"
 
@@ -91,7 +91,7 @@ void draw_title_rule(UiRenderer& ui, float x, float y, float width, float scale)
     }
 }
 
-// The game's per-row modulate as the batch's `kGuiTint` bytes: the target over the art's own
+// The per-row modulate as the batch's `kGuiTint` bytes: the target over the art's own
 // fill (35, 39, 45), which is the one number `tint_of` divides by.
 UiColour row_tint_bytes(const farlands::ui::launcher::RowTint& tint) {
     const auto enc = [](float target, float fill) {
@@ -118,7 +118,7 @@ void draw_title_row(UiRenderer& ui, const Rect& rect, float scale, const char* l
     const GuiSprite& art = ui.art_title_button();
     const bool have_art = art.u1 > art.u0;
     if (hovered) {
-        // The game's hover IS the tinted texture (`add_row`'s stylebox): the row's own
+        // Hover IS the tinted texture (`add_row`'s stylebox): the row's own
         // colour multiplies the art, it does not wash over the plain one.
         if (have_art) {
             ui.add_gui_tint(rect.x, rect.y, rect.w, rect.h, art.u0, art.v0, art.u1, art.v1,
@@ -138,7 +138,7 @@ void draw_title_row(UiRenderer& ui, const Rect& rect, float scale, const char* l
     } else {
         ui.add_rect(rect.x, rect.y, rect.w, rect.h, UiColour{35, 39, 45, 255});
     }
-    // The game's label is plain white with no outline (`title_screen_rows.cpp`): a shadow here
+    // The label is plain white with no outline (`title_screen_rows.cpp`): a shadow here
     // would put a grey second edge on the art's own frame.
     const float text_scale = scale * hud_detail::font_scale(farlands::ui::launcher::kLabelUnits);
     const float line = static_cast<float>(ui.font().line_height) * text_scale;

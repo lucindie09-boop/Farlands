@@ -48,7 +48,7 @@ void print_run_tail(StreamedWorld* streamed, VoxelEngine::Inventory& inventory,
 //
 // `seconds` is the run's own clock, so the file's `t=` is the time since the log started rather
 // than since the process did. `bodies` and `awake` are the crowd's counts, which V1 can measure
-// and the game's line also carries.
+// and the line also carries.
 void spike_note_frame(double ms, double seconds, int32_t bodies, int32_t awake);
 [[nodiscard]] bool spike_logging();
 // Turns the log on or off. On writes the file's header; off writes the summary into the file and

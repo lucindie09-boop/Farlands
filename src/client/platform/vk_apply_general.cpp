@@ -21,7 +21,7 @@ namespace vk1 {
 namespace detail {
 namespace {
 
-// `render/distance` in the game's file, the General page's slider: chunks, 2..64.
+// `render/distance` in the settings file, the General page's slider: chunks, 2..64.
 bool apply_distance(const farlands::ui::Value& value, const MenuKnobs& knobs) {
     if (knobs.streamed == nullptr) {
         std::printf("[v1] settings: render distance %d needs a streamed world\n",

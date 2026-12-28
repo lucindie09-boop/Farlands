@@ -32,11 +32,11 @@ namespace {
 
 using farlands::ui::Row;
 
-// The page's title is pure white, the game's `Color(1, 1, 1)`, and not the heading grey the
+// The page's title is pure white, `Color(1, 1, 1)`, and not the heading grey the
 // sections use (`settings_menu_frame.cpp:168`).
 constexpr UiColour kTitleColour{255, 255, 255, 255};
 
-// A shader's page dims its title while that shader is off: the game breathes between 0.35 and
+// A shader's page dims its title while that shader is off: the title breathes between 0.35 and
 // 1.0 at 0.5 Hz (`settings_menu.cpp:264-291`, `kTitlePulseLow` and `kTitlePulseHz`).
 constexpr double kTitlePulseLow = 0.35;
 constexpr double kTitlePulseHz = 0.5;
@@ -65,7 +65,7 @@ UiColour faded(UiColour colour, float alpha) {
 }
 
 // The same colours at the dim row's alpha: a row whose parent switch is off is drawn at 0.55,
-// the game's `kDependentAlpha`, and stays usable. The game modulates the whole control, so the
+// `kDependentAlpha`, and stays usable. The whole control is modulated, so the
 // plate goes down with the text.
 WidgetColours dim_colours(WidgetColours colours) {
     constexpr float kAlpha = farlands::ui::dim::kAlpha;
@@ -81,7 +81,7 @@ WidgetColours dim_colours(WidgetColours colours) {
 
 // The row's label on the screen, with the plain statement when V1 cannot honour it. A value a
 // person can move and nothing reads must say so where it is moved, not only in a log line:
-// the game's rows come from the hook table, so a new hook removes the words by itself.
+// the rows come from the hook table, so a new hook removes the words by itself.
 // The option's own name when the table carries it ("2x", "Exponential"), else the page's
 // index form ("2 / 4"): a row with four options and no names prints as it did before.
 std::string option_text(const Row& row, int32_t choice, const std::string& fallback) {
@@ -99,7 +99,7 @@ void print_rows_once() {
                 "filled colour rows\n");
 }
 
-// The game's `card_desc_color()`: the grey a line of description takes, and the pane's answer to
+// `card_desc_color()`: the grey a line of description takes, and the pane's answer to
 // a search that finds nothing (`settings_menu_frame.cpp:291`).
 constexpr UiColour kCardDescColour{158, 168, 184, 255};
 
@@ -124,7 +124,7 @@ void Menu::draw_share_note(UiRenderer& ui, float scale) const {
                   kHintColour, text_scale);
         return;
     }
-    // A page of its own has no search field, so the line takes the place the game gives it: the
+    // A page of its own has no search field, so the line takes its place: the
     // last row of the list, just under the rows it talks about.
     const int32_t last = row_count() - 1;
     const farlands::ui::Rect rect = last >= 0 ? row_rect(last) : farlands::ui::Rect{};
@@ -150,26 +150,26 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     // A dim behind the panel: the world is still there, but the menu is what is being read.
     ui.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
                 static_cast<float>(extent.height), hud_detail::kDimColour);
-    // The game drops the inventory's vignette over its 35% scrim (`SettingsMenu::_ready` adds
+    // The inventory's vignette goes over the 35% scrim (`SettingsMenu::_ready` adds
     // `bg_` and then `MenuVignette` at 0.62 and 0.30), under every page.
     add_screen_vignette(ui, extent);
-    // No plate and no title bar: the game's page is its widgets on the blurred world
+    // No plate and no title bar: the page is its widgets on the blurred world
     // (`settings_menu_frame.cpp` draws no background of its own), so a widget's own art is the
     // only thing that says where it is. The word "Settings" is the plain white label the
-    // game's frame centres at the top, and the pause column has no title at all.
+    // frame centres at the top, and the pause column has no title at all.
     print_rows_once();
     const WidgetColours colours;
     const bool pause = flow_.mode() == ScreenMode::kPause;
 
     if (!pause) {
-        // One title, the page's own: the game's Controls screen says `Controls` at the top and
+        // One title, the page's own: the Controls screen says `Controls` at the top and
         // nothing else, and its category rail is the only place the walk shows.
         char heading[64] = {};
         std::snprintf(heading, sizeof(heading), "%s",
                       page_ == kSettingsPage ? "Settings" : page_title());
         const float text_scale = s * hud_detail::font_scale(hud_detail::kMenuFontUnits);
         const float width = static_cast<float>(text_width(ui.font(), heading)) * text_scale;
-        // The game's title band is the page's first 20 units and the line is centred in it, which
+        // The title band is the page's first 20 units and the line is centred in it, which
         // leaves 6 units of air under the text before the search field starts on the 20th
         // (`build_scrolling_page`). The page's top is the margin above the pane.
         const float band_top = panel_y - farlands::ui::geometry::kMargin * s;
@@ -193,9 +193,9 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
                   title_colour, text_scale);
     }
 
-    // The pane's edge treatment: the game's mask over everything that scrolls, so a row and the
+    // The pane's edge treatment: a mask over everything that scrolls, so a row and the
     // plate under it thin out over the last 12 units and nothing shows past the pane's
-    // rectangle. Set before the plates because the game's mask is over them too, and cleared
+    // rectangle. Set before the plates because the mask is over them too, and cleared
     // before the search, the rail and the footer, which stand outside it.
     const farlands::ui::Rect pane = body_rect();
     if (!pause) {
@@ -217,7 +217,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         const farlands::ui::Rect body = body_rect();
         if (rect.y >= body.y + body.h) continue;
         // The search's own answer: a row that does not match is not drawn, and the rows below it
-        // keep their places rather than closing up, which is what the game's filter does.
+        // keep their places rather than closing up, which is what the filter does.
         if (!pause && !row_visible(index)) continue;
         const Row& row = *row_at(index);
         const bool selected = index == selected_;
@@ -253,7 +253,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
                                     row_colours, pressed);
                     break;
                 }
-                // A shader's row is the game's pair: the switch gives the settings square its 20
+                // A shader's row is a pair: the switch gives the settings square its 20
                 // units and the 2-unit gap beside it up (`build_shader_rows`), and the square
                 // opens that shader's own page.
                 farlands::ui::Rect toggle = content;
@@ -279,7 +279,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
                 break;
             }
             case RowKind::kChoice: {
-                // The game's choice row prints the option's own name ("GUI Scale: 2x"); the
+                // A choice row prints the option's own name ("GUI Scale: 2x"); the
                 // arrows that move it are the footer's line, as they are for a slider.
                 const std::string text = option_text(row, value.choice, display(index));
                 draw_value_row(ui, content, s, label.c_str(), text, selected, hovered,
@@ -287,7 +287,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
                 break;
             }
             case RowKind::kColour:
-                // The row is the colour itself, its name outlined on top: the game's colour
+                // The row is the colour itself, its name outlined on top: a colour
                 // row, and no numbers.
                 draw_colour_row(ui, content, s, label.c_str(), value.colour, selected, hovered,
                                 row_colours, pressed);
@@ -297,9 +297,9 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
                                row_colours, pressed);
                 break;
         }
-        // The reset: the game's own undo icon button at the row's right end, drawn whole
+        // The reset: an undo icon button at the row's right end, drawn whole
         // (`undo_button.png`, 20 x 20). Every row that carries a value has one, and a binding row
-        // carries one. It is its own control in the game, so a dim row's arrow stays full.
+        // carries one. It is its own control, so a dim row's arrow stays full.
         if (has_reset) {
             const farlands::ui::Rect reset = reset_rect(index);
             if (reset.w > 0.0f) {
@@ -309,7 +309,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         }
     }
 
-    // A filter that matches nothing: the game's one centred line over the pane
+    // A filter that matches nothing: one centred line over the pane
     // (`settings_menu_frame.cpp:271-291`). It is not a section, so it takes no heading, no plate
     // and no place in the list -- the pane is its whole frame.
     if (!pause && page_ == kSettingsPage && !search_text().empty() && visible_rows() == 0) {
@@ -332,7 +332,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     }
     // Back and Done under the page.
     draw_footer(ui, s);
-    // The keyboard's focus on the footer: the game's focused button is the one its Space or Enter
+    // The keyboard's focus on the footer: the focused button is the one its Space or Enter
     // presses, so it carries a visible ring. The pointer's hover already lights the button it is
     // over; this is the same marker for a player with no mouse.
     if (!pause && footer_focus() != Footer::kNone) {
@@ -348,7 +348,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     }
 
     // A scrollbar beside the body: the page says how much of itself is below the frame, so a
-    // list that continues is not mistaken for a list that ended. The game's VScrollBar is two
+    // list that continues is not mistaken for a list that ended. The VScrollBar is two
     // pills -- a black track at 45% and a light grabber at 90%, each round-ended by half the
     // bar's width (`settings_menu_frame.cpp:256-264`).
     if (!pause && max_scroll() > 0.0f) {

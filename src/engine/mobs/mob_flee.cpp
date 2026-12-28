@@ -1,4 +1,4 @@
-// V1's mob flee: the run-away's plan and wish (the game's flee branch). Split out of
+// V1's mob flee: the run-away's plan and wish (the flee branch). Split out of
 // mob_fight.cpp when
 // that file reached the line cap.
 

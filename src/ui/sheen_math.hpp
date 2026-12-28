@@ -25,7 +25,7 @@ namespace farlands {
 namespace ui {
 namespace sheen {
 
-// The game's own numbers, in interface units: a period longer than a card's frame, so one
+// The numbers, in interface units: a period longer than a card's frame, so one
 // card can never show two bands at once; a band a bit over a quarter of the period; 120
 // units a second; a tilt of -0.9 (about 42 degrees); a warp of 36 units and grain of 7.
 inline constexpr float kPeriod = 240.0f;
@@ -37,7 +37,7 @@ inline constexpr float kStrength = 0.26f;
 // The two tones of a band, from the deep violet at its tail to the pale lilac at its head.
 inline constexpr float kDeep[3] = {0.26f, 0.09f, 0.50f};
 inline constexpr float kPale[3] = {0.55f, 0.33f, 0.86f};
-// A band's edges are soft over this fraction of the period: the game's 0.04 rise and 0.13
+// A band's edges are soft over this fraction of the period: the 0.04 rise and 0.13
 // fall, kept as numbers so the quad's own alpha can fade them.
 inline constexpr float kRise = 0.04f;
 inline constexpr float kFall = 0.13f;
@@ -53,7 +53,7 @@ inline constexpr float kShadowAlpha = 0.3375f;
     return local_x * tilt + local_y;
 }
 
-// `fract` that keeps a negative input positive: the game's shader runs this on a value that
+// `fract` that keeps a negative input positive: the shader runs this on a value that
 // can be negative early in a card's cycle, and a C `fmod` would run the band backwards.
 [[nodiscard]] inline float wrapped(float value) {
     const float f = value - std::floor(value);
@@ -92,7 +92,7 @@ inline constexpr float kShadowAlpha = 0.3375f;
                                    float unit, float warp_px) {
     if (!(size_px > 0.0f) || !(unit > 0.0f)) return 0.0f;
     // The edge's warp is a triangle wave over the card's length: the same lean and narrow as
-    // the game's noise, without the noise.
+    // the noise, without the noise.
     const float travel = wrapped((axis(local_x, local_y, kTilt) + warp_px) / (kPeriod * unit) +
                                  phase_at(seconds, unit, kPeriod));
     return band_body(travel, kDuty);
@@ -107,7 +107,7 @@ inline void band_tone(float weight, float rgb[3]) {
     }
 }
 
-// The band's contribution at a weight: its tone at `strength`, which is what the game's
+// The band's contribution at a weight: its tone at `strength`, which is what an
 // additive shader adds. A caller that blends with alpha uses `band_tone` and the weight.
 inline void band_colour(float weight, float rgb[3]) {
     const float w = weight < 0.0f ? 0.0f : (weight > 1.0f ? 1.0f : weight);
@@ -117,7 +117,7 @@ inline void band_colour(float weight, float rgb[3]) {
     }
 }
 
-// A section's place inside its scrolling panel: the game's `panel_rect` in the panel's pixels,
+// A section's place inside its scrolling panel: `panel_rect` in the panel's pixels,
 // inset by the blur at every side and by the drop at the bottom. `rect` is (x, y, w, h) of
 // the section, `grown` is the panel's own rect the same way.
 struct Rect {

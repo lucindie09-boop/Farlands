@@ -12,8 +12,8 @@ namespace vk1 {
 namespace detail {
 
 void ThirdPersonBody::swing_hand(double strength) {
-    // A stroke that is still playing is where the game's `on_swung` keeps it: the pose at the
-    // press, blended out of over the next 0.05 s instead of snapped away from.
+    // A stroke that is still playing keeps the pose it had at the press, blended out of over
+    // the next 0.05 s instead of snapped away from.
     if (punch_ > 0.0) {
         const Stroke blow = stroke();
         const stroke::Quat q = stroke::euler_turn(blow.pitch, blow.yaw, blow.roll);
@@ -29,10 +29,9 @@ void ThirdPersonBody::swing_hand(double strength) {
     punch_strength_ = std::clamp(strength, 0.0, 1.0);
 }
 
-// The game's stroke, term for term (`PlayerModel::apply_hand_swing`): the curve itself is
-// `stroke::strike`'s, fed here with the press's progress, its strength and the aim's own
-// elevation -- `pitch_` is positive up and the curve's `aim_pitch` is the game's flipped sign,
-// so a strike made while looking up rises further.
+// The stroke: the curve itself is `stroke::strike`'s, fed here with the press's progress,
+// its strength and the aim's own elevation -- `pitch_` is positive up and the curve's
+// `aim_pitch` takes the flipped sign, so a strike made while looking up rises further.
 ThirdPersonBody::Stroke ThirdPersonBody::stroke() const {
     const stroke::Angles blow =
         stroke::strike(1.0 - punch_, punch_strength_, -static_cast<double>(pitch_));

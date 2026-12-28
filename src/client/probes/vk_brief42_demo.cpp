@@ -111,7 +111,7 @@ void print_bend() {
 
 // One chat line through the box's own input and submit, and the answer it logged.
 void say_line(ChatBox& chat, VoxelEngine::Inventory& inventory, const std::string& line) {
-    // The box takes characters only while it is open, which is the game's own rule: a line is
+    // The box takes characters only while it is open: a line is
     // typed into an open chat and submitted with Enter.
     chat.open();
     for (const char c : line) {

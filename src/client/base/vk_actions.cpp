@@ -1,9 +1,9 @@
 // The action map's two window-and-disk halves. See vk_actions.hpp for the rule; everything
 // that can be tested without a window or a file lives in the header.
 //
-// The file is the game's `user://settings.cfg`: its `[controls]` section holds one line an action
-// in the game's own event text (`vk_actions_cfg.hpp`), so a key the player sets in the game is the
-// key V1 starts with and a key V1 sets is the key the game reads back.
+// The file is `user://settings.cfg`: its `[controls]` section holds one line an action in the
+// shared event text (`vk_actions_cfg.hpp`), so a key the player sets in the file is the key
+// V1 starts with and a key V1 sets is the key read back.
 
 #include "src/client/base/vk_actions.hpp"
 
@@ -36,7 +36,7 @@ void ActionMap::poll(const Window& window) {
 
 bool ActionMap::load_file() {
     std::string text;
-    // The game's file first: its `[controls]` section is the one place a binding lives now.
+    // The shared file first: its `[controls]` section is the one place a binding lives now.
     if (farlands::active_platform().read_text(kFilePath, text)) {
         int32_t skipped = 0;
         const std::vector<std::string> lines = controls_cfg::binding_lines(text, &skipped);
@@ -72,7 +72,7 @@ bool ActionMap::load_file() {
 }
 
 bool ActionMap::save_file() const {
-    // The settings file is the game's, so its other lines are kept as they are and only the
+    // The settings file is shared, so its other lines are kept as they are and only the
     // `[controls]` section is replaced: writing a rebind must not cost a setting.
     std::string text;
     const bool has_file = farlands::active_platform().read_text(kFilePath, text);

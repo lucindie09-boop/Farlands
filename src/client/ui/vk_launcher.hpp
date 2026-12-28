@@ -14,7 +14,7 @@
 // What it deliberately does not do: it does not load, build or reset a world. The
 // world behind the title is the one the run started, so PLAY is not a load -- the doc's
 // own point ("CONTINUE is literal"), and the reason no load screen is needed. Settings
-// is the game's own screen (`vk_menu.hpp`), opened by the driver, so there is one
+// is the shared settings screen (`vk_menu.hpp`), opened by the driver, so there is one
 // settings screen rather than two.
 // -----------------------------------------------------------------------------
 
@@ -66,7 +66,7 @@ public:
     farlands::ui::launcher::Action drive(Window& window);
 
     // The friends card's search field, for the HUD's text routing: a typed codepoint
-    // goes here while the field has focus (the game's LineEdit), and Backspace deletes.
+    // goes here while the field has focus (a single-line text field), and Backspace deletes.
     // `text_focused` is what `Hud::on_text` asks before it spends a codepoint.
     [[nodiscard]] bool text_focused() const { return friends_search_focused_; }
     void type_char(uint32_t codepoint);
@@ -93,9 +93,9 @@ public:
     // The plate behind the menu's column, a square at a time.
     void draw_scrim(UiRenderer& ui) const;
     // The cover: the pile of falling blocks (`ui/curtain_bodies.hpp`) while it drops and
-    // seals, then the game's lattice of black squares for the hold and the reveal.
+    // seals, then the lattice of black squares for the hold and the reveal.
     void draw_curtain(UiRenderer& ui) const;
-    // A press while the cover is up, the game's `_unhandled_input` skip: the wall comes
+    // A press while the cover is up, the curtain's skip: the wall comes
     // apart around `x`,`y` (framebuffer pixels; the lattice is thrown from there). Safe to
     // call every frame -- it answers only while a curtain phase is running.
     void curtain_press(double x, double y);
@@ -116,7 +116,7 @@ public:
     void set_cover(float cover);
     [[nodiscard]] float cover() const { return cover_; }
 
-    // The accent the focus bar takes: the game's `open` mixes `accent_color` with the body's
+    // The accent the focus bar takes: `open` mixes `accent_color` with the body's
     // sky warmth (`title_screen.cpp:281-285`), which the driver feeds each frame the title
     // is up. `r`,`g`,`b` are the warmth, linear 0..1.
     void set_sky_warmth(float r, float g, float b) {
@@ -156,11 +156,11 @@ private:
     farlands::ui::launcher::Action pending_ = farlands::ui::launcher::Action::kNone;
     // The curtain's own clock (`vk_launcher_scrim.cpp`): 0 off, 1 the drop, 2 the hold with
     // the lattice closed over the pile, 3 the lattice falling away. It is the curtain's and
-    // not `cover_`'s, because the driver's reveal is 0.30 s and the game's cover is longer:
+    // not `cover_`'s, because the driver's reveal is 0.30 s and the curtain's cover is longer:
     // the cover starts the drop and the curtain then runs on this clock.
     int32_t curtain_phase_ = 0;
     double curtain_clock_ = 0.0;
-    // Seconds the curtain has been up across all its phases: the game's 80 ms guard, so
+    // Seconds the curtain has been up across all its phases: the 80 ms guard, so
     // the click that started the transition cannot read as a skip.
     double curtain_wall_ = 0.0;
     // True once a cover has been shown and revealed, so a `cover_` that stays up does not drop
@@ -205,11 +205,11 @@ private:
 [[nodiscard]] std::string world_meta_path();
 
 // Applies one frame's launcher action: QUIT closes the window, START drops the title,
-// SETTINGS opens the game's own settings screen. The settings screen closing comes back
+// SETTINGS opens the settings screen. The settings screen closing comes back
 // to the title with focus on the primary action. Returns true while the title is up.
 bool launcher_step(Launcher& launcher, Window& window, Menu& menu);
 
-// The backdrop's drift: the camera turns at the game's own title rate
+// The backdrop's drift: the camera turns at the title drift rate
 // (`MenuLayer::kDriftRadPerSec`). No player, no input: the point is a moving world.
 void launcher_orbit(Camera& camera, double dt);
 
@@ -218,7 +218,7 @@ void launcher_orbit(Camera& camera, double dt);
 // not use is printed once, and the value it stood for keeps its default.
 void load_settings_for_run(farlands::ui::launcher::V1Settings& values);
 
-// Writes V1's own four keys and every row of the game's table to `user://v1_settings.cfg`, in
+// Writes V1's own four keys and every row of the settings table to `user://v1_settings.cfg`, in
 // one atomic write. False with a reason on a platform that could not write; a settings file
 // is not worth failing a launch over.
 // The menu is the Shaders page's home: its rows are written after the table's own, which is the
@@ -241,7 +241,7 @@ void save_settings_if_changed(const farlands::ui::launcher::V1Settings& values,
 // "begin", "frame" and "save" instead of carrying the wiring itself.
 struct RunLauncher {
     farlands::ui::launcher::V1Settings settings{};
-    // The game's own settings table as the same file holds it (`section/key`, one a line).
+    // The settings table as the same file holds it (`section/key`, one a line).
     // Loaded with V1's four keys and written back with them, so one file carries the run.
     farlands::ui::table_file::Store table{};
     bool title_up = false;

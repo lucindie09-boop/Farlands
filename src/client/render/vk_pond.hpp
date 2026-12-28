@@ -8,7 +8,7 @@
 // spawn: `--find-water` walked 37,249 columns of a 768-block ring and found not one
 // liquid on top. That is the terrain's own answer, not a bug in the water material,
 // but it leaves the port with nothing to show. So this fills a shallow basin through
-// the game's own editor write path (`BlockEditor::place_block`: the locking, the light
+// the editor write path (`BlockEditor::place_block`: the locking, the light
 // propagation and the dirty chunk are all that path's), and the mesher then draws it
 // as the liquid it is, wearing the water material.
 //

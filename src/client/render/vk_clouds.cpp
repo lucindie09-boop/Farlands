@@ -1,4 +1,4 @@
-// The cloud pass. See vk_clouds.hpp for what is the game's and what is V1's.
+// The cloud pass. See vk_clouds.hpp for what is ported and what is V1's.
 
 #include "src/client/render/vk_clouds.hpp"
 
@@ -18,8 +18,8 @@ namespace detail {
 
 namespace {
 
-// An upper layer's mask, exactly as the game's generation thread builds it: its
-// own seed and a threshold picked to cover kCoverageScale[index] of the base
+// An upper layer's mask: its own seed and a threshold picked to cover
+// kCoverageScale[index] of the base
 // layer's texels, so the layers thin out as they rise. `covered` reports how many
 // texels are cloud.
 farlands::render::clouds::Mesh build_layer_mesh(int32_t index, int32_t base_count,
@@ -117,7 +117,7 @@ bool CloudPass::create(Context& context, const char* shader_dir) {
     shader_dir_ = shader_dir != nullptr ? shader_dir : "build/vk";
     const VkDevice device = context.device();
 
-    // The game's own generation thread's work, done up front: a mask and a greedy
+    // The layer generation, done up front: a mask and a greedy
     // mesh per layer. The base layer's cover count feeds the upper layers'
     // thresholds, so it is counted first.
     const std::vector<float> base_values =
@@ -148,7 +148,7 @@ bool CloudPass::create(Context& context, const char* shader_dir) {
                     covered, kCloudMaskSize * kCloudMaskSize, layers_[layer].index_count);
         std::fflush(stdout);
     }
-    // The same number the game's generation thread reports: how much of the tile is
+    // The same number the layer generator reports: how much of the tile is
     // cloud. A zero here is an empty sky, not a broken pass.
     std::printf("[v1] clouds: %d covered texels at %d px, height %.0f, span %.0f\n",
                 covered_texels_, kCloudMaskSize, static_cast<double>(kCloudHeight),
@@ -208,7 +208,7 @@ bool CloudPass::build_pipeline(VkRenderPass pass) {
     stages[1].module = frag;
     stages[1].pName = "main";
 
-    // The vertex the ported mesh writes: position, normal, the game's two colour channels.
+    // The vertex the ported mesh writes: position, normal, the two colour channels.
     VkVertexInputBindingDescription binding{};
     binding.binding = 0;
     binding.stride = sizeof(farlands::render::clouds::Vertex);
@@ -236,7 +236,7 @@ bool CloudPass::build_pipeline(VkRenderPass pass) {
     VkPipelineRasterizationStateCreateInfo raster{};
     raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
     raster.polygonMode = VK_POLYGON_MODE_FILL;
-    raster.cullMode = VK_CULL_MODE_NONE;  // the game's `cull_disabled`
+    raster.cullMode = VK_CULL_MODE_NONE;  // `cull_disabled`
     raster.frontFace = VK_FRONT_FACE_CLOCKWISE;
     raster.lineWidth = 1.0f;
     VkPipelineMultisampleStateCreateInfo multisample{};
@@ -244,7 +244,7 @@ bool CloudPass::build_pipeline(VkRenderPass pass) {
     // The scene pass's count. The sheet's rim is a long thin edge, which is the shape MSAA is
     // for; blending with the pass's coverage keeps its alpha reading the same.
     multisample.rasterizationSamples = context_->sample_count_flag();
-    // The game's cloud material is `depth_draw_never`: the shell is tested against the
+    // The cloud material is `depth_draw_never`: the shell is tested against the
     // world already drawn but writes nothing, so a mountain behind it still wins.
     VkPipelineDepthStencilStateCreateInfo depth{};
     depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
@@ -301,7 +301,7 @@ bool CloudPass::build_pipeline(VkRenderPass pass) {
 
 void CloudPass::update_environment(const FrameEnvironment& environment) {
     // daylight.y is the cycle's sun elevation -- 1.0 while the cycle is disabled,
-    // which is the game's own fallback in update_cloud_color.
+    // which matches the fallback in `update_cloud_color`.
     sun_elevation_ = environment.daylight[1];
 }
 
@@ -310,7 +310,7 @@ void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float
     if (pipeline_ == VK_NULL_HANDLE || cloud_layers_ <= 0) {
         return;
     }
-    // The game's own colour rule: the night colour lerped toward the day colour by
+    // The colour rule: the night colour lerped toward the day colour by
     // the sun's elevation, between the two knots its constants name. The two rows on the
     // Lighting page decide the two ends.
     constexpr float kNight = -0.08f;
@@ -328,12 +328,12 @@ void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float
         float motion[4];   // x the wind offset in blocks, yzw the eye
     } push{};
     std::memcpy(push.view_projection, view_projection, sizeof(push.view_projection));
-    // The game's place_cloud_tile: snap the tile grid around the player -- round,
+    // `place_cloud_tile`: snap the tile grid around the player -- round,
     // not truncate, so the volume stays centred on them -- with the wind folded
     // into the x snap so the drift wraps seamlessly at each tile. The shader adds
     // the wind to the vertices, so the CPU side carries only the snapped base.
     const float tile = static_cast<float>(CloudLayerDetail::kCloudTile);
-    // The game's _process accumulation, not seconds*speed: the offset starts at
+    // `_process` accumulation, not seconds*speed: the offset starts at
     // zero on the first drawn frame and wraps at the tile, so a pinned clock
     // freezes the drift the way a frozen delta does.
     if (last_seconds_ < 0.0) {
@@ -356,7 +356,7 @@ void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float
     push.params[0] = red;
     push.params[1] = green;
     push.params[2] = blue;
-    // The wind the game's node carries: it moves the whole volume, so the mask drifts
+    // The wind offset the node carries: it moves the whole volume, so the mask drifts
     // over the world instead of the walls sliding with the player.
     push.motion[0] = wind;
     push.motion[1] = eye_x;

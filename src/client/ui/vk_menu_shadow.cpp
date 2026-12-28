@@ -69,7 +69,7 @@ void Menu::draw_section_shadows(UiRenderer& ui, float scale) const {
     if (body.h <= 0.0f) return;
     note_plate_once();
     const float scroll = clamped_scroll();
-    // The Settings page's categories, or a table page's sections: both are the game's grid, one
+    // The Settings page's categories, or a table page's sections: both share the same grid, one
     // heading a section and a line a row pair.
     const bool settings = page_ == kSettingsPage;
     const farlands::ui::table::Page* table = settings ? nullptr : current_page();
@@ -93,12 +93,12 @@ void Menu::draw_section_shadows(UiRenderer& ui, float scale) const {
         // included: without it a plate starts one gap above its own heading.
         const float top = panel_y_ + line_units(heading, i) * scale - scroll;
         // The section ends on its last row's bottom, which is the heading's 4-unit gap and the
-        // rows' own pitch: the game's plate is the heading row and the grids, nothing more.
+        // rows' own pitch: a section's plate is the heading row and the grids, nothing more.
         const float height = static_cast<float>(lines) * kRowAdvance * scale;
         // A section wholly outside the frame is skipped; a half-out one keeps its true box, so
         // the halo stays on the section's own edge and the pane is what cuts it.
         if (top + height <= body.y || top >= body.y + body.h) continue;
-        // The section is the rows' own grid -- the game's 352 units, 24 in from the box's edges
+        // The section is the rows' own grid -- 352 units, 24 in from the box's edges
         // -- and the pane is the clip: the halo reaches past the section and the scroll stops it.
         const farlands::ui::Rect pane{panel_x_ + kRowInset * scale, body.y,
                                       panel_w_ * scale - 2.0f * kRowInset * scale, body.h};

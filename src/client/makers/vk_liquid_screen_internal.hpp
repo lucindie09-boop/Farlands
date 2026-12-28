@@ -28,7 +28,7 @@ namespace lab = VoxelEngine::liquid_lab;
 
 // The world's liquid layer the Live answer measures against: the static 16 px atlas row.
 inline constexpr int32_t kWorldLayerWidth = 16;
-// The game's playback clock: `frame_time` ticks at 20 ticks a second
+// The playback clock: `frame_time` ticks at 20 ticks a second
 // (`liquid_texture_lab_internal.hpp` kTickRate).
 inline constexpr double kTickRate = 20.0;
 
@@ -112,8 +112,8 @@ inline std::string json_number(double value) {
     return std::string(text);
 }
 
-// The sidecar, in the game's own shape: one key a row, the style and the seed beside
-// the switches, and the ramp as the flat 16-float array the game writes
+// The sidecar's shape: one key a row, the style and the seed beside
+// the switches, and the ramp as the flat 16-float array the writer emits
 // (`liquid_texture_gen.cpp` settings_to_dict).
 inline std::vector<std::uint8_t> sidecar_json(const liquid::Settings& s,
                                               int32_t style_index) {

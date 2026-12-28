@@ -106,8 +106,8 @@ bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
         std::fflush(stdout);
         return true;
     }
-    // V1's own row, not the game's page (src/ui/settings_table_controls.hpp mirrors that one
-    // and has no sensitivity in it): the mouse's rate, applied to the loop's own float.
+    // V1's own row, not in the settings table (src/ui/settings_table_controls.hpp has no
+    // sensitivity in it): the mouse's rate, applied to the loop's own float.
     if (key == "look_sensitivity") {
         if (knobs.look_sensitivity == nullptr) return false;
         *knobs.look_sensitivity = std::clamp(static_cast<float>(change.value),
@@ -134,7 +134,7 @@ bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
         if (knobs.environment == nullptr) return false;
         // 0..100 on the block makers' scale; zero is the switch off, which the environment
         // derives itself (`effects[1]`). Not a toggle in the schema: it is a slider, because
-        // the game's page has the amount and not just an on/off.
+        // the Settings page has the amount and not just an on/off.
         knobs.environment->set_block_noise(static_cast<float>(change.value));
         record([&change](farlands::ui::launcher::V1Settings& s) {
             s.noisy_blocks = static_cast<float>(change.value);
@@ -143,7 +143,7 @@ bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
         std::fflush(stdout);
         return true;
     }
-    // A row of the game's own table: the apply-hook table knows which of them V1 honours, and
+    // A row of the settings table: the apply-hook table knows which of them V1 honours, and
     // which it cannot yet (vk_apply.hpp, one file a page).
     if (const ApplyHook* hook = find_hook(key); hook != nullptr) {
         const farlands::ui::Value value = change_value(change);
@@ -162,7 +162,7 @@ bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
         return applied;
     }
     // A binding row is armed by the HUD (it owns the next key, and the capture), so the only one
-    // that reaches this table is Reset All -- the game's own key for it, and V1's older one.
+    // that reaches this table is Reset All -- the current key for it, and V1's older one.
     if (key == "reset_all" || key == "reset_bindings") {
         if (knobs.actions == nullptr) return false;
         knobs.actions->reset_to_defaults();
@@ -185,7 +185,7 @@ int32_t apply_menu_changes(Menu& menu, const MenuKnobs& knobs) {
         *knobs.table_applied = true;
         apply_saved_table(*knobs.table, knobs);
         // The Shaders page's rows are not in the table's flat store: they ride in the `[shaders]`
-        // block of the same file, which is the game's own shape for them.
+        // block of the same file, which is how the file stores them.
         std::string text;
         if (farlands::active_platform().read_text(farlands::ui::launcher::kV1SettingsPath, text)) {
             restore_shader_cfg(text, menu);
@@ -201,7 +201,7 @@ int32_t apply_menu_changes(Menu& menu, const MenuKnobs& knobs) {
         // A Shaders page row has no apply hook: its state is the page's, saved in the stack's own
         // `[shaders]` block (`vk_menu_shaders.cpp`). Marking the file dirty is what writes it,
         // and the next run restores it from that block. The change's own page decides it: the CRT
-        // shader's `contrast` and `saturation` share their keys with the game's Image rows, and a
+        // shader's `contrast` and `saturation` share their keys with the table's Image rows, and a
         // key alone would send the world's row to the shader stack and the shader's to the world.
         // A switch row has no other home, so a key that is not the table's still counts as the
         // stack's.

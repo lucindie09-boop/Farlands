@@ -4,11 +4,11 @@
 // -----------------------------------------------------------------------------
 // The dice for what a mob carries: the offhand, and nothing else.
 //
-// The game's rule, kept argument-first so a probe can hold both sides of the boundary:
+// The rule, kept argument-first so a probe can hold both sides of the boundary:
 // `carries` is the whole rule, `roll` only pairs it with an id.
 //
 // The chance is the OPEN end of `[0, chance)`: a roll of exactly the chance leaves the hand
-// empty, which is the boundary the game's own comment states and the one a test pins.
+// empty, which is the boundary stated above and the one a test pins.
 //
 // The main hand is not here. A goblin's main hand is what it picks up (the loot run), so the
 // only piece of kit a body carries from its entry is the offhand light.

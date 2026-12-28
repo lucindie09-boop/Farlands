@@ -275,10 +275,10 @@ const VoxelEngine::MeshGeometry* sprite_mesh(int32_t id) {
 }
 
 VoxelEngine::item_body::Box drop_box(int32_t id) {
-    // The game's `raw_boxes` for an item: `mesh->get_aabb().size` of the same
+    // The dropped item's box: `mesh->get_aabb().size` of the same
     // `build_sprite_mesh` V1 caches, floored at `kItemThickness` per axis and centred.
     const VoxelEngine::MeshGeometry* mesh = sprite_mesh(id);
-    // The game's `raw_boxes` starts from `Vector3(1, 1, 1)` and only replaces it when the
+    // The box starts from `Vector3(1, 1, 1)` and only replaces it when the
     // mesh is valid, so an item with no art is a half-block box, not a sliver.
     farlands::Vec3 size{1.0f, 1.0f, 1.0f};
     if (mesh != nullptr && mesh->verts.size() >= 3) {

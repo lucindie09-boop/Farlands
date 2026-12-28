@@ -279,7 +279,7 @@ void Menu::type_char(uint32_t codepoint) {
     if (!flow_.is_open() || flow_.mode() == ScreenMode::kPause || !search_focused_) return;
     // The font atlas is ASCII 32..126, so a character outside it has nothing to draw with.
     if (codepoint < 32 || codepoint > 126) return;
-    if (search_.size() >= 48) return;  // the field's own bound, the game's `max_length`
+    if (search_.size() >= 48) return;  // the field's own bound, `max_length`
     search_.push_back(static_cast<char>(codepoint));
     refresh_filter();
 }
@@ -305,7 +305,7 @@ void Menu::reset_row(int32_t index) {
             share_note_ = "Bindings reset";
             return;
         }
-        // The game's undo beside a binding row: that action back to its own default, and nothing
+        // The undo beside a binding row: that action back to its own default, and nothing
         // for the two buttons that carry no value of their own.
         const Action action = action_from_row_key(row->key);
         if (action == Action::kCount) return;
@@ -336,8 +336,8 @@ bool Menu::row_dimmed(int32_t index) const {
         const Row* parent = row_at(at);
         if (parent == nullptr) return true;
         const farlands::ui::Value& value = values_[static_cast<size_t>(value_index(at))];
-        // A bool parent is on when true; a number parent when it is not zero -- the game's own
-        // two readings in `repaint_needs`.
+        // A bool parent is on when true; a number parent when it is not zero -- the two
+        // readings in `repaint_needs`.
         if (parent->kind == RowKind::kToggle) return value.flag;
         return number_of(*parent, value) != 0.0;
     });
@@ -404,7 +404,7 @@ std::string Menu::display(int32_t index) const {
             return std::string(buffer);
         }
         case RowKind::kAction: {
-            // A binding row shows the key it has now, or the game's own `<Press>` while it waits
+            // A binding row shows the key it has now, or `<Press>` while it waits
             // for one; the other buttons (Quit, Reset All) print nothing.
             const Action action = action_from_row_key(row->key);
             if (action != Action::kCount && actions_ != nullptr) {
@@ -425,7 +425,7 @@ void Menu::begin(VkExtent2D extent, float scale) {
     // The screen's scale, the same one the hotbar and the inventory use: two screens that
     // belong to the same game should not be two sizes.
     scale_ = scale > 0.0f ? scale : 1.0f;
-    // The settings page is the game's box, 400 units wide with the two columns; the pause column
+    // The settings page is a box 400 units wide with the two columns; the pause column
     // keeps the inventory's width. A narrow window falls back to 218 rather than a panel wider
     // than the screen. The rail's 52 units stand beside the page, so the pair is centred.
     const float rail_units = kRailWidthUnits + kRailGapUnits + 4.0f;
@@ -443,7 +443,7 @@ void Menu::begin(VkExtent2D extent, float scale) {
     (void)rail_units;
     panel_x_ = farlands::ui::ui_scale::centered_origin(static_cast<float>(extent.width),
                                                        panel_w_, scale_);
-    // The height is the window's, which is the game's page: it stretches to the viewport
+    // The height is the window's, matching the settings page: it stretches to the viewport
     // (`settings_menu_frame.cpp`) rather than keeping the inventory's 207 units, so a tall window
     // shows the page's 20 rows instead of its 11. Two margins come off, and the result is held to
     // a sane floor and ceiling: a window too short for the metrics still draws a usable page.

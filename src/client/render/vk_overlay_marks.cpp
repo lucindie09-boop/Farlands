@@ -2,7 +2,7 @@
 // Split from vk_overlay.cpp at the line cap along its own responsibility -- that file owns
 // the pipeline and the buffer, this one owns what goes into the buffer.
 //
-// The shapes are not invented here: the outline is the game's own edge mesh, the crack its
+// The shapes are not invented here: the outline is the edge mesh, the crack its
 // own ten pictures. This file turns each into triangles and reads the Gui page's rows for
 // the colour, width and pulse. The reticle's pixels are the UI side's job and live in
 // ui/vk_overlay_marks.cpp.
@@ -211,7 +211,7 @@ void Overlay::add_sheen(float x, float y, float w, float h, float seconds, float
                         VkExtent2D extent) {
     if (w <= 0.0f || h <= 0.0f) return;
     // The band is sliced along the card's width: one quad a slice, each with the weight the
-    // band has at that slice's middle. The game's shader measures per fragment and warps the
+    // band has at that slice's middle. Per-fragment shading measures at each pixel and warps the
     // edge with noise; this is the same band with a straight edge, which at a card's size is
     // the shape and not the shimmer (see ui/sheen_math.hpp).
     constexpr int32_t kSlices = 16;
@@ -225,7 +225,7 @@ void Overlay::add_sheen(float x, float y, float w, float h, float seconds, float
         float rgb[3] = {};
         farlands::ui::sheen::band_tone(weight, rgb);
         // The overlay blends src-alpha, so the weight is the alpha and the colour is the
-        // band's own tone: the game's additive blend is the same light at the same strength.
+        // band's own tone: additive blending gives the same light at the same strength.
         const float alpha = weight * farlands::ui::sheen::kStrength;
         const float r = rgb[0];
         const float g = rgb[1];

@@ -128,7 +128,7 @@ void resolve_impl(const BlockType& block, const BlockRegistry& registry,
                 // A rule that reads the cell as a whole has no face to be claimed on,
                 // so it answers for itself. A worldless resolution draws it: the
                 // canonical set is the block's fullest reading, and a wall's post is
-                // in the item model exactly as it is in the game's.
+                // in the item model as well.
                 claimed = canonical || shape_rule_present(part.rule, block, neighbors, registry);
             } else if (canonical) {
                 // No world to ask, so every face of the claim has to be one the rule

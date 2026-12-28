@@ -29,7 +29,7 @@ namespace mob_pose {
 // eleven parts and a crowd is hundreds of bodies, so the answer is a byte here instead.
 //
 // `arm_ordinal`/`leg_ordinal` are the count of their kind seen so far (the file's first `arm` is
-// the game's offhand, its second `arm2`), the joint is the limb's own top, and `shoulder_x` is the
+// the offhand, its second `arm2`), the joint is the limb's own top, and `shoulder_x` is the
 // inner edge of an arm's top -- the idle clip's pivot (`PlayerModel::part_pivot`).
 struct PartInfo {
     enum class Kind : uint8_t { Body, Leg, Arm, Head };

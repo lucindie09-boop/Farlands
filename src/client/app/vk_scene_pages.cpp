@@ -19,7 +19,7 @@ namespace detail {
 void fill_debug_pages(Hud& hud, const MobSim& mobs, const Camera& camera, double frame_ms,
                       double gpu_ms, int32_t draws, StreamedWorld* streamed,
                       const std::vector<GpuPassTime>& gpu_passes) {
-    // The P page is the game's report page (`debug_screen_internal.hpp` kReportInterval): it is
+    // The P page is the report page (`debug_screen_internal.hpp` kReportInterval): it is
     // refreshed every 2 s while it is up, never while it is hidden, and at once when it opens.
     // Every row comes from one refresh, so no two rows change at different intervals.
     constexpr double kReportInterval = 2.0;

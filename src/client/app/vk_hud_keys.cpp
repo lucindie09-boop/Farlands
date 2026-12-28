@@ -35,8 +35,8 @@ bool Hud::handle_dead_and_title(Window* window) {
 
 void Hud::handle_curtain_skip(Window* window, bool any_press) {
     // The curtain's skip: any press while the cover runs throws the lattice away from the
-    // pointer, the game's `_unhandled_input` rule. Read before the screens below take their
-    // own presses, so the press does both -- which is what the game does too.
+    // pointer, the `_unhandled_input` rule. Read before the screens below take their own
+    // presses, so the press does both -- skips the curtain and reaches the screen.
     if (any_press) {
         uint32_t win_w = 0;
         uint32_t win_h = 0;
@@ -74,7 +74,7 @@ void Hud::handle_escape_stack(bool escape_press) {
     }
     // The Tools page and its three makers are screens of their own over the world: Escape
     // closes one, and a maker goes back to the page that opened it rather than to the
-    // world, which is the game's own Back.
+    // world, as Back does.
     if (tools_screen().is_open()) {
         tools_screen().close();
         return;
@@ -99,15 +99,15 @@ void Hud::handle_escape_stack(bool escape_press) {
         return;
     }
     if (screen_stack_.top() == ui::Screen::kMenu && menu_.shader_open()) {
-        // The game's `back_page_for` sends every page but the makers back to the pause
-        // column, a shader's own page included; its own Back button is what returns to
+        // `back_page_for` sends every page but the makers back to the pause
+        // column, a shader's own page included; the page's Back button is what returns to
         // the list (`settings_menu_state.cpp:124-134`).
         menu_.back_to_pause();
         return;
     }
     if (!screen_stack_.escape()) {
-        // With nothing over the world, Escape opens the pause column: the game's own
-        // rule, and Resume is what takes it back down.
+        // With nothing over the world, Escape opens the pause column, and Resume is what
+        // takes it back down.
         menu_.open_pause();
         return;
     }
@@ -132,8 +132,7 @@ void Hud::handle_escape_stack(bool escape_press) {
 
 bool Hud::handle_maker_input(Window* window, double wheel_notches) {
     // The Tools page and its three makers, while one is up: the pointer is the only input they
-    // take, and no other screen or key is read until it closes, which is what the game's maker
-    // pages do. The pointer is handed in every frame, not only while a button is down, because
+    // take, and no other screen or key is read until it closes, as the maker pages do. The pointer is handed in every frame, not only while a button is down, because
     // the screens track the press and the release themselves.
     if (!maker_open()) {
         return false;
@@ -189,8 +188,8 @@ bool Hud::handle_maker_input(Window* window, double wheel_notches) {
 
 bool Hud::handle_chat_keys(Window* window, VoxelEngine::Inventory& inventory) {
     // toggle_chat opens the chat, and a slash opens it with the slash already typed -- the
-    // action is the game's, the slash is V1's convenience.
-    // A settings page, the pack or the table owns the keyboard while it is up: the game's
+    // action comes from the key map, the slash is V1's convenience.
+    // A settings page, the pack or the table owns the keyboard while it is up:
     // `Chat::_input` returns before it reads `toggle_chat` (`chat.cpp:193-200`).
     const bool chat_open_down = input_.pressed(Action::kToggleChat);
     const bool slash_down = window->key_down(Key::kSlash);
@@ -244,8 +243,8 @@ bool Hud::handle_chat_keys(Window* window, VoxelEngine::Inventory& inventory) {
 void Hud::handle_world_keys(Window* window, VoxelEngine::Inventory& inventory, int& held_block,
                             double wheel_notches) {
     // The hotbar's digits are actions as well (hotbar_1..9), so a slot is as bindable as a step:
-    // the game reads KEY_1..KEY_9 in code and has no action for them, which is why these nine are
-    // V1's own rather than the game's. Like the game's `_input` (`player_controller_input.cpp`)
+    // the key codes KEY_1..KEY_9 are read directly rather than as actions, so these nine bound
+    // actions are V1's own. Like `_input` (`player_controller_input.cpp`)
     // and `Hotbar::_input`, a screen up keeps the digits for itself -- typing or browsing must
     // not move the held slot.
     if (!screen_open()) {
@@ -257,7 +256,7 @@ void Hud::handle_world_keys(Window* window, VoxelEngine::Inventory& inventory, i
         }
     }
 
-    // The wheel changes the hotbar slot while the world has the input, which is the game's
+    // The wheel changes the hotbar slot while the world has the input, matching
     // `Hotbar::_input` (`hotbar.cpp:287-296`): up is the previous slot, down the next, and the
     // nine slots wrap. A screen that is up takes the wheel for its own scroll instead.
     if (!screen_open() && wheel_notches != 0.0) {
@@ -268,8 +267,8 @@ void Hud::handle_world_keys(Window* window, VoxelEngine::Inventory& inventory, i
     }
 
     // The two world actions the HUD owns: the third-person toggle and dropping what the
-    // bar shows. Both are the game's own actions, so a rebound key does the same thing.
-    // The game toggles third person even with a screen up, without mouse capture
+    // bar shows. Both actions come from the action map, so a rebound key does the same thing.
+    // Third person toggles even with a screen up, without mouse capture
     // (`player_controller_input.cpp:178-181`); only a field taking letters keeps it out.
     const bool typing_in_search = menu_.is_open() && menu_.search_focused();
     if (!typing_in_search && input_.pressed(Action::kToggleThirdPerson)) {
@@ -292,7 +291,7 @@ void Hud::handle_menu_keys(Window* window) {
         static constexpr Key kMenuKeys[6] = {Key::kUp,          Key::kDown,
                                             Key::kLeft,        Key::kRight,
                                             Key::kLeftBracket, Key::kRightBracket};
-        // Tab reaches the page's Back and Done, as the game's focusable buttons do; a page
+        // Tab reaches the page's Back and Done, like focusable buttons; a page
         // leaves the focus behind, so a new page starts on its rows.
         if (menu_.take_tab_edge(window->key_down(Key::kTab))) {
             menu_.cycle_footer_focus(1);
@@ -353,7 +352,7 @@ void Hud::handle_menu_buttons(Window* window) {
     // capture when it is a binding -- the row says which by its key, not by its kind, because
     // both are buttons to look at.
     const bool menu_enter_down = window->key_down(Key::kEnter);
-    // Space is the game's second way to press a focused button, so it presses the footer the same
+    // Space is the second way to press a focused button, so it presses the footer the same
     // way Enter does. A binding row that is armed owns every key, and this path is below that
     // capture, so the two cannot fight.
     const bool menu_space_edge = menu_.take_space_edge(window->key_down(Key::kSpace));
@@ -393,8 +392,8 @@ void Hud::handle_menu_buttons(Window* window) {
             window->request_close();
             break;
         case Menu::PauseAction::kTools:
-            // The game's pause column opens its Tools page from this entry; V1 opens the same
-            // page, whose rows are the three makers and the spawn. The menu goes with the press,
+            // The pause column opens its Tools page from this entry, whose rows are the
+            // three makers and the spawn. The menu goes with the press,
             // so the page is the screen the pointer answers.
             tools_screen().open();
             menu_.close();
@@ -408,10 +407,9 @@ void Hud::handle_menu_buttons(Window* window) {
 
 void Hud::handle_inventory_toggle() {
     // E opens the screen and closes it again, on the press edge; Escape closes the top screen,
-    // and with everything closed it opens the menu -- which is the game's own Escape, one
-    // screen at a time.
-    // toggle_inventory: the game's action, so a rebound key opens the pack. The game's
-    // `Inventory::_input` returns while the settings page or the table is up, so E is a letter
+    // and with everything closed it opens the menu -- Escape handles one screen at a time.
+    // toggle_inventory is an action, so a rebound key opens the pack. `Inventory::_input`
+    // returns while the settings page or the table is up, so E is a letter
     // there and not a second screen over the first (`inventory.cpp:62-72`).
     if (input_.pressed(Action::kToggleInventory) && !menu_.is_open() && !screens_.table_open() &&
         !screens_.campfire_open() && !wand_.open) {

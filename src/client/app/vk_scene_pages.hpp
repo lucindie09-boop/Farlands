@@ -40,8 +40,7 @@ struct Camera;
 // frame's times, what it drew, the streamer's chunks and fill, and the session's shard waits.
 // `gpu_passes` is the frame's own timestamp split (Context::last_gpu_passes), which the page
 // lists under its fixed rows. `Proc` and `Mem` come from the platform reader (`vk_monitor.hpp`).
-// Called every frame but refreshes only while the P page is open, once every 2 s (the game's
-// report interval).
+// Called every frame but refreshes only while the P page is open, once every 2 s.
 void fill_debug_pages(Hud& hud, const MobSim& mobs, const Camera& camera, double frame_ms,
                       double gpu_ms, int32_t draws, StreamedWorld* streamed,
                       const std::vector<GpuPassTime>& gpu_passes);

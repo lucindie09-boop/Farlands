@@ -4,10 +4,10 @@
 // -----------------------------------------------------------------------------
 // Which skin a body wears, and the four colours that skin gives its boxes.
 //
-// The game's manager keeps a list of skins found under `user://skins` plus the shipped
-// one, the one the player selected, and a paint pass the maker edits. V1 needs the first
-// two answers and not the third: the file this run draws, and the palette the body's
-// head, torso, arms and legs take from it.
+// The skin list holds skins found under `user://skins` plus the shipped one; the player
+// selects one, and the maker can paint it. V1 needs the first two answers and not the third:
+// the file this run draws, and the palette the body's head, torso, arms and legs take from
+// it.
 //
 // Choosing is a rule over names, so it is engine-free and a test can pin the fallbacks: a
 // preferred name wins when the list holds it, otherwise the shipped skin, otherwise the

@@ -55,7 +55,7 @@ Vec3 body_place(const BodyXform& xf, double x, double y, double z) {
         const double lx = x - xf.centre[0];
         const double ly = y - xf.centre[1];
         const double lz = z - xf.centre[2];
-        // The game's own turn order for a held item: `Basis::from_euler` YXZ is
+        // The turn order for a held item: `Basis::from_euler` YXZ is
         // ymat * xmat * zmat, so the point sees Z, then X, then Y -- the same order
         // `player_grip::turn_point` uses for the seat's centre.
         const double zx = lx * xf.cos_lz - ly * xf.sin_lz;
@@ -133,11 +133,11 @@ Vec3 body_place(const BodyXform& xf, double x, double y, double z) {
 void add_box_faces(std::vector<BodyFace>& out, const Vec3& centre, const Vec3& half,
                    const PartSkin& skin, const Vec3& pivot, const Turn& turn,
                    const Vec3& origin, const Vec3& eye, const double* local_rot) {
-    // One body-local point to the world: the turns come in the order the game's own body
-    // composes them -- the clip's quaternion about the pivot, then the strike's ROLL about Z,
-    // its yaw about Y and its pitch about X (the game's own Qx * Qy * Qz, so the roll is
-    // innermost) -- and then Main.tscn's transform of `player.glb`, the body's turn about its
-    // vertical axis and the hit's lean. `body_place` is the same map a held item's mesh takes.
+    // One body-local point to the world: the turns compose in order -- the clip's
+    // quaternion about the pivot, then the strike's ROLL about Z, its yaw about Y and its
+    // pitch about X (the Qx * Qy * Qz order, so the roll is innermost) -- and then Main.tscn's
+    // transform of `player.glb`, the body's turn about its vertical axis and the hit's lean.
+    // `body_place` is the same map a held item's mesh takes.
     const BodyXform xf = body_xform(turn, pivot, origin, centre, local_rot);
     const auto place = [&xf](double x, double y, double z) { return body_place(xf, x, y, z); };
 

@@ -23,7 +23,7 @@ namespace {
 
 // The lattice's own colour: a cold blue, which is not a colour any block in the world has.
 constexpr float kBorderColour[3] = {0.35f, 0.85f, 1.0f};
-// A body's box: the game's own red, so a hitbox reads as a mark and not as a block.
+// A body's box: red, so a hitbox reads as a mark and not as a block.
 constexpr float kHitboxColour[3] = {1.0f, 0.35f, 0.35f};
 // The nav trail's amber: the paste ghost is cyan, a hitbox is red and the chunk lattice is
 // cold blue, so a fourth trace colour has to be one no mark above takes.

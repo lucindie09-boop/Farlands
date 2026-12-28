@@ -29,7 +29,7 @@
 
 namespace VoxelEngine::liquid_lab {
 
-// The game's own paths and panel constants, kept
+// The panel's paths and constants, kept
 // unchanged: a port that moves a number moves the panel's layout with it.
 inline constexpr const char* kSaveDir = "user://liquids";
 inline constexpr const char* kDefaultName = "water_anim";
@@ -59,7 +59,7 @@ struct CheckRow {
 };
 
 // The panel's sliders in its own order: the nine shape rows (eight, plus the loop window),
-// the ten automaton rows, then the two ramp rows. The game builds these from three tables
+// the ten automaton rows, then the two ramp rows. The panel builds these from three tables
 // (`kIntRows`, `kFloatRows`, `kRampRows`) and concatenates them, so this is the same list
 // flattened -- one table, one order, twenty-one rows.
 inline constexpr SliderRow kSliders[] = {
@@ -101,7 +101,7 @@ inline constexpr int32_t kCheckCount = static_cast<int32_t>(sizeof(kChecks) / si
 inline constexpr int32_t kLoopCheckCount =
     static_cast<int32_t>(sizeof(kLoopChecks) / sizeof(kLoopChecks[0]));
 
-// The three option buttons' items, in the game's order.
+// The three option buttons' items, in the panel's order.
 inline constexpr const char* kKernels[] = {"row", "box", "warp", "plus"};
 inline constexpr const char* kStyles[] = {"water", "lava", "acid"};
 inline constexpr const char* kTargets[] = {"water", "lava", "acid"};
@@ -169,14 +169,14 @@ inline constexpr int32_t kSectionCount =
     return std::string(text.substr(first, last - first));
 }
 
-// The name a strip is saved under: the trimmed name, or the game's own fallback.
+// The name a strip is saved under: the trimmed name, or `kDefaultName` as the fallback.
 [[nodiscard]] inline std::string save_base(std::string_view name) {
     const std::string trimmed_name = trimmed(name);
     return trimmed_name.empty() ? std::string(kDefaultName) : trimmed_name;
 }
 
-// Where a named strip's two files go: V1 writes the pixels as `.rgba` (the game wrote a
-// png) and the settings as the same `.json` sidecar the game wrote.
+// Where a named strip's two files go: V1 writes the pixels as `.rgba` -- not `.png` -- and
+// the settings as a `.json` sidecar.
 [[nodiscard]] inline std::string strip_path(const std::string& base, const char* extension) {
     std::string path = std::string(kSaveDir) + "/" + base;
     if (extension != nullptr && extension[0] != '\0') {
@@ -188,8 +188,7 @@ inline constexpr int32_t kSectionCount =
 
 // The frame after `frame`. A looping strip's last frame IS the first frame's image, so the
 // frame after it is index 1: showing index 0 again would hold that image for two frame
-// times, which is the visible hitch at the seam. This is the game's own rule, and the one
-// V1's animator plays.
+// times, which is the visible hitch at the seam. This is the rule V1's animator plays.
 [[nodiscard]] inline int32_t next_frame(int32_t frame, int32_t frames, bool looped) {
     if (frames <= 1) return 0;
     const int32_t next = frame + 1;
@@ -199,7 +198,7 @@ inline constexpr int32_t kSectionCount =
 
 // Whether a strip of `strip_width` cells can go into the world's layer of `layer_width`.
 // V1's liquid layer is the atlas row the chunk shader samples, so the two have to be the
-// same size; the game's own refusal was about a compressed layer, which V1 has not.
+// same size; V1's layer is uncompressed, so compression is not the limit.
 [[nodiscard]] inline bool live_fits(int32_t layer_width, int32_t strip_width) {
     return layer_width > 0 && layer_width == strip_width;
 }

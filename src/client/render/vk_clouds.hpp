@@ -39,13 +39,13 @@ namespace detail {
 struct FrameEnvironment;
 
 // The fixed numbers the layer is drawn with, from cloud_layer_internal.hpp, kept here
-// so the pass can be read without opening the game's header.
+// so the pass can be read without opening that header.
 inline constexpr float kCloudHeight = 408.0f;
 inline constexpr float kCloudSize = 6144.0f;
 inline constexpr float kWindSpeed = 1.2f;
 inline constexpr float kCloudOpacity = 0.82f;
 inline constexpr int kCloudMaskSize = 512;
-// The mask's texel size in blocks and the volume's height, also the game's.
+// The mask's texel size in blocks and the volume's height, also from cloud_layer_internal.hpp.
 inline constexpr float kCloudCellSize = 12.0f;
 inline constexpr float kCloudThickness = 4.0f;
 
@@ -108,7 +108,7 @@ private:
     // Diagnostics for the startup log: the covered texels and walls across layers.
     int32_t covered_texels_ = 0;
     int32_t wall_quads_ = 0;
-    // The game's _process wind: wind_offset_ = fmod(wind_offset_ + speed*delta, tile),
+    // The per-frame wind: wind_offset_ = fmod(wind_offset_ + speed*delta, tile),
     // accumulated from the first drawn frame so its phase matches the node's.
     double wind_offset_ = 0.0;
     double last_seconds_ = -1.0;

@@ -10,10 +10,10 @@
 // every reader asks. A touch or gamepad source can set those bits later without any reader
 // changing, which is the reason the state is an array and not a call to the window.
 //
-// The names are the game's own (`project.godot` `[input]`), so a log line, a settings row and
-// the game's action list say the same word. The bindings are kept in the game's own
-// `user://settings.cfg` under `[controls]`, in the text the game's `ConfigFile` writes, so a
-// rebind is shared with the game instead of living in a file of V1's (`vk_actions_cfg.hpp`). The
+// The names are the action ids, so a log line, a settings row and
+// the action list say the same word. The bindings are kept in
+// `user://settings.cfg` under `[controls]`, in the serialized event text `vk_actions_cfg.hpp`
+// maps, so a rebind is shared with the settings file instead of living in a file of V1's. The
 // older `user://v1_controls.cfg` is read once and imported, so an upgrade keeps its bindings. A
 // missing line, an unknown action and an unknown key all fall back to the default and say so once
 // -- a file that lost half its lines must not leave half the player unable to walk.
@@ -38,7 +38,7 @@
 
 namespace vk1 {
 
-// The game's fourteen bindable actions, in the order `project.godot` lists them.
+// The fourteen bindable actions, in their default binding order.
 enum class Action : uint8_t {
     kMoveForward = 0,
     kMoveBack,
@@ -54,8 +54,8 @@ enum class Action : uint8_t {
     kDropItem,
     kToggleChat,
     kToggleThirdPerson,
-    // The game's `wand_menu` action (`project.godot`'s input map, middle mouse by
-    // default): it toggles the wand's build menu while the wand is in hand.
+    // The `wand_menu` action (middle mouse by default): it toggles the wand's build menu
+    // while the wand is in hand.
     kWandMenu,
     // V1's own nine, and the one part of this enum the game does not have: `project.godot`
     // reads its hotbar digits in code (`KEY_1`..`KEY_9`) rather than through an action, but the
@@ -83,7 +83,7 @@ enum class Action : uint8_t {
 
 inline constexpr int32_t kActionCount = static_cast<int32_t>(Action::kCount);
 
-// The action's name, which is the game's own: "move_forward", "mouse_click_left".
+// The action's name: "move_forward", "mouse_click_left".
 [[nodiscard]] inline const char* action_name(Action action) {
     switch (action) {
         case Action::kMoveForward: return "move_forward";
@@ -134,8 +134,8 @@ inline constexpr std::string_view kBindRowPrefix = "bind_";
     return std::string(kBindRowPrefix) + action_name(action);
 }
 
-// The action a row key names, or kCount when the key is not a binding row. The game's own
-// Controls table names a row by its action (`move_forward`), and V1's older rows say
+// The action a row key names, or kCount when the key is not a binding row. The Controls
+// table names a row by its action (`move_forward`), and V1's older rows say
 // `bind_move_forward`, so both spellings reach the same action.
 [[nodiscard]] inline Action action_from_row_key(std::string_view key) {
     if (key.substr(0, kBindRowPrefix.size()) == kBindRowPrefix) {
@@ -239,7 +239,7 @@ public:
         }
     }
 
-    // One action back to its default, which is the game's undo beside a binding row.
+    // One action back to its default: the undo beside a binding row.
     void reset_action(Action action) {
         if (!in_range(action)) return;
         for (const ActionDefault& entry : kActionDefaults) {
@@ -257,7 +257,7 @@ public:
 
     // Gives `action` the binding, unless another action already has it. A conflict is
     // refused and named: two actions on one key is a player who cannot tell which one fired,
-    // and the game's own screen refuses it the same way.
+    // and the controls screen refuses it the same way.
     bool bind(Action action, Binding binding, Action* conflict = nullptr) {
         if (conflict != nullptr) {
             *conflict = Action::kCount;
@@ -414,11 +414,11 @@ public:
         return key != Key::kUnknown && index < virtual_keys_.size() && virtual_keys_[index];
     }
 
-    // The game's `settings.cfg`, whose `[controls]` section is where a binding lives now: read at
+    // `user://settings.cfg`, whose `[controls]` section holds the bindings now: read at
     // startup, written after every rebind. Every other line of the file is kept as it was, so the
-    // write cannot cost the game a setting.
+    // write cannot cost a setting.
     static constexpr const char* kFilePath = "user://settings.cfg";
-    // The file V1 wrote before this one: read once, when the game's has no bindings yet.
+    // The file V1 wrote before this one: read once, when `settings.cfg` has no bindings yet.
     static constexpr const char* kLegacyFilePath = "user://v1_controls.cfg";
     // False when there was no file at all (a first run, which is not an error).
     bool load_file();

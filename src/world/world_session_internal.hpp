@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // `WorldSession`'s implementation struct, shared between the session's own files.
 //
-// The declaration order is the destruction order and is the game's own: the pool
+// The declaration order is the destruction order: the pool
 // goes first so it is destroyed last, and the updater goes first among its users.
 // -----------------------------------------------------------------------------
 
@@ -37,13 +37,13 @@ void apply_game_lod(MeshManager& mesh, WorldUpdater& updater, int32_t render_dis
 void apply_far2_lod(MeshManager& mesh, int32_t distance, float detail);
 
 struct WorldSession::Impl {
-    // Declared in reverse destruction order, which is the order the game uses: the
+    // Declared in reverse destruction order: the
     // pool goes FIRST here so it is destroyed LAST, after the world and the mesh
     // manager that hold pointers into it and may still be finishing work when they
     // go. A pool torn down before its users is a join on threads touching freed
     // memory.
     //
-    // Sized like the game's own pool and not smaller: see `default_worker_count()`.
+    // Sized to the worker-count default and not smaller: see `default_worker_count()`.
     // A smaller pool runs a different budget policy under the same code.
     ThreadPool pool{default_worker_count()};
     PerformanceTimer perf_timer;
@@ -56,7 +56,7 @@ struct WorldSession::Impl {
     CollisionResolver resolver{&world.get_chunk_map()};
     MeshManager mesh;
     LightPropagator light;
-    // The game's editor over all three: the selection ray, and the write path that takes
+    // The editor over all three: the selection ray, and the write path that takes
     // the 3x3x3 exclusive band, moves the light and marks the subchunk dirty. Declared
     // after them because it holds their addresses.
     BlockEditor editor{&world, &mesh, &light};
@@ -66,7 +66,7 @@ struct WorldSession::Impl {
     // Declared BEFORE the updater, which holds its address, so it outlives it.
     fluids::FluidStateTable fluid_state_table;
     WorldUpdater updater;
-    // The game's own worldgen documents, kept here as well as handed to the updater.
+    // The worldgen documents, kept here as well as handed to the updater.
     // Without biomes.json there is no ocean, so the world has no surface water at all.
     WorldGenConfig worldgen;
 

@@ -43,7 +43,7 @@ constexpr int32_t kSteps = 48;
 // The faintest alpha worth a quad. `edge` below this is the same as no edge at all.
 constexpr float kFloor = 0.002f;
 
-// The game's `edge` term: the normalised distance from the centre, raised to `kEdgePower`,
+// The `edge` term: the normalised distance from the centre, raised to `kEdgePower`,
 // clamped the way the shader clamps it (everything past r = 1, which is only the four
 // corners, is saturated).
 [[nodiscard]] float edge_at(float radius) {
@@ -68,7 +68,7 @@ void HudEffects::set_hurt(float amount) {
     hurt_amount_ = std::clamp(amount, 0.0f, 1.0f);
 }
 
-// A hit's red shatters: see vk_hud_shatter.hpp for the masks and the game's own rule behind
+// A hit's red shatters: see vk_hud_shatter.hpp for the masks and the rule behind
 // them. One strength is rolled for the whole event and scaled by the size of the hit, so every
 // freed texel of one blow travels together and a bigger blow throws further; the size also
 // rides on the intensity, so a bigger hit lives longer too -- `Healthbar::shatter`'s two calls.
@@ -95,11 +95,11 @@ void HudEffects::shatter_hearts(int32_t old_health, int32_t new_health) {
     const float intensity = static_cast<float>(std::max(old_health - new_health, 1));
     // The freed texels land on the bar's top edge -- the art's own edge per column, the way
     // `Healthbar::hotbar_floor` hands its surface to the burst -- and ONE strength is rolled
-    // for this hit: the game rolls once per hit, so two hearts lost together travel the same
+    // for this hit: one roll serves the whole hit, so two hearts lost together travel the same
     // way. The size of the hit rides on `intensity`, which `burst_mask` multiplies in.
     apply_hotbar_floor(hurt_.shatter, strip_x, strip_y);
     const float strength = farlands::ui::shatter::roll_strength(hurt_.shatter);
-    // The game's own shard colour: `Color(1.0, 0.0, 0.0)`. The art's own texels would be the
+    // The shard colour: `Color(1.0, 0.0, 0.0)`. The art's own texels would be the
     // mask's colours, and every one of them is red by the mask's definition.
     constexpr uint8_t kInk[4] = {255, 0, 0, 255};
     for (int32_t index = 0; index < vitals::kHeartCount; ++index) {
@@ -137,7 +137,7 @@ void HudEffects::apply_hotbar_floor(farlands::ui::shatter::Burst& burst, float s
         (void)load_hotbar_floor(hurt_.floor);
     }
     if (hurt_.floor.columns > 0) {
-        // The game's `UIShatterSurface::from_top_edge`: the art's own top edge per column,
+        // `UIShatterSurface::from_top_edge`: the art's own top edge per column,
         // placed where the bar was drawn. The hotbar's texel is one `scale_` of GUI space.
         burst.floor_columns = hurt_.floor.columns;
         for (int32_t c = 0; c < hurt_.floor.columns; ++c) {

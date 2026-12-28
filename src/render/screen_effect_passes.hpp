@@ -22,8 +22,8 @@
 //
 // What the client's version does not carry, and why: there is no depth buffer in the frame walk, so
 // the anime's ink is the picture's edges (its banded brightness) and not the world's
-// geometry -- the game's pass has the same limit for the same reason, because its 2D canvas
-// built-ins give a shader no depth either.
+// geometry -- the 2D pass has the same limit for the same reason, because a 2D canvas
+// shader has no depth either.
 // -----------------------------------------------------------------------------
 
 #include <cmath>
@@ -40,7 +40,7 @@ struct Rgb {
     float b = 0.0f;
 };
 
-// The luma weights the game's CRT and phosphor shaders carry, because a canvas shader has no
+// The luma weights the CRT and phosphor shaders carry, because a canvas shader has no
 // `luminance()` builtin. The sepia's chroma lift and the anime's bands both measure with it.
 inline constexpr float kLumaRed = 0.2126f;
 inline constexpr float kLumaGreen = 0.7152f;
@@ -79,7 +79,7 @@ inline constexpr float kSepiaBlue[3] = {0.272f, 0.534f, 0.131f};
 // comment calls a washed tan, and 1.5 is where the ramp reads as a photograph.
 inline constexpr float kToneChroma = 1.5f;
 
-// The toned colour before the mix, with the chroma lift the game's shader carries: the three
+// The toned colour before the mix, with the chroma lift the sepia shader carries: the three
 // weights alone are close together by design, so the picture comes out nearly grey.
 [[nodiscard]] inline Rgb sepia_tone(const Rgb& here) {
     const Rgb toned{here.r * kSepiaRed[0] + here.g * kSepiaRed[1] + here.b * kSepiaRed[2],
@@ -156,7 +156,7 @@ inline constexpr int32_t kMaxBands = 8;
 }
 
 // The colour punch: `mix(grey, colour, saturation)`, the picture's own hue stretched away
-// from its grey. 1 is the frame, 0.5 is half the colour, 1.15 the game's default.
+// from its grey. 1 is the frame, 0.5 is half the colour, 1.15 the default.
 [[nodiscard]] inline Rgb punch(const Rgb& colour, float saturation) {
     const float grey = luma(colour);
     return Rgb{grey + (colour.r - grey) * saturation, grey + (colour.g - grey) * saturation,
@@ -265,7 +265,7 @@ struct Point {
 
 // --- the pass order -----------------------------------------------------------------------
 
-// The order the frame walk gives the three, when a run asks for all of them: the game's file
+// The order the frame walk gives the three, when a run asks for all of them: their file
 // order in `data/shaders.json` (invert, sepia, anime), because two screen passes stack in
 // the order a person put them in. Exposed so the demo can print it and a test can pin it.
 inline constexpr int32_t kPassCount = 3;

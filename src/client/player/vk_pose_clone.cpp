@@ -28,7 +28,7 @@ PoseClone& active() {
     return clone;
 }
 
-// The game's own path colours (`pose_clone_debug.cpp:27-29`): raw grid orange, waypoints
+// The path colours (`pose_clone_debug.cpp:27-29`): raw grid orange, waypoints
 // green, and the partial-route amber that overrides both when a budget ran out.
 constexpr float kPathColourRaw[4] = {1.0f, 0.22f, 0.12f, 0.40f};
 constexpr float kPathColourWaypoints[4] = {0.25f, 1.0f, 0.4f, 0.5f};
@@ -101,7 +101,7 @@ void PoseClone::draw(Overlay& overlay, SkinPass& skins, const farlands::Vec3& ey
 
 bool PoseClone::plan_path(const VoxelEngine::ChunkMap& map,
                           const farlands::Vec3& player_feet) {
-    // The game's toggle: a press while a route is up clears it rather than planning again
+    // The toggle: a press while a route is up clears it rather than planning again
     // (`pose_clone_debug.cpp:138-142`).
     if (!path_cells_.empty() || !path_points_.empty()) {
         clear_path();
@@ -114,7 +114,7 @@ bool PoseClone::plan_path(const VoxelEngine::ChunkMap& map,
     }
 
     namespace nav = VoxelEngine::nav;
-    // The game's own request: `request_path` defaults -- 20000 expansions, a 32 ms clock, the
+    // The path request: `request_path` defaults -- 20000 expansions, a 32 ms clock, the
     // player's 1.8 body -- run here synchronously, the same search `PathService::run` makes
     // (`path_service.cpp:87-155`): A* over the move graph, then string-pull smoothing, both
     // ends re-anchored onto their column's surface.
@@ -177,7 +177,7 @@ bool PoseClone::plan_path(const VoxelEngine::ChunkMap& map,
     path_truncated_ = path.truncated;
     show_path_waypoints_ = false;
 
-    // The game's own report line (`pose_clone_debug.cpp:103-125`), minus the job id a
+    // The report line (`pose_clone_debug.cpp:103-125`), minus the job id a
     // synchronous plan never had.
     std::printf("Path: found=%s truncated=%s timed_out=%s grid=%d waypoints=%d "
                 "expansions=%d columns=%d cells=%d locks=%d %.2f ms",
@@ -194,7 +194,7 @@ bool PoseClone::plan_path(const VoxelEngine::ChunkMap& map,
     }
     std::printf("\n");
     std::fflush(stdout);
-    // A plan that found nothing leaves both lists empty, which is the game's "no overlay":
+    // A plan that found nothing leaves both lists empty, the "no overlay" state:
     // the next P plans again rather than clearing.
     return path.found;
 }
@@ -218,7 +218,7 @@ bool pose_clone_toggle(const ThirdPersonBody& body, const farlands::Vec3& feet, 
                        float pitch) {
     PoseClone& clone = active();
     if (!clone.spawn(body, feet, yaw, pitch)) {
-        // The game's K toggles: a press on a clone that is up takes it away.
+        // K toggles: a press on a clone that is up takes it away.
         clone.clear();
         std::printf("[v1] pose clone: cleared\n");
         std::fflush(stdout);

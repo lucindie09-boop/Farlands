@@ -36,7 +36,7 @@ namespace pa = VoxelEngine::player_anim;
 
 // The model's own node order, named: the glb calls both legs "leg" and both arms "arm", so the
 // index is the limb. The names are the DRAWN body's, and Main.tscn's 180-degree turn puts the
-// file's -X parts on the player's +X side: the game's own `arm` -- its main hand, the first of the
+// file's -X parts on the player's +X side: the main-hand `arm` -- the first of the
 // two arm nodes -- is node 3, and that is the arm the punch and the held block belong to.
 constexpr int kLeftLeg = 1;
 constexpr int kRightLeg = 0;
@@ -90,23 +90,23 @@ void ThirdPersonBody::update(double dt, float x, float y, float z, float yaw, fl
     z_ = z;
     yaw_ = yaw;
     pitch_ = pitch;
-    // The game's own walk blend: the swing eases toward the speed's share of a full swing,
+    // The walk blend: the swing eases toward the speed's share of a full swing,
     // and the run clip's phase advances by that blend's own rate (one 0.4716 s cycle at full
     // speed). A body that stops lets the legs come back under it instead of freezing mid-stride.
-    // The game reads the speed alone -- no air pose and no bob of its own, because its clips
+    // The walk reads the speed alone -- no air pose and no bob of its own, because its clips
     // carry rotation tracks and no root motion.
     (void)grounded;
     swing_ = VoxelEngine::step_walk_swing(swing_, static_cast<double>(speed), dt);
     phase_ = VoxelEngine::player_anim::advance_run_phase(phase_, swing_, dt);
-    // The idle clip runs at one second a second, standing and walking alike, which is how the
-    // game's `AnimationNodeAdd2` layer behaves; it is never a channel of a foot.
+    // The idle clip runs at one second a second, standing and walking alike, matching
+    // `AnimationNodeAdd2`; it is never a channel of a foot.
     idle_time_ += dt;
     punch_ = std::max(0.0, punch_ - dt / stroke::kSeconds);
     // A re-punch's blend runs on the frame clock, not on the draw's: a draw can run twice a frame.
     if (restart_blend_ < 1.0) {
         restart_blend_ = std::min(1.0, restart_blend_ + dt / stroke::kBlendSeconds);
     }
-    // The body's yaw eases toward the travel direction through the game's own rule, and does
+    // The body's yaw eases toward the travel direction through `step_body_yaw`, and does
     // not snap to the look. V1's yaw is the mirror of the engine's, so the angles are negated in
     // and out; the first frame starts the body where it already faces.
     if (!body_started_) {
@@ -162,20 +162,20 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
         chest_angle = restart_chest_ + (chest_angle - restart_chest_) * share;
         other_pitch = restart_other_ + (other_pitch - restart_other_) * share;
     }
-    // The held hand's lift sits OUTSIDE the stroke -- the game's held pivot is a parent of its
+    // The held hand's lift sits OUTSIDE the stroke -- the held pivot is a parent of its
     // swing pivot -- and a stroke that pitches first takes one more pitch exactly.
     double strike_pitch = 0.0;
     double strike_yaw = 0.0;
     double strike_roll = 0.0;
     stroke::turns_of(pa::multiply(stroke::axis_turn(0, held_lift), stroke_q), strike_pitch,
                      strike_yaw, strike_roll);
-    // The game swaps the run clip for a half-length one while the main hand is filled
+    // The run clip swaps to a half-length one while the main hand is filled
     // (`PlayerModel::set_held_swing` and `kHeldArmSwing`), so the holding arm's run is slerped
     // halfway out of rest (`player_anim::part_pose`'s `half_run`).
     // The body's own yaw (`engine/body_yaw.hpp`): the legs, torso and arms all ride it, so a
     // turn reads as a body turning. The chest's twist from the strike is added on top.
-    // The chest's twist is the game's own angle (its positive turns the front toward -X), so it
-    // is subtracted from a V1 angle (`vk_player_body_geometry.hpp`).
+    // The chest's twist uses the model's angle convention (positive turns the front toward -X),
+    // so it is subtracted from a V1 angle (`vk_player_body_geometry.hpp`).
     const double body_turn = static_cast<double>(body_yaw_);
     const double chest_turn = body_turn - chest_angle;
     // The blend's inputs: the run's phase and the idle's own clock, plus the hit's lean.
@@ -243,7 +243,7 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
     // Every part from the model's own table (`src/render/player_model.hpp`, baked from
     // `assets/models/player.glb`): the box is the accessor's bounds, the swing is about the node's
     // own pivot, both in blocks and in body-local space. The glb carries no texture, so a face's
-    // colour comes from the SKIN's atlas, which is where the game's body gets it too; the palette
+    // colour comes from the SKIN's atlas; the palette
     // only fills the faces the skin leaves unpainted.
     // A swinging limb turns about its node's own pivot, which is the hip, the shoulder or the
     // head's neck; the torso takes only the chest's twist.
@@ -257,11 +257,11 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
                       joint(part), turn, origin, eye);
     };
 
-    // The head turns with the aim, not with the camera: the game gives it the aim's own
+    // The head turns with the aim, not with the camera: the head takes the aim's own
     // elevation about the neck (`PlayerModel::track_head_look`), and `aim_pitch()` holds that off
-    // the straight up and down so the head never passes them. The game writes Qx(-pitch) on the
+    // the straight up and down so the head never passes them. The model writes Qx(-pitch) on the
     // head -- its rig's front is +Z, so looking up tips the top backwards -- and V1's parts take
-    // the rig's own angles, so the sign is the game's.
+    // the rig's own angles, so the sign is the rig's.
     const double head_pitch = std::clamp(-static_cast<double>(pitch_), -kHalfPi, kHalfPi);
 
     // Legs: the baked run's own two tracks, on the BODY's yaw. The clip's legs are already
@@ -269,19 +269,19 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
     add_part(kLeftLeg, part_skins[kLeftLeg], clip_turn(kLeftLeg, false));
     add_part(kRightLeg, part_skins[kRightLeg], clip_turn(kRightLeg, false));
     // The torso's own track (a still key in both clips) plus the chest's twist. The head takes
-    // the aim itself -- its yaw AND its pitch, in world space, which is the game's
+    // the aim itself -- its yaw AND its pitch, in world space, matching
     // `PlayerModel::track_head_look` (`player_model.cpp:275`). Riding the body's yaw here would
     // leave the head trailing every turn.
     Turn torso_turn = clip_turn(kTorso, false);
     torso_turn.turn = chest_turn;
     add_part(kTorso, part_skins[kTorso], torso_turn);
-    // The head rides the BODY, as it does in the game: the controller turns the model's pivot by
+    // The head rides the BODY: the controller turns the model's pivot by
     // the body's yaw (`player_controller_input.cpp`), so the head's box swings with the shoulders
     // and only the gap between the body and the look is its own turn about the neck. A head whose
     // box-turn was 0 stayed at the body's UNTURNED spot while the shoulders turned under it, and
     // its yaw then swung it about a neck that was no longer where the torso's was.
-    // The chest's twist is NOT the head's carrier: the game turns the torso and the two arms in
-    // `ChestTwist` and leaves the head out of it, so the body's own yaw is what the head rides.
+    // The chest's twist is NOT the head's carrier: the torso and the two arms turn in
+    // `ChestTwist`, which leaves the head out of it, so the body's own yaw is what the head rides.
     const double head_yaw = static_cast<double>(yaw_) - body_turn;
     add_part(kHead, part_skins[kHead],
              Turn{head_pitch, 0.0, head_yaw, body_turn, lean});
@@ -299,7 +299,7 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
     main_turn.yaw -= strike_yaw;
     main_turn.turn = chest_turn;
     add_part(kRightArm, part_skins[kRightArm], main_turn);
-    // The game's `PlayerModel::seat`, ported (`render/player_grip.hpp`): the holding arm's own
+    // The `PlayerModel::seat` rule (`render/player_grip.hpp`): the holding arm's own
     // box is the ruler. The grip is the arm's bottom on its +Z face -- the model's front in the
     // pre-turn frame both sides share -- and the item is centred there, turned on its own axes,
     // and pushed out by half its turned depth less the measured back-off. A block is drawn as
@@ -314,7 +314,7 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
             is_item && pose_name(item_poses_.pose_for_id(
                                      static_cast<VoxelEngine::BlockID>(id))) ==
                                std::string("ITEM2");
-        // The held mesh's box, as the game builds it (`held_mesh_of`): an item is the extruded
+        // The held mesh's box (`held_mesh_of`): an item is the extruded
         // card 1 x 1 x `kSpriteDepth`; a block is its selection shape in the cell centred on
         // the origin, and a block with no boxes keeps the unit cube.
         std::vector<VoxelEngine::BlockAABB> shape;
@@ -324,7 +324,7 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
         if (!is_item) {
             definition = &VoxelEngine::BlockRegistry::get_instance().get_block(
                 static_cast<VoxelEngine::BlockID>(id));
-            // The game's `held_mesh_of` asks only for the selection boxes and falls back to
+            // `held_mesh_of` asks only for the selection boxes and falls back to
             // the unit cube -- never the collision boxes, which can disagree with them.
             shape = definition->selection_boxes;
             if (shape.empty()) {
@@ -375,7 +375,7 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
         const Vec3 hand{static_cast<float>(seat.grip[0]), static_cast<float>(seat.grip[1]),
                         static_cast<float>(seat.grip[2])};
         if (is_item) {
-            // The game's held item is the sprite's own extruded card (`held_mesh_of` ->
+            // A held item is the sprite's own extruded card (`held_mesh_of` ->
             // `build_item_mesh`), not a box: every vertex takes the seat's turn about the
             // grip and then the identical arm-and-body map a box face takes -- `body_place`
             // is `add_box_faces`' own transform, shared so the card cannot drift from it.
@@ -414,7 +414,8 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
                         nl > 1.0e-6f
                             ? mob_shade::face_shade(Vec3{nx / nl, ny / nl, nz / nl})
                             : 1.0f;
-                    const float rgb[3] = {shade, shade, shade};
+                    float rgb[3] = {shade, shade, shade};
+                    mob_shade::hit_tint(rgb, hurt_flash_);
                     skins.add_triangle(world[0], world[1], world[2], uv, rgb, sprite, 1);
                 }
                 return;
@@ -452,7 +453,9 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
     // The pass writes depth and culls nothing, so the body needs no painter's sort: a near
     // face hides a far one by the depth test, the way a solid box should.
     for (const BodyFace& face : faces) {
-        skins.add_quad(face.a, face.b, face.c, face.d, face.uv, face.rgb, face.layer,
+        float rgb[3] = {face.rgb[0], face.rgb[1], face.rgb[2]};
+        mob_shade::hit_tint(rgb, hurt_flash_);
+        skins.add_quad(face.a, face.b, face.c, face.d, face.uv, rgb, face.layer,
                        face.source);
     }
 }

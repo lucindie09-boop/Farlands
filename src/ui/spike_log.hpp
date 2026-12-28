@@ -46,7 +46,7 @@ inline constexpr int32_t kMedianMinSamples = 30;
 inline constexpr int32_t kMaxGaps = 512;
 inline constexpr int32_t kMaxLines = 256;
 inline constexpr int32_t kLineChars = 160;
-// The game's own path, through the platform's `user://` prefix.
+// The log path, through the platform's `user://` prefix.
 inline constexpr const char* kPath = "user://spikes.log";
 
 // What the client can add to a line: the crowd's own counts, which the game read off its crowd node.
@@ -56,7 +56,7 @@ struct Extras {
 };
 
 // One spike, as the line prints it. `gap` is the seconds since the last spike, or -1 for the
-// first one (the game's own sentinel).
+// first one (the sentinel).
 struct Spike {
     double t = 0.0;
     double gap = -1.0;
@@ -105,7 +105,7 @@ inline void reset(Log& log, double start_seconds) {
     return ms > median * kRatio && ms - median >= kMinExtraMs;
 }
 
-// One line, in the game's own shape: the time since the log started, the gap, the frame and the
+// One line's shape: the time since the log started, the gap, the frame and the
 // median it was measured against, then the crowd.
 [[nodiscard]] inline std::string format_line(const Spike& spike) {
     char buffer[kLineChars] = {};
@@ -137,7 +137,7 @@ inline void reset(Log& log, double start_seconds) {
 
 // One frame. `ms` is this frame's time, `seconds` the run's clock, `extras` the crowd's counts.
 // Returns true when the frame was a spike; `out_line` then holds the line, which the caller
-// writes. The median is updated on the game's own cadence, before the test, so the frame that
+// writes. The median is updated on the same cadence, before the test, so the frame that
 // triggers a recompute is measured against the new median.
 inline bool note(Log& log, double ms, double seconds, const Extras& extras,
                  std::string& out_line) {

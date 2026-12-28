@@ -37,9 +37,9 @@ std::uint64_t digest_of(const std::vector<std::uint8_t>& bytes) {
     return hash;
 }
 
-// The settings sidecar, in the game's own shape: one object, one key a row, the seed and the
-// three switches beside them. The game wrote `JSON::stringify(settings_)`; V1 has no JSON
-// writer, so the same keys are written by hand, in the panel's order.
+// The settings sidecar: one object, one key a row, the seed and the three switches beside
+// them. V1 has no JSON writer, so the keys of `JSON::stringify(settings_)` are written by
+// hand, in the panel's order.
 std::string sidecar_json(const liquid::Settings& s) {
     const auto number = [](double value) {
         char text[32] = {};

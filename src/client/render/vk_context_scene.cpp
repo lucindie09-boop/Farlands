@@ -117,7 +117,7 @@ bool ContextTargets::create_scene_resources() {
         context_detail::log_failure("vkCreateImageView (scene colour)");
         return false;
     }
-    // The 3D shaders write linear light, as the game's do, so their view is the encoded one:
+    // The 3D shaders write linear light, so their view is the encoded one:
     // `scene_render_view_` is the sRGB view of `scene_image_`, the pass's colour attachment at
     // one sample and its resolve attachment above one. `scene_view_` stays the UNORM view the
     // chain and reticle sample.

@@ -60,7 +60,7 @@ namespace {
 
 // One box face, as indices into its eight corners in this order: bit 0 the high x, bit 1
 // the high y, bit 2 the high z. The orders are `build_box_mesh`'s own face tables mapped
-// onto those bits -- every entry is planar and wound the way the game's mesh is.
+// onto those bits -- every entry is planar and wound the way `build_box_mesh` winds it.
 constexpr int32_t kFaces[6][4] = {
     {5, 7, 3, 1}, {0, 2, 6, 4}, {2, 3, 7, 6}, {4, 5, 1, 0}, {4, 6, 7, 5}, {1, 3, 2, 0},
 };
@@ -96,7 +96,7 @@ void ItemDrops::draw_world(vk1::Overlay& overlay, vk1::SkinPass& skins, const Vo
         // noon is not -- with the sky term and the torch falloff the game gives it.
         // Its own age is its brightness: a pile in its last eight seconds dims out.
         const float fade = std::clamp(VoxelEngine::item_body::fade_of(drop.age), 0.0f, 1.0f);
-        // The merge's pop, the game's own curve (`dropped_items_body.cpp:266-270`): the
+        // The merge's pop curve (`dropped_items_body.cpp:266-270`): the
         // drawn size grows by `pop_growth`'s half-sine over `kPopTime` and nothing lifts --
         // the old linear bump and its hover were V1's own.
         const float pop_left = static_cast<float>(std::max(0.0, drop.pop));
@@ -122,7 +122,7 @@ void ItemDrops::draw_world(vk1::Overlay& overlay, vk1::SkinPass& skins, const Vo
         }
         const farlands::Vec3 drawn = drop.drawn_position(alpha);
         const farlands::Vec3 origin{drawn.x, drawn.y, drawn.z};
-        // The pile's own eased cell light, the game's `item_light`: every primitive of the
+        // The pile's own eased cell light (`item_light`): every primitive of the
         // drop reads it, so a merged pile cannot half-change brightness across a cell edge.
         const float drop_light[4] = {drop.light.x, drop.light.y, drop.light.z, drop.light.w};
 
@@ -154,7 +154,7 @@ void ItemDrops::draw_pile(vk1::SkinPass& skins, int32_t block_id, int32_t shape,
     const int32_t count = box_count_[static_cast<size_t>(shape)];
     if (count <= 0) return;
     const uint8_t layer = atlas_layer(block_id);
-    // An item drops as its sprite, not as a box: the game's `mesh_of` hands an item
+    // An item drops as its sprite, not as a box: `mesh_of` hands an item
     // `build_item_mesh`'s voxelised picture -- front, back and silhouette rims -- where
     // a block gets its shape's boxes. V1's body for an item is the flat plate the
     // sprite's bounds solve as, so the two agree on size and only the picture differed.
@@ -206,7 +206,7 @@ void ItemDrops::draw_pile(vk1::SkinPass& skins, int32_t block_id, int32_t shape,
     const VoxelEngine::BlockType& drop_type =
         VoxelEngine::BlockRegistry::get_instance().get_block(
             static_cast<VoxelEngine::BlockID>(block_id));
-    // The game's drop mesh has ONE texture (`DroppedItems::mesh_of` asks
+    // The drop mesh has ONE texture (`DroppedItems::mesh_of` asks
     // `BlockTextures::get_texture`, which is `texture_names[0]`, the side face): every
     // side of a dropped grass block reads grass_side, top included. Per-face layers
     // would be a picture the game never draws.
@@ -223,7 +223,7 @@ void ItemDrops::draw_pile(vk1::SkinPass& skins, int32_t block_id, int32_t shape,
             std::fflush(stdout);
         }
     }
-    // The drawn shape sits about the body's own centre: the game's node scales the boxes
+    // The drawn shape sits about the body's own centre: the drop node scales the boxes
     // about the middle of their bounds and moves the mesh so that centre is on the node
     // origin. A slab is drawn where it is solved, not half a cell beside it.
     // `ws` is world units per cell unit -- the shape row's scale times `grow`.
@@ -254,8 +254,8 @@ void ItemDrops::draw_pile(vk1::SkinPass& skins, int32_t block_id, int32_t shape,
         const size_t at = static_cast<size_t>(first) + static_cast<size_t>(box);
         const farlands::Vec3& blo = box_lo_[at];
         const farlands::Vec3& bhi = box_hi_[at];
-        // The box's own reach in the cell's 0..1 space, for the texture slice: the game's
-        // `bz0`/`bz1`/`bx0`/`bx1`, measured on the unscaled box itself.
+        // The box's own reach in the cell's 0..1 space, for the texture slice: the
+        // `bz0`/`bz1`/`bx0`/`bx1` values, measured on the unscaled box itself.
         const float lo[3] = {blo.x, blo.y, blo.z};
         const float hi[3] = {bhi.x, bhi.y, bhi.z};
         farlands::Vec3 corner[8];

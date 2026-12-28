@@ -6,8 +6,8 @@
 //
 // A `WorldSession` owns the whole simulated world: the chunk world, the streaming
 // updater, the mesh manager, the light propagator, the block editor, the fluid table,
-// the worker pool and the performance timer -- wired in the order the game's own
-// controller wires them. What it does NOT own is a renderer: it talks to the world
+// the worker pool and the performance timer -- wired in the order the controller wires
+// them. What it does NOT own is a renderer: it talks to the world
 // through `render::RenderDevice`, the engine-free seam in src/render, so the same
 // object runs under Vulkan today and under a headless recording device in a test.
 //
@@ -62,7 +62,7 @@ public:
     WorldSession& operator=(const WorldSession&) = delete;
 
     // Wires the world, the mesh manager, the light pass and the updater together the
-    // way the game's controller did, against `device` (which must already be the
+    // way the controller did, against `device` (which must already be the
     // installed render device or become one here). `water_material` is the device's
     // liquid surface id; `kInvalidMaterial` makes water draw as solid. False with a
     // reason when the device will not take a material.
@@ -81,7 +81,7 @@ public:
                int32_t far2_dist = 50, float far2_lvl = 0.125f);
 
     // One frame: move the world's idea of the player to the eye, then run the
-    // game's own update -- generation, installs, light, mesh queue, uploads. The
+    // world update -- generation, installs, light, mesh queue, uploads. The
     // uploads reach the device here, on the caller's thread.
     void tick(const farlands::Vec3& eye, double delta);
 
@@ -112,7 +112,7 @@ public:
     // interface does not carry (a drawn-surface count, for one).
     [[nodiscard]] render::RenderDevice* render_device() const;
 
-    // -- the game's own save ----------------------------------------------------
+    // -- the save file ----------------------------------------------------------
     // `start` loads the world metadata -- seed and terrain parameters -- before
     // anything generates, and writes one when the world has none. `load_inventory`
     // and `save_state` carry the inventory; `save_state` is the quit path: flush the
@@ -131,7 +131,7 @@ public:
     // so the cull boxes grow with the curve the shader actually draws.
     void set_world_bend(float amount);
 
-    // The Advanced Rendering page's world rows, each the game's own knob on the object
+    // The Advanced Rendering page's world rows, each a knob on the object
     // that honours it: the smooth-lighting switch on the mesh builder and the four
     // LOD tiers on the updater and the mesh manager together.
     void set_smooth_lighting(bool on);

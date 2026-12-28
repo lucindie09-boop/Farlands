@@ -4,11 +4,11 @@
 // -----------------------------------------------------------------------------
 // The third-person body's three small motions, as pure rules with their own state.
 //
-// Each is a rule the game's own body has and V1's did not, kept out of `vk_player_body.cpp` so
+// Each is a rule the third-person body follows that V1's did not, kept out of `vk_player_body.cpp` so
 // the number it produces can be read (and reasoned about) without a box, an eye or a frame:
 //
 //   * the IDLE layer, which is now the baked `Idle.anim` delta itself (`render/player_animation.hpp`);
-//   * the TORSO's own yaw, which lags the body's and catches up (the game's body-yaw lag: the
+//   * the TORSO's own yaw, which lags the body's and catches up (body-yaw lag: the
 //     torso follows the aim, it does not snap to it),
 //   * the HURT lean, whose curve is `src/engine/player_damage.hpp`'s `hurt_lean_angle` -- the
 //     same rule the first-person view leans by, so a body seen from outside and the view from

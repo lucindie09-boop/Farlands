@@ -23,7 +23,7 @@ namespace detail {
 
 namespace {
 
-// `userdata/blocks`'s png stems, the gallery's whole roster -- the game's list_saved_blocks.
+// `userdata/blocks`'s png stems, the gallery's whole roster -- what `list_saved_blocks` lists.
 void saved_block_names(std::vector<std::string>& out) {
     std::error_code code;
     const std::filesystem::path root{"userdata/blocks"};
@@ -108,7 +108,7 @@ void BlockMakerScreen::load_block(const char* block_name) {
     pitch_ = 14.0f;
     dist_ = 37.0f;
     name_.text = block_name;
-    // The sidecar's noise comes back with the block, the game's load_named_block: the
+    // The sidecar's noise comes back with the block, as `load_named_block` does: the
     // slider takes the saved value and the preview wears it.
     const double sidecar = block_sidecar_noise(block_name);
     set_noise(static_cast<float>(sidecar));
@@ -143,7 +143,7 @@ void BlockMakerScreen::refresh_gallery() {
         std::snprintf(card.name, sizeof card.name, "%s", name.c_str());
         card.noise = static_cast<float>(block_sidecar_noise(name));
         // The card wears the grain its sidecar kept, baked once here rather than every
-        // frame, which is what the game's make_block_gallery_view does before the grid
+        // frame, which is what `make_block_gallery_view` does before the grid
         // is drawn.
         card.image = noised_block_image(card.image, card.noise);
         ++gallery_count_;

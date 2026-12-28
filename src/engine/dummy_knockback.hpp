@@ -9,7 +9,7 @@
 // arithmetic with the world taken out: the caller resolves the move against the voxels, and this
 // says what the motion becomes.
 //
-// One punch, in the game's order:
+// One punch, in this order:
 //   * a hit inside the first ten ticks of the hurt window is fully resisted -- no damage, no
 //     knockback -- which is what stops a held click from stacking 0.4 every swing;
 //   * otherwise the window opens at twenty ticks, the current motion halves on every axis, and
@@ -35,7 +35,7 @@ namespace farlands::engine::dummy {
 
 inline constexpr double kTickRate = 20.0;
 inline constexpr double kTick = 1.0 / kTickRate;
-// Vanilla's own constants, the game's names.
+// Vanilla's own constants, under their usual names.
 inline constexpr double kGravity = 0.08;
 inline constexpr double kDragAir = 0.91;
 inline constexpr double kDragGround = 0.6 * 0.91;  // 0.546: standard slipperiness x 0.91

@@ -16,7 +16,7 @@
 // The motion is `CPUParticles3D`'s own, read off `cpu_particles_3d.cpp`: an even spread in
 // the emission box, a direction cone of `spread` degrees around +Y, speed 1.4..2.6, gravity
 // as a -18 acceleration applied before the damping, and a damping that bleeds the speed
-// down linearly to a stop. The game's `ROTATE_Y` flag spins nothing here -- its angle
+// down linearly to a stop. The `ROTATE_Y` flag spins nothing here -- its angle
 // parameters are all zero and no angle curve is set, so every chip's turn is the identity.
 // The size is the shrink curve (held to the end, then down to 0.05) times the particle's
 // own 0.6..1.1 roll, over the 0.08 mesh.
@@ -75,7 +75,7 @@ float shrink_curve(float tv) {
 
 // The block's side texture as an atlas layer: `BlockTextures::get_texture` reads
 // `texture_names[kSideFaceIndex]` -- face 0, the +X side -- and item ids resolve to their
-// sprite layer instead. -1 is the game's null material: no burst at all.
+// sprite layer instead. -1 is the null material: no burst at all.
 int32_t chip_layer(int32_t block_id) {
     const auto block = static_cast<VoxelEngine::BlockID>(block_id);
     if (VoxelEngine::ItemRegistry::get_instance().is_item(block)) {
@@ -189,7 +189,7 @@ void BreakChips::draw(SkinPass& skins) const {
                 {chip.x - half, chip.y + half, chip.z + half},
             };
             for (int32_t face = 0; face < 6; ++face) {
-                // The game's own face shade, as the drops' boxes take it: the item shader's
+                // The face shade the drops' boxes take: the item shader's
                 // continuous normal-based term, and the cell light is the pass's own.
                 const float shade = mob_shade::face_shade(
                     farlands::Vec3{kFaceNormals[face][0], kFaceNormals[face][1],

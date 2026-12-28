@@ -1,5 +1,5 @@
-// The crafting table screen's pointer: the game's `CraftingTableMenu::_gui_input` and its
-// slot/grid handlers as one poll per frame. The panel's own art carries the 36 inventory
+// The crafting table screen's pointer: its slot and grid click handlers as one poll per
+// frame. The panel's own art carries the 36 inventory
 // slots (`crafting_table_layout::slot_at`), the nine cells and the output are the grid's,
 // and the rules are the shared ones -- `craft_cells` for a cell or a slot stack,
 // `quick_move` for shift, `hud_detail`'s slot helpers for the pack. Split from
@@ -85,7 +85,7 @@ void HudScreens::table_pointer(Window* window, VoxelEngine::Inventory& inventory
 
     // A double-click gathers: the second left press on the same slot inside 0.35 s, with a
     // stack in the hand, sweeps every matching stack -- the 36 slots and then the grid
-    // (`collect_all_matching`). The crafting area is excluded, as the game's is.
+    // (`collect_all_matching`). The crafting area is excluded from the sweep.
     bool gathered = false;
     if (left_edge && !shift && slot >= 0 && cells::holding(hand_)) {
         if (last_press_slot_ == slot && hud_->now_ - last_press_time_ <= 0.35) {
@@ -121,7 +121,7 @@ void HudScreens::table_pointer(Window* window, VoxelEngine::Inventory& inventory
             table_take_output(left_edge && shift);
         } else if (slot >= 0) {
             if (!is_right && slot < VoxelEngine::Inventory::HOTBAR_SIZE) {
-                // The game's `left_click_slot` selects the bar slot it was pressed on.
+                // A left click selects the hotbar slot it was pressed on.
                 inventory.select_slot(slot);
                 held_block = static_cast<int>(inventory.get_selected_block());
             }
@@ -145,7 +145,7 @@ void HudScreens::table_pointer(Window* window, VoxelEngine::Inventory& inventory
         const bool still_down = drag_.button == 2 ? right : select;
         const int32_t target = cell >= 0 ? kDragCraftBase + cell : slot;
         // The last target is tracked even when it is none, so leaving a cell and coming
-        // back re-fires it -- the game's `drag_.last_slot`/`drag_last_craft_` reset on -1.
+        // back re-fires it -- `drag_.last_slot` takes -1 when there is no target.
         if (still_down && target != drag_.last_slot) {
             drag_.last_slot = target;
             bool moved = false;
@@ -181,7 +181,7 @@ void HudScreens::table_pointer(Window* window, VoxelEngine::Inventory& inventory
             if (moved) ++drag_.moves;
         }
         if (!select && !right) {
-            // The release ends the gesture wherever it lands, as the game's does.
+            // The release ends the gesture wherever it lands.
             if (drag_.moves > 0) {
                 std::printf("[v1] table %s-drag: %d slot(s)\n",
                             drag_.button == 2 ? "right" : "left", drag_.moves);
@@ -219,8 +219,7 @@ void HudScreens::table_wheel_cell(VoxelEngine::Inventory& inventory, int32_t cel
     if (stack.id <= 0) return;
     for (int32_t s = 0; s < tlayout::kTotalSlots; ++s) {
         const int32_t have = inv_slot_count(inventory, s);
-        // The game's own check reads the SOURCE slot's room rather than the cell's; kept
-        // as written (`crafting_table_menu_craft.cpp:379`).
+        // The check reads the SOURCE slot's room rather than the cell's; kept as written.
         if (inv_slot_id(inventory, s) == stack.id && have > 0 && kMaxStack - have > 0) {
             ++stack.count;
             inv_store(inventory, s, have - 1 <= 0 ? 0 : stack.id, have - 1);
@@ -287,8 +286,8 @@ int32_t HudScreens::table_shift_cell(VoxelEngine::Inventory& inventory, int32_t 
 void HudScreens::table_take_output(bool craft_all) {
     // `take_craft_output`: the result is taken once, or repeatedly on a shift press, while
     // the grid still makes one and the cursor has room for it. What it spends is remembered
-    // first, so the drained cells and the preview itself can come apart afterwards -- the
-    // game's own spend pass at the foot of the same function.
+    // first, so the drained cells and the preview itself can come apart afterwards --
+    // the spend pass at the foot of the same function.
     int32_t before_ids[tlayout::kCellCount] = {};
     int32_t before_counts[tlayout::kCellCount] = {};
     for (int32_t i = 0; i < tlayout::kCellCount; ++i) {

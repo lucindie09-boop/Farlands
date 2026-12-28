@@ -168,7 +168,7 @@ int main(int argc, char** argv) {
     }
 
     // `--ui-demo`: the pointer script through the menu's own entry point, with no window
-    // and no GPU. The panel is laid out at the game's default 1152x648, the size a run
+    // and no GPU. The panel is laid out at the default 1152x648, the size a run
     // otherwise opens at.
     if (options.ui_demo) {
         vk1::detail::Menu menu;
@@ -215,7 +215,7 @@ int main(int argc, char** argv) {
     }
 
     // `--mine-demo block,tool[,ticks]`: the hold-to-break rule on a named block, printed a
-    // tick at a time. It loads the game's block and item tables and nothing else, so it
+    // tick at a time. It loads the block and item tables and nothing else, so it
     // runs before there is a window to draw into.
     if (!options.mine_block.empty()) {
         vk1::detail::run_mine_demo(options.mine_block.c_str(), options.mine_tool.c_str(),
@@ -250,7 +250,7 @@ int main(int argc, char** argv) {
         return vk1::detail::run_far_hole_demo();
     }
 
-    // Nothing matched: the flag is a game's, not a probe's.
+    // Nothing matched: the flag belongs to the game, not a probe.
     usage(argv[0]);
     return 1;
 }

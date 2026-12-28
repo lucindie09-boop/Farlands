@@ -1,8 +1,8 @@
-// The block maker's gallery and preview, drawn as the game draws them: a grid of square cards,
+// The block maker's gallery and preview, drawn as the page draws them: a grid of square cards,
 // each a framed tile holding the block as a lit cube, with the card's own spin, and the preview
 // cube inside the same frame at the page's size.
 //
-// The game's numbers are `settings_menu_maker_blocks.cpp`: the card is 96 units, its border 2
+// The layout numbers are `settings_menu_maker_blocks.cpp`: the card is 96 units, its border 2
 // units and its corner 4 ( `:66`, `:75`), the gap between cards 4, and the three dark-scheme
 // colours are `:205`. The pages' body width says how many cards fit (`block_preview_math.hpp`'s
 // `gallery_columns`), and the cube is `vk_block_icon.hpp`, the same projection a hotbar slot
@@ -26,24 +26,24 @@ namespace {
 
 namespace icon = VoxelEngine::block_icon;
 
-// The game's card, in page units (`settings_menu_maker_blocks.cpp:66`).
+// The card's layout, in page units (`settings_menu_maker_blocks.cpp:66`).
 constexpr float kCardUnits = 96.0f;
 constexpr float kBorderUnits = 2.0f;
 constexpr float kCornerUnits = 4.0f;
-// The cube's own margin inside the border: a card is 96 units and the game's cube does not touch
+// The cube's own margin inside the border: a card is 96 units and the cube does not touch
 // its frame, so the icon keeps 8 units of air a side.
 constexpr float kIconInsetUnits = 8.0f;
 
-// The game's dark scheme: the card's fill, its border, and the border of the card that is picked
+// The dark scheme: the card's fill, its border, and the border of the card that is picked
 // (`:205`; the picked card takes the page's foreground, which is white).
 constexpr UiColour kCardFill{36, 36, 43, 255};      // 0.14, 0.14, 0.17
 constexpr UiColour kCardBorder{89, 89, 102, 255};   // 0.35, 0.35, 0.40
 constexpr UiColour kPickedBorder{255, 255, 255, 255};
 constexpr UiColour kPreviewBackdrop{20, 20, 24, 255};
 
-// A rectangle with the corner the game gives a card, out of straight quads: the middle band, then
+// A rectangle with the corner a card has, out of straight quads: the middle band, then
 // one strip a row down each cap with the inset a circle of that radius has there. At a card's
-// size four strips a cap reads as the rounded box the game's stylebox draws.
+// size four strips a cap reads as a rounded stylebox.
 void add_rounded_rect(UiRenderer& ui, float x, float y, float w, float h, float radius,
                       UiColour colour) {
     if (w <= 0.0f || h <= 0.0f) return;
@@ -122,7 +122,7 @@ void draw_gallery(UiRenderer& ui, const GalleryTile* tiles, int32_t count, int32
         if (side <= 0.0f) continue;
         const VoxelEngine::BlockType& type =
             registry.get_block(static_cast<VoxelEngine::BlockID>(tile.block_id));
-        // The game's cards spin; a card's own phase keeps a row from being one pose repeated.
+        // The cards spin; a card's own phase keeps a row from being one pose repeated.
         const double turn = icon::turn_degrees(static_cast<double>(seconds) + 0.5 * i, 4.0);
         const float angle = static_cast<float>(turn * 3.14159265358979 / 180.0);
         block_icon::add_block_icon(ui, tile.x + (tile.w - side) * 0.5f,
@@ -148,8 +148,8 @@ void draw_preview(UiRenderer& ui, float x, float y, float side, const VoxelEngin
     block_icon::add_block_icon(ui, x + (side - cube) * 0.5f, y + (side - cube) * 0.5f, cube, type,
                                255, angle);
     // The painter's grid over the cube: the page's `maker_uv` switch. It is drawn on the cube's
-    // own square, so a corner outside the silhouette carries it too -- the game's shader measures
-    // per fragment and covers only the faces.
+    // own square, so a corner outside the silhouette carries it too -- a shader that measures
+    // per fragment would cover only the faces.
     if (grid) draw_block_grid(ui, x + (side - cube) * 0.5f, y + (side - cube) * 0.5f, cube,
                              VoxelEngine::block_uv::kCells);
 }

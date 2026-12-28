@@ -2,7 +2,7 @@
 
 // The Controls page, the Crosshair section and the Block Outline section, as data.
 //
-// Every row here exists in the game as a widget built inside an
+// Each row here was a widget built inside an
 // `Array`: the label, the control, the undo callback and the range all lived in one
 // expression. These
 // three tables are the same rows with the widget taken out, so a caller that is not a windowing
@@ -13,8 +13,8 @@
 // under `gui`, which is why their two sections share one cfg section and their keys must
 // stay distinct from each other (they are).
 //
-// Defaults are the game's reset targets; ranges and steps are
-// the ones its builders pass to its row makers.
+// Defaults are the reset targets; ranges and steps are
+// the ones the row builders use.
 //
 // Written in field order: key, label, kind, min_value, max_value, step, options,
 // default_choice, default_number, default_flag, default_colour.
@@ -24,7 +24,7 @@
 namespace farlands::ui::table {
 
 // ---------------------------------------------------------------------------
-// Controls -- the game's controls page
+// Controls -- the controls page
 // ---------------------------------------------------------------------------
 
 // One row per rebindable action, in the page's own order. Each is a button that arms capture,
@@ -64,7 +64,7 @@ inline constexpr Section kControlSections[] = {
 };
 
 // ---------------------------------------------------------------------------
-// Crosshair -- the game's crosshair section
+// Crosshair -- the crosshair section
 // ---------------------------------------------------------------------------
 
 // The page builds two lists, the cross's rows and the dot's, and interleaves them, so the
@@ -106,7 +106,7 @@ inline constexpr Section kCrosshairSections[] = {
 };
 
 // ---------------------------------------------------------------------------
-// Block outline -- the game's block-outline section
+// Block outline -- the block-outline section
 // ---------------------------------------------------------------------------
 
 // The outline's rows and the overlay's are two lists the page interleaves, the same way

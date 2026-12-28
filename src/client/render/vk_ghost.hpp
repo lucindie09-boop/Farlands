@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // A build's ghost in the world: the volume a paste or a wand would write.
 //
-// The game's two ghosts are block meshes -- a cell of the build's own art each. V1 has no
+// A ghost drawn as block meshes would show one cell of the build's own art each. V1 has no
 // per-cell colour to draw, so the ghost is the cells themselves: one thin wire box a cell while
 // the volume is small enough to read as cells, and the volume's single box when it is not (a
 // church is 20,280 cells in its box, and one box a cell would be the frame's whole cost).

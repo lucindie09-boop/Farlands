@@ -43,10 +43,10 @@ inline constexpr UiColour kNameColour{255, 255, 255, 235};
 inline constexpr UiColour kFrameColour{255, 255, 255, 220};
 inline constexpr UiColour kShadowColour{0, 0, 0, 120};
 inline constexpr UiColour kCountColour{255, 255, 255, 255};
-// The screens' scrim: the game's 35% black, which both the pack (`inventory_internal.hpp`
+// The screens' scrim: 35% black, which both the pack (`inventory_internal.hpp`
 // kDimAlpha) and the settings page (`kPanelDimAlpha`) open over the world.
 inline constexpr UiColour kDimColour{0, 0, 0, 89};
-// The game's text shadow under a name or a count, `Color(0.09, 0.09, 0.09)`.
+// The text shadow under a name or a count, `Color(0.09, 0.09, 0.09)`.
 inline constexpr UiColour kDropShadowColour{23, 23, 23, 255};
 
 // The inventory panel's own size in its atlas (`assets/textures/gui/inventory.png`).
@@ -59,7 +59,7 @@ inline constexpr float kPanelUnitsH = 207.0f;
 // scale of a 10-unit label (the hotbar's name, the compass); multiply it by the screen scale.
 inline constexpr float kFontEmPixels = 32.22f;
 inline constexpr float font_scale(float units) { return units / kFontEmPixels; }
-// The game's own sizes: `hotbar_internal.hpp` kNameFontUnits, `compass_hud.hpp` kFontUnits and
+// The sizes: `hotbar_internal.hpp` kNameFontUnits, `compass_hud.hpp` kFontUnits and
 // `fps_counter.cpp` kFontUnits.
 inline constexpr float kNameFontUnits = 10.0f;
 inline constexpr float kCompassFontUnits = 10.0f;
@@ -68,7 +68,7 @@ inline constexpr float kFpsFontUnits = 15.0f;
 // (`hotbar_internal.hpp` kNameHold, kNameFade).
 inline constexpr double kNameHoldSeconds = 2.5;
 inline constexpr double kNameFadeSeconds = 0.5;
-// Where the held item's name goes: the game's `HotbarDetail::kNameAboveUnits`, the distance
+// Where the held item's name goes: `HotbarDetail::kNameAboveUnits`, the distance
 // from the bar's top edge to the label's baseline.
 inline constexpr float kNameAboveUnits = 30.0f;
 // The pop a slot's icon plays when something ARRIVES in it (`hotbar_internal.hpp`
@@ -81,10 +81,10 @@ inline constexpr double kPopGrow = 0.22;
 // own status line (`title_screen_internal.hpp` kFooterUnits).
 inline constexpr float kMenuFontUnits = 8.0f;
 inline constexpr float kFooterFontUnits = 7.0f;
-// The F3 panel's own text size, the game's `debug_screen_internal.hpp` kFontUnits.
+// The F3 panel's own text size, `debug_screen_internal.hpp` kFontUnits.
 inline constexpr float kDebugFontUnits = 8.0f;
 
-// One stack's limit, the number the game's screens pass to the same click rules.
+// One stack's limit, the number every screen passes to the same click rules.
 inline constexpr int32_t kMaxStack = 64;
 
 // Whether a sprite names a real piece of the atlas. A file the atlas could not
@@ -177,8 +177,8 @@ inline void inv_store(VoxelEngine::Inventory& inventory, int32_t slot, int32_t i
 }
 
 // The inventory panel's top-left in framebuffer pixels and its atlas scale: 218 x 207 units of
-// the panel's own atlas at the screen's scale, centred the way the game's `UIScale::centered_origin`
-// does, so every slot lands on a whole pixel. Draw, hit test and the spend debris's landing boxes
+// the panel's own atlas at the screen's scale, centred by `centered_origin` so every slot lands
+// on a whole pixel. Draw, hit test and the spend debris's landing boxes
 // all read it, which is why it is a free function and not a screen's private.
 inline void inventory_panel_geometry(VkExtent2D extent, float gui_scale, float& x, float& y,
                                      float& scale) {
@@ -203,9 +203,9 @@ inline constexpr UiColour kChatBoxColour{0, 0, 0, 140};
 // Hud member that carries them.
 // -----------------------------------------------------------------------------
 
-// One tooltip row with its colour. The game's tooltips are BBCode -- `[color=#447fff]`
-// and friends, `inventory_input.cpp`'s kTooltip* constants -- and every tag the game's
-// own tooltips use colours a whole line, so a row per line is all the markup V1 needs.
+// One tooltip row with its colour. Tooltips are BBCode -- `[color=#447fff]`
+// and friends, `inventory_input.cpp`'s kTooltip* constants -- and every tag they
+// use colours a whole line, so a row per line is all the markup V1 needs.
 struct TooltipLine {
     std::string text;
     UiColour colour{255, 255, 255, 255};
@@ -229,7 +229,7 @@ struct HudDebugReadings {
     float y = 0.0f;
     float z = 0.0f;
     int32_t render_distance = 0;
-    // Bodies plus dropped piles: the game's `Entities` row (`goblin` + `dropped_item`).
+    // Bodies plus dropped piles: the `Entities` row (`goblin` + `dropped_item`).
     int32_t entities = -1;
     std::string biome;
     std::string time;
@@ -265,7 +265,7 @@ struct HudDropRequest {
 };
 
 // Where a stack's count is pinned: the box corner it sits inside, and its text size in
-// pixels. The game's sizes it from the box, half its side.
+// pixels, half the box's side.
 struct HudCountAt {
     float right = 0.0f;
     float bottom = 0.0f;
@@ -430,7 +430,7 @@ struct HudWandCard {
 };
 
 // The wand menu's card label for a `paste_files` path: the file's own name without its
-// folder or extension, the game's `SchematicFiles::display_name` on V1's path form.
+// folder or extension, the rule of `SchematicFiles::display_name` on V1's path form.
 inline std::string wand_file_label(const std::string& path) {
     std::string base = path.substr(path.find_last_of('/') == std::string::npos
                                        ? 0

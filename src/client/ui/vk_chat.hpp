@@ -15,9 +15,9 @@ namespace vk1::detail {
 
 class Hud;
 
-// What a click on a log line can do, the game's per-message `spot`/`copy` pair
-// (`chat_draw.cpp`): a spot teleports the body there and closes the chat, a copy string
-// goes to the clipboard and stays open. A message with neither is plain text.
+// What a click on a log line can do: a per-message `spot`/`copy` pair. A spot teleports
+// the body there and closes the chat; a copy string goes to the clipboard and stays open.
+// A message with neither is plain text.
 struct ChatLink {
     bool has_spot = false;
     float spot_x = 0.0f;
@@ -54,7 +54,7 @@ struct PasteAsk {
     bool keep = false;
 };
 
-// What a command may ask the driver to do. Eleven of the game's commands touch the body,
+// What a command may ask the driver to do. Eleven commands touch the body,
 // the mobs, the world or the clock, which no chat box owns, so the driver fills these and
 // the box only prints the answer (`vk_chat_world.hpp` formats the lines). Each returns the
 // line to log; a null function answers "not available in this run", which is what a
@@ -107,12 +107,12 @@ public:
     [[nodiscard]] bool is_open() const { return open_; }
     [[nodiscard]] const std::vector<ChatMessage>& messages() const { return messages_; }
     [[nodiscard]] const std::string& input() const { return input_; }
-    // The game's inline ghost text (`chat_complete.cpp`, `update_ghost_text`): what a Tab
-    // would add at the caret. Empty when there is nothing to show; cleared by Tab, Enter,
-    // Escape, close and every edit to the line (the edit recomputes it straight away).
+    // The inline ghost text: what a Tab would add at the caret. Empty when there is nothing
+    // to show; cleared by Tab, Enter, Escape, close and every edit to the line (the edit
+    // recomputes it straight away).
     [[nodiscard]] const std::string& ghost() const { return ghost_; }
-    // The game's parameter hint (`get_command_param_hint`): `set <when> | speed [multiplier]`
-    // after `/time `, `<block>` after `/give `, and so on. Empty when the position has no hint.
+    // The parameter hint: `set <when> | speed [multiplier]` after `/time `, `<block>` after
+    // `/give `, and so on. Empty when the position has no hint.
     [[nodiscard]] std::string param_hint() const;
     // When the last line was said, on the window's clock: the HUD keeps a closed log on
     // screen for a few seconds after it, the way the node's chat fades one out.
@@ -135,8 +135,8 @@ public:
     void on_char(uint32_t codepoint);
     // The keys the box takes while it is open. `pressed` is true on the press edge.
     void on_key(Key key, bool pressed);
-    // A held Tab or Up cycles by itself, one match per 0.1875 seconds, which is the game's own
-    // `kTabCycleDelay` (`chat_internal.hpp:23`). The HUD calls this every frame with its clock.
+    // A held Tab or Up cycles by itself, one match per 0.1875 seconds (`kTabCycleDelay`,
+    // `chat_internal.hpp:23`). The HUD calls this every frame with its clock.
     void tick(double now);
     // True once, on the frame Enter was pressed, so the HUD can hand the line over with
     // the inventory in reach (only the owner of the inventory can run /give).
@@ -191,13 +191,13 @@ private:
     double backspace_next_ = -1.0;
     // The inline ghost text the HUD draws after the caret.
     std::string ghost_;
-    // The /give pool: the game's BlockTextures::get_block_names (visible blocks, then items).
+    // The /give pool: visible block names, then item names.
     std::vector<std::string> give_names_;
 };
 
 // `vk_chat_complete.cpp`: the candidate pool for a line (`chat_complete.cpp::tab_candidates`).
-// Command names on an empty line, and the game's five argument tables behind them. `blocks`
-// is the /give pool in the game's order (visible block names, then item names); the prefix
+// Command names on an empty line, and the five argument tables behind them. `blocks`
+// is the /give pool in order (visible block names, then item names); the prefix
 // test is case-sensitive. Shared so a headless run can ask without a window.
 [[nodiscard]] std::vector<std::string> fill_tab_candidates(const std::string& prefix,
                                                            const std::string& word,

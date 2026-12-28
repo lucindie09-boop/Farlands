@@ -22,7 +22,7 @@ namespace vk1 {
 namespace detail {
 
 void run_mine_demo(const char* block_name, const char* tool_name, int32_t ticks) {
-    // The game's own tables, read the way the frame loop reads them: the block file through
+    // The tables, read the way the frame loop reads them: the block file through
     // `vk_blocks.cpp`, the items through the registry. A name that does not resolve is a
     // typo, and saying which one is the whole point of a demo nobody can click.
     VoxelEngine::load_block_table();

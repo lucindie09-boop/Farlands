@@ -1,7 +1,7 @@
 // The item drops' icons, drawn in the HUD's own batch.
 //
 // A drop is a billboard: one quad of the block's atlas layer, sized by the projection's own
-// scale at its distance. That is not the game's rotating cube -- V1 has no per-item mesh
+// scale at its distance. That is a flat billboard rather than a rotating cube -- V1 has no per-item mesh
 // pipeline -- so it is drawn through the UI pass, where a block icon is already a quad, and
 // the frame still costs one draw call for everything over the world.
 

@@ -54,8 +54,7 @@ void Hud::arm_rebind(Action action, Window* window) {
     }
     rebind_mouse_prev_[0] = window->mouse_down(MouseButton::kLeft);
     rebind_mouse_prev_[1] = window->mouse_down(MouseButton::kRight);
-    // The row prints the game's own `<Press>` while it waits, and the game clears the hint line
-    // when a row is armed.
+    // The row prints `<Press>` while it waits, and arming a row clears the hint line.
     menu_.set_armed_binding(bind_row_key(action));
     menu_.set_note("");
     std::printf("[v1] bind: press a key or a mouse button for %s, Escape cancels\n",

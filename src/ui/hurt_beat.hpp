@@ -11,7 +11,7 @@ namespace VoxelEngine {
 // the shape of the beat is testable — a metronome and a heart are told apart by the
 // second thump's height, which nothing on screen says out loud.
 //
-// The game's own numbers, from its hurt overlay.
+// The hurt overlay's numbers.
 
 // How much health counts as low, in half-hearts.
 inline constexpr int kHurtLowHealth = 4;

@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // V1's mob SIMULATION: spawning, movement, fighting, routes and loot -- and nothing
 // that draws. This is the Vulkan-free half of what was `Mobs`: no model files, no
-// poses, no skin pass, no overlay. It reads the game's own `data/mobs.json`,
+// poses, no skin pass, no overlay. It reads `data/mobs.json`,
 // `data/behaviors.json` and `data/loot_tables.json`, steps `core/mob_loop`'s 20 Hz
 // decisions, and answers where every body is and what it is doing. `MobDraw`
 // (`src/client/mobs/vk_mob_draw.hpp`) is the other half: it reads these bodies to pose and shade
@@ -46,15 +46,15 @@ public:
     MobSim();
     ~MobSim();
     // Reads `data/mobs.json`, `data/behaviors.json`, `data/items.json` and
-    // `data/loot_tables.json` through the game's own loaders, so a mob V1 walks is the mob
-    // the game describes. The models are `MobDraw`'s: this half never opens a .obj. False
+    // `data/loot_tables.json` through the core's own loaders, so a mob V1 walks is the mob
+    // the data describes. The models are `MobDraw`'s: this half never opens a .obj. False
     // with a printed reason when a file is missing or does not parse; a silent fallback is
     // the failure this exists to catch.
     bool load();
 
     // One frame. The first call puts `name`'s body on the ground beside `eye`, once the world has
     // settled; after that every body is decided once per 20 Hz tick (`core/mob_loop`): it notices
-    // the player, chases, swings at `player` through the game's own damage chain, and dies into
+    // the player, chases, swings at `player` through the shared damage chain, and dies into
     // `drops` when its health is gone. `wish` is the idle stroll the body walks while it has no
     // target.
     void drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,
@@ -102,7 +102,7 @@ public:
     // a printed reason when the file has no such mob. The model is the draw side's: a body whose
     // .obj is missing still spawns, and `MobDraw` says so when it goes to pose it.
     bool spawn_at(const std::string& name, const farlands::Vec3& feet);
-    // `count` bodies in the game's summon ring pattern around `origin` (the
+    // `count` bodies in the summon ring pattern around `origin` (the
     // player's feet): one block apart outward from ring 1, each on its own column's ground,
     // skipping the player's column and any column a body already stands on. `map` null finds no
     // ground, so nothing is placed. Answers how many landed.
@@ -145,7 +145,7 @@ public:
 
     [[nodiscard]] bool empty() const { return bodies_.empty(); }
     // `/clearmobs`: every body goes, and the answer says how many. Loot is not dropped:
-    // the game's clear is a tidy-up, not a kill.
+    // clear is a tidy-up, not a kill.
     int32_t clear();
     // `model` supplies the rig report's parts -- the goblin's parsed .obj, which the draw
     // side owns (`MobDraw::goblin_model`); a run with no draw side (the probes) passes
@@ -159,12 +159,12 @@ private:
                    const farlands::Vec3& wish, MobTarget* player, ItemDrops& drops);
     // The body's turn and the head's look, one 20 Hz step's worth, run from `drive`'s tick loop
     // (`src/engine/mobs/mob_head.*`). The body turns toward what it is walking at; the head turns the
-    // rest of the way toward the eye it is looking at, inside the game's own limits.
+    // rest of the way toward the eye it is looking at, within its turn limits.
     void update_look(MobBody& body, const farlands::Vec3& eye, bool look_at_player);
-    // The drawn-frame ease (the game's own turn rule plus the head's): the facing and
+    // The drawn-frame ease (the turn rule plus the head's): the facing and
     // the head chase their targets by this frame's share of a tick. `drive` runs it for every
-    // body that is not dead -- a parked one included, until its turn settles, which is the
-    // game's frame loop running on until the turn settles.
+    // body that is not dead -- a parked one included, until its turn settles, so the frame loop
+    // keeps running until the turn settles.
     void ease_turned(MobBody& body, double delta);
     // The spawn rule, once per 20 Hz tick (`mob_sim_spawn.cpp`): asks the rule in
     // `core/mob_spawn_rule.hpp`, finds the ground, and puts a body there through `spawn_at`.
@@ -175,7 +175,7 @@ private:
     // The loot run's one step (`src/engine/mobs/mob_loot_run.cpp`): walk, take one, look, decide.
     void take_loot(MobBody& body, ItemDrops& drops, const VoxelEngine::ChunkMap* map);
     // The errand itself (`src/engine/mobs/mob_loot_run.cpp`): the scan, the walk to the named
-    // pile, the deadline, the near-miss and the forget -- the game's loot_travel.
+    // pile, the deadline, the near-miss and the forget -- `loot_travel`'s rule.
     void loot_errand(MobBody& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& feet,
                      const VoxelEngine::mob_loop::Step& step, ItemDrops& drops);
     // Loot-forget and loot-ignored: give up on a spot and remember it for
@@ -187,7 +187,7 @@ private:
     void cancel_loot(MobBody& body, ItemDrops& drops);
     // What a dead body leaves: the table's roll and the kit it carried, once per body.
     void finish_death(MobBody& body, ItemDrops& drops);
-    // A hit taken personally (the game's knockback and its alert_nearby): the anger window
+    // A hit taken personally (the knockback and `alert_nearby`): the anger window
     // rolls on the body that was struck, the puncher becomes its target when its profile allows
     // one, and a pack's body shouts at every other body inside its shout radius.
     void provoke(MobBody& struck, const farlands::Vec3& attacker, bool died);
@@ -197,7 +197,7 @@ private:
     bool loot_wish(MobBody& body, const ItemDrops& drops, const VoxelEngine::ChunkMap& map,
                    farlands::Vec3& out, int32_t& id);
 
-    // The worker planner (`mob_paths.cpp`), the game's own shape: `PathService` runs the
+    // The worker planner (`mob_paths.cpp`): `PathService` runs the
     // A* + string-pull on a worker, `NavFieldService` answers a crowd from one shared field,
     // and finished jobs drain through `nav_`'s mailbox once a frame, before the bodies step.
     void ensure_nav(const VoxelEngine::ChunkMap& map);
@@ -210,7 +210,7 @@ private:
                    double max_ms, int32_t node_scale);
     // A landed route answer, `body.route` already filled: the role's own bookkeeping, split
     // so the loot errand's half lives beside its pile helpers (`mob_loot_run.cpp`).
-    // `traced` is the game's source check: a shared-field answer is the flow segment and
+    // `traced` is the source check: a shared-field answer is the flow segment and
     // prints no ASK/PLAN pair; `trace_route` is the RAW answer for the PLAN line (the
     // walked route has the head cells skipped already); the last three are the worker
     // result's own numbers for the line's `ms=`/`exp=`/`error=` slots.
@@ -248,7 +248,7 @@ private:
     // not once a frame, so the solve runs on the tick's accumulator.
     double push_accum_ = 0.0;
     // The dice the anger window and the loot roll on: one seed, so a demo's two runs are the
-    // same run. The game's own rolls come off the same generator, seeded.
+    // same run. Both sets of rolls come off the same generator, seeded.
     std::mt19937 rng_{0x5EED1234u};
     float forced_offhand_roll_ = -1.0f;
     // The world the parts are lit by and pushed against: `drive` is handed it each frame and

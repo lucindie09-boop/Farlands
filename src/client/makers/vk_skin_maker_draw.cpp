@@ -1,4 +1,4 @@
-// The Skin Maker's frame: the opaque page in the game's own palette, the picker and its
+// The Skin Maker's frame: the opaque page in the shared palette, the picker and its
 // hex readout, the body preview, the two button columns, the name field, the NOISE slider,
 // the hints -- and LOAD's gallery dialog over it all. The geometry is
 // settings_menu_maker.cpp's: the picker and preview are fixed pixels, the controls scale.
@@ -33,7 +33,7 @@ constexpr UiColour kLightHint{51, 51, 51, 255};
 constexpr UiColour kDarkHint{191, 191, 191, 255};
 constexpr UiColour kGalleryDim{0, 0, 0, 140};   // the dialog's 0.55 black
 
-// The game's own metrics, in interface units (`settings_menu.hpp`'s kUnit*).
+// The screen's metrics, in interface units (`settings_menu.hpp`'s kUnit*).
 constexpr float kUnitFont = 8.0f;
 constexpr float kUnitButtonW = 200.0f;
 constexpr float kUnitButtonH = 20.0f;
@@ -47,8 +47,8 @@ constexpr float kCardGap = 12.0f;
 UiColour page_bg(bool dark) { return dark ? kDarkBg : kLightBg; }
 UiColour page_ink(bool dark) { return dark ? kDarkInk : kLightInk; }
 UiColour page_hint(bool dark) { return dark ? kDarkHint : kLightHint; }
-// A switch that is ON still wears the button art, not the pressed dim -- the game's own
-// rule (`style_skin_button`'s toggle branch).
+// A switch that is ON still wears the button art, not the pressed dim, as
+// `style_skin_button`'s toggle branch does.
 UiColour ink_or_disabled(UiColour ink, bool disabled) {
     if (!disabled) return ink;
     const UiColour grey{128, 128, 128, 255};
@@ -86,27 +86,27 @@ SkinMakerScreen::Layout SkinMakerScreen::layout_of(VkExtent2D extent, float scal
     const float cy = h * 0.5f;
     const float s = scale;
 
-    // The picker and the hex readout are the game's fixed pixels; the preview's 400x440
+    // The picker and the hex readout are fixed pixels; the preview's 400x440
     // box and the body's framing inside it are fixed too.
     out.picker = farlands::ui::Rect{20.0f, 20.0f, ColourPicker::kWidth,
                                     ColourPicker::kHeight};
     out.hex = farlands::ui::Rect{cx - 120.0f, 60.0f * s + 8.0f, 240.0f, kUnitButtonH * s};
     out.preview = farlands::ui::Rect{cx - 200.0f, cy - 220.0f, 400.0f, 440.0f};
-    // The body's own frame: draw_skin_body's `height` gives 34/dist of the game's visible
+    // The body's own frame: draw_skin_body's `height` gives 34/dist of the visible
     // 47.6 units, so the figure stands the same size the fov-70 camera shows it.
     out.body_h = out.preview.h * (34.0f / 47.6f);
     out.body_x = cx - out.body_h * 0.31f;
     out.body_y = cy - out.body_h * 0.5f;
 
-    // The top-right column: 200s x 20s buttons stepping down from the title band, the
-    // game's maker_row_top.
+    // The top-right column: 200s x 20s buttons stepping down from the title band,
+    // starting at `maker_row_top`.
     for (int32_t i = 0; i < 4; ++i) {
         const float top = (kUnitBarH + kUnitGap + i * (kUnitButtonH + kUnitGap)) * s;
         out.top[i] = farlands::ui::Rect{w - (kUnitButtonW + kUnitMargin) * s, top,
                                         kUnitButtonW * s, kUnitButtonH * s};
     }
     // The bottom-right column: the name field above SAVE above LOAD, each 200s x 20s with
-    // its bottom edge on the game's maker_slot.
+    // its bottom edge at maker_slot.
     const float col_x = w - (kUnitButtonW + kUnitMargin) * s;
     for (int32_t slot = 0; slot < 3; ++slot) {
         const float bottom_edge = h - (kUnitMargin + slot * (kUnitButtonH + kUnitGap)) * s;
@@ -168,7 +168,7 @@ void SkinMakerScreen::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
                                 UiColour{255, 255, 255, 220}, hint,
                                 UiColour{255, 255, 255, 40}, UiColour{255, 255, 255, 150}};
 
-    // The page is opaque ink, the game's ColorRect over the whole rect.
+    // The page is opaque ink, a `ColorRect` over the whole rect.
     ui.add_rect(0.0f, 0.0f, w, h, page_bg(dark_));
 
     // The title band: "SKIN MAKER" centred in 20s..60s.
@@ -178,7 +178,7 @@ void SkinMakerScreen::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
     picker_.draw(ui, layout.picker.x, layout.picker.y, dark_);
     centred_line(ui, w * 0.5f, layout.hex.y, layout.hex.y + layout.hex.h, picker_.hex(), ink, s);
 
-    // The body: the painted atlas with the slider's grain baked on, the game's own camera
+    // The body: the painted atlas with the slider's grain baked on, at the default camera
     // angles unless the pointer has orbited or zoomed it.
     update_noise_preview();
     if (!preview_image_.empty()) {
@@ -186,8 +186,8 @@ void SkinMakerScreen::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
                        layout.body_h * (34.0f / dist_), yaw_, pitch_, grid_);
     }
 
-    // The top-right column: the mode switch, the UV toggle, the tool cycle and UNDO, the
-    // game's own order and labels.
+    // The top-right column: the mode switch, the UV toggle, the tool cycle and UNDO, in
+    // that order and with those labels.
     const char* top_labels[4] = {dark_ ? "LIGHT MODE" : "DARK MODE", "UV OVERLAY",
                                  tool_label(painter_state_.tool), "UNDO"};
     for (int32_t i = 0; i < 4; ++i) {
@@ -249,7 +249,7 @@ void SkinMakerScreen::draw_gallery(UiRenderer& ui, const Layout& layout, float s
     // The grid clips to its scroll area: a card row outside it is not drawn.
     const float grid_bottom = layout.grid.y + layout.grid.h;
     const float card_w = kCard * s;
-    // The cards spin the way the game's GallerySpin timer turns them: 0.03 rad every
+    // The cards spin at the GallerySpin rate: 0.03 rad every
     // 16 ms, about 107 degrees a second.
     const double spin_deg =
         std::fmod(std::chrono::duration<double>(
@@ -260,7 +260,7 @@ void SkinMakerScreen::draw_gallery(UiRenderer& ui, const Layout& layout, float s
     for (int32_t i = 0; i < gallery_count_; ++i) {
         const farlands::ui::Rect& card = layout.cards[i];
         if (card.y + card.h < layout.grid.y || card.y > grid_bottom) continue;
-        // The card's own plate: the game's card_state, light or dark by the page's ink.
+        // The card's own plate: card_state, light or dark by the page's ink.
         const UiColour card_bg = dark_ ? UiColour{36, 36, 43, 255}
                                        : UiColour{252, 252, 252, 255};
         const UiColour border = dark_ ? UiColour{89, 89, 102, 255}

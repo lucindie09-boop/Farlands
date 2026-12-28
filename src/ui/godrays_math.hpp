@@ -10,7 +10,7 @@ namespace VoxelEngine {
 // march gets at a given viewport height, and the four fades that keep the shader from
 // being handed a source it cannot smear from. Plain doubles, so the fades are testable.
 //
-// The game's own numbers, from its god-rays overlay.
+// The god-rays overlay's numbers.
 
 // Below this dot(camera_forward, sun_direction) the effect is fully hidden; above the
 // second it is fully visible.

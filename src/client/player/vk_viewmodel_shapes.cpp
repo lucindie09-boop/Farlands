@@ -3,10 +3,9 @@
 // `build_shaped_block_mesh` takes -- including its one viewmodel rule, that every
 // `stair/*` is drawn as `stair/e` so the step faces the camera.
 //
-// The geometry is `core/viewmodel_meshes.cpp`'s build_box_mesh: the same boxes the
-// game's binding flattens, centred and with each face sampling the slice of the
-// texture cell its box covers. Results are cached per remapped shape key, the way
-// the game's `shaped_block_meshes_` dictionary caches them.
+// The geometry is `core/viewmodel_meshes.cpp`'s build_box_mesh: the selection boxes
+// flattened to vertices, centred and with each face sampling the slice of the
+// texture cell its box covers. Results are cached per remapped shape key.
 
 #include "src/client/player/vk_viewmodel_rig.hpp"
 
@@ -94,8 +93,8 @@ std::string remap_shape(const std::string& shape) {
 }
 
 // The variant's selection_boxes as the flat six-floats-per-box list build_box_mesh
-// takes, or empty when the shape or variant is not in the file -- the game's own
-// fallback is then the plain cube.
+// takes, or empty when the shape or variant is not in the file -- the caller then
+// falls back to the plain cube.
 bool variant_boxes(const VoxelEngine::schematic::JsonValue& shapes, const std::string& shape_key,
                    std::vector<float>& boxes) {
     const std::size_t slash = shape_key.find('/');

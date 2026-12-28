@@ -52,7 +52,7 @@ int32_t SkinPass::register_mob_mesh(const std::vector<detail::MobVertex>& vertic
 }
 
 void SkinPass::add_mob_instance(int32_t mesh, const float* rows, int32_t part_count,
-                                const float light[4], int32_t layer) {
+                                const float light[4], int32_t layer, float flash) {
     if (mesh < 0 || static_cast<size_t>(mesh) >= mob_meshes_.size()) return;
     if (instances_.size() < mob_meshes_.size()) instances_.resize(mob_meshes_.size());
     MobInstance instance{};
@@ -64,6 +64,7 @@ void SkinPass::add_mob_instance(int32_t mesh, const float* rows, int32_t part_co
     }
     for (int32_t i = 0; i < 4; ++i) instance.light[i] = light[i];
     instance.layer = static_cast<float>(layer);
+    instance.flash = flash < 0.0f ? 0.0f : (flash > 1.0f ? 1.0f : flash);
     instances_[static_cast<size_t>(mesh)].push_back(instance);
 }
 

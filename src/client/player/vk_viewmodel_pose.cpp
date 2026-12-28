@@ -1,8 +1,8 @@
-// The hand's live pose values, the equip clock and the game's F12 adjuster. Split out of
+// The hand's live pose values, the equip clock and the F12 pose adjuster. Split out of
 // `vk_viewmodel.cpp`, which is at the 500-line cap; the arithmetic itself stays in
-// `core/viewmodel_math.hpp`, which is the game's own.
+// `core/viewmodel_math.hpp`.
 //
-// The adjuster's numbers are the game's (`viewmodel_hud.cpp`): five modes, seven values a mode,
+// The adjuster's numbers come from `viewmodel_hud.cpp`: five modes, seven values a mode,
 // and the key map the frame loop owns. V1 keeps the values live and prints the readout; the keys
 // are `vk_hud_input.cpp`'s to read, and it calls the three functions below.
 
@@ -19,7 +19,7 @@ namespace detail {
 
 namespace {
 
-// The five modes, cycled by the game's B key: ARM -> BLOCK -> ITEM -> ITEM2 -> ITEM3 -> ARM.
+// The five modes, cycled by the B key: ARM -> BLOCK -> ITEM -> ITEM2 -> ITEM3 -> ARM.
 constexpr const char* kModes[5] = {"ARM", "BLOCK", "ITEM", "ITEM2", "ITEM3"};
 
 // The ITEM table's Z term, lowered per pose: `kItem2ZDelta` -90, `kItem3ZDelta` -40, and the
@@ -63,7 +63,7 @@ void Viewmodel::step_equip(double dt) {
 }
 
 void Viewmodel::held_transform(double s, double angle) {
-    // The game's two tables, chosen by what is DRAWN this frame -- a swap's first
+    // The two pose tables, chosen by what is DRAWN this frame -- a swap's first
     // half still swings with the outgoing id's seat, as `refresh_held_item` applies
     // the displayed id's pose.
     //
@@ -171,7 +171,7 @@ std::string Viewmodel::pose_adjust_text() const {
     const double* rot = item ? item_tilt_ : (block ? block_rest_rot_ : arm_rest_rot_);
     const double* pos = item ? item_rest_pos_ : (block ? block_rest_pos_ : arm_rest_pos_);
     const double scale = item ? item_scale_ : (block ? block_scale_ : arm_scale_);
-    // The item modes report the table's own numbers, so the readout matches what the game's
+    // The item modes report the table's own numbers, so the readout matches what the
     // panel shows for that pose; the tilt is the part this frame applies.
     char line[192] = {};
     if (item) {

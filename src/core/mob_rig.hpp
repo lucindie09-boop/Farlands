@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // The walk cycle, as numbers: how much of the walk is on, and how far a limb is turned.
 //
-// The game's body does not invent its stride. `assets/animations/Run.anim` is a clip at vanilla's
+// The body does not invent its stride. `assets/animations/Run.anim` is a clip at vanilla's
 // FULL swing, and the `PlayerModel` blends it over a still rest pose by ONE number -- the walk
 // amount -- so half the amount turns the legs half as far (40.1 degrees against 80.2). That number
 // is Minecraft's own: the distance the body covers in a tick times four, capped at one, which at
@@ -48,7 +48,7 @@ struct Swing {
 // The amount a body moving at `blocks_per_second` on the ground wants: speed / 5, capped at 1.
 [[nodiscard]] double amount_for_speed(double blocks_per_second) noexcept;
 
-// The amount after `delta`, eased toward `target` by 40 percent a tick -- the game's own fade,
+// The amount after `delta`, eased toward `target` by 40 percent a tick -- the fade,
 // which comes to rest in about 0.4 s.
 [[nodiscard]] double ease(double amount, double target, double delta) noexcept;
 

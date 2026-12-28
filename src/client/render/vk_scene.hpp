@@ -8,7 +8,7 @@
 // Two shapes of run, chosen with `--stream`. Without it V1 draws a fixed
 // neighbourhood whose chunks are generated, lit and meshed once, before the loop
 // -- the run that answered whether the core's data can be drawn with no engine in
-// the link. With it the world is the game's: `ChunkWorld`, `WorldUpdater` and
+// the link. With it the world is streamed: `ChunkWorld`, `WorldUpdater` and
 // `MeshManager` keep a ring of chunks around the camera, generate and mesh it on
 // the worker pool and upload it as it arrives (vk_stream.cpp). Both shapes now cull:
 // the device tests each chunk surface's box (`set_mesh_bounds`, placed by the
@@ -85,11 +85,11 @@ struct Camera {
     // clouds need it: the shell reaches ~3,300 blocks out.
     float far_plane = 4000.0f;
     // 0 is the eye itself; 1 is the camera four blocks behind the eye, on the look ray;
-    // 2 is the game's front view, four blocks in front looking back. The drawn camera
+    // 2 is the front view, four blocks in front looking back. The drawn camera
     // turns around for view 2 but the aim ray does not: the edit path aims from the eye
     // before `apply_third_person` runs, and `camera_forward` ignores the flip.
     int third_person_view = 0;
-    // True only while the drawn basis is the front view's (the game's `from_euler(-pitch,
+    // True only while the drawn basis is the front view's (`from_euler(-pitch,
     // pi)`). `camera_axes` turns the drawn basis around; `camera_forward` stays the aim.
     bool view_flipped = false;
     // A hit's lean, applied to the drawn basis and not to the aim: a camera-frame 3x3
@@ -103,9 +103,9 @@ struct Camera {
     // One line a run, the first time the effect writes an offset: a still frame cannot show a
     // shake, so the wiring is what a run can prove.
     bool jitter_announced = false;
-    // The free camera's blocks-per-second, the game's `fly_speed_`: 10 by default, and
+    // The free camera's blocks-per-second, `fly_speed_`: 10 by default, and
     // `/fly N` sets it to 10*N (`chat_commands.cpp`'s kBaseFlySpeed). No sprint term --
-    // the game's fly mode has none either.
+    // fly mode has none either.
     float fly_speed = 10.0f;
 };
 
@@ -188,11 +188,11 @@ void print_flight_summary(const Camera& camera, float start_x, uint32_t frames_f
 // that need it: the view matrix, and the sky pass, which rebuilds a pixel's ray from
 // the same tangent.
 //
-// 81.7 is the game's own number: `Main.tscn` gives its `Camera3D` `fov = 81.7`, and with
+// 81.7 is the reference number: `Main.tscn` gives its `Camera3D` `fov = 81.7`, and with
 // Godot's default `keep_aspect` (KEEP_HEIGHT) that is the VERTICAL angle -- the docs say
 // the default 75 is a vertical field of view. V1 drew 70 here, so its picture was
-// narrower than the game's by nearly twelve degrees and the third-person body read
-// bigger and closer than the body the game draws four blocks out.
+// narrower by nearly twelve degrees and the third-person body read
+// bigger and closer than a body drawn four blocks out.
 inline constexpr float kFieldOfViewDegrees = 81.7f;
 
 // The camera's three axes, unit length. The view matrix builds itself from them and so
@@ -218,7 +218,7 @@ void update_camera(vk1::Window* window, const vk1::ActionMap& actions, Camera& c
 void update_look(vk1::Window* window, Camera& camera, double dt);
 
 // The mouse's look: one accumulated movement in pixels, applied once through the engine-free
-// rule in `core/look.hpp` (`yaw += dx * s`, `pitch -= dy * s`, clamped at the game's own 90
+// rule in `core/look.hpp` (`yaw += dx * s`, `pitch -= dy * s`, clamped at 90
 // degrees). The arrow keys above keep their own 89 degree clamp and are a separate path.
 void look_from_delta(Camera& camera, double dx, double dy, float sensitivity);
 

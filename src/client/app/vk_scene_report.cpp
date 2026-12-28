@@ -384,7 +384,7 @@ std::string spike_set(bool on, int32_t bodies) {
         farlands::ui::spike_log::format_summary(g_spike, kSpikeShownPath);
     if (!g_spike.on) return summary;
     g_spike.on = false;
-    // The summary goes into the file too, as the game's own does, under the lines it summarises.
+    // The summary goes into the file too, under the lines it summarises.
     g_spike_tail = "# " + summary;
     write_spike_file();
     std::printf("[v1] spikes: off, %s\n", summary.c_str());

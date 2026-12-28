@@ -19,7 +19,7 @@
 namespace vk1 {
 namespace detail {
 
-// The sidecar's noise, 0 when absent or unreadable -- the game's load_skin_sidecar.
+// The sidecar's noise, 0 when absent or unreadable.
 inline double skin_sidecar_noise(const std::string& name) {
     const std::string path = "userdata/skins/" + name + ".json";
     VoxelEngine::schematic::JsonValue document;
@@ -30,7 +30,7 @@ inline double skin_sidecar_noise(const std::string& name) {
     return std::clamp(noise->as_number(), 0.0, 100.0);
 }
 
-// The 64x64 grain map the game's SkinPixels::make_noise_map(64, 20240829) makes: one
+// The 64x64 grain map `SkinPixels::make_noise_map(64, 20240829)` makes: one
 // GodotRng randf per texel, red channel only. Tiled over whatever size the skin image is.
 inline const std::vector<std::uint8_t>& skin_noise_map() {
     static const std::vector<std::uint8_t> map = [] {
@@ -47,8 +47,8 @@ inline const std::vector<std::uint8_t>& skin_noise_map() {
     return map;
 }
 
-// The painted atlas with the slider's grain baked on, for the draw only: the game's
-// SkinPreview::set_noise does the same to its render, never to the skin itself.
+// The painted atlas with the slider's grain baked on, for the draw only:
+// `SkinPreview::set_noise` does the same to its render, never to the skin itself.
 inline farlands::skin::Image noised_skin_image(const farlands::skin::Image& image,
                                                float noise) {
     if (image.empty()) return image;

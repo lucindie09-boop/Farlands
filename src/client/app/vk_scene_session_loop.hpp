@@ -125,7 +125,7 @@ struct GameSession {
     int held_block = 0;
     bool have_world = true;
     int exit_code = 0;
-    // Not const: the menu's render distance moves it; 32 is the game's default,
+    // Not const: the menu's render distance moves it; 32 is the default,
     // above the LOD distance (6), so the ladder has room to reduce.
     int32_t stream_rd = 0;
     bool culling = false;

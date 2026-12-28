@@ -27,7 +27,7 @@ namespace detail {
 void add_screen_vignette(UiRenderer& ui, VkExtent2D extent);
 
 // The halo behind the inventory's panel: `panel_*` is its rect in pixels and `scale` the
-// screen's scale, so the blur and the drop are the game's units made pixels.
+// screen's scale, so the blur and the drop are interface units made pixels.
 void add_inventory_shadow(UiRenderer& ui, float panel_x, float panel_y, float panel_w,
                           float panel_h, float scale);
 

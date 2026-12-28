@@ -155,6 +155,22 @@ public:
         return sim_.get_hurt_anim_ticks() > window_.anim_ticks ? sim_.get_hurt_anim_ticks()
                                                                : window_.anim_ticks;
     }
+    // The hit flash's 0..1 for a body drawn from outside: whichever of the two hurt
+    // clocks is later, each read at the accumulator's fraction so the fade runs at
+    // the render rate (`mob_hurt::flash_amount` is the window's own rule, and the
+    // sim's interpolated clock the same one `hurt_lean_view` reads).
+    [[nodiscard]] float hurt_flash_fraction() const {
+        const float partial = sim_.get_accumulator_fraction();
+        float fraction = VoxelEngine::mob_hurt::flash_amount(window_, partial);
+        const float sim_ticks = sim_.get_render_hurt_anim_ticks(partial);
+        const float sim_fraction =
+            sim_ticks <= 0.0f
+                ? 0.0f
+                : (sim_ticks > static_cast<float>(VoxelEngine::kHurtAnimTime)
+                       ? 1.0f
+                       : sim_ticks / static_cast<float>(VoxelEngine::kHurtAnimTime));
+        return sim_fraction > fraction ? sim_fraction : fraction;
+    }
 
     // Half-hearts, and the breath in ticks (the sim's own clock). 0 health is a dead body: the
     // caller shows the death row and stops the input.

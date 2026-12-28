@@ -22,6 +22,9 @@ layout(location = 2) out float v_layer;
 layout(location = 3) out float v_source;
 layout(location = 4) out vec4 v_light;
 layout(location = 5) out vec3 v_world;
+// The streamed path has no per-body record, so its primitives carry no flash: the
+// CPU tints them instead (`mob_shade::hit_tint`). Always 0 here.
+layout(location = 6) out float v_flash;
 
 void main() {
     gl_Position = pc.mvp * vec4(in_pos, 1.0);
@@ -31,4 +34,5 @@ void main() {
     v_source = in_source;
     v_light = in_light;
     v_world = in_pos;
+    v_flash = 0.0;
 }

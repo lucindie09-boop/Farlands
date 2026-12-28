@@ -5,15 +5,14 @@
 // The cloud volume's geometry, without the engine: the greedy top and bottom and the
 // four side walls, as plain vertices and indices.
 //
-// This is the game's `build_cloud_mesh` arithmetic, kept somewhere a renderer with no
-// engine in the link can call it. The game's version wrote engine vector and colour types;
-// the layout here is the same corners, the same greedy cover and the
-// same wall rule (a cell edge that meets empty space, with the tile's outer edge
-// counting as empty so the volume closes), with the two colour channels the game's
-// shader reads as `wall` and `shade`.
+// This is the `build_cloud_mesh` arithmetic, kept somewhere a renderer with no
+// engine in the link can call it. It keeps the corners, the greedy cover and the
+// wall rule (a cell edge that meets empty space, with the tile's outer edge
+// counting as empty so the volume closes), in plain vectors and colours rather than
+// engine types, with the two colour channels the cloud shader reads as `wall` and `shade`.
 //
-// `wall` is 1 for a side face and 0 for the top or bottom: the game's shader uses it
-// to force the mask opaque on the shell's rim. `shade` is the game's own number per
+// `wall` is 1 for a side face and 0 for the top or bottom: the cloud shader uses it
+// to force the mask opaque on the shell's rim. `shade` is the number per
 // face -- 1.0 top, 0.5 bottom, 0.6 and 0.8 for the walls -- multiplied into the colour.
 // -----------------------------------------------------------------------------
 
@@ -25,7 +24,7 @@ namespace render {
 namespace clouds {
 
 // One vertex: position in the volume's own space (x/z centred on the tile, y from 0 to
-// the thickness), the face normal, and the game's two colour channels.
+// the thickness), the face normal, and the two colour channels.
 struct Vertex {
     float x = 0.0f;
     float y = 0.0f;

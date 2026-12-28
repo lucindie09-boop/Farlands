@@ -15,13 +15,13 @@
 // `render/*`. Flattening them into one `Section` would write the wrong address for one half,
 // so a category points at the sections and reads through them.
 //
-// The categories are the game's own areas, in its `settings_areas()` order:
+// The categories are the settings areas, in `settings_areas()` order:
 //
 //   General, Block Outline, Crosshair, Sky, Render, Advanced Rendering
 //
 // `Sky` is one area in the game and holds ten rows split across `[render]` and `[lighting]`,
 // so it is one heading over two
-// sections here. The game's sixth area, "Advanced Rendering"
+// sections here. The sixth area, "Advanced Rendering"
 // (ground light, ambient occlusion,
 // image tone, the level-of-detail ladder), is three lists under one heading -- Light, Image and
 // Level of Detail -- and its rows live in `settings_table_advanced.hpp`.
@@ -58,23 +58,23 @@ struct Category {
     int32_t split = 0;
 };
 
-// General: the game's `build_general_sections()` is two `cfg` sections under one heading.
+// General: `build_general_sections()` is two `cfg` sections under one heading.
 inline constexpr const Section* kGeneralParts[] = {&table::kGeneralSections[0],
                                                    &table::kGeneralSections[1]};
 inline constexpr const Section* kOutlineParts[] = {&table::kOutlineSections[0]};
 inline constexpr const Section* kCrosshairParts[] = {&table::kCrosshairSections[0]};
-// The game's Sky area: the god rays and the cloud knobs under `[render]`, then the six sky and
+// The Sky area: the god rays and the cloud knobs under `[render]`, then the six sky and
 // cloud colours and the two cloud numbers under `[lighting]`.
 inline constexpr const Section* kSkyParts[] = {&table::kSkySections[0],
                                                &table::kLightingSections[0]};
 inline constexpr const Section* kRenderParts[] = {&table::kRenderSections[0],
                                                   &table::kRenderSections[1]};
-// The game's Advanced Rendering area: its three lists, in the page's own order.
+// The Advanced Rendering area: its three lists, in the page's order.
 inline constexpr const Section* kAdvancedParts[] = {&table::kAdvancedLightSections[0],
                                                     &table::kAdvancedImageSections[0],
                                                     &table::kAdvancedLodSections[0]};
 
-// The two split points, from the lengths of the game's own lists: its outline list holds eight
+// The two split points, from the list lengths: the outline list holds eight
 // rows and its fill list seven; its crosshair list nine
 // and its dot list seven.
 inline constexpr int32_t kOutlineSplit = 8;
@@ -88,7 +88,7 @@ inline constexpr Category kCategories[] = {
      kCrosshairSplit},
     {"Sky", kSkyParts, sizeof(kSkyParts) / sizeof(kSkyParts[0])},
     {"Render", kRenderParts, sizeof(kRenderParts) / sizeof(kRenderParts[0])},
-    // The game's sixth area. No split: its three lists are one row-major run of fifteen rows.
+    // The sixth area. No split: its three lists are one row-major run of fifteen rows.
     {"Advanced Rendering", kAdvancedParts, sizeof(kAdvancedParts) / sizeof(kAdvancedParts[0])},
 };
 

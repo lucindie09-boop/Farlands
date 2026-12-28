@@ -1,13 +1,13 @@
 // The title's right-hand rail. See `vk_launcher.hpp` for the contract and
 // `src/ui/launcher_cards.hpp` for the placement.
 //
-// The three cards are the game's own artwork, drawn at the grid the interface uses (240 units
+// The three cards are the launcher's own artwork, drawn at the grid the interface uses (240 units
 // wide, so 480 px at 2x), with only the words the art cannot know on top: the profile's face,
 // name, state and three flat rows; the friends card's heading, state, search field, tabs, Add
 // Friend and centred empty list; and the changelog's heading, version and entries. Every
-// number inside a card is the game's, in card units, scaled by the card's own width. The game's
-// `draw_string` y is a baseline and this batch's `add_text` takes a line's top, so every string
-// goes through `card_text`, which subtracts the atlas's ascent at the draw scale.
+// number inside a card is in card units, scaled by the card's own width. Layout y is a baseline
+// (`draw_string`) while this batch's `add_text` takes a line's top, so every string goes
+// through `card_text`, which subtracts the atlas's ascent at the draw scale.
 
 #include "src/client/ui/vk_launcher.hpp"
 
@@ -34,7 +34,7 @@ using farlands::ui::launcher::CardLayout;
 using farlands::ui::Changelog;
 namespace lc = farlands::ui::launcher;
 
-// The game's card text colours (`title_screen_internal.hpp`): the profile card's bright and
+// The card text colours (`title_screen_internal.hpp`): the profile card's bright and
 // dim, and the log card's own pair, which is a touch cooler.
 constexpr UiColour kProfileText{240, 242, 247, 255};
 constexpr UiColour kProfileDim{189, 196, 209, 255};
@@ -45,7 +45,7 @@ constexpr UiColour kLogDim{204, 212, 222, 255};
 // card shows its placeholder and the no-friends-yet lines.
 const std::string kEmptyQuery;
 
-// The game's own numbers for the cards' sheen (`title_screen_internal.hpp`): a strength of
+// The cards' sheen numbers (`title_screen_internal.hpp`): a strength of
 // 0.21 because a card's face has text on it, and a phase a card so the three bands never
 // travel together. The band is ring-only: it catches on a card's frame, not its inside.
 constexpr float kSheenCardStrength = 0.21f;
@@ -56,14 +56,14 @@ namespace sheen = farlands::ui::sheen;
 
 // The run's clock for the band, in seconds. V1's title reads the wall clock here rather than a
 // frame clock because `Launcher::advance` is the only place a delta reaches the screen and it
-// lives in `vk_launcher_scrim.cpp`. The band's speed is the game's own, so a run shows it
+// lives in `vk_launcher_scrim.cpp`. The band's speed is fixed, so a run shows it
 // travelling either way.
 float sheen_seconds() {
     static const auto start = std::chrono::steady_clock::now();
     return std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
 }
 
-// One card's phase, as the seconds a band is shifted by: the game passes a phase in periods,
+// One card's phase, as the seconds a band is shifted by: the sheen takes a phase in periods,
 // and a period is `kPeriod / kTravel` seconds of travel.
 float phase_seconds(float phase) {
     return phase * sheen::kPeriod / sheen::kTravel;
@@ -99,8 +99,8 @@ void sheen_strip(UiRenderer& ui, const farlands::ui::Rect& card, float x, float 
     }
 }
 
-// The ring around one card: four strips inside the frame, `ring` pixels wide, which is the
-// game's `2 * round(scale)` measured from the card's own edge.
+// The ring around one card: four strips inside the frame, `ring` pixels wide --
+// `2 * round(scale)` measured from the card's own edge.
 void sheen_ring(UiRenderer& ui, const farlands::ui::Rect& card, float seconds, float unit) {
     const float ring = 2.0f * std::max(1.0f, std::round(unit));
     if (card.w <= 0.0f || card.h <= 0.0f) return;
@@ -129,7 +129,7 @@ void sprite_card(UiRenderer& ui, const GuiSprite& sprite, const farlands::ui::Re
 // ---- text placement ----------------------------------------------------------
 //
 // `card_text` is the one place a card string is placed: `x` and `baseline` are card units
-// from the card's top-left, `units` the game's font size, and the y that reaches `add_text`
+// from the card's top-left, `units` the font size, and the y that reaches `add_text`
 // is the baseline less the atlas's ascent at the draw scale -- the same conversion the
 // chat's own lines make (`vk_hud_chat.cpp`).
 
@@ -158,8 +158,8 @@ void card_text_right(UiRenderer& ui, const farlands::ui::Rect& card, float right
     ui.add_text(card.x + right_units * k - width, top, text, colour, draw);
 }
 
-// The flat row's label: left-aligned inside its band, vertically centred the way the
-// game's Button centres its line, in the row's own colour for its state -- dim at rest,
+// The flat row's label: left-aligned inside its band, vertically centred the way
+// the Button centres its line, in the row's own colour for its state -- dim at rest,
 // the bright text under the pointer, the accent while it is held.
 void flat_row_text(UiRenderer& ui, const farlands::ui::Rect& row, float label_inset,
                    const char* label, UiColour rest, UiColour hot, UiColour down,
@@ -258,7 +258,7 @@ void draw_friends(UiRenderer& ui, const farlands::ui::Rect& rect, const CardView
     }
 
     // The three tab segments: centred labels, the on tab bright with the accent's underline
-    // along the segment's bottom edge. The game's tabs take no hover or press tint -- the
+    // along the segment's bottom edge. The tabs take no hover or press tint -- the
     // overrides pin every state to the same colour.
     for (int32_t i = 0; i < 3; ++i) {
         const CardControl control = static_cast<CardControl>(
@@ -289,7 +289,7 @@ void draw_friends(UiRenderer& ui, const farlands::ui::Rect& rect, const CardView
     }
 
     // The list: its lines centre themselves in the art's block, the first bright and the
-    // rest dim -- the game's `draw_friends` tail.
+    // rest dim -- the `draw_friends` tail.
     const char* lines[2] = {nullptr, nullptr};
     int32_t count = 0;
     const std::string& query =

@@ -30,14 +30,14 @@ double ease(double amount, double target, double delta) noexcept {
     if (delta <= 0.0) return amount;
     const double ticks = delta * kTickRate;
     const double next = amount + (target - amount) * (1.0 - std::pow(1.0 - kSwingEase, ticks));
-    // The game's own floor: under two thousandths the walk is off, so a body at rest is exactly at
+    // The floor value: under two thousandths the walk is off, so a body at rest is exactly at
     // rest rather than creeping toward it forever.
     return next < 0.002 ? 0.0 : next;
 }
 
 void advance(Swing& swing, double target, double delta) noexcept {
     swing.amount = ease(swing.amount, std::clamp(target, 0.0, 1.0), delta);
-    // The clock runs with the amount: the game's clip is played at `amount` times its own rate, so
+    // The clock runs with the amount: the clip is played at `amount` times its own rate, so
     // a half walk takes twice as long for the same stride.
     swing.run_time += delta * swing.amount;
 }

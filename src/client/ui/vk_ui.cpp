@@ -28,8 +28,8 @@ namespace {
 // quads, and a page whose rows and plates all cross an edge band went past the old 4096 and lost
 // the quads drawn last -- the footer's buttons and the scrollbar's grabber.
 constexpr uint32_t kMaxQuads = 8192;
-// A quad that reaches into an edge band is cut into slices this tall, so the ramp is the game's
-// own per-pixel one and not a straight line across a whole row.
+// A quad that reaches into an edge band is cut into slices this tall, so the ramp is
+// per-pixel and not a straight line across a whole row.
 constexpr float kFadeSlice = 2.0f;
 
 // One colour between two, `t` of the way from `a` to `b`.
@@ -91,7 +91,7 @@ void UiRenderer::push_quad(float x, float y, float w, float h, float u0, float v
         push_quad_raw(x, y, w, h, u0, v0, u1, v1, colour, mode, layer);
         return;
     }
-    // The pane's edge, both halves of the game's treatment: nothing past the edge at all, and
+    // The pane's edge, both halves of the fade treatment: nothing past the edge at all, and
     // what reaches into the band thins out over it (`pane_fade_texture`'s smoothstep). The v
     // moves with the cut, so a nine-slice keeps the rows of its art that are still showing.
     const float top = std::max(std::min(y, y + h), clip_top_);
@@ -166,7 +166,7 @@ void UiRenderer::add_rect(float x, float y, float w, float h, UiColour colour) {
 
 void UiRenderer::add_checker(float x, float y, float w, float h, float cell) {
     // The pattern is the shader's, so the quad is one whatever the row's size: `layer` carries
-    // the cell in pixels, which is the game's 4 units at the row's scale.
+    // the cell in pixels, which is 4 interface units at the row's scale.
     const uint8_t size = static_cast<uint8_t>(cell < 1.0f ? 1.0f : (cell > 255.0f ? 255.0f : cell));
     push_quad(x, y, w, h, 0.0f, 0.0f, 0.0f, 0.0f, UiColour{}, UiMode::kChecker, size);
 }
@@ -207,7 +207,7 @@ void UiRenderer::add_heart(float x, float y, float size, int32_t state) {
 }
 
 void UiRenderer::add_bubble(float x, float y, float size, bool filled) {
-    // A depleted bubble is the same sprite under a dark modulate, the game's own choice: it keeps
+    // A depleted bubble is the same sprite under a dark tint: it keeps
     // one file per row rather than two.
     const UiColour colour = filled ? UiColour{} : UiColour{71, 77, 92, 255};
     add_gui(x, y, size, size, bubble_.u0, bubble_.v0, bubble_.u1, bubble_.v1, colour);
@@ -318,7 +318,7 @@ void UiRenderer::add_solid_quad_colours(const float (&corners)[4][2],
     const float cut_top = clip_on_ ? std::max(top, clip_top_) : top;
     const float cut_bottom = clip_on_ ? std::min(bottom, clip_bottom_) : bottom;
     if (!(cut_bottom > cut_top)) {
-        return;  // wholly outside the pane: the game's clip drops it too
+        return;  // wholly outside the pane: clip drops it too
     }
     const bool in_band = fade_depth_ > 0.0f &&
                          (cut_top < fade_top_ + fade_depth_ || cut_bottom > fade_bottom_ - fade_depth_);

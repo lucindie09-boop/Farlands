@@ -77,7 +77,7 @@ private:
 // The texture arrays the shader samples, uploaded once: binding 0 is the block art (the
 // checker from `render/texture_array_pixels.hpp` wherever a picture is missing) and
 // binding 1 is the matching EMISSIVE array, black where a block does not glow. Two
-// bindings and one sampler, which is the pair the game's terrain shader declares.
+// bindings and one sampler, which is the pair the terrain shader declares.
 class TextureArray {
 public:
     bool create(Context& context);
@@ -103,8 +103,8 @@ public:
     // the sampler and nothing else; Compression rebuilds the two images in the other format, which
     // goes through `reload` so the set layout and the pipelines built against it survive.
     // `mipmaps_enabled_` and `mipmap_bias_` are the table's defaults
-    // (src/ui/settings_table_render.hpp: on, 0.1), and they are kept here the way the game's
-    // TextureArrayGenerator keeps them, so a `/texturepack` reload takes the current rows.
+    // (src/ui/settings_table_render.hpp: on, 0.1), and they are kept on the array so a
+    // `/texturepack` reload takes the current rows.
     bool set_mip_filter(bool enabled, float bias);
     [[nodiscard]] float mip_levels() const;
     // The two values in force, so a row that moves ONE of them (the toggle, then the slider)

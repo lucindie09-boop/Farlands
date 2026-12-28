@@ -47,7 +47,7 @@ VkShaderModule load_shader(VkDevice device, const std::string& path) {
     return module;
 }
 
-// The game's own files: `sun.png` is the sun and, as `sky_controller.hpp` uses it, the moon too;
+// The sky's two files: `sun.png` is the sun and, as `sky_controller.hpp` uses it, the moon too;
 // `north_star.png` is every star and the north star itself.
 constexpr const char* kSunPath = "assets/textures/atmosphere/sun.png";
 constexpr const char* kStarPath = "assets/textures/atmosphere/north_star.png";
@@ -61,7 +61,7 @@ bool SkyPass::create(Context& context, VkDescriptorSetLayout environment_layout,
     shader_dir_ = shader_dir != nullptr ? shader_dir : "build/vk";
     const VkDevice device = context.device();
 
-    // Set 0 is the sky's own two images -- the game's `sun_texture` and `star_texture` -- and
+    // Set 0 is the sky's own two images -- `sun_texture` and `star_texture` -- and
     // set 1 the environment the chunk pipeline binds too.
     if (!build_textures(context)) {
         std::fprintf(stderr, "sky: the sky's textures could not be built\n");

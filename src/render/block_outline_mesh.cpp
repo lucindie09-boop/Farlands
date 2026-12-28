@@ -30,7 +30,7 @@ struct EdgeKeyHash {
     }
 };
 
-// The game's is_equal_approx (scaled relative tolerance). Only used to pick a
+// Scaled relative tolerance, like `is_equal_approx`. Only used to pick a
 // canonical direction for the dedup key, so exact tolerance doesn't matter.
 bool nearly_equal(float a, float b) {
     if (a == b) {
@@ -41,7 +41,7 @@ bool nearly_equal(float a, float b) {
     return std::abs(a - b) < tol;
 }
 
-// Edge accumulator mirroring the game's own edge accumulation.
+// Edge accumulator: collects and deduplicates edge segments.
 class EdgeBuilder {
 public:
     EdgeBuilder(float thickness)

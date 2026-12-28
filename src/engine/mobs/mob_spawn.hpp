@@ -4,16 +4,15 @@
 // -----------------------------------------------------------------------------
 // Goblins that turn up on their own.
 //
-// The decision is the game's rule as a header, `core/mob_spawn_rule.hpp`: an interval, a cap,
+// The decision rule is a header, `core/mob_spawn_rule.hpp`: an interval, a cap,
 // a near and a far distance. This file is the part that needs a world -- the ring search that turns
 // "eight blocks out" into a column with ground and two blocks of air over it -- and the clock that
 // honours the interval.
 //
-// The search is the game's crowd spawn's, cut down to one body: rings outward from the player,
-// compass directions in a fixed order, the player's own column excluded. The game also skips a
-// column another body already stands on (`kOccupiedRadius` 0.75); this side does not need to, because
-// a goblin it makes is never nearer than `kMinDistanceBlocks` (8) and the bodies it makes stand
-// beside the player.
+// The search rings outward from the player for one body: compass directions in a fixed order,
+// the player's own column excluded. It does not skip a column another body already stands on
+// (`kOccupiedRadius` 0.75); that is not needed here, because a goblin it makes is never nearer
+// than `kMinDistanceBlocks` (8) and the bodies it makes stand beside the player.
 //
 // No random, no clock read: the direction order and the ring step are fixed, so two runs of the same
 // seed spawn on the same ticks at the same blocks.

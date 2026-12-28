@@ -123,8 +123,8 @@ public:
     void draw_debug_panel(VkExtent2D extent);
     void draw_overlays(VkExtent2D extent);
     // The spent-stack shatter's per-frame diff (`vk_hud_spend.cpp`): a slot whose stack just
-    // emptied throws the icon it was showing, the game's `spend_icon`/`spend_slot`/
-    // `spend_craft_cell`. The four `spend_*` below are the screens' calls into it: a craft
+    // emptied throws the icon it was showing (`spend_icon`/`spend_slot`/
+    // `spend_craft_cell`). The four `spend_*` below are the screens' calls into it: a craft
     // cell or a table cell emptying throws at the same burst a pack slot's does.
     void track_slot_spends(const VoxelEngine::Inventory& inventory);
     void spend_slot_icon(int32_t slot, int32_t id);

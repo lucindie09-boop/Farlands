@@ -1,4 +1,4 @@
-// The held item's mesh: the game's extruded sprite, built from the item's own PNG.
+// The held item's mesh: an extruded sprite, built from the item's own PNG.
 //
 // `viewmodel_item.cpp`'s `generate_item_mesh` feeds the texture's alpha field to
 // `ViewmodelMeshes::build_item_mesh`, which `src/core/viewmodel_meshes.cpp` ports

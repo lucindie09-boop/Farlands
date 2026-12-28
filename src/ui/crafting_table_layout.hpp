@@ -1,12 +1,12 @@
 #pragma once
 
-// The crafting table's 3x3 grid and its output cell, in the game's own atlas units.
+// The crafting table's 3x3 grid and its output cell, in atlas units.
 //
 // `assets/textures/gui/crafting_table.png` is 218x205 texels: a 3x3 grid of 18-texel cells on a
 // 21-texel pitch (the 3-texel gap is the cells' own outline), the first cell at 48,14, and the
 // output cell at 143,31, 26 texels across so it is bigger than an input cell.
 //
-// The numbers are the game's, kept here so a screen that draws the grid and a screen that
+// The numbers live here so a screen that draws the grid and a screen that
 // hit-tests it cannot drift apart. V1 draws the same grid, so the rule lives here rather
 // than in a windowing header.
 
@@ -35,7 +35,7 @@ inline constexpr int32_t kOutSize = 26;
 
 // The 36 inventory slots the same panel carries: the pack's three rows of nine from
 // kMainGridTop, the hotbar's row at kHotbarTop, every cell kSlotSizePx across inside a
-// kSlotPitch step -- the game's own slot constants. The gap between two cells belongs to
+// kSlotPitch step -- the shared slot constants. The gap between two cells belongs to
 // neither, so a click there is a miss.
 inline constexpr int32_t kGridLeft = 16;
 inline constexpr int32_t kSlotPitch = kPitch;
@@ -47,7 +47,7 @@ inline constexpr int32_t kInventorySize = 27;
 inline constexpr int32_t kTotalSlots = kHotbarSize + kInventorySize;
 
 // Slot `index`'s top-left in panel units: 0..8 is the hotbar row, the rest the pack's
-// three rows above it (the game's own numbering, which the inventory screen shares).
+// three rows above it (the numbering the inventory screen shares).
 [[nodiscard]] constexpr int32_t slot_x(int32_t index) {
     return kGridLeft + (index % kHotbarSize) * kSlotPitch;
 }
@@ -57,7 +57,7 @@ inline constexpr int32_t kTotalSlots = kHotbarSize + kInventorySize;
                : kMainGridTop + ((index - kHotbarSize) / kHotbarSize) * kSlotPitch;
 }
 // The slot under a panel-unit point, or -1. The cells are hit-tested by their own 18-unit
-// boxes, the same rectangles the game's slot rects are.
+// boxes, the same rectangles the slot rects are.
 [[nodiscard]] constexpr int32_t slot_at(double x, double y) {
     for (int32_t i = 0; i < kTotalSlots; ++i) {
         if (x >= slot_x(i) && x < slot_x(i) + kSlotSizePx && y >= slot_y(i) &&
@@ -77,7 +77,7 @@ inline constexpr int32_t kTotalSlots = kHotbarSize + kInventorySize;
 }
 
 // The cell the cursor is over, or -1. `x` and `y` are in panel units from the panel's top left.
-// The game's hit test is the cell's own 18-unit box, so the outline gap
+// The hit test is the cell's own 18-unit box, so the outline gap
 // between two cells is a miss, not part of either.
 [[nodiscard]] constexpr int32_t cell_at(double x, double y) {
     const double local_x = x - static_cast<double>(kFirstX);

@@ -96,7 +96,7 @@ void GameSession::setup_device() {
 }
 
 void GameSession::setup_world() {
-    // Two run shapes: a fixed neighbourhood built once, or the game's own world
+    // Two run shapes: a fixed neighbourhood built once, or the streamed world
     // and mesh code keeping a ring around the camera.
     stream_rd = options->columns > 0 ? options->columns : 32;
     env = std::make_unique<Environment>(static_cast<float>(stream_rd) *
@@ -146,10 +146,10 @@ void GameSession::setup_world() {
 }
 
 void GameSession::setup_player() {
-    // A pile dropped in front of the eye (`--drop id[,count]`), moved by the game's solver.
+    // A pile dropped in front of the eye (`--drop id[,count]`), moved by the drop solver.
     mobs.set_timed_spawn(options->mob_spawn);
     mobs.set_forced_offhand_roll(options->mob_roll);
-    // The game's boot warm (`boot_scene.cpp::warm_goblin`): the mob files' one-time parse --
+    // The boot warm (`boot_scene.cpp::warm_goblin`): the mob files' one-time parse --
     // registries on the sim, the goblin's OBJ on the draw -- paid before the first frame.
     if (streamed) { mobs.load(); mob_draw.load(); }
     if (streamed && options->drop_block > 0) {
@@ -227,7 +227,7 @@ void GameSession::setup_frame() {
     detail::start_audio(options->audio, options->audio_probe, options->audio_play);
     resources->passes.hud().attach_window(window);
     // The debug overlays' starting state: the launch flags, which F3+B and F3+H then
-    // toggle at runtime the way the game's tools do.
+    // toggle at runtime.
     resources->passes.hud().set_debug_marks(options->chunk_borders, options->hitboxes);
     // The screens the run starts with, in the order they must come in (vk_scene_seed.hpp).
     detail::seed_startup_screens(resources->passes.hud(), run_launcher.table, *options, stream_rd);
@@ -279,7 +279,7 @@ void GameSession::update() {
     now = clock.now(window->now());
     dt = clock.dt(window->now());
     detail::frame_debug(resources->passes.hud(), window, dt);
-    // F is the game's fly toggle: `fly_mode_` on the body (the `--fly` rig is body-less).
+    // F is the fly toggle: `fly_mode_` on the body (the `--fly` rig is body-less).
     if (body != nullptr && resources->passes.hud().take_fly_toggle()) body->set_fly(!body->fly_mode());
     resources->passes.hud().set_dead(body != nullptr && body->dead());
     detail::maybe_kill_first(mobs, drops, options->mob_kill);
@@ -314,7 +314,7 @@ void GameSession::update() {
         // Spawn, drive and report are the body's own (vk_player.cpp); the
         // driver hands it the world it collides in and the camera it fills.
         player_drive.world_settled = streamed->totals().settled;
-        // A screen owns the input: the game's `inventory_open_ || table_menu_open_ ||
+        // A screen owns the input: the `inventory_open_ || table_menu_open_ ||
         // chat_open_ || settings_open_ || wand_menu_open_` gate, which is V1's
         // `screen_open`.
         player_drive.ui_open = resources->passes.hud().screen_open();

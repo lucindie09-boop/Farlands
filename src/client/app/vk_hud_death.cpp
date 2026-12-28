@@ -2,7 +2,7 @@
 // batching: the sheet, the line and the button are quads in the one UI batch, and the
 // click that ends the screen is the same press-edge rule every other screen uses.
 //
-// The game's death screen is a dim red sheet, `You died!` and one Respawn button. V1 keeps
+// The death screen is a dim red sheet, `You died!` and one Respawn button. V1 keeps
 // those three things; the button is drawn from the same frame/label pair the menu uses, so
 // it reads at every window size and its hit rectangle is the rectangle that was drawn.
 
@@ -51,7 +51,7 @@ void HudEffects::handle_death_input(Window* window) {
     if (window == nullptr) {
         return;
     }
-    // Enter is the game's own button press; a left click on the drawn button is the pointer
+    // Enter is the button's keyboard press; a left click on the drawn button is the pointer
     // equivalent, on the press edge so a held button is one request.
     const bool enter = window->key_down(Key::kEnter);
     if (enter && !hud_->requests_.death_enter_down) {

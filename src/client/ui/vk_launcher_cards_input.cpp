@@ -50,7 +50,7 @@ void Launcher::drive_cards(Window& window, const farlands::ui::Input& input) {
             friends_search_focused_ = true;
         } else if (hover >= 0 || over_row(input)) {
             // Another control or a left-column row takes the focus, as a click on any
-            // of the game's Buttons does; empty space leaves it where it was.
+            // of any button does; empty space leaves it where it was.
             friends_search_focused_ = false;
         }
     }
@@ -78,7 +78,7 @@ bool Launcher::over_row(const farlands::ui::Input& input) const {
 }
 
 // What a card control answers with: the profile rows and Add Friend note why in the
-// footer (the game's own notes), a tab switches the friends list, and the search box's
+// footer (`kProfileRowNotes`, `kFriendsAddNote`), a tab switches the friends list, and the search box's
 // press already took the focus above.
 void Launcher::activate_card(int32_t control) {
     using farlands::ui::launcher::CardControl;
@@ -110,7 +110,7 @@ void Launcher::activate_card(int32_t control) {
 
 void Launcher::type_char(uint32_t codepoint) {
     if (!friends_search_focused_) return;
-    // The game's LineEdit takes printable text; the search is ASCII, capped so a paste
+    // The search takes printable ASCII text, capped so a paste
     // cannot grow the field past the card.
     if (codepoint < 32 || codepoint > 126 || friends_query_.size() >= 32) return;
     friends_query_.push_back(static_cast<char>(codepoint));

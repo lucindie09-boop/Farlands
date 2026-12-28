@@ -1,8 +1,8 @@
 // The heart masks: see vk_hud_shatter.hpp for why the art is decoded rather than read back.
 //
-// The files are the game's own (`assets/textures/gui/heart_*.png`), the same three the gui atlas
-// blits into the HUD's image, decoded here a second time because a mask needs the pixels and the
-// draw path only ever has a rectangle of them.
+// The files are the shipped art (`assets/textures/gui/heart_*.png`), the same three the gui
+// atlas blits into the HUD's image, decoded here a second time because a mask needs the pixels
+// and the draw path only ever has a rectangle of them.
 
 #include "src/client/ui/vk_hud_shatter.hpp"
 
@@ -17,7 +17,7 @@ namespace detail {
 namespace {
 
 // `Healthbar::is_red`, in the bytes the decoder hands back: the art is drawn in 8-bit channels,
-// so the game's 0.5 comparisons are the byte against 127.5.
+// so the 0.5 comparisons are the byte against 127.5.
 [[nodiscard]] bool is_red(const std::vector<uint8_t>& pixels, size_t at) {
     return pixels[at + 3] > 127 && pixels[at] > 127 && pixels[at + 1] < 128 &&
            pixels[at + 2] < 128;
@@ -84,7 +84,7 @@ bool load_hotbar_floor(HotbarFloor& out) {
     for (int32_t x = 0; x < out.columns; ++x) {
         out.top[x] = -1;
         for (int32_t y = 0; y < height; ++y) {
-            // The game's scan asks alpha > 0.0; in bytes that is any nonzero alpha.
+            // The scan asks alpha > 0.0; in bytes that is any nonzero alpha.
             if (pixels[(static_cast<size_t>(y) * static_cast<size_t>(width) +
                         static_cast<size_t>(x)) * 4u + 3u] != 0) {
                 out.top[x] = y;

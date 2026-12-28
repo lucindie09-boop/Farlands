@@ -1,9 +1,9 @@
-// The crafting table's 3x3 screen: the game's own grid geometry (ui/crafting_table_layout.hpp),
-// the game's own click and recipe rules (ui/craft_cells.hpp, core/crafting.hpp), the game's own
-// panel art, and the cursor that says which cell the pointer is over.
+// The crafting table's 3x3 screen: the grid geometry (ui/crafting_table_layout.hpp),
+// the click and recipe rules (ui/craft_cells.hpp, core/crafting.hpp), the panel art,
+// and the cursor that says which cell the pointer is over.
 //
 // The art is `assets/textures/gui/crafting_table.png` -- 218 x 205 texels, the exact size the
-// layout header names, because that header was written from the game's own screen. The UI atlas
+// layout header names, because that header was written for this screen. The UI atlas
 // already carries it (`GuiRenderer::art_table`), so the panel is one quad and needs no second
 // texture in the pass; the cells, their frames and the arrow are all in the picture.
 //
@@ -12,12 +12,12 @@
 // shows. Only the fallback (an atlas without the file) still draws them, so a run without the
 // picture is a plain but readable grid.
 //
-// The cursor is the game's own hover: a pixel-copy of the cell's art with only its #7e7d7d fill
+// The cursor is the hover sprite: a pixel-copy of the cell's art with only its #7e7d7d fill
 // lightened (`vk_ui_atlas.cpp`, the same crops the inventory's 2x2 grid uses). An input cell is
 // 18 units and that crop is an 18-unit cell, so it is drawn 1:1. The table's output cell is 26
 // units while the crop is the inventory's 17-unit one, so the output's hover is CENTRED at its
 // own 17 units rather than stretched to 26: a stretched 17-texel crop of a 1-pixel frame reads
-// as a fat border, and the game never asks a crop to scale.
+// as a fat border, and a crop is never scaled.
 
 #include "src/client/app/vk_hud.hpp"
 
@@ -44,7 +44,7 @@ using namespace hud_detail;
 
 namespace {
 
-// The panel's own picture: the file the game's screen draws and the layout header measures.
+// The panel's own picture: the file the screen draws and the layout header measures.
 constexpr const char* kTableArtFile = "crafting_table.png";
 
 // One line a run. The pointer is what the line is about, so it is said by the first DRAW (the
@@ -64,13 +64,13 @@ constexpr float kOutHoverArtUnits =
 } // namespace
 
 bool HudScreens::load() {
-    // The recipes are the game's: the same document, parsed by the same code, so a
-    // recipe added for the game shows up here with no second list to keep in step.
-    // The recipes name the game's blocks, so the block table has to be the game's
-    // too before the book is read: against the built-in subset every recipe would be
+    // The recipes are shared: the same document, parsed by the same code, so a
+    // recipe added to data/recipes.json shows up here with no second list to keep in step.
+    // The recipes name blocks from the block table, so the full table has to be loaded
+    // before the book is read: against the built-in subset every recipe would be
     // skipped as naming an unknown block.
     VoxelEngine::load_block_table();
-    // The grid starts with four planks, which the game's own recipes turn into a
+    // The grid starts with four planks, which the recipes turn into a
     // crafting table: V1 cannot mine yet, so without this the grid would always be
     // empty and the recipe preview would have nothing to show.
     const VoxelEngine::BlockID planks =
@@ -144,7 +144,7 @@ bool HudScreens::open_table() {
     set_inventory_open(false);
     set_campfire_open(false);
 
-    // The proof: the same grid read back through the game's matcher.
+    // The proof: the same grid read back through the recipe matcher.
     return refresh_table_result();
 }
 
@@ -177,7 +177,7 @@ void HudScreens::draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inv
     const float scale = hud_->scale_;
     const float width = static_cast<float>(kPanelWidth) * scale;
     const float height = static_cast<float>(kPanelHeight) * scale;
-    // Centred on the game's whole-unit grid, not on a half pixel: an odd viewport would leave the
+    // Centred on the whole-unit grid, not on a half pixel: an odd viewport would leave the
     // panel's art resampled (`UIScale::centered_origin`).
     const float panel_x = farlands::ui::ui_scale::centered_origin(
         static_cast<float>(extent.width), static_cast<float>(kPanelWidth), scale);
@@ -191,7 +191,7 @@ void HudScreens::draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inv
     add_screen_vignette(hud_->ui_, extent);
     add_inventory_shadow(hud_->ui_, panel_x, panel_y, width, height, scale);
 
-    // The panel: the game's own picture, one quad. Without it the screen keeps the flat fill and
+    // The panel: the panel picture from the atlas, one quad. Without it the screen keeps the flat fill and
     // the grey cell boxes it drew before the art was wired, which is still a readable grid.
     const GuiSprite& panel_art = hud_->ui_.art_table();
     const bool art = sprite_has_area(panel_art);
@@ -230,7 +230,7 @@ void HudScreens::draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inv
 
     if (!g_reported) {
         g_reported = true;
-        // The output is cell `kCellCount` (9) in the game's own numbering -- the nine inputs are
+        // The output is cell `kCellCount` (9) in the shared numbering -- the nine inputs are
         // 0..8 and the preview is the tenth box -- so one number names either box unambiguously.
         std::printf("[v1] crafting: panel %s at %dx%d, cursor on cell %d\n", kTableArtFile,
                     kPanelWidth, kPanelHeight, hover_output ? kCellCount : hover_cell);
@@ -242,7 +242,7 @@ void HudScreens::draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inv
         const float x = panel_x + static_cast<float>(cell_x(cell)) * scale;
         const float y = panel_y + static_cast<float>(cell_y(cell)) * scale;
         if (art) {
-            // The hover replaces the cell's own fill only, under the icon, which is the game's
+            // The hover replaces the cell's own fill only, under the icon, in the same
             // order (`draw_craft_cell` draws the hover, then the stack).
             if (hover_cell == cell) {
                 const GuiSprite& lit = hud_->ui_.art_craft_hover();
@@ -283,8 +283,8 @@ void HudScreens::draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inv
 
     // The 36 inventory slots the panel's own art carries: the pack's three rows and the
     // hotbar's, numbered the way the inventory screen numbers them. `slot_x`/`slot_y` is the
-    // game's `slot_screen_rect` arithmetic. The hover recolour is the inventory's own crop --
-    // the game builds a table-specific one off its panel, which V1's atlas does not carry.
+    // `slot_screen_rect` arithmetic. The hover recolour is the inventory's own crop -- a
+    // table-specific one would be built off its panel, which V1's atlas does not carry.
     for (int32_t slot = 0; slot < farlands::ui::crafting_table_layout::kTotalSlots; ++slot) {
         const float sx = panel_x +
                          static_cast<float>(farlands::ui::crafting_table_layout::slot_x(slot)) *
@@ -308,7 +308,7 @@ void HudScreens::draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inv
         hud_->draw_stack(contents, sx, sy, slot_side, scale);
     }
 
-    // The stack the cursor carries, over everything the screen drew -- the game's `_draw`
+    // The stack the cursor carries, over everything the screen drew -- the draw
     // ends on it for the same reason: it is the thing being dragged.
     if (farlands::ui::craft_cells::holding(hand_)) {
         const float hand_side = 16.0f * scale;

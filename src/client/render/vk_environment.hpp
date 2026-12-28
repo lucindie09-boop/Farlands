@@ -7,12 +7,11 @@
 // measured from.
 //
 // None of the numbers are decided here. `VoxelEngine::DayNightCycle`
-// (world/day_night_cycle.hpp) is the game's own hour, and `render::fog_end` /
-// `render::fog_scatter` (render/fog_math.hpp) are the game's own fog curve, both
-// engine-free, so V1 computes the two the way the game does rather than with a
-// second set of constants. What the game's `EnvironmentController` adds on top --
-// pushing them into Godot materials -- is what this file replaces with one
-// uniform buffer.
+// (world/day_night_cycle.hpp) supplies the hour, and `render::fog_end` /
+// `render::fog_scatter` (render/fog_math.hpp) supply the fog curve, both
+// engine-free, so V1 computes the two from the shared math rather than with a
+// second set of constants. The values are then pushed to the shaders through one
+// uniform buffer instead of per-material uniforms.
 //
 // The buffer's layout is the shaders' own: ten vec4s, declared again in
 // environment.glslinc with a comment saying so. Change one and change the other.
@@ -55,28 +54,28 @@ struct FrameEnvironment {
     float light_info[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     // The Horizon Curve and the moon: x on, y planet radius in blocks, z moon phase, w unused.
     // The defaults are `data/shaders.json`'s `horizon` entry -- 1500 blocks, off -- and the
-    // phase the game opens on.
+    // default phase, 0.5.
     float sky_extra[4] = {0.0f, 1500.0f, 0.5f, 0.0f};
     // The held item's glow on the world: rgb the block's light colour times its strength, and
-    // w the reach in blocks. A reach of 0 is off, which is the game's own default for a hand
+    // w the reach in blocks. A reach of 0 is off, the default for a hand
     // holding nothing that emits.
     float held_light[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     // The Advanced Rendering page's two AO rows and its darkness row, as the chunk shader takes
     // them: rgb the AO tint and w its strength, then rgb the floor a face falls to where no
-    // light reaches. The defaults are the game's (a black tint at full strength, a black
-    // floor), which is the same darkening the shader used to hard-code.
+    // light reaches. The defaults are a black tint at full strength and a black
+    // floor, the same darkening the shader used to hard-code.
     float ao[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     float darkness[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    // The player's own glow (`world/player_light.hpp`, the game's `player_light_*`
+    // The player's own glow (`world/player_light.hpp`, the shader's `player_light_*`
     // uniforms): xyz the position it hangs off, w its radius in blocks (half the
     // level); rgb the colour, w the level's share of 15 (0 = the light is off).
     float player_light[4] = {};
     float player_light_color[4] = {};
     // The sun's own warm colour (`DayNightCycle::get_sun_color`): cream at the
-    // zenith warming to orange at the horizon. The game's fog scatter is tinted
+    // zenith warming to orange at the horizon. The fog scatter is tinted
     // by it (`fog_scatter_color`); the surfaces keep the neutral white above.
     float sun_warmth[4] = {};
-    // The sky's two horizon colours, unblended, for the game's split grade:
+    // The sky's two horizon colours, unblended, for the split sky grade:
     // `sky_controller` keeps `day_horizon_color` and `night_horizon_color` as
     // separate uniforms and mixes the day and night skies by the blend, while
     // `horizon_color` above stays the cycle's blended value for the fog.
@@ -94,7 +93,7 @@ struct FrameEnvironment {
 };
 
 // The hour and the fog settings, and the frame values they produce. The defaults
-// are the game's own: a day opens in the morning (DayNightCycle's own `time`), the
+// are: a day opens in the morning (DayNightCycle's own `time`), the
 // fog's density is 0.3 in exponential mode with 0.5 scatter
 // (FogController's members), and the sun's zenith colour is the sky shader's.
 class Environment {
@@ -115,13 +114,13 @@ public:
 
     // The two settings the Shaders menu and the General page drive, changed live: a menu
     // row has to reach the next frame, not the next run. The grain is the block makers'
-    // 0..100 scale, and zero is off -- that is the game's own rule for the switch.
+    // 0..100 scale, and zero is off -- that is the rule for the switch.
     void set_block_noise(float amount) { block_noise_ = amount > 0.0f ? amount : 0.0f; }
     // The frame's moving lights, from the crowd's carried torches. The count is clamped to the
     // shader's array, and the list is nearest first, so the tail is what falls off.
     void set_entity_lights(const VoxelEngine::EntityLight* lights, int32_t count);
-    // `/squish`: the world bend's amount, 0 off and 1 the full curve. The radius and the rise
-    // are the game's own (256 blocks, 1.0) and ride in the same spare vec4 as the amount.
+    // `/squish`: the world bend's amount, 0 off and 1 the full curve. The default radius and rise
+    // (256 blocks, 1.0) ride in the same spare vec4 as the amount.
     // The shader's three bend numbers, from the Shaders page: amount 0..1, radius in blocks and
     // the rise the ground lifts by. An amount of 0 is the bend off, which the vertex shaders
     // read as a straight world.
@@ -130,12 +129,12 @@ public:
     // The drop itself is `environment.glslinc`'s `horizon_world`, which the world's two vertex
     // shaders call beside the bend, so this only carries the two numbers.
     void set_horizon(bool on, float radius);
-    // The moon's phase, 0 a new moon and 0.5 full: the game's `moon_phase`.
+    // The moon's phase, 0 a new moon and 0.5 full: `moon_phase`.
     void set_moon_phase(float phase) { frame_.sky_extra[2] = std::clamp(phase, 0.0f, 1.0f); }
     // The held item's glow on the world: the block's light colour times its strength, and the
     // reach in blocks. `strength` 0 turns the term off, which is a hand holding a plain block.
     void set_held_light(const farlands::Color& colour, float strength, float reach);
-    // The player's own glow, the game's `PlayerLight`: on at `PlayerLight::DEFAULT_LEVEL`
+    // The player's own glow, `PlayerLight`: on at `PlayerLight::DEFAULT_LEVEL`
     // in the default warm colour, and a held item with a "light" entry claims the level and
     // colour until it is put away (`PlayerController::update_held_light`). V1 has no toggle
     // row for it, so `enabled` is the claim's answer and the default is always on. The
@@ -174,7 +173,7 @@ public:
     void set_day_horizon_color(const farlands::Color& c) { cycle_.set_day_horizon_color(c); }
     void set_night_horizon_color(const farlands::Color& c) { cycle_.set_night_horizon_color(c); }
 
-    // The ground's own sky-light colour, which is the pair the game's Day/Night Ground Light
+    // The ground's own sky-light colour, which is the pair the Day/Night Ground Light
     // rows write: the cycle blends them by the hour, and `update` already sends that blend to
     // the shaders as `sky_light_color`.
     void set_day_sky_color(const farlands::Color& c) { cycle_.set_day_color(c); }
@@ -215,7 +214,7 @@ private:
     int32_t player_light_level_ = VoxelEngine::PlayerLight::DEFAULT_LEVEL;
     farlands::Color player_light_colour_ = VoxelEngine::PlayerLight::default_color();
     farlands::Vec3 player_position_{};
-    // Seconds since the run opened. The water's flow drifts by it (the game's
+    // Seconds since the run opened. The water's flow drifts by it (the shader's
     // `TIME`), so it is the frame clock and not the hour.
     float elapsed_ = 0.0f;
     FrameEnvironment frame_{};

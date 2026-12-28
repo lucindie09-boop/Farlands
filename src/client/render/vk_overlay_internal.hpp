@@ -2,7 +2,7 @@
 #define FARLANDS_VK_OVERLAY_INTERNAL_HPP
 
 // -----------------------------------------------------------------------------
-// The break crack's geometry, built from the game's own pictures.
+// The break crack's geometry, built from the ten stage pictures below.
 //
 // `vk_overlay.cpp` is the pipeline and the draw; this is the data behind one of its
 // two marks. The crack is ten 16x16 pictures
@@ -11,9 +11,9 @@
 // pushed into the overlay's own vertex buffer -- which is why the stage's opaque texels
 // become small quads instead of a textured face.
 //
-// Reading the picture and emitting its own pixels keeps V1's crack the game's crack: a
-// second crack pattern drawn to look similar would drift the moment either side's art
-// changed.
+// Reading the picture and emitting its own pixels keeps V1's crack identical to the
+// source art: a second crack pattern drawn to look similar would drift the moment the
+// art changed.
 //
 // Split out of `vk_overlay.cpp`, which is at its line cap; the functions are the ones
 // that file would have carried.

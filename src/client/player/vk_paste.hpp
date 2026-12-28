@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // Block files from other tools, in V1: decode, plan, write, undo.
 //
-// The four rules are the game's and already engine-free: `schematic/schematic_reader`
+// The four rules are already engine-free: `schematic/schematic_reader`
 // decodes a `.schem` or `.schematic` file, `schematic/mc_palette` says what each state
 // becomes, `schematic/paste_plan` counts what would change, and `world/block_editor`
 // writes it in one pass and keeps the displaced blocks as its undo record. What is here
@@ -51,7 +51,7 @@ struct PasteOutcome {
     int32_t max[3] = {0, 0, 0};
 };
 
-// Loads the game's translation table (`data/minecraft_blocks.json`) and resolves every
+// Loads the translation table (`data/minecraft_blocks.json`) and resolves every
 // name it uses to a block id this build has. Once; a fault is kept and reported again.
 bool ensure_paste_palette(std::string& error);
 
@@ -65,7 +65,7 @@ std::string paste_preview(const std::string& path, const VoxelEngine::schematic:
                           const VoxelEngine::schematic::PastePlan& plan);
 
 // Plans with its content anchored at (x, y, z) and, unless `dry_run`, writes it through
-// the game's editor. False with a reason when the file cannot be read.
+// the block editor. False with a reason when the file cannot be read.
 bool paste_at_cell(VoxelEngine::BlockEditor& editor, int32_t x, int32_t y, int32_t z,
                    const std::string& path, const VoxelEngine::schematic::PasteOptions& options,
                    bool dry_run, PasteOutcome& out, std::string& error);

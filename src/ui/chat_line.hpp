@@ -54,8 +54,8 @@ inline constexpr int32_t kHistorySize = 64;
 }
 
 // The split the game uses: on spaces, empty parts dropped (String::split(" ", false)).
-// A tab counts as a separator here because a pasted command can carry one and the
-// game's own split would keep it inside the word.
+// A tab counts as a separator here because a pasted command can carry one that would
+// otherwise stay inside the word.
 [[nodiscard]] inline std::vector<String> split_words(StringView line) {
     std::vector<String> out;
     std::size_t i = 0;
@@ -166,7 +166,7 @@ struct WordSpan {
 // Completion
 // ---------------------------------------------------------------------------
 
-// The game's filter: case-sensitive `begins_with`, in the pool's own order, because
+// The filter: case-sensitive prefix match, in the pool's own order, because
 // the command list is written in the order the help text uses. An empty word matches
 // everything (that is what a first Tab on an empty line shows).
 [[nodiscard]] inline std::vector<String> candidates(StringView word,
@@ -185,7 +185,7 @@ struct WordSpan {
 // History
 // ---------------------------------------------------------------------------
 
-// A bounded list with a cursor into the past. Capacity is the game's 64; adding a
+// A bounded list with a cursor into the past. Capacity is 64; adding a
 // line drops the oldest, and the cursor resets so the next Up starts at the newest.
 class History {
 public:

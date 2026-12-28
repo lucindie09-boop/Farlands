@@ -1,5 +1,5 @@
-// The dropped item's body rule: see core/item_body_shape.hpp. The maths is the game's
-// own, moved out of the old binding with no change of arithmetic
+// The dropped item's body rule: see core/item_body_shape.hpp. The maths is kept as
+// it was, moved out of the old binding with no change of arithmetic
 // -- same order of operations, same floors, same constants -- so that a body solved by
 // the client solves the same body.
 
@@ -136,7 +136,7 @@ Shape build(const std::vector<Box>& input, float scale) {
 
         // The shape table's rows: the box relative to the origin, and its half extents.
         // Only the table's halves are floored -- the points below stay on the box's own
-        // surface, where the game's own row keeps them.
+        // surface, where the shape table's row keeps them.
         shape.offsets.push_back(box_centre);
         shape.halves.push_back(farlands::Vec3{dmax(box_half.x, kMinHalfExtent),
                                               dmax(box_half.y, kMinHalfExtent),

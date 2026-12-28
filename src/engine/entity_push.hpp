@@ -7,7 +7,7 @@
 // The voxel resolver stops a body at terrain and stops at nothing else, so two
 // bodies in one place were not a thing the engine could see: a goblin walked
 // through the player and through its own pack, and five of them read as one
-// silhouette. The game's answer is a pairwise push on intersecting boxes,
+// silhouette. The answer is a pairwise push on intersecting boxes,
 // and this is that arithmetic, kept out of the tick so it can be checked on
 // its own:
 //
@@ -16,7 +16,7 @@
 //     are the caller's, so the test is part of the call;
 //   * the pair is decided on the LARGER of the two centre gaps, horizontally, and a
 //     pair whose centres are coincident is left alone — there is no direction to
-//     pick. That is the game's own epsilon and its own hole, and it is why the
+//     pick. That epsilon leaves a hole in this test, and it is why the
 //     gap to measure is the walk's, not this function's;
 //   * the push is normalised by the SQUARE ROOT of that gap rather than by its
 //     length, and the factor is capped at one, so a pair a block apart or further is
@@ -38,8 +38,8 @@
 
 namespace VoxelEngine {
 
-// One tick's full-strength push, in blocks a tick: 0.05 at 20 Hz is a block a second, which is
-// the game's own number and the reason a pressed-in crowd separates rather than jitters.
+// One tick's full-strength push, in blocks a tick: 0.05 at 20 Hz is a block a second, a
+// rate that lets a pressed-in crowd separate rather than jitter.
 inline constexpr float kEntityPush = 0.05f;
 
 // A body as the collision resolver sees it: feet at the BOTTOM CENTRE and the size of the box

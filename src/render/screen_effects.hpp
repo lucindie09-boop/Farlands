@@ -5,11 +5,9 @@
 // The screen-effect stack: the registry `data/shaders.json` describes, and the order
 // a renderer walks it in.
 //
-// The game's half was `ShaderOverlay`: it read
-// the same file, built one node per effect and let the tree's own order decide what
-// read whose output. The client has no tree, so this is the part of that node that is not a
-// windowing object -- the effects, their kinds, which are on, their strength, and the order
-// -- kept plain so a test can pin it.
+// The effects come from `data/shaders.json`, with the file's order deciding what reads whose
+// output. The client has no scene tree, so this keeps the effects, their kinds, which are
+// on, their strength, and the order plain so a test can pin it.
 //
 // The file names six kinds. Five of them draw something in the frame walk: a screen pass,
 // a world pass, a previous-frame pass (a screen pass that also reads the last frame), a
@@ -36,7 +34,7 @@ enum class Kind : uint8_t { kScreen = 0, kVertex, kTexture, kWorld, kFilter, kCa
 // world and texture/vertex (a world pass). A camera effect moves the camera instead.
 [[nodiscard]] bool kind_draws(Kind kind) noexcept;
 // The pass a drawing kind shares a depth and an order with: 0 for a screen pass, -1 for a
-// world pass, 1 for a camera effect (the game's own two z values and its camera case).
+// world pass, 1 for a camera effect (the two z values and the camera case).
 [[nodiscard]] int32_t pass_depth(Kind kind) noexcept;
 
 struct Effect {
@@ -44,7 +42,7 @@ struct Effect {
     std::string name;
     Kind kind = Kind::kCount;
     bool enabled = false;
-    // The one knob every effect has, 0..1: the game scales an effect by its first
+    // The one knob every effect has, 0..1: an effect scales by its first
     // parameter where it has one and by 1 otherwise, so the stack keeps it uniform.
     float strength = 1.0f;
 };
@@ -62,7 +60,7 @@ public:
     [[nodiscard]] const Effect* find(std::string_view id) const noexcept;
 
     // Both answer false for an id the file does not hold. A strength is clamped to 0..1:
-    // an effect cannot be stronger than itself, and the game's sliders do not go past 1.
+    // an effect cannot be stronger than itself, and the sliders do not go past 1.
     bool set_enabled(std::string_view id, bool enabled);
     bool set_strength(std::string_view id, float strength);
     // Every enabled effect, in file order: the order the frame walk takes.
@@ -73,8 +71,7 @@ private:
 };
 
 // The stack: which effects are on right now, without the registry's file behind it. A
-// renderer keeps one and asks it per frame; the game's node does the same with its own
-// children.
+// renderer keeps one and asks it per frame.
 class Stack {
 public:
     void clear() noexcept { entries_.clear(); }

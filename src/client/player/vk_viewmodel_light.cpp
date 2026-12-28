@@ -18,7 +18,7 @@ namespace vk1 {
 namespace detail {
 
 void Viewmodel::set_eye_light(uint16_t word) {
-    // The game's `get_light_at`: each channel through the mesher's brightness curve, so
+    // Each channel goes through the mesher's brightness curve, so
     // the hand is lit by exactly the light the cell it stands in carries.
     eye_light_target_[0] = VoxelEngine::kBlockBrightness[VoxelEngine::unpack_r(word)];
     eye_light_target_[1] = VoxelEngine::kBlockBrightness[VoxelEngine::unpack_g(word)];

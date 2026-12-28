@@ -1,6 +1,6 @@
 // The thrown icons: the piece a dropped stack leaves behind, drawn from the HUD's own batch.
 //
-// The rule is `ui/icon_throw.hpp`'s -- the game's arc, drag, spin and fade with no engine type
+// The rule is `ui/icon_throw.hpp`'s -- the arc, drag, spin and fade with no engine type
 // in it. This file is the drawing: the slot's own icon at the piece's middle, turned by the
 // piece's angle, which is the rule's `spin` integrated over its age. A block is the three-face
 // render (`add_iso_icon`); an item is the flat sprite the slot itself drew (`add_icon_quad`'s
@@ -22,7 +22,7 @@ namespace vk1 {
 namespace detail {
 
 void HudEffects::throw_icon(int32_t block_id, float cx, float cy, float size) {
-    // The game's rolls are real draws (`UtilityFunctions::randf_range`): the side the piece
+    // The rolls are real random draws (`UtilityFunctions::randf_range`): the side the piece
     // leaves by and the rule's own three. A fixed seed keeps a run repeatable while the
     // sequence still differs every throw -- the slot-derived roll this replaced threw the
     // same piece from the same slot forever.

@@ -27,8 +27,8 @@ bool TextureArray::build_sampler(Context& context, bool announce) {
         sampler_ = VK_NULL_HANDLE;
     }
 
-    // The bias is a sampler parameter here (`mipLodBias`), where the game's shaders pass it to
-    // `texture()`: the same LOD nudge, on the sampler that every array-reading shader shares, so
+    // The bias is a sampler parameter here (`mipLodBias`), rather than a value the shaders pass
+    // to `texture()`: the same LOD nudge, on the sampler every array-reading shader shares, so
     // a row set once applies to the terrain, the water and the far field together.
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(context.physical_device(), &properties);

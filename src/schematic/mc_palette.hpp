@@ -8,7 +8,7 @@
 // by one data file (`data/minecraft_blocks.json`) that can be edited without a
 // rebuild. This is that file's reader and resolver.
 //
-// Classic files number their blocks with an older game's ids, which mean nothing
+// Classic files number their blocks with Minecraft Classic ids, which mean nothing
 // to this engine. A row is keyed by that id and provides:
 //   "block"    — what every data value of that id becomes,
 //   "variants" — per-data-value overrides, either written out or naming a set
@@ -73,10 +73,10 @@ namespace schematic {
 // by the loader's signatures, so it stays a forward declaration here.
 class JsonValue;
 
-// The shapes whose properties this game's own blocks encode. A shape row says
+// The shapes whose properties this engine's own blocks encode. A shape row says
 // which family to use and the resolver reads the state's properties to pick the
 // member: a stair's stack rises toward its `facing`, and the northward one is
-// the plain block, which is how this game names them.
+// the plain block, which is how the registry names them.
 enum class ShapeKind : uint8_t { None = 0, Stairs, Slab };
 
 [[nodiscard]] const char* shape_kind_name(ShapeKind shape) noexcept;
@@ -146,7 +146,7 @@ struct NameRow {
     std::string note;
 };
 
-// What one of the other game's wood species becomes here. The stand-in flag and
+// What a Minecraft wood species becomes here. The stand-in flag and
 // note live on the mapping, because the same row is exact for one species and a
 // substitute for the next.
 struct SpeciesRule {

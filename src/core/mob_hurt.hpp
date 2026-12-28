@@ -83,6 +83,23 @@ inline Resolution land(Window& window, float amount) {
     return out;
 }
 
+// The hit flash's envelope, 0..1, for the draw side: the animation clock as a
+// fraction of its window, eased by the caller's sub-tick fraction so the fade runs
+// at the render rate and not at the tick's (the same reason
+// `PlayerSim::get_render_hurt_anim_ticks` samples forward). 1 the instant a hit
+// lands, 0 once the window closes; a shut window reads 0 whatever the fraction.
+inline float flash_amount(const Window& window, float tick_fraction) {
+    const float left = static_cast<float>(window.anim_ticks) - tick_fraction;
+    if (left <= 0.0f) return 0.0f;
+    const float fraction = left / static_cast<float>(kHurtAnimTime);
+    return fraction > 1.0f ? 1.0f : fraction;
+}
+
+// Damage the window does not gate -- the world's own, a fall or a burn -- still
+// flashes: only the animation clock opens, the resistance clock stays shut, so the
+// flurry rule is untouched.
+inline void flash_only(Window& window) { window.anim_ticks = kHurtAnimTime; }
+
 // A body wearing `armor_points` of armor: the receiver's numbers for `compute_damage`. Armor is
 // capped in `player_damage.cpp` (20 points), so a caller does not clamp here.
 inline DamageInputs armored_inputs(float armor_points) {

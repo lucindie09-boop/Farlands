@@ -150,8 +150,8 @@ void frame_debug(Hud& hud, Window* window, double dt);
 
 // This frame's numbers for the F3 panel: the camera, the ring, the frame's own clock, the live
 // entity count (bodies plus dropped piles) and the device's adapter and memory budget.
-// Called every frame, but it publishes a whole snapshot 20 times a second (the game's F3
-// cadence, with one-second frame averages) and only while the panel is open, so every row
+// Called every frame, but it publishes a whole snapshot 20 times a second (the F3 cadence,
+// with one-second frame averages) and only while the panel is open, so every row
 // changes in the same frame. `streamed` may be null (a run without a world), `context` may be
 // null in a probe, and the rows they cannot answer print a dash.
 void feed_debug(Hud& hud, const Camera& camera, const Context* context, int32_t render_distance,

@@ -49,7 +49,7 @@ void Overlay::add_path_cube(const farlands::Vec3& min, const farlands::Vec3& max
                             const float colour[4]) {
     // The unit cube's six faces, scaled and shifted into place: 36 vertices, the same list
     // the fill row keeps as `fill_positions_`, with the marker's own rgba this time -- the
-    // alpha is the colour's, which is what the game's albedo carries into its additive blend.
+    // alpha is the colour's, which is what the albedo carries into its additive blend.
     const uint32_t base =
         static_cast<uint32_t>(path_verts_.size() / kFloatsPerVertex);
     const float sx = max.x - min.x;

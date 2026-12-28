@@ -7,7 +7,7 @@
 // `render/block_icon_math.hpp`, `render/block_uv_overlay.hpp` and `ui/block_maker_page.hpp`;
 // these files draw them and write the sheet.
 //
-// The gallery is drawn on screen, not in the world: a grid of the game's cards, each holding
+// The gallery is drawn on screen, not in the world: a grid of cards, each holding
 // the block as the same lit cube a hotbar slot shows (`vk_block_icon.hpp`), with a hit test
 // that answers the page's `kPickBlock` and the picked card's own border
 // (`vk_block_tools_gallery.cpp`).
@@ -42,9 +42,9 @@ namespace detail {
 void draw_wand_ghost(Overlay& overlay, const VoxelEngine::wand_ghost::Cell& min,
                      const VoxelEngine::wand_ghost::Cell& max);
 
-// The wand's tool: the game's two anchors, its ghost and its confirm, over the paste path.
+// The wand's tool: its two anchors, its ghost and its confirm, over the paste path.
 //
-// The game's wand (`wand.cpp`) anchors a ghost on the cell a block would be placed in, moves it
+// The wand (`wand.cpp`) anchors a ghost on the cell a block would be placed in, moves it
 // on the next right click, and writes the build on a left click; `wand_ghost::answer_for` is the
 // same table of clicks. The plan behind the ghost is the paste path's (`paste_at_cell`), which is
 // the plan `/paste` writes, so a build the wand places is a build the paste path places -- the
@@ -64,11 +64,11 @@ public:
 
     // A right click: plan the file with its content anchored on `x, y, z` -- the cell a block
     // would be placed in -- without writing (`wand_ghost::anchor_from_hit` says the same thing).
-    // A move is the same call, which is why the game's two are one here. False with a reason.
+    // A move is the same call, so anchoring and moving are one operation here. False with a reason.
     bool anchor(VoxelEngine::BlockEditor& editor, int32_t x, int32_t y, int32_t z,
                 std::string* error = nullptr);
     // A left click with a ghost: the plan planned again at the anchor it was planned at, and this
-    // time written through the game's editor. The ghost goes: the build is in the world.
+    // time written through the block editor. The ghost goes: the build is in the world.
     bool place(VoxelEngine::BlockEditor& editor, std::string* error = nullptr);
     // Escape, or a ghost whose file went away: the ghost alone goes, the world is untouched.
     void cancel();
@@ -105,7 +105,7 @@ struct GalleryTile {
 
 // The gallery's grid: `count` cards `card` pixels square with `gap` between them, `columns` to a
 // row, the first card's top left at (x, y). Fills up to `max_tiles` and returns how many it laid
-// out; the block is the registry's own order, as the game's gallery walks it.
+// out; the block is the registry's own order, as the gallery walks it.
 int32_t gallery_tiles(float x, float y, float card, float gap, int32_t columns, int32_t count,
                       GalleryTile* out, int32_t max_tiles);
 
@@ -113,7 +113,7 @@ int32_t gallery_tiles(float x, float y, float card, float gap, int32_t columns, 
 // cards that touch cannot both answer one pixel.
 int32_t gallery_hit(const GalleryTile* tiles, int32_t count, float px, float py);
 
-// The page's cards: the game's frame, the picked card in the page's white, and each block as the
+// The page's cards: the card frame, the picked card in the page's white, and each block as the
 // slot icons' cube, turning at the gallery's own rate. `scale` is page units to pixels,
 // `seconds` the run's clock.
 void draw_gallery(UiRenderer& ui, const GalleryTile* tiles, int32_t count, int32_t selected,

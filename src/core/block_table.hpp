@@ -3,11 +3,11 @@
 
 namespace VoxelEngine {
 
-// The block table the rest of the client reads: the game's own
-// `data/block_shapes.json` and `data/block_definitions.json`, loaded through the
-// game's own parsers, in that order. The built-in `initialize_default_blocks()`
+// The block table the rest of the client reads: `data/block_shapes.json` and
+// `data/block_definitions.json`, loaded through their parsers, in that order.
+// The built-in `initialize_default_blocks()`
 // table is a subset -- it has stone, dirt, grass and sand but no oak planks and
-// no crafting table -- so the recipes, which name the game's blocks, would all
+// no crafting table -- so the recipes, which name table blocks, would all
 // be skipped against it. Call once, before anything asks for a block; later
 // calls are no-ops. When a file is missing the defaults are used, which keeps a
 // run without the data directory from stopping.

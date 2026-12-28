@@ -3,13 +3,13 @@
 
 // The departure effect: HUD art that leaves WHOLE.
 //
-// The game's own rule, which the client's `src/client/app/vk_hud_icon_throw.cpp` feeds.
+// The departure rule, which the client's `src/client/app/vk_hud_icon_throw.cpp` feeds.
 // A dropped item is in transit, not destroyed, so what leaves the
 // slot is one piece -- the art the slot was drawing -- and it tumbles as it goes. This header
 // is the arithmetic with no engine type in it: the client gives it its own clock and
 // draws the pieces its own way.
 //
-// The constants are the game's, written for a 16-unit icon and multiplied by the caller's
+// The constants are written for a 16-unit icon and multiplied by the caller's
 // scale, so the throw is as strong in pixels as the icon is big. Gravity, lift and push are
 // lengths and scale; the turn, the drag and the clock are already in the shape's own terms and
 // do not, which keeps the arc the same at every scale.
@@ -21,7 +21,7 @@ namespace farlands {
 namespace ui {
 namespace icon_throw {
 
-// The motion, in screen pixels and seconds. The game's own numbers.
+// The motion, in screen pixels and seconds.
 inline constexpr double kGravity = 460.0;
 inline constexpr double kLift = 175.0;
 inline constexpr double kLiftVary = 0.25;

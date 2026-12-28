@@ -2,7 +2,7 @@
 //
 // Split from `vk_liquid_screen.cpp` at the line cap: that file owns the state and the
 // generation, this one the `.rgba`/`.json` pair under user://liquids, the load list
-// scanned from the sidecars, the game's load/delete rules and the seed/name fields'
+// scanned from the sidecars, the load/delete rules and the seed/name fields'
 // commit path. The headless demo wrapper moved to
 // `src/client/probes/vk_liquid_lab_screen_demo.cpp`.
 
@@ -75,7 +75,7 @@ void LiquidLabScreen::refresh_load_list() {
         }
     }
     std::sort(load_names_.begin(), load_names_.end());
-    // Land on the strip the name box is showing, as the game's refresh_load_list does.
+    // Land on the strip the name box is showing.
     const std::string wanted = lab::save_base(name_field_.text);
     load_index_ = 0;
     for (int32_t i = 0; i < static_cast<int32_t>(load_names_.size()); ++i) {
@@ -91,7 +91,7 @@ void LiquidLabScreen::refresh_load_list() {
 
 void LiquidLabScreen::apply_loaded_settings(const schematic::JsonValue& root) {
     // Every field the sidecar can carry, read back into the live Settings. Unknown keys
-    // are ignored, as the game's Dictionary assignment would leave them unread.
+    // are ignored.
     // The slider keys in the table's own order: the nine shape ints, the ten floats,
     // then the two ramp ints.
     static const char* const kKeys[] = {
@@ -169,7 +169,7 @@ void LiquidLabScreen::load_selected() {
         return;
     }
     apply_loaded_settings(root);
-    // The name box follows the loaded strip, as the game's does.
+    // The name box follows the loaded strip.
     name_field_.clear();
     name_field_.insert(name);
     {
@@ -204,9 +204,9 @@ void LiquidLabScreen::delete_selected() {
 }
 
 void LiquidLabScreen::commit_seed() {
-    // The game's LineEdit commits its text as the seed on submit and on focus exit:
-    // the WHOLE trimmed text must be an integer (`is_valid_int`), and an invalid one
-    // is thrown away by `refresh_widgets` rather than partially read.
+    // The seed field commits its text on submit and on focus exit: the WHOLE trimmed
+    // text must be an integer, and an invalid one is thrown away rather than partially
+    // read.
     const std::string text = lab::trimmed(seed_field_.text);
     std::size_t at = 0;
     bool negative = false;
@@ -226,8 +226,8 @@ void LiquidLabScreen::commit_seed() {
         if (value > 0xFFFFFFFFull) value = 0xFFFFFFFFull;
     }
     if (valid) {
-        // `abs(to_int())`: the game's seed is an int64; V1's is a u32, so the same
-        // wrap the roll's mask implies. The sign parses but abs() drops it.
+        // The sign parses but is dropped; the magnitude is masked to 31 bits, the
+        // wrap the roll's mask implies.
         (void)negative;
         settings_.seed = static_cast<std::uint32_t>(value & 0x7FFFFFFFull);
         mark_changed();

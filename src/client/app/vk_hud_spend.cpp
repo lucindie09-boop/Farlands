@@ -1,7 +1,7 @@
 // The spent-stack shatter: an icon whose stack just emptied comes apart into its own
 // texels, from the box it was drawn in. See vk_hud.hpp and vk_icon_art.hpp for the pieces.
 //
-// The game's rule (`hotbar.cpp::spend_icon`, `inventory_slots.cpp::track_slots`/
+// The shatter rule (`hotbar.cpp::spend_icon`, `inventory_slots.cpp::track_slots`/
 // `spend_slot`/`spend_craft_cell`, `crafting_table_menu*.cpp`): a slot whose count falls to
 // zero throws the art it was showing -- intensity 1.0 on the hotbar and in the crafting
 // grids, the quieter 0.3 inside a pack screen -- and each shard lands on a flat box with
@@ -78,7 +78,7 @@ void HudEffects::spend_icon_burst(int32_t id, float icon_x, float icon_y, float 
     std::fflush(stdout);
 }
 
-// The 36 slots' diff, the game's `track_slots`/`_needs_redraw_body` spend half: a count
+// The 36 slots' diff, the `track_slots`/`_needs_redraw_body` spend half: a count
 // that falls to zero throws the icon the slot was showing. Hotbar slots burst at the bar
 // when no screen covers it and at the panel's own cell when one does; pack slots only
 // burst while their screen is up, because a closed screen only remembers.
@@ -202,8 +202,8 @@ void HudEffects::spend_hotbar_strip(int32_t slot, int32_t id) {
     spend_icon_burst(id, ix, iy, hud_->scale_, ix, iy, is, is, kSpendFull, true);
 }
 
-// A 2x2 craft cell (`cell` 0..3) or the output preview (4) emptied by a craft: the game's
-// `spend_craft_cell`. Inputs' debris stays inside the grid's bounds; the output's lands on
+// A 2x2 craft cell (`cell` 0..3) or the output preview (4) emptied by a craft: the
+// `spend_craft_cell` case. Inputs' debris stays inside the grid's bounds; the output's lands on
 // its own cell.
 void HudEffects::spend_craft_icon(int32_t cell, int32_t id) {
     namespace layout = farlands::ui::inventory_layout;
@@ -270,7 +270,7 @@ void HudEffects::spend_table_icon(int32_t cell, int32_t id) {
 }
 
 // One half of the batch per call: `under` takes the shards a screen's scrim must cover (the
-// hotbar's own debris), the other half the ones a panel draws on top of it. The game's split
+// hotbar's own debris), the other half the ones a panel draws on top of it. The split
 // is node order -- the Hotbar's `draw_shards` runs inside the HUD, every screen's scrim in a
 // CanvasLayer above it.
 void HudEffects::draw_spend_shards(bool under) {

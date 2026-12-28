@@ -1,5 +1,5 @@
 // V1's item drops: see item_drops.hpp. The body is the core's shape rule, the motion is the
-// game's own solver, the life after landing (merge, collect flight, fade) is the core's
+// collision solver, the life after landing (merge, collect flight, fade) is the core's
 // drop-life rule, and the drawing is a projected billboard of the block's atlas layer.
 
 #include "engine/item_drops.hpp"
@@ -26,10 +26,10 @@ namespace {
 constexpr int32_t kMaxSlices = 8;
 
 // The art side's item box, registered by the client (`set_item_drop_box_source`); null in a
-// headless run, where an item keeps the game's no-art box.
+// headless run, where an item keeps the no-art box.
 ItemDropBoxSource g_item_box_source = nullptr;
 
-// The game's no-art answer on a missing mesh: a 1-block box,
+// The no-art answer on a missing mesh: a 1-block box,
 // each half at least `kItemThickness` -- 0.5 here, the same number `item_art::drop_box`
 // computes when its sprite never decoded.
 VoxelEngine::item_body::Box no_art_item_box() {
@@ -66,7 +66,7 @@ farlands::Vec4 cell_light_at(const VoxelEngine::ChunkMap* map, const farlands::V
 std::vector<VoxelEngine::item_body::Box> shape_boxes(int32_t block_id) {
     std::vector<VoxelEngine::item_body::Box> boxes;
     if (VoxelEngine::ItemRegistry::get_instance().is_item(static_cast<VoxelEngine::BlockID>(block_id))) {
-        // The game's body is the sprite mesh's own bounds with the thickness floor;
+        // The body is the sprite mesh's own bounds with the thickness floor;
         // the registered art source (`item_art::drop_box`) computes it off the same
         // `build_sprite_mesh` the client caches. The flat full-cell plate this replaced
         // gave every item the same box whatever it looked like.
@@ -176,8 +176,8 @@ void ItemDrops::spawn(int32_t block_id, int32_t count, const farlands::Vec3& at,
 
 namespace {
 
-// The game's throw numbers; they live here beside the throw that uses them, so a
-// mismatch is a throw with a different reach from the game's, which is what this
+// The throw numbers; they live here beside the throw that uses them, so a
+// mismatch is a throw with a different reach than intended, which is what this
 // file exists to avoid.
 constexpr float kSpawnForward = 0.45f;
 constexpr float kSpawnDown = 0.12f;
@@ -209,7 +209,7 @@ void ItemDrops::spawn_thrown(int32_t block_id, int32_t count, const farlands::Ve
     std::uniform_real_distribution<float> vary(1.0f - kThrowVary, 1.0f + kThrowVary);
     const float speed = kThrowSpeed * vary(rng_);
     const farlands::Vec3 velocity{x * speed, y * speed + speed * kThrowUp, z * speed};
-    // The spin is the hand's lever arm against the throw: the game's own rule.
+    // The spin is the hand's lever arm against the throw: that is the rule.
     const farlands::Vec3 lever{from.x - eye.x, from.y - eye.y, from.z - eye.z};
     farlands::Vec3 spin{lever.y * velocity.z - lever.z * velocity.y,
                         lever.z * velocity.x - lever.x * velocity.z,
@@ -281,7 +281,7 @@ farlands::Vec4 cell_light_at(const VoxelEngine::ChunkMap* map, const farlands::V
 int32_t ItemDrops::merge_pass() {
     int32_t merges = 0;
     // `i` keeps taking on the piles after it, and each join makes it bigger, so three of one
-    // kind in a heap become one pile in this one pass -- the game's own loop, on this list.
+    // kind in a heap become one pile in this one pass -- the merge loop on this list.
     for (int32_t i = 0; i < static_cast<int32_t>(drops_.size()); ++i) {
         for (int32_t j = i + 1; j < static_cast<int32_t>(drops_.size());) {
             if (!VoxelEngine::item_body::can_merge(pile_of(drops_[static_cast<size_t>(i)]),
@@ -379,8 +379,8 @@ void ItemDrops::step(VoxelEngine::CollisionResolver& resolver, double delta) {
     for (size_t i = drops_.size(); i > 0; --i) {
         ItemDrop& drop = drops_[i - 1];
         drop.age += sim_delta;
-        // The cell light eases toward the pile's own cell, the game's `ease_light`
-        // (0.15 s): the first step takes the cell outright.
+        // The cell light eases toward the pile's own cell (`ease_light`,
+        // 0.15 s): the first step takes the cell outright.
         const farlands::Vec4 target = cell_light_at(light_map_, drop.position);
         if (!drop.light_valid) {
             drop.light = target;
@@ -421,7 +421,7 @@ int32_t ItemDrops::take_near(const farlands::Vec3& feet, VoxelEngine::Inventory&
         }
         const auto block = static_cast<VoxelEngine::BlockID>(drop.block_id);
         // Nothing is lost: a pile the pack cannot take stays where it lies, which is what the
-        // game's own drop node answers before it hands anything over.
+        // drop node answers before it hands anything over.
         if (!inventory.can_add_block(block, drop.count)) {
             continue;
         }

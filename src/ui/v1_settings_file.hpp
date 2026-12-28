@@ -2,12 +2,11 @@
 #define FARLANDS_UI_V1_SETTINGS_FILE_HPP
 
 // -----------------------------------------------------------------------------
-// V1's own settings: `user://settings.cfg`, the game's own file, in a format a line of
-// text explains to a person.
+// V1's settings: `user://settings.cfg`, in a format a line of text explains to a
+// person.
 //
-// The name is the game's on purpose (adopted at cut-over, D6): a player's rows are one file
-// whichever build they launched, and the two builds share one compatibility surface. The
-// rows below are V1's, and the game's page rows are written beside them as
+// The path keeps the adopted `settings.cfg` name (D6): a player's rows live in one file.
+// The rows below are V1's, and settings-page rows are written beside them as
 // `section/key=value`. The old name, `user://v1_settings.cfg`, is read once when the new
 // file is not there yet and never written again. The rows V1 owns:
 //
@@ -47,9 +46,8 @@ namespace farlands {
 namespace ui {
 namespace launcher {
 
-// Where V1 keeps its settings: the game's own `settings.cfg`, adopted at cut-over (D6), so the
-// two builds share one compatibility surface. The old name is read once, when the new file is
-// not there yet, and never written again.
+// Where V1 keeps its settings: `settings.cfg`, the adopted path at cut-over (D6). The old
+// name is read once, when the new file is not there yet, and never written again.
 inline constexpr const char* kV1SettingsPath = "user://settings.cfg";
 inline constexpr const char* kV1LegacySettingsPath = "user://v1_settings.cfg";
 
@@ -132,7 +130,7 @@ namespace detail {
 [[nodiscard]] inline std::string format_v1_settings(const V1Settings& settings) {
     std::string text;
     text += "# Farlands V1 settings. One key=value a line; unknown keys are ignored.\n";
-    text += "# This is the game's settings.cfg, adopted at cut-over (D6): the two builds share it.\n";
+    text += "# V1's settings.cfg, adopted at cut-over (D6); settings-page rows use section/key=value.\n";
     text += "look_sensitivity=";
     text += detail::format_number(static_cast<double>(settings.look_sensitivity), 4);
     text += "\n";
@@ -179,7 +177,7 @@ namespace detail {
                 const std::string_view key = detail::trim(line.substr(0, equals));
                 const std::string_view value = detail::trim(line.substr(equals + 1));
                 bool handled = false;
-                // A line of the game's own table (`section/key`) is read by
+                // A settings-table line (`section/key`) is read by
                 // `table_file::parse_file`, not here: it is neither known nor a mistake.
                 bool key_is_table_row = false;
                 if (key == "look_sensitivity") {
@@ -202,7 +200,7 @@ namespace detail {
                 } else if (key == "hiz_occlusion") {
                     handled = detail::parse_bool(value, out.values.hiz_occlusion);
                 } else if (key.find('/') != std::string_view::npos) {
-                    // A row of the game's own settings table (`section/key`), which
+                    // A settings-table row (`section/key`), which
                     // `table_file::parse_file` reads from the same file. Not this parser's,
                     // and not a mistake either: no message.
                     handled = false;

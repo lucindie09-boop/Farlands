@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // A body in water: the stroke, the heading, and the float when there is nothing to steer at.
 //
-// The game's own rule: in water the jump
+// The rule: in water the jump
 // control is the stroke, so a swimmer presses it every tick; a route or a target still gives
 // the heading; and with neither, the body floats and paddles at the nearest dry column it can
 // find, or holds where it is. The walking clocks are reset in water because a swimmer is never
@@ -22,7 +22,7 @@
 namespace VoxelEngine {
 namespace mob_swim {
 
-// The game's own shore numbers. A caller that scans for a shore
+// The shore numbers. A caller that scans for a shore
 // rescans on this clock and inside this reach.
 inline constexpr int32_t kShoreReach = 12;
 inline constexpr int32_t kShoreRescanTicks = 20;
@@ -49,7 +49,7 @@ struct Action {
 [[nodiscard]] inline Action decide(const Query& query) noexcept {
     Action action;
     if (!query.in_liquid) return action;
-    // The jump control IS the stroke, one a tick, which is the game's own paddle.
+    // The jump control IS the stroke, one a tick, which is the paddle.
     action.stroke = true;
     // A swimmer is never on the ground: the stuck and blocked clocks are reset, not counted.
     action.reset_walk_clocks = !query.on_ground;
@@ -59,7 +59,7 @@ struct Action {
         action.aim_x = query.wish_x / length;
         action.aim_z = query.wish_z / length;
     }
-    // Nothing to steer at: the stroke above floats in place, which is the game's last branch for
+    // Nothing to steer at: the stroke above floats in place, the last branch for
     // a lake wider than its shore reach.
     return action;
 }

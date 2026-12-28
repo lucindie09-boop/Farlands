@@ -112,7 +112,7 @@ void draw_skin_body(UiRenderer& ui, const farlands::skin::Image& image, float x,
 
 // The pointer's ray through the same camera `draw_skin_body` sets up, slab-tested against the
 // body's boxes: the atlas texel under (px, py) and the face rectangle it belongs to, which is
-// what the skin maker's painter needs -- the game's `SkinPreview::raycast_uv` hit the same
+// what the skin maker's painter needs -- `SkinPreview::raycast_uv` hit the same
 // triangles this inverts. `out_face` is the hit face's atlas rect, the fill and box tools'
 // bound.
 bool pick_skin_body(float px, float py, const farlands::skin::Image& image, float x, float y,
@@ -238,7 +238,7 @@ void draw_inventory_preview(UiRenderer& ui, const farlands::skin::Image& image, 
                             float head_pitch) {
     if (image.empty() || w < 2.0f || h < 2.0f) return;
     namespace layout = farlands::ui::inventory_layout;
-    // The game's SubViewport camera is orthographic and fits the body's own box: the figure
+    // The preview camera is orthographic and fits the body's own box: the figure
     // is 16 wide, 32 tall and 8 deep, the field's aspect decides which side binds, and
     // kPreviewScale draws it a step inside that fit (`inventory_preview.cpp`'s camera size).
     const float aspect = w / h;

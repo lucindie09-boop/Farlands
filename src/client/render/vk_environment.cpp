@@ -2,7 +2,7 @@
 //
 // See vk_environment.hpp for what is reused and what is replaced. The short
 // version: the hour is `DayNightCycle`'s, the fog's range and scatter are
-// `render/fog_*`'s, and the rest are the game's own defaults for the settings a
+// `render/fog_*`'s, and the rest are the defaults for the settings a
 // player would find in the Shaders menu.
 
 #include "src/client/render/vk_environment.hpp"
@@ -31,7 +31,7 @@ void store3(float out[4], const farlands::Vec3& vector) {
     out[2] = vector.z;
 }
 
-// The two Lighting rows replace the sky's zenith colour; the defaults name the game's own.
+// The two Lighting rows replace the sky's zenith colour; the defaults are its original values.
 [[nodiscard]] farlands::Color mix_colour(const farlands::Color& night,
                                          const farlands::Color& day, float blend) {
     return farlands::Color{night.r + (day.r - night.r) * blend,
@@ -143,7 +143,7 @@ void Environment::update(double delta, const farlands::Vec3& eye) {
 
     // The sun's direction and its light, from the cycle: the tint the ground is
     // lit by is the neutral curve (white at every hour) while the sky keeps the
-    // warm one, which is the split the game's own comment records.
+    // warm one -- the split between ground and sky.
     store3(frame_.sun_direction, cycle_.get_sun_direction());
     frame_.sun_direction[3] = intensity;
     store3(frame_.sky_light_color, cycle_.get_sky_color());
@@ -156,14 +156,14 @@ void Environment::update(double delta, const farlands::Vec3& eye) {
     // scatter on top, and a tinted base would make the fog disagree with the sky
     // it fades into (render/fog_controller.hpp's own note).
     store3(frame_.fog_color, cycle_.get_horizon_color());
-    frame_.fog_color[3] = 0.0f;  // fog_begin: the game's own is 0
+    frame_.fog_color[3] = 0.0f;  // fog_begin: always 0
     store3(frame_.horizon_color, cycle_.get_horizon_color());
     frame_.horizon_color[3] = VoxelEngine::render::fog_end(fog_density_, render_distance_blocks_);
     const farlands::Color zenith = mix_colour(night_zenith_color_, day_zenith_color_, blend);
     frame_.zenith_color[0] = zenith.r;
     frame_.zenith_color[1] = zenith.g;
     frame_.zenith_color[2] = zenith.b;
-    // The shader's density is the game's own constant, not the setting: the setting
+    // The shader's density is a constant, not the setting: the setting
     // already scaled `fog_end` above, and FogController pushes this same 0.7
     // (render/fog_math.hpp's shader_fog_density). Feeding it the 0.3 setting instead
     // left exponential fog peaking near 0.45 -- visible terrain at the ring's edge.
@@ -204,7 +204,7 @@ void Environment::update(double delta, const farlands::Vec3& eye) {
     store3(frame_.darkness, darkness_color_);
     frame_.darkness[3] = 0.0f;
 
-    // The player's glow, the game's own arithmetic (`EnvironmentController::update`):
+    // The player's glow arithmetic (`EnvironmentController::update`):
     // half the level as the radius, the level over 15 as the intensity, and the
     // colour whatever the light is set to -- a held torch owns both.
     const float light_level = static_cast<float>(player_light_level_);
@@ -220,8 +220,8 @@ void Environment::update(double delta, const farlands::Vec3& eye) {
             ? light_level / 15.0f
             : 0.0f;
 
-    // The fog's forward scatter is tinted by the sun's own warm colour -- the
-    // game's `fog_scatter_color` -- while the surfaces keep the neutral white.
+    // The fog's forward scatter is tinted by the sun's own warm colour --
+    // `fog_scatter_color` -- while the surfaces keep the neutral white.
     store3(frame_.sun_warmth, cycle_.get_sun_color());
 
     // The moon's phase is the cycle's own, so the sky follows the hour without a second clock.

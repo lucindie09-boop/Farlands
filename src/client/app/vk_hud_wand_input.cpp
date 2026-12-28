@@ -34,9 +34,9 @@ constexpr int32_t kKindClose = 2;
 constexpr int32_t kKindFunction = 3;
 constexpr int32_t kKindFile = 4;
 
-// The choose, the game's `on_schematic_card_pressed`: the file is read and planned once --
+// The choose handler (`on_schematic_card_pressed`): the file is read and planned once --
 // the plan's cell count is the build line's number -- and handed to the wand the item's own
-// presses drive. False with the reason printed, which is the game's `hint_flash` as a line.
+// presses drive. False with the reason printed, matching `hint_flash` as a line.
 bool choose_wand_file(const std::string& path, int32_t& planned) {
     std::string error;
     if (!ensure_paste_palette(error)) {
@@ -88,7 +88,7 @@ void Hud::wand_pointer(Window* window, float px, float py, double wheel_notches)
     }
     if (card.kind == kKindFunction) {
         // The paste needs a build file, so picking it turns to the tab where one is
-        // chosen -- the game's `on_tool_card_pressed`.
+        // chosen -- the `on_tool_card_pressed` handler.
         wand_.page = "schematics";
     }
     if (card.kind == kKindFile && card.index >= 0 &&
@@ -97,7 +97,7 @@ void Hud::wand_pointer(Window* window, float px, float py, double wheel_notches)
         if (choose_wand_file(path, wand_.planned)) {
             wand_.file = path;
             wand_.file_label = wand_file_label(path);
-            // A chosen file stales the ghost the way the game's `choose_file`
+            // A chosen file stales the ghost the way `choose_file`
             // cancels its preview: the plan on screen was for the old build.
             wand_tool().cancel();
             wand_.page = "tools";

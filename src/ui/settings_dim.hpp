@@ -4,8 +4,8 @@
 // -----------------------------------------------------------------------------
 // Which rows go dim because the switch they depend on is off, without a screen.
 //
-// The game's half stored
-// a list of parent keys on a row's control, and its repaint set the control's alpha to
+// A row's control stores
+// a list of parent keys, and its repaint sets the control's alpha to
 // `kDependentAlpha` (0.55) when ANY parent is off, back to 1.0 when all of them are on. A bool
 // parent is on when it is true; a number parent is on when it is not zero.
 //
@@ -25,7 +25,7 @@
 
 namespace farlands::ui::dim {
 
-// The game's `kDependentAlpha`.
+// The dim alpha: rows with any parent off draw at this opacity.
 inline constexpr float kAlpha = 0.55f;
 
 // One parent a row needs on. A row may appear several times: then every parent must be on.
@@ -89,7 +89,7 @@ inline constexpr int32_t kRequirementCount =
 }
 
 // `on(parent_key)` answers whether a parent switch is on. A row is dim when it has at least one
-// parent and one of them is off, which is the game's "all must be on".
+// parent and one of them is off, which is the "all must be on" rule.
 template <typename IsOn>
 [[nodiscard]] inline bool dimmed(std::string_view key, IsOn&& on) {
     bool has_parent = false;

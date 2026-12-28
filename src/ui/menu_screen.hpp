@@ -9,7 +9,7 @@
 // draws. The rows, the layout and the values stay with the client; what lives here is
 // the rule every client would answer the same way:
 //
-//   * The pause column is five entries in the game's order (`build_pause_page`), and
+//   * The pause column is five entries in its fixed order (`build_pause_page`), and
 //     each names a `PauseAction` the driver performs -- the menu itself only opens the
 //     page the action asks for, and only Resume and Done close the screen.
 //   * A settings page opened while the pause column is up sets `pause_back`, so
@@ -51,9 +51,9 @@ enum class PauseAction : uint8_t {
 // The page footer's two buttons and the "neither" state the rows start in.
 enum class Footer : uint8_t { kNone = 0, kBack, kDone };
 
-// The pause column: the game's own five entries, in its order, and no sixth. V1 used
-// to add a Quit here; the way out is the Quit row on the `Vulkan` settings category,
-// so the column is the game's. Each entry is a button whose key names its action.
+// The pause column: five entries, in order, and no sixth. V1 used to add a Quit here;
+// the way out is the Quit row on the `Vulkan` settings category, so the column keeps
+// those five. Each entry is a button whose key names its action.
 inline constexpr Row kPauseRows[] = {
     {"pause_resume", "Resume", RowKind::kAction},
     {"pause_settings", "Settings", RowKind::kAction},

@@ -5,7 +5,7 @@
 // Split out of `vk_launcher.cpp` for the 500-line cap, along the one responsibility that
 // separates them: the screen's behaviour is there, its three pieces of art are here.
 //
-// Every number is the game's (`title_screen_internal.hpp` and `title_screen_layout.cpp`), and
+// Every number comes from `title_screen_internal.hpp` and `title_screen_layout.cpp`, and
 // the sizes are the GUI units `src/ui/launcher_state.hpp` lays the screen out in.
 
 #include "src/client/ui/vk_ui.hpp"
@@ -29,7 +29,7 @@ void draw_title_rule(UiRenderer& ui, float x, float y, float width, float scale)
 void draw_focus_bar(UiRenderer& ui, const farlands::ui::Rect& row, float margin, float scale,
                     const UiColour& accent);
 
-// One title row: the game's 200 x 40 `test_menu_button.png` stretched to the row, its label on
+// One title row: the 200 x 40 `test_menu_button.png` stretched to the row, its label on
 // the 6-unit content margin, and the row's own tint multiplying the art while it is current
 // (`TitleScreen::add_row`'s hover stylebox).
 void draw_title_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,

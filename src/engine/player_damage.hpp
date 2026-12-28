@@ -41,8 +41,8 @@ enum class DamageKind : std::uint8_t {
 // a float so the stages keep their fractions instead of truncating at each
 // step; the difficulty stage is the only one that can zero it outright.
 //
-// `unblockable` and `absolute` are two flags rather than one because the
-// game's are: the first is the armor-piercing family (void, some magic)
+// `unblockable` and `absolute` are two separate flags: the first is the
+// armor-piercing family (void, some magic)
 // and skips blocking and armor, the second is the potion-and-enchantment
 // family and skips resistance and protection. An attacker-caused hit carries
 // the attacker's position so the receiving side can push the body away from it
@@ -94,9 +94,9 @@ constexpr int kHurtAnimTime = 10;
 // is the hurt-animation window as a fraction -- 1 the instant a hit lands, falling
 // to 0 as the window closes. The lean is 0 at both ends of the window and peaks
 // partway through, so the view swings out and settles instead of snapping to full
-// tilt; the amplitude and the shape are the game's (a 14-degree lean traced
-// by sin(f^4 * pi)). Kept as a pure function of the fraction so the curve can be
-// pinned without a camera, a world or a frame.
+// tilt; the amplitude and shape are a 14-degree lean traced by sin(f^4 * pi).
+// Kept as a pure function of the fraction so the curve can be pinned without a
+// camera, a world or a frame.
 inline constexpr float kHurtLeanMaxRadians = 14.0f * 3.14159265358979f / 180.0f;
 float hurt_lean_angle(float window_fraction);
 
@@ -131,8 +131,8 @@ DamageResult apply_absorption(float amount, float absorption);
 // The reductions only, for an amount already scaled by difficulty:
 //   blocking -> armor -> resistance -> protection -> absorption.
 // `source.unblockable` drops the first two, `source.absolute` the next two.
-// The order is the game's and it matters: blocking and armor scale the
-// amount that resistance and protection then scale again. Split from
+// The order matters: blocking and armor scale the amount that resistance and
+// protection then scale again. Split from
 // compute_damage because the live window compares the difficulty-scaled amount
 // and only runs the reductions once it has decided the hit registers.
 DamageResult reduce_damage(float amount, const DamageSource& source, const DamageInputs& inputs);

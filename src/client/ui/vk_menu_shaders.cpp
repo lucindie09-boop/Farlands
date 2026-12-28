@@ -3,8 +3,8 @@
 // The page is `vk_menu_search.cpp`'s: `data/shaders.json` read into rows, the switches on one page
 // and each shader's params on a page of their own. A row's value lives in the menu's flat value
 // list, so this file is two walks -- save over that list, restore into it -- and no second reader.
-// The names are the game's: a switch is its row key (`shader_crt_on`, `world_bend_on`), a param is
-// `<shader id>_<key>` (`anime_anime_flatten`), which is what `settings_menu_save.cpp` writes.
+// The names are the settings keys: a switch is its row key (`shader_crt_on`, `world_bend_on`),
+// a param is `<shader id>_<key>` (`anime_anime_flatten`), which is what the settings file stores.
 
 #include "src/client/ui/vk_menu_shaders.hpp"
 

@@ -1,6 +1,6 @@
-// The block maker's preview cube: the game's `BlockPreview` scene drawn as UI quads and picked
+// The block maker's preview cube: the `BlockPreview` scene drawn as UI quads and picked
 // back to a texture coordinate. The geometry is `ViewmodelMeshes::build_unit_cube_mesh`'s --
-// six faces, UVs 0..1, texture-top = world-top -- scaled to the game's 12, under the same
+// six faces, UVs 0..1, texture-top = world-top -- scaled to 12, under the same
 // yaw/pitch camera at fov 70. The shading is the preview's own light rig: ambient 0.35, a
 // -45/-35 degree sun at 1.4 and a 70/140 degree fill at 0.5.
 
@@ -96,23 +96,23 @@ void face_point(const CubeFace& face, float u, float v, float out[3]) {
 // 0.35, sun 1.4 at -45/-35, fill 0.5 at 70/140 -- `ensure_viewport`/`setup_scene`) or the
 // gallery card's environment (white ambient 0.45 plus the sun at 1.35, no fill). The sum is
 // the linear light the material's albedo multiplies -- no fudge: the sRGB round trip in
-// `shaded` is what sets the output level, and it was fit against the game's own render.
+// `shaded` is what sets the output level, and it was fit against the rendered cube.
 float face_shade(const float normal[3], int rig) {
     static const float kSun[3] = {0.4058f, -0.7071f, -0.5792f};   // (-45, -35)
     static const float kFill[3] = {-0.2198f, 0.9397f, 0.2620f};  // (70, 140)
     const float sun = std::max(0.0f, -dot3(normal, kSun));
     if (rig == 1) return 0.45f + 1.35f * sun;
     const float fill = std::max(0.0f, -dot3(normal, kFill));
-    // The rig's own energies (sun 1.4, fill 0.5) under-read the game's render by ~8% on the
+    // The rig's own energies (sun 1.4, fill 0.5) under-read the rendered cube by ~8% on the
     // sRGB framebuffer -- the material's specular lobe adds a roughly constant share on top of
-    // the diffuse sum. 1.8/0.7 is the diffuse-only fit against the game's own cube pixels.
+    // the diffuse sum. 1.8/0.7 is the diffuse-only fit against the rendered cube's pixels.
     return 0.35f + 1.8f * sun + 0.7f * fill;
 }
 
 // One texel through the rig, the way Godot's forward renderer does it: the albedo texture
 // is sRGB, so the byte decodes to linear, the face's light sum multiplies it unclamped,
 // and the framebuffer's encode brings it back. pow(1/2.2) is the encode the numbers were
-// fit against -- the game's own pixels put a mean-100 noise texel near 110 lit, which the
+// fit against -- rendered cube pixels put a mean-100 noise texel near 110 lit, which the
 // byte-as-linear model overshot by almost a factor of two.
 UiColour shaded(std::array<std::uint8_t, 4> texel, float shade) {
     const auto channel = [shade](std::uint8_t c) {
@@ -136,7 +136,7 @@ BlockCubeCamera block_cube_camera(const BlockCubeView& view) {
     const float sp = std::sin(view.pitch * kDeg);
     const float cy = std::cos(view.yaw * kDeg);
     const float sy = std::sin(view.yaw * kDeg);
-    // The game's camera sits `dist` out along (cosP sinY, sinP, cosP cosY) and looks at the
+    // The preview camera sits `dist` out along (cosP sinY, sinP, cosP cosY) and looks at the
     // origin; its basis is the look_at's: back = pos - target, right = up x back.
     camera.pos[0] = view.dist * cp * sy;
     camera.pos[1] = view.dist * sp;

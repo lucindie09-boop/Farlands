@@ -107,7 +107,7 @@ int run_ui_demo(Menu& menu, VkExtent2D extent) {
 
     // The scrollbar, before anything moves the selection: a press on the track pages by the
     // body's height, a press on the grabber drags it, and a press above the grabber pages back
-    // up. The two things the game's VScrollBar does.
+    // up.
     const farlands::ui::Rect track = menu.scrollbar_rect();
     const float body_h = menu.body_height_px();
     const float limit = menu.scroll_limit_px();
@@ -157,8 +157,8 @@ int run_ui_demo(Menu& menu, VkExtent2D extent) {
     check_int("rail", "selected", menu.selected(), 35);
     check_text("rail", "title", menu.section_title(menu.active_section()), "Sky");
 
-    // Typing into the search field: the game's field takes the keyboard on a press, so a press
-    // on it comes first. "fog" is on one label only, the Render page's Fog Mode, so one row is
+    // Typing into the search field takes keyboard focus on a press, so a press on it comes
+    // first. "fog" is on one label only, the Render page's Fog Mode, so one row is
     // shown and the headings of the other categories go with their rows.
     click(menu, menu.search_rect());
     menu.type_char('f');
@@ -190,14 +190,14 @@ int run_ui_demo(Menu& menu, VkExtent2D extent) {
     state("reset", menu);
     check_text("reset", "default", menu.display_row(opacity), "1.00");
 
-    // Back: the game's own button, to the pause column. The page is kept, the mode is not.
+    // Back: the footer button returns to the pause column. The page is kept, the mode is not.
     click(menu, menu.footer_rect(Menu::Footer::kBack));
     state("back", menu);
     check_int("back", "pause", menu.is_pause() ? 1 : 0, 1);
     check_int("back", "rows", menu.row_count(), 5);
 
-    // Back to the page from the pause column, through the pause action the game's own Settings
-    // entry runs (row 1 of the pause column).
+    // Back to the page from the pause column, through the pause action the Settings entry
+    // runs (row 1 of the pause column).
     menu.move_selection(1);
     menu.activate();
     state("settings", menu);
@@ -213,7 +213,7 @@ int run_ui_demo(Menu& menu, VkExtent2D extent) {
 
     // ---- The pause column and the pages it reaches ----
     //
-    // The column is five entries, the game's own order; each answer is the action the driver
+    // The column is five entries in fixed order; each answer is the action the driver
     // would read, and only Resume and Done close the screen onto the world.
     menu.open_pause();
     state("pause", menu);
@@ -236,7 +236,7 @@ int run_ui_demo(Menu& menu, VkExtent2D extent) {
     click(menu, menu.footer_rect(Menu::Footer::kBack));
     check_int("shaders-entry", "back", menu.is_pause() ? 1 : 0, 1);
 
-    // Controls (row 3): the game's own bindings page, titled Controls.
+    // Controls (row 3): the bindings page, titled Controls.
     select_row(menu, 3);
     menu.activate();
     state("controls-entry", menu);

@@ -20,8 +20,8 @@ inline constexpr farlands::Vec3 kDefaultDayZenith{0.06f, 0.20f, 0.85f};
 inline constexpr farlands::Vec3 kDefaultNightZenith{0.001f, 0.004f, 0.015f};
 
 // A per-channel lerp, in the order
-// (from + (to - from) * weight), so a colour this returns is bit-for-bit the one
-// the game's lerp returned when the ramp lived in its sky controller.
+// (from + (to - from) * weight), so a colour this returns is bit-for-bit what the
+// formula gives.
 [[nodiscard]] inline farlands::Vec3 lerp_rgb(farlands::Vec3 from, farlands::Vec3 to,
                                              float weight) {
     return farlands::Vec3{from.x + (to.x - from.x) * weight,

@@ -93,8 +93,8 @@ void Launcher::open(const farlands::ui::launcher::World& world) {
     card_hover_ = -1;
     card_held_ = -1;
     card_armed_ = -1;
-    // The patch card's body is the game's own changelog, read once. A missing file leaves the
-    // card's art and its heading, which is the same answer the game gives.
+    // The patch card's body is the changelog (`data/changelog.json`), read once. A missing file
+    // leaves the card's art and its heading, with no entries.
     if (farlands::ui::load_changelog("data/changelog.json", changelog_)) {
         std::printf("[v1] changelog: %zu entries, v%s\n", changelog_.entries.size(),
                     changelog_.version.c_str());
@@ -175,8 +175,8 @@ farlands::ui::launcher::Action Launcher::drive(Window& window) {
     const bool back = escape && !escape_prev_;
     escape_prev_ = escape;
 
-    // A focused search field eats Enter the way the game's LineEdit does: it submits
-    // nothing, and it must not reach the row underneath as a press.
+    // A focused search field eats Enter: it submits nothing, and it must not reach the row
+    // underneath as a press.
     if (friends_search_focused_) input.activate = false;
     const Action action = update(input, back);
     drive_cards(window, input);
@@ -203,7 +203,7 @@ void Launcher::draw(UiRenderer& ui, float seconds) const {
     const Rect footer = scaled(layout.footer, scale);
     const Rect wordmark = scaled(layout.wordmark, scale);
 
-    // The quiet zone: the game's plate, a square at a time, with its wind (`vk_launcher_scrim.cpp`).
+    // The quiet zone: the title plate, a square at a time, with its wind (`vk_launcher_scrim.cpp`).
     draw_scrim(ui);
 
     // The wordmark at the size the game fits it to (`TitleScreen::wordmark_size`), with its
@@ -211,15 +211,15 @@ void Launcher::draw(UiRenderer& ui, float seconds) const {
     draw_wordmark(ui, wordmark.x, wordmark.y, scale);
     draw_title_rule(ui, wordmark.x, layout.rule_y * scale, wordmark.w, scale);
 
-    // The accent bar on the focused row, just left of the column -- the game's selection
-    // mark, which hover moves the focus onto just as it does in `TitleScreen::add_row`.
+    // The accent bar on the focused row, just left of the column -- the selection
+    // mark; hover moves the focus onto it.
     if (layout.count > 0) {
         draw_focus_bar(ui, scaled(layout.rows[state_.focus()], scale), layout.margin, scale,
                        accent());
     }
     // The rows: the pointer's row and the focused row are the same one, because the
     // state's hover moves the focus, so `selected` and `hovered` are both the focus. Each
-    // row's hover is its own tint, the game's per-row modulate.
+    // row's hover is its own tint, a per-row modulate.
     const bool worlds = state_.screen() == Screen::kWorlds;
     for (int32_t i = 0; i < layout.count; ++i) {
         const Rect rect = scaled(layout.rows[i], scale);
@@ -239,7 +239,7 @@ void Launcher::draw(UiRenderer& ui, float seconds) const {
 
     // The right-hand rail, right-aligned to the window's own margin: the art is drawn 1:1, so
     // the rail's numbers are pixels and not the title column's units.
-    // The rail in the game's units: its top on the wordmark's line, one scrim cell between two
+    // The rail in UI units: its top on the wordmark's line, one scrim cell between two
     // cards, then scaled like everything else (at 2x a 240-unit card is 480 px). The controls
     // the cards carry scale with it, so the hit test `drive` made in units is the same
     // rectangle the draw paints in pixels.
@@ -283,7 +283,7 @@ bool launcher_step(Launcher& launcher, Window& window, Menu& menu) {
             launcher.close();
             return false;
         case Action::kOpenSettings:
-            // One settings screen, not two: the game's own page, on its pause section.
+            // One settings screen, not two: the menu's own page, on its pause section.
             menu.open();
             break;
         case Action::kOpenWorlds:

@@ -11,15 +11,15 @@
 // a kind with nothing in it is not shown at all. A shader is one row with its on/off switch; its
 // parameters are the rows of the shader's own page, which the switch's row opens.
 //
-// The client keeps the game's split: the switches sit on the Shaders page and each shader's
+// The page keeps the split: the switches sit on the Shaders page and each shader's
 // parameters on a page of their own (`build_detail` here, walked by the menu). The rows, their
 // keys, their ranges, their steps and their defaults are the file's, unchanged.
 //
 // The keys are the file's own, which is what makes the page a settings page rather than a list:
 //   * a shader's switch is `enable_key` when the file names one (`world_bend_on`) and
-//     `shader_<id>_on` otherwise -- the game's own two spellings;
+//     `shader_<id>_on` otherwise -- the two accepted spellings;
 //   * a parameter's row is the parameter's `key` (`anime_flatten`), which is the uniform's name.
-// The section a row is stored under is `[shaders]`, the game's own.
+// The section a row is stored under is `[shaders]`.
 //
 // What the client does not have: the import/export codec rows the game puts on this page, and the
 // pulse that dims a shader's own page while the shader is off. Both are the adapter's business, and
@@ -40,7 +40,7 @@
 
 namespace farlands::ui::shaders_page {
 
-// The section every row of this page is stored under, the game's own.
+// The section every row of this page is stored under.
 inline constexpr std::string_view kCfgSection = "shaders";
 
 // One uniform of one shader, as the file declares it.
@@ -102,8 +102,8 @@ namespace detail {
 }  // namespace detail
 
 // Reads the file's bytes. False with `error` set when the text is not the shape the loader
-// expects; every entry that did read is kept, which is the game's own tolerance (a bad parameter
-// is a row the page does not draw, not a page that fails to open).
+// expects; every entry that did read is kept (a bad parameter is a row the page does not draw,
+// not a page that fails to open).
 [[nodiscard]] inline bool parse(std::string_view text, Document& out, std::string* error = nullptr) {
     out = Document{};
     VoxelEngine::schematic::JsonValue root;
@@ -203,8 +203,8 @@ struct Page {
 };
 
 // One row a shader -- its switch -- grouped by kind in the registry's order. A kind with no
-// shader is not a section, which is the game's own rule. The parameters are NOT here: the game
-// keeps them on the shader's own page, behind the settings button its row carries.
+// shader is not a section. The parameters are NOT here: they live on the shader's own page,
+// behind the settings button its row carries.
 inline void build(const Document& document, Page& out) {
     out = Page{};
     // The rows are counted first so the vector never reallocates: a section's `rows` pointer is
@@ -214,7 +214,7 @@ inline void build(const Document& document, Page& out) {
     out.sections.reserve(document.kinds.size() + 1);
 
     // The kinds the file declares, then any kind a shader names that the list forgot, in the order
-    // the shaders appear -- the game's own fallback.
+    // the shaders appear.
     std::vector<Kind> kinds = document.kinds;
     for (const Entry& entry : document.entries) {
         bool seen = false;
@@ -257,7 +257,7 @@ inline void build(const Document& document, Page& out) {
 
 // One shader's own page: one row per uniform in the file's order, and nothing else. In
 // particular no switch of its own -- that would be the same switch twice, one page apart -- and
-// no heading, which is the game's own empty section title.
+// an empty heading title.
 inline void build_detail(const Entry& entry, Page& out) {
     out = Page{};
     out.rows.reserve(entry.params.size());
@@ -275,7 +275,7 @@ inline void build_detail(const Entry& entry, Page& out) {
             row.max_value = param.max_value;
             row.step = param.step;
             row.default_number = param.default_number;
-            // The file's unit, printed after the number as the game's slider does:
+            // The file's unit, printed after the number:
             // " px", " hz", " blocks". A bool's button
             // carries no unit, so only a slider takes one. The view points into `strings`.
             row.unit = out.keep(param.suffix);
@@ -304,7 +304,7 @@ inline void build_detail(const Entry& entry, Page& out) {
 // The game writes one `[shaders]` section: a key a line, `<id>_enabled` and `<id>_<uniform>`,
 // and the game restores it when the page is built. The client's
 // settings file is flat -- `section/key=value` -- but these rows have no table entry to own
-// them, so they keep the game's own shape in a block at the end of the file: a header line and
+// them, so they keep this shape in a block at the end of the file: a header line and
 // `key=value` lines. Two functions, so the writer and the reader cannot drift, and a test can
 // round-trip them without a menu.
 struct CfgRow {

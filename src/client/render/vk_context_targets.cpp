@@ -53,7 +53,7 @@ bool ContextTargets::create_swapchain() {
         std::fprintf(stderr, "vulkan_v1: the surface offers no format\n");
         return false;
     }
-    // UNORM: the 2D layer and the post passes work on sRGB bytes, as the game's canvas
+    // UNORM: the 2D layer and the post passes work on sRGB bytes, as the 2D canvas
     // does. Only the 3D pass encodes, through its own sRGB view (vk_context_scene.cpp).
     VkSurfaceFormatKHR chosen = formats.front();
     for (const VkSurfaceFormatKHR& format : formats) {
@@ -67,7 +67,7 @@ bool ContextTargets::create_swapchain() {
 
     // FIFO is the one present mode every surface must support, and it is the right
     // default: a FIFO frame time is the display's period, which is a measurement of
-    // the monitor. Vsync off (the default, the game's own `vsync_mode=0`) asks for
+    // the monitor. Vsync off (the default, `vsync_mode=0`) asks for
     // mailbox, the newest-frame-wins mode; `--vsync` leaves this at fifo. When
     // the surface does not list it, immediate is the next best, and fifo is what is
     // left. `present_mode_` records what was actually created, so the driver prints

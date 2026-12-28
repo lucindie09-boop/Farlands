@@ -1,13 +1,12 @@
-// The game session's world half: the game's world, mesh and light code behind one
+// The world half of a session: the world, mesh and light code behind one
 // object, driven by a caller's eye and drawn through the render-device seam.
 //
-// The wiring in `start` is deliberately the same list the game's controller
-// ran, minus everything that exists only because an engine owned the
-// scene: no material manager (a driver takes the ids it needs). The fluid state
-// table is built here, as the game builds it -- from the block table, after it
-// is read -- and the edit listeners are pointed at the updater, which is what makes
-// poured water flow instead of sitting where the bucket wrote it. The order matters
-// and is copied: the map and scheduler before the mesh manager that reads them,
+// The wiring in `start` keeps a fixed order and no material manager (a driver takes
+// the ids it needs). The fluid state
+// table is built here from the block table, after it
+// is read, and the edit listeners are pointed at the updater, which is what makes
+// poured water flow instead of sitting where the bucket wrote it. The order matters:
+// the map and scheduler before the mesh manager that reads them,
 // the propagator before the world that runs it, the world before the updater that
 // steers it, and the fluid table after the world the simulation reads.
 
@@ -62,7 +61,7 @@ void tick_world_update(WorldUpdater& updater, ChunkWorld& world,
         before[i] = perf_timer.get_total_ms(static_cast<TimerID>(i));
     }
     const auto t0 = std::chrono::steady_clock::now();
-    // The whole per-frame pipeline, in the game's own order: generation sweep,
+    // The whole per-frame pipeline, in order: generation sweep,
     // completion drains (install, light, dirty), mesh queue, upload, unload.
     updater.update(false, world.get_epoch(), chunks_processed_total, delta);
     const double update_ms = std::chrono::duration<double, std::milli>(
@@ -212,8 +211,8 @@ bool WorldSession::start(render::RenderDevice& device, render::MaterialId water_
         return materials;
     });
 
-    // Every edit that lands in an edit map wakes the fluid simulation, exactly as
-    // the game's controller wired it: the main-thread form for the
+    // Every edit that lands in an edit map wakes the fluid simulation:
+    // the main-thread form for the
     // editor and a paste, and the POSTED form for a generation worker applying a saved
     // edit map (posting is what keeps that off the simulation's own queue).
     s.world.set_edit_listener([&s](int32_t x, int32_t y, int32_t z) {
@@ -234,7 +233,7 @@ void WorldSession::tick(const farlands::Vec3& eye, double delta) {
     // cull boxes the world's vertex shaders move out from under it. Both of the
     // Shaders menu's geometry effects are vertex shaders, so the boxes that describe
     // where the world is BEFORE the shader moved it are too small at the edge of the
-    // ring. `MeshManager::update_world_cull` is the game's own compensation; with the
+    // ring. `MeshManager::update_world_cull` compensates for that; with the
     // bend off it returns after one distance check, so a run that never squishes pays
     // nothing for the call. Once per block of camera movement, not once per frame.
     s.updater.set_player_position(eye);
@@ -279,7 +278,7 @@ bool WorldSession::set_render_distance(int32_t chunks) {
     }
     Impl& s = *impl_;
     s.render_distance = chunks;
-    // The game's own three knobs, moved together: the updater's streaming ring and the
+    // Three knobs, moved together: the updater's streaming ring and the
     // mesh manager's draw ring.
     s.updater.set_render_distance(chunks);
     s.updater.set_editor_render_distance(chunks);
@@ -374,7 +373,7 @@ void WorldSession::save_state(const Inventory& inventory, const char* dir_label)
         return;
     }
     Impl& s = *impl_;
-    // The game's own quit path (chunk_manager.cpp): wait for the writes that are already
+    // The quit path (chunk_manager.cpp): wait for the writes that are already
     // in flight, then the metadata and the inventory. The chunks themselves are sparse
     // edit maps, so this is the only place a run's edits reach the disk at all.
     const size_t edit_maps = s.world.get_chunk_edit_maps().size();

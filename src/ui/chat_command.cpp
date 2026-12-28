@@ -16,8 +16,8 @@ namespace chat_command {
 
 namespace {
 
-// Whitespace-separated words, with the line's ends trimmed. Runs of spaces collapse, which
-// is what the game's `split(" ", false)` does too.
+// Whitespace-separated words, with the line's ends trimmed. Runs of spaces collapse,
+// matching `split(" ", false)`.
 std::vector<std::string> words_of(const std::string& line) {
     std::vector<std::string> words;
     std::string word;

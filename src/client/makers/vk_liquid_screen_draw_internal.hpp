@@ -2,7 +2,7 @@
 #define FARLANDS_VK_LIQUID_SCREEN_DRAW_INTERNAL_HPP
 
 // -----------------------------------------------------------------------------
-// What the Liquid Lab's two draw .cpp files share: the game's colours as bytes, the
+// What the Liquid Lab's two draw .cpp files share: the lab colours as bytes, the
 // pixel-size to draw-scale rule, the text centring, and the small button/option
 // painters both halves use. Split out at the line cap.
 // -----------------------------------------------------------------------------
@@ -26,7 +26,7 @@ namespace lab_draw {
 
 namespace panel = farlands::ui::liquid_lab_panel;
 
-// The lab's own colours, the game's rgba floats as bytes.
+// The lab's own colours, its rgba floats as bytes.
 inline constexpr UiColour kBackdrop{0, 0, 0, 140};              // black at 0.55
 inline constexpr UiColour kPanelFill{33, 33, 33, 255};          // effect_background's texels
 inline constexpr UiColour kTitleText{191, 242, 255, 255};       // (0.75, 0.95, 1.0) at 18 px
@@ -41,11 +41,11 @@ inline constexpr UiColour kLivePanelFill{13, 15, 20, 230};      // (0.05, 0.06, 
 inline constexpr UiColour kPreviewEdge{255, 255, 255, 90};
 inline constexpr UiColour kDropPanel{20, 20, 24, 255};
 
-// The draw scale of a font_size in the game's pixels: the HUD's em is 32.22 px.
+// The draw scale of a font_size in panel pixels: the HUD's em is 32.22 px.
 inline float px_scale(float font_px) { return hud_detail::font_scale(font_px); }
 
-// The y a line of `font_px` text sits at inside a `h`-tall band, centred like the
-// game's Labels inside their rows.
+// The y a line of `font_px` text sits at inside a `h`-tall band, centred like a
+// Label inside its row.
 inline float text_y(UiRenderer& ui, float band_y, float band_h, float font_px) {
     const float line = static_cast<float>(ui.font().line_height) * px_scale(font_px);
     return band_y + (band_h - line) * 0.5f;
@@ -55,8 +55,8 @@ inline farlands::ui::Rect to_rect(const panel::Placement& p) {
     return farlands::ui::Rect{p.x, p.y, p.w, p.h};
 }
 
-// A small button for the lab's controls: the game's button art, label centred,
-// `font_px` the game's own size (13 for the rows and the footer, 16 for the two
+// A small button for the lab's controls: the standard button art, label centred,
+// `font_px` the control's own size (13 for the rows and the footer, 16 for the two
 // toggle buttons, which never got a font_size override).
 inline void draw_lab_button(UiRenderer& ui, const farlands::ui::Rect& rect,
                             const char* label, float font_px, bool hovered, bool pressed,
@@ -65,14 +65,14 @@ inline void draw_lab_button(UiRenderer& ui, const farlands::ui::Rect& rect,
 }
 
 // An OptionButton: the same button plate, the selected item centred, and the small
-// drop arrow at its right edge the game's theme draws.
+// drop arrow at its right edge the theme draws.
 inline void draw_option_button(UiRenderer& ui, const farlands::ui::Rect& rect,
                                const char* item, bool hovered, bool open) {
     draw_button_plate(ui, rect, hovered, open);
     const float ts = px_scale(13.0f);
     const std::string line = item != nullptr ? item : "";
     const float tw = static_cast<float>(text_width(ui.font(), line.c_str())) * ts;
-    // The text keeps clear of the arrow: the game's OptionButton insets it.
+    // The text keeps clear of the arrow: an OptionButton insets it.
     const float text_w = rect.w - 18.0f;
     const float tx = rect.x + (text_w - tw) * 0.5f + 4.0f;
     draw_line(ui, tx, text_y(ui, rect.y, rect.h, 13.0f), line, kRowLabel, ts);
@@ -83,8 +83,8 @@ inline void draw_option_button(UiRenderer& ui, const farlands::ui::Rect& rect,
     ui.add_solid_polygon(pts, 3, open ? kRowLabel : UiColour{217, 222, 230, 200});
 }
 
-// The rectangle a texture of `src_w` x `src_h` occupies inside `box`, the game's
-// KEEP_ASPECT_CENTERED: fit the aspect, centre the letterbox.
+// The rectangle a texture of `src_w` x `src_h` occupies inside `box`, the
+// KEEP_ASPECT_CENTERED rule: fit the aspect, centre the letterbox.
 inline farlands::ui::Rect fit_inside(const farlands::ui::Rect& box, float src_w,
                                      float src_h) {
     if (box.w <= 0.0f || box.h <= 0.0f || src_w <= 0.0f || src_h <= 0.0f) return box;

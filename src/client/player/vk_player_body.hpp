@@ -4,13 +4,13 @@
 // -----------------------------------------------------------------------------
 // The third-person body: the player seen from outside.
 //
-// The body is the game's own model: `assets/models/player.glb` is six boxes -- two legs, a
+// The body is the model in `assets/models/player.glb`: six boxes -- two legs, a
 // torso, two arms and a head -- and `tools/bake_player_model.py` bakes its nodes and accessor
 // bounds into `src/render/player_model.hpp` at build time, so V1 needs no glTF reader at run
-// time. The boxes are the file's sizes and pivots and the walk is the game's own blend: the
+// time. The boxes are the file's sizes and pivots and the walk is the clip blend: the
 // baked `Run.anim` at the walk's phase, slerped out of rest, with the baked `Idle.anim` delta
 // multiplied over it. Every face of every box samples its own island of the 64x64 skin
-// atlas (`vk_player_body_skin.cpp`), which is what the game's body does; the four palette
+// atlas (`vk_player_body_skin.cpp`); the four palette
 // colours are what a face falls back to where the skin has no painted texel. Over that walk the
 // body adds the idle's arm roll, the torso's lag behind the body's yaw and a hit's lean
 // (`vk_player_body_motion.hpp`) -- the torso's lag and the hurt lean. The clips themselves are
@@ -41,11 +41,11 @@ namespace detail {
 class ThirdPersonBody {
 public:
     // Once a frame. `yaw` is in radians and `speed` in blocks per second. `grounded` is not
-    // read: the game's walk blend takes the speed alone (`PlayerModel::animate_body`), so the legs
+    // read: the walk blend takes the speed alone (`PlayerModel::animate_body`), so the legs
     // keep cycling in a jump, and it is kept for the caller's shape.
     void update(double dt, float x, float y, float z, float yaw, float speed, bool grounded,
                 const farlands::Vec3& move_direction = farlands::Vec3{});
-    // The same, with the aim's pitch: the head turns with it, which is the game's
+    // The same, with the aim's pitch: the head turns with it, matching
     // `PlayerModel::track_head_look` and its `aim_pitch()` -- the head takes the aim's own
     // elevation about the neck, not the camera's. `pitch` is in radians, positive up, the same
     // value the camera carries. The shorter form keeps the head level.
@@ -58,7 +58,7 @@ public:
     // hand. The pass writes depth, so the body hides its own far faces.
     void draw(SkinPass& skins, const farlands::Vec3& eye) const;
     // A punch at the signal's own strength: the third-person strike the hand's `swung` signal
-    // plays, one curve over the game's 0.3 s (`PlayerModel::on_swung` / `apply_hand_swing`).
+    // plays, one curve over 0.3 s (`PlayerModel::on_swung` / `apply_hand_swing`).
     void punch() { swing_hand(1.0); }
     // The weaker stroke a `block_placed` / `crafting_table_used` signal plays: the same
     // curve at the place weight, as `Viewmodel::place` does for the first-person hand.
@@ -70,15 +70,21 @@ public:
     // outside lasts exactly as long as the view's own lean. A zero is not a hit: it is ignored.
     void set_hurt(float amount);
     [[nodiscard]] float hurt() const { return hurt_lean_.amount; }
+    // The hit flash's 0..1, fed every frame from the body's own hurt clocks (NOT the
+    // HUD's hurt amount, which the low-health beat also drives): the model floods red
+    // while a hit's window is open, the same flash a mob's body takes.
+    void set_hurt_flash(float fraction) {
+        hurt_flash_ = fraction < 0.0f ? 0.0f : (fraction > 1.0f ? 1.0f : fraction);
+    }
     // What the main hand holds, from the hotbar: 0 is an empty hand. The mesh is the block's
     // own cube, coloured from its texture layer's mean, and it swings with the arm.
     void set_held(int32_t block_id) { held_ = block_id; }
     [[nodiscard]] int32_t held() const { return held_; }
-    // The other hand: the game's offhand slot (`PlayerModel::hold_offhand`), drawn in the left
+    // The other hand: the offhand slot (`PlayerModel::hold_offhand`), drawn in the left
     // hand and swung with that arm. 0 is an empty hand.
     void set_offhand(int32_t block_id) { offhand_ = block_id; }
     [[nodiscard]] int32_t offhand() const { return offhand_; }
-    // The game's inspect pose (`PlayerModel::set_inspect_pose`): the held item comes up and
+    // The inspect pose (`PlayerModel::set_inspect_pose`): the held item comes up and
     // forward to be read. The 18-degree lift itself is the HELD hand's, not the inspect pose's
     // (`PlayerModel::pose_held_arm` raises it whenever the main hand holds something), so this
     // switch only says which pose the hand is in.
@@ -137,7 +143,7 @@ private:
     double punch_ = 0.0;
     double punch_strength_ = 1.0;
     // A punch that lands while one is still playing blends out of the pose it interrupted over
-    // the game's own 0.05 s (`kHandSwingBlend`) instead of snapping to the stroke's start.
+    // 0.05 s (`kHandSwingBlend`) instead of snapping to the stroke's start.
     double restart_blend_ = 1.0;
     double restart_quat_[4] = {0.0, 0.0, 0.0, 1.0};  // x, y, z, w: the stroke at the press
     double restart_chest_ = 0.0;
@@ -158,7 +164,9 @@ private:
     farlands::skin::Image skin_image_{};
     // The hit's lean (`vk_player_body_motion.hpp`). The idle is part of the baked blend now.
     HurtLean hurt_lean_{};
-    // The body's own yaw, eased toward the travel direction by the game's rule. V1's yaw is
+    // The hit flash's 0..1, set a frame from the body's hurt clocks.
+    float hurt_flash_ = 0.0f;
+    // The body's own yaw, eased toward the travel direction by the shared rule. V1's yaw is
     // the mirror of the engine's, so `update` negates it in and out.
     float body_yaw_ = 0.0f;
     bool body_started_ = false;

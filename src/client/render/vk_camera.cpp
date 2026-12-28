@@ -35,7 +35,7 @@ Vec3 cross(Vec3 a, Vec3 b) {
 
 float dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 
-// The game's third-person numbers (`player_controller_internal.hpp`): four blocks back,
+// The third-person numbers (`player_controller_internal.hpp`): four blocks back,
 // sampled every quarter block and never closer than a quarter block to the eye.
 constexpr float kThirdPersonOffset = 4.0f;
 constexpr float kCameraStep = 0.25f;
@@ -55,7 +55,7 @@ void multiply(float out[16], const float a[16], const float b[16]) {
 }
 
 // The camera's basis before the hit's lean: forward from yaw and pitch, right
-// horizontal, up from the two. Yaw 0 looks down -Z. A front view (the game's third
+// horizontal, up from the two. Yaw 0 looks down -Z. A front view (third-person
 // view 2) turns the drawn basis round and flips the pitch, matching `from_euler(-pitch,
 // pi)` on the node.
 void camera_axes_raw(const Camera& camera, Vec3& forward, Vec3& right, Vec3& up) {
@@ -68,8 +68,8 @@ void camera_axes_raw(const Camera& camera, Vec3& forward, Vec3& right, Vec3& up)
     const float sp = std::sin(pitch);
     forward = Vec3{sy * cp, sp, -cy * cp};
     // cross(forward, world up) with the pitch taken out of it: the same direction, already unit
-    // length, and it does not collapse at the pole, which is what lets the pitch reach the game's
-    // own 90 degrees (`core/look.hpp`). The forward vector's own form went to zero there.
+    // length, and it does not collapse at the pole, which is what lets the pitch reach
+    // 90 degrees (`core/look.hpp`). The forward vector's own form went to zero there.
     right = Vec3{cy, 0.0f, sy};
     up = cross(right, forward);
 }
@@ -220,7 +220,7 @@ void view_projection(float out[16], const Camera& camera, float aspect) {
 namespace {
 
 // How far back the camera can sit before the sample enters a cell that is not air. The
-// game walks the same quarter-block samples against its collision resolver; the editor's
+// collision resolver walks the same quarter-block samples; the editor's
 // block query is the stand-in here, so a non-air cell is what pulls the camera in.
 float camera_clear_distance(const VoxelEngine::BlockEditor& editor, const Vec3& eye,
                             const Vec3& direction, float max_distance) {
@@ -283,7 +283,7 @@ void update_look(Window* window, Camera& camera, double dt) {
     if (held(Key::kDown)) camera.pitch -= look;
     // The clamp every frame: 89 degrees for this input, which is what `--cam` lands on and what
     // the cull sweep measures. It widens to the look rule's 90 (core/look.hpp) only while the
-    // cursor is captured, where the aim is the player's and the game's own limit is the one that
+    // cursor is captured, where the aim is the player's and the 90-degree look limit is the one that
     // applies. A run that never captures -- `--shot`, `--cam`, the sweep, any run without
     // `--player` -- reaches the same 89 it always did.
     const float limit = (window != nullptr && window->cursor_captured())
@@ -298,10 +298,10 @@ void look_from_delta(Camera& camera, double dx, double dy, float sensitivity) {
 
 void update_camera(Window* window, const ActionMap& actions, Camera& camera, double dt,
                    bool ui_open) {
-    // The fly camera is the game's `fly_mode_` step (`player_controller_input.cpp:57-79`):
+    // The fly camera follows the `fly_mode_` step (`player_controller_input.cpp:57-79`):
     // the four directions plus world-Y jump/sneak as ONE wish vector, normalised so a
-    // diagonal is not faster, times `fly_speed` -- no sprint term, which the game does not
-    // apply in flight either. A rebound key moves the camera and the body together, because
+    // diagonal is not faster, times `fly_speed` -- no sprint term in flight either. A rebound
+    // key moves the camera and the body together, because
     // it is one map.
     Vec3 forward;
     Vec3 right;

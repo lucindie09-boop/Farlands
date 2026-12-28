@@ -32,17 +32,17 @@ struct BodyFace {
     int32_t source = 2;  // 0 skin array, 1 block array, 2 plain colour
 };
 
-// How one box turns, in the game's own pieces: the limb's own clip quaternion about its pivot,
+// How one box turns, step by step: the limb's own clip quaternion about its pivot,
 // then the strike's roll on Z, its yaw on Y and its swing (pitch) on X about that same pivot --
-// the game's own Qx * Qy * Qz, so the roll is innermost -- and then Main.tscn's turn of the whole
+// the Qx * Qy * Qz order, so the roll is innermost -- and then Main.tscn's turn of the whole
 // rig, the body's yaw (plus the chest's twist) about the body's vertical axis, and the hit's lean.
 // `lean` is last because it is the only turn applied to the WHOLE body about its feet.
 //
-// `swing` and `roll` are the rig's own angles, the game's numbers as `PlayerModel` writes them on
+// `swing` and `roll` are the rig's own angles, the numbers `PlayerModel` writes on
 // its part nodes. `yaw` and `turn` are V1's own instead: a positive one turns the drawn front
 // (-Z) toward +X, the same rule as `vk_mobs_head.hpp`'s `turn_yaw` and `render/pose_marker.hpp`'s
-// `world_pivot`, and the same one the camera's yaw follows. The game's yaw grows the other way, so
-// a Y angle ported from `player_model.cpp` is negated where it is added here.
+// `world_pivot`, and the same one the camera's yaw follows. The yaw in `player_model.cpp` grows
+// the other way, so a Y angle ported from there is negated where it is added here.
 struct Turn {
     double swing = 0.0;
     double roll = 0.0;

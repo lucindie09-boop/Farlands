@@ -14,6 +14,7 @@
 
 #include "src/client/mobs/vk_mobs.hpp"
 
+#include "core/mob_hurt.hpp"
 #include "core/skin_pixels.hpp"
 #include "src/client/mobs/vk_mob_mesh.hpp"
 #include "engine/mobs/mob_head.hpp"
@@ -116,7 +117,7 @@ int32_t register_held_mesh(SkinPass* skins, HeldSeat& seat) {
 // body (no skin pass, or no picture), so it keeps the per-triangle texel lookup the old path had.
 void pose_flat(std::vector<FlatTriangle>& out, const std::vector<MobVertex>& mesh,
                const mob_pose::Rigid* parts, const MobSkin& skin, const float cell_rgb[3],
-               const farlands::Vec3& eye) {
+               const farlands::Vec3& eye, float flash) {
     for (size_t i = 0; i + 2 < mesh.size(); i += 3) {
         const MobVertex& v0 = mesh[i];
         const MobVertex& v1 = mesh[i + 1];
@@ -147,6 +148,7 @@ void pose_flat(std::vector<FlatTriangle>& out, const std::vector<MobVertex>& mes
             triangle.colour[channel] =
                 std::min(1.0f, base[channel] * cell_rgb[channel] * shade * v0.tint);
         }
+        mob_shade::hit_tint(triangle.colour, flash);
         const farlands::Vec3 centre{(triangle.a.x + triangle.b.x + triangle.c.x) / 3.0f,
                                     (triangle.a.y + triangle.b.y + triangle.c.y) / 3.0f,
                                     (triangle.a.z + triangle.b.z + triangle.c.z) / 3.0f};
@@ -229,11 +231,11 @@ void MobDraw::draw_parts(const MobSim& sim, Overlay& overlay, SkinPass* skins,
         const VoxelEngine::obj::Model& model = models_[model_index];
         const mob_pose::ModelPose& pose = model_pose_[model_index];
         const MobSkin& skin = model_index < skins_.size() ? skins_[model_index] : kNoSkin;
-        // Drawn between the last two ticks, not at the tick: the game's `_process` lerp.
+        // Drawn between the last two ticks, not at the tick: the per-frame interpolation.
         const farlands::Vec3 feet = body->drawn_position();
         // Culled before any work: a body behind the camera or past the fog is not posed at all.
         if (!body_visible(model, feet, eye, planes, draw_distance)) continue;
-        // The cell the body's middle is in: the game's own rule for a body. The word only changes
+        // The cell the body's middle is in: the rule for a body's light. The word only changes
         // when the body crosses a cell, so the map is asked on the crossing and not every frame.
         const farlands::Vec3 body_middle{feet.x, feet.y + 0.5f * (model.min.y + model.max.y),
                                          feet.z};
@@ -253,6 +255,10 @@ void MobDraw::draw_parts(const MobSim& sim, Overlay& overlay, SkinPass* skins,
         mob_shade::cell_light(body_word, sky_light_intensity_, sky_light_colour_, cell_rgb);
         float cell_light[4];
         mob_shade::cell_light_word(body_word, cell_light);
+        // The hit flash: the body's hurt window as a fraction, eased by the sim's own
+        // accumulator so the fade runs at the render rate and not at the tick's.
+        const float flash = VoxelEngine::mob_hurt::flash_amount(
+            body->hurt_window, body->sim.get_accumulator_fraction());
         ++parts_shaded;
         const int64_t cell_key = static_cast<int64_t>(cell[0]) * 1000003 +
                                  static_cast<int64_t>(cell[1]) * 1009 +
@@ -281,18 +287,19 @@ void MobDraw::draw_parts(const MobSim& sim, Overlay& overlay, SkinPass* skins,
             for (int32_t part = 0; part < part_count; ++part) {
                 mob_pose::write_rows(parts[part], rows[part]);
             }
-            skins->add_mob_instance(mesh_id, &rows[0][0], part_count, cell_light, layer);
+            skins->add_mob_instance(mesh_id, &rows[0][0], part_count, cell_light, layer,
+                                    flash);
         } else {
             if (!flat_started) {
                 flat_started = true;
                 flat.reserve(model_meshes_[model_index].size() / 3);
             }
-            pose_flat(flat, model_meshes_[model_index], parts, skin, cell_rgb, eye);
+            pose_flat(flat, model_meshes_[model_index], parts, skin, cell_rgb, eye, flash);
         }
         // A hand this arm carries: the seat is built once a (model, arm, item), and so is its rest
         // mesh, so this frame is one matrix for the whole item rather than a triangle a body
-        // (`src/client/mobs/vk_mobs_held.*`). The first "arm" part is the game's "arm" (the offhand), the
-        // second its "arm2".
+        // (`src/client/mobs/vk_mobs_held.*`). The first "arm" part (`arm`) is the offhand, the
+        // second (`arm2`) the main hand.
         for (int32_t part_index = 0; part_index < part_count; ++part_index) {
             const mob_pose::PartInfo& info = pose.parts[static_cast<size_t>(part_index)];
             if (info.kind != mob_pose::PartInfo::Kind::Arm || info.ordinal > 1) continue;
@@ -320,7 +327,8 @@ void MobDraw::draw_parts(const MobSim& sim, Overlay& overlay, SkinPass* skins,
                 if (register_held_mesh(skins, *seat) >= 0) {
                     float rows[12];
                     mob_pose::write_rows(arm_matrix, rows);
-                    skins->add_mob_instance(seat->mesh, rows, 1, cell_light, seat->hand_layer);
+                    skins->add_mob_instance(seat->mesh, rows, 1, cell_light, seat->hand_layer,
+                                            flash);
                     continue;
                 }
             }
@@ -338,7 +346,8 @@ void MobDraw::draw_parts(const MobSim& sim, Overlay& overlay, SkinPass* skins,
                 // The item is textured by the block array (source 1) when the pass exists, so it
                 // needs no order: the pass writes depth. Without a pass it is an overlay mark.
                 if (skins != nullptr && seat->hand_layer >= 0) {
-                    const float colour[3] = {shade, shade, shade};
+                    float colour[3] = {shade, shade, shade};
+                    mob_shade::hit_tint(colour, flash);
                     skins->add_triangle(a, b, c, held.uv, colour, seat->hand_layer, 1,
                                         cell_light);
                 } else {
@@ -347,6 +356,7 @@ void MobDraw::draw_parts(const MobSim& sim, Overlay& overlay, SkinPass* skins,
                     triangle.b = b;
                     triangle.c = c;
                     triangle.colour[0] = triangle.colour[1] = triangle.colour[2] = shade;
+                    mob_shade::hit_tint(triangle.colour, flash);
                     const farlands::Vec3 middle{(a.x + b.x + c.x) / 3.0f,
                                                 (a.y + b.y + c.y) / 3.0f,
                                                 (a.z + b.z + c.z) / 3.0f};
@@ -357,7 +367,7 @@ void MobDraw::draw_parts(const MobSim& sim, Overlay& overlay, SkinPass* skins,
                 }
             }
         }
-        // The offhand torch's flame and the light it throws are the game's own rows; the held
+        // The offhand torch's flame and the light it throws are its own rows; the held
         // item itself is the seated mesh drawn with the arm above, not a mark beside it.
     }
     // One line a run: the parts were lit by the body's own cell, and by this many of them. Said

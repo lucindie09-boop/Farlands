@@ -142,7 +142,7 @@ void step_world_scripts(FrameScripts& scripts, uint32_t frame) {
         run_chat_script(*scripts.hud, *scripts.inventory, scripts.options->chat_lines);
     }
     // A filled bucket or a swap: the item table names it. A fill carries the id its source
-    // check resolved and takes the game's own swap (`apply_bucket_fill` -- a stack gives one
+    // check resolved and takes the bucket swap (`apply_bucket_fill` -- a stack gives one
     // back, a single bucket becomes the filled one); a swap is only a name until here.
     if (scripts.edit != nullptr && scripts.edit->filled && scripts.inventory != nullptr) {
         if (scripts.edit->filled_item_id != 0) {
@@ -276,7 +276,7 @@ void feed_debug(Hud& hud, const Camera& camera, const Context* context, int32_t 
         return farlands::format_memory_spec(ram);
     }();
 
-    // Only while the panel is up: the game's screen runs `_process` only while open, and the
+    // Only while the panel is up: its readout updates only while open, and the
     // Windows GPU counters open a PDH query a run with F3 closed should not pay.
     static DebugReadoutPace pace;
     if (!hud.debug_open()) {
@@ -438,7 +438,7 @@ void feed_pages(Hud& hud, const MobSim& mobs, const Camera& camera, double frame
     env.set_entity_lights(lights, light_count);
 
     // The held item's own glow, out of the table: a torch in the hand lights the ground the
-    // way a carried one does, at the game's 8-block reach. The id is the selected hotbar
+    // way a carried one does, at an 8-block reach. The id is the selected hotbar
     // slot's, which can name an item as easily as a block -- an item's light comes from the
     // item table, a block's from `light_level`, and an item id must never reach `get_block`.
     float held_light = 0.0f;

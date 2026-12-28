@@ -38,9 +38,9 @@ class HudScreens {
 public:
     explicit HudScreens(Hud* hud) : hud_(hud) {}
 
-    // The recipes are the game's: the same document, parsed by the same code, so a
-    // recipe added for the game shows up here with no second list to keep in step.
-    // The recipes name the game's blocks, so the block table has to be the game's
+    // The recipes come from `data/recipes.json`: the same document, parsed by the same
+    // code, so a recipe added there shows up here with no second list to keep in step.
+    // The recipes name blocks from the full block table, so that table has to be loaded
     // too before the book is read: against the built-in subset every recipe would be
     // skipped as naming an unknown block.
     bool load();
@@ -65,7 +65,7 @@ public:
     // The fire's state for the open menu, or nullptr when the store lost it.
     [[nodiscard]] VoxelEngine::CampfireState* open_fire();
     // The crafting table's 3x3 screen: its cells filled from the first recipe that needs a
-    // wider grid, matched back through the game's own matcher (a printed line is the proof).
+    // wider grid, matched back through the same matcher (a printed line is the proof).
     bool open_table();
 
     void draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& inventory);
@@ -118,7 +118,7 @@ private:
 
     // The table screen's pointer, in `vk_hud_crafting_input.cpp`: the 36 slots the panel's
     // own art carries, the nine cells, the output, the wheel's zone transfers, the
-    // double-click gather and the drag across both zones -- the game's `_gui_input`.
+    // double-click gather and the drag across both zones -- the `_gui_input` rule.
     void table_pointer(Window* window, VoxelEngine::Inventory& inventory, int& held_block,
                        float px, float py, double wheel_notches);
     // The campfire screen's pointer, in `vk_hud_campfire_input.cpp`: the three
@@ -136,7 +136,7 @@ private:
     void campfire_wheel_station(VoxelEngine::Inventory& inventory, int32_t station,
                                 bool out);
     // One press on the table screen's output: takes results into the hand, again and
-    // again while `craft_all` (the game's `take_craft_output`).
+    // again while `craft_all` (`take_craft_output`).
     void table_take_output(bool craft_all);
     // A double-click on a table slot: every matching stack, cells included, into the hand
     // (`collect_all_matching`).
@@ -147,7 +147,7 @@ private:
     // A wheel notch over a table cell: down pushes one unit into the zones, up pulls one
     // matching unit out (`handle_craft_scroll_transfer`).
     void table_wheel_cell(VoxelEngine::Inventory& inventory, int32_t cell, bool out);
-    // The grid read back through the game's matcher, after any change to a cell: the preview and
+    // The grid read back through the same matcher, after any change to a cell: the preview and
     // the take both need the same answer, so it is computed in one place.
     bool refresh_table_result();
 

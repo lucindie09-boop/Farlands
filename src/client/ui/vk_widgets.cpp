@@ -1,6 +1,6 @@
 // The widget layer's painter. See vk_widgets.hpp; `--ui-demo` lives in vk_menu_demo.cpp.
 //
-// Every plate here is the game's own image from `assets/textures/gui`, through the HUD's one
+// Every plate here is an image from `assets/textures/gui`, through the HUD's one
 // atlas: `button.png` nine-sliced for a row, a button, the rail and Back/Done;
 // `slider_button.png` for a slider's track with `slider.png` as its handle; the 20 x 20 icon
 // images for a row's reset and a heading's buttons. The text is the settings screens' white
@@ -32,13 +32,13 @@ constexpr float kTextOfRow = hud_detail::font_scale(hud_detail::kMenuFontUnits);
 // The label and the value are inset this far into the row, in row units.
 constexpr float kRowTextInset = 8.0f;
 
-// The text's top inside a row: the game's button centres its line.
+// The text's top inside a row: the button centres its line.
 float line_top(UiRenderer& ui, const farlands::ui::Rect& rect, float scale) {
     const float line = static_cast<float>(ui.font().line_height) * scale * kTextOfRow;
     return rect.y + (rect.h - line) * 0.5f;
 }
 
-// The x a line starts at to sit centred in `rect`, in pixels: the game's rows print one
+// The x a line starts at to sit centred in `rect`, in pixels: the rows print one
 // centred string, so this is the only placement rule a row has.
 float centered_x(UiRenderer& ui, const farlands::ui::Rect& rect, const std::string& text,
                  float scale) {
@@ -147,14 +147,14 @@ void draw_button_plate(UiRenderer& ui, const farlands::ui::Rect& rect, bool hove
     const float cap_px = std::max(1.0f, rect.h * (cap / 20.0f));
     const bool art = ui.art_row_button().sprite.u1 > ui.art_row_button().sprite.u0;
     draw_nine_slice(ui, rect, ui.art_row_button(), cap_px, tint);
-    // The game's modulate covers the whole control, so the two state washes take the tint's
+    // The tint covers the whole control, so the two state washes take the tint's
     // alpha too: a dim row's hover is as faint as its plate.
     const float dim = static_cast<float>(tint.a) / 255.0f;
     const auto wash = [dim](uint8_t alpha) {
         const float a = static_cast<float>(alpha) * dim;
         return static_cast<uint8_t>(a <= 0.0f ? 0.0f : (a >= 255.0f ? 255.0f : a + 0.5f));
     };
-    // A state is a modulate on the texture in the game, so it is the plate's own shape: the
+    // A state is a modulate on the texture, so it is the plate's own shape: the
     // state redraws the slice rather than washing over it.
     const auto state = [&](uint8_t alpha, UiColour colour) {
         const UiColour tinted{colour.r, colour.g, colour.b, wash(alpha)};
@@ -165,7 +165,7 @@ void draw_button_plate(UiRenderer& ui, const farlands::ui::Rect& rect, bool hove
         }
     };
     if (hovered) {
-        // The game's hover state is the same slice with modulate (1.2, 1.2, 1.2)
+        // The hover state is the same slice with modulate (1.2, 1.2, 1.2)
         // (`ui_art.cpp:207`): texel * 1.2 clamped at white, per channel -- which is exactly
         // what `kGuiTint`'s factor bytes encode (factor/56 per byte, 1.2 -> 67). The row's
         // own tint rides along as the factor's base. The old white wash this replaces
@@ -187,7 +187,7 @@ void draw_button_plate(UiRenderer& ui, const farlands::ui::Rect& rect, bool hove
         }
     }
     if (pressed) {
-        // The game's x0.75, which a fourth of black is exactly: art * (1 - 0.25).
+        // The x0.75 press dim, which a fourth of black is exactly: art * (1 - 0.25).
         state(64, UiColour{0, 0, 0, 255});
     }
     // A run without the art keeps a frame, so a widget is never invisible.
@@ -226,7 +226,7 @@ void draw_widget_button(UiRenderer& ui, const farlands::ui::Rect& rect, float sc
     const std::string line = label != nullptr ? label : "";
     const float text_scale = scale * kTextOfRow;
     if (label_inset > 0.0f) {
-        // The game's own button: the label on its content margin, left aligned.
+        // A label-inset button: the label on its content margin, left aligned.
         draw_line(ui, rect.x + label_inset * scale, line_top(ui, rect, scale), line, text,
                   text_scale);
         return;
@@ -238,12 +238,12 @@ void draw_widget_button(UiRenderer& ui, const farlands::ui::Rect& rect, float sc
 
 void draw_icon_button(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiSprite& sprite,
                       bool hovered, bool pressed, uint8_t alpha) {
-    // The game's icon button is the texture itself stretched to its square, with the same two
+    // The icon button is the texture itself stretched to its square, with the same two
     // states as a button (`make_icon_button`, settings_menu_rows_widgets.cpp:171-197).
     const UiColour tint{255, 255, 255, alpha};
     const bool art = sprite.u1 > sprite.u0;
     draw_sprite(ui, rect, sprite, tint);
-    // The two states are a modulate on the texture in the game, so the wash follows the icon's
+    // The two states are a modulate on the texture, so the wash follows the icon's
     // own coverage instead of squaring off its corners.
     const auto state = [&](UiColour colour) {
         if (art) {
@@ -283,7 +283,7 @@ void draw_value_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
 void draw_toggle_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                      const char* label, bool on, bool selected, bool hovered,
                      const WidgetColours& colours, bool pressed) {
-    // The game's toggle is one button whose text carries the value: no switch, no art of its
+    // A toggle is one button whose text carries the value: no switch, no art of its
     // own (`settings_menu_graphics.cpp:63-72`).
     draw_value_row(ui, rect, scale, label, on ? "On" : "Off", selected, hovered, colours,
                    pressed);
@@ -293,7 +293,7 @@ void draw_slider_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
                      const char* label, const farlands::ui::Slider& slider,
                      std::string_view unit, bool selected, bool hovered,
                      const WidgetColours& colours, bool pressed) {
-    // No button under the track: the game's slider art IS the row, so a plate here would be a
+    // No button under the track: the slider art IS the row, so a plate here would be a
     // second frame around the same rectangle. The track is the row's whole height (20 units, the
     // art's own 200 x 20), its cap the art's 4 texels.
     (void)hovered;
@@ -308,7 +308,7 @@ void draw_slider_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
         if (ui.art_slider_track().sprite.u1 <= ui.art_slider_track().sprite.u0) {
             ui.add_rect(track.x, track.y, track.w, track.h, colours.track);
         }
-        // The game's thumb is `slider.png`, 8 x 20, at the row's own scale, and its travel is
+        // The thumb is `slider.png`, 8 x 20, at the row's own scale, and its travel is
         // the track's width LESS its own (`center_grabber` off): its leftmost pixel sits on the
         // track's leftmost at the minimum and its rightmost on the track's rightmost at the
         // maximum, rather than half of it hanging off each end.
@@ -322,14 +322,14 @@ void draw_slider_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
         }
     }
     (void)selected;
-    // The number with the row's unit on it, then the centred line: the game prints
+    // The number with the row's unit on it, then the centred line: the row prints
     // `Render Distance: 32 chunks`, not a number on the right.
     char buffer[32] = {};
     if (slider.step >= 1.0 || slider.step == 0.0) {
         std::snprintf(buffer, sizeof(buffer), "%.0f", slider.value);
     } else {
         std::snprintf(buffer, sizeof(buffer), "%.2f", slider.value);
-        // The game trims the trailing zeros but keeps one decimal: 0.1, 1.0, 2.0.
+        // The formatter trims the trailing zeros but keeps one decimal: 0.1, 1.0, 2.0.
         std::string trimmed(buffer);
         if (trimmed.size() > 2 && trimmed.back() == '0') trimmed.pop_back();
         if (!trimmed.empty() && trimmed.back() == '.') trimmed += '0';
@@ -351,7 +351,7 @@ void draw_colour_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
     // missing texture rather than as a dim row.
     const float fade = static_cast<float>(colours.text.a) / 255.0f;
     if (colour.a < 0.999f) {
-        // One quad: the shader draws the checker's cells, as the game's own shader does.
+        // One quad: the shader draws the checker's cells, as the checker shader does.
         ui.add_checker(rect.x, rect.y, rect.w, rect.h, std::max(1.0f, 4.0f * scale));
     }
     ui.add_rect(rect.x, rect.y, rect.w, rect.h,
@@ -363,7 +363,7 @@ void draw_colour_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
     const std::string line(label != nullptr ? label : "");
     const std::string fitted =
         fit_label(ui, line.c_str(), rect.w - 2.0f * kRowTextInset * scale, text_scale);
-    // The caption is the row's label, not its value: the game pads it 4 units from the left.
+    // The caption is the row's label, not its value: it is padded 4 units from the left.
     const float x = rect.x + 4.0f * scale;
     const float y = line_top(ui, rect, scale);
     const UiColour outline{0, 0, 0, 255};
@@ -381,7 +381,7 @@ void draw_button(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, co
 
 void draw_text_field(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                      const farlands::ui::TextField& field, const WidgetColours& colours) {
-    // The game's field is a LineEdit styled with the slider's track art and the same 4-texel
+    // The field is a LineEdit styled with the slider's track art and the same 4-texel
     // cap, not a row button (`UIArt::style_line_edit(..., track = true)`), so the search reads
     // as one of the page's own controls.
     const float cap = rect.h * (art::kSliderCap / 20.0f);
@@ -390,7 +390,7 @@ void draw_text_field(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
         ui.add_rect(rect.x, rect.y, rect.w, rect.h, colours.track);
     }
     if (field.focused) {
-        // The game's focus stylebox is the same art lifted to 1.15, which a fifth of white is:
+        // The focus stylebox is the same art lifted to 1.15, which a fifth of white is:
         // the lift is clipped to the track's shape, as the stylebox is.
         const bool art = ui.art_slider_track().sprite.u1 > ui.art_slider_track().sprite.u0;
         if (art) {

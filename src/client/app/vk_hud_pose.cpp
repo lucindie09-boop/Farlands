@@ -1,13 +1,12 @@
 // The F12 pose adjuster, as the HUD reads it: the keys and the one line that says what changed.
 //
 // The arithmetic is `vk_viewmodel_pose.cpp`'s (`toggle_pose_adjuster`, `cycle_pose_mode`,
-// `pose_adjust`, `pose_adjust_text`) and it was written with no caller: the game's own key
-// handler is `viewmodel_hud.cpp`'s, and nothing in `src/client` read F12. This file is that
-// caller, so the game's dev key exists in V1.
+// `pose_adjust`, `pose_adjust_text`), which had no caller until this file: this is the key
+// handler that opens the pose adjuster on F12 and drives its fields.
 //
-// The keys are V1's, not the game's letters. The game uses R/F, A/D, W/S and nine letters,
-// which are also the walk keys; V1 reads the digits to pick one of the seven fields and the
-// up and down arrows to move it, so the adjuster cannot walk the body while it is open.
+// The keys are V1's: digits 1-7 pick one of the seven fields and Up/Down move it. The walk
+// keys (R/F, A/D, W/S and nine letters) are left alone, so the adjuster cannot walk the body
+// while it is open.
 
 #include "src/client/app/vk_hud.hpp"
 

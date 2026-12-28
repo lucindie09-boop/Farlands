@@ -36,7 +36,7 @@ bool ensure_paste_palette(std::string& error) {
         error = g_palette_error;
         return false;
     }
-    // The registry the table's names resolve against: the game's own definitions.
+    // The registry the table's names resolve against: the loaded block definitions.
     VoxelEngine::load_block_table();
     std::string text;
     if (!farlands::active_platform().read_text("res://data/minecraft_blocks.json", text)) {

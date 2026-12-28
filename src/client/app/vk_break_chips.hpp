@@ -29,7 +29,7 @@ namespace detail {
 class BreakChips {
 public:
     // One block's worth of debris, at its integer cell, in `block_id`'s burst. A block with
-    // no side texture sheds nothing, as the game's `material_for` miss returns early.
+    // no side texture sheds nothing, as a `material_for` miss returns early.
     void spawn(int32_t block_id, int x, int y, int z);
     // Move the chips on and drop the dead ones.
     void update(double dt);
@@ -39,7 +39,7 @@ public:
     [[nodiscard]] int32_t count() const;
     [[nodiscard]] int32_t bursts() const { return static_cast<int32_t>(bursts_.size()); }
 
-    // How many chips one block sheds and how long one lives, in the game's own numbers.
+    // How many chips one block sheds and how long one lives, in the tuned particle numbers.
     static constexpr int32_t kChipCount = 16;
     static constexpr double kChipLifetime = 0.5;
     // Bursts allowed alive at once. Past this the OLDEST is dropped.

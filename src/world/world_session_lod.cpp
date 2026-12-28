@@ -1,6 +1,6 @@
 // The streaming LOD tiers and the settings rows, in one place.
 //
-// The values are the game's own: `lod_distance = 6`, and the other
+// The values are the defaults: `lod_distance = 6`, and the other
 // three are the mesh manager's defaults (`lod_detail_level 0.5`, `far_lod_distance
 // 16`, `far_lod_detail_level 0.25`). Past 6 chunks a chunk is meshed at the mid
 // detail level, past 16 at the far one, and every reduced chunk is merged into one
@@ -10,7 +10,7 @@
 // them: it pushes all four to the manager whenever the player's chunk changes
 // (`world_updater.cpp`), which the first tick already is.
 //
-// The fourth tier is a tuning knob, not one of the game's own: it lives in
+// The fourth tier is a tuning knob, not one of the defaults: it lives in
 // mesh/far2_lod.hpp, which the mesh manager reads on every rebuild decision
 // and the updater never touches, so the value set here is the one every later
 // chunk-change keeps.
@@ -129,7 +129,7 @@ void WorldSession::set_far2_lod_detail_level(float level) {
 
 void WorldSession::set_world_bend(float amount) {
     if (!impl_) return;
-    // The game's own radius and rise (`data/shaders.json`: 256 blocks, 1.0), and the amount
+    // The world-bend radius and rise (`data/shaders.json`: 256 blocks, 1.0), and the amount
     // clamped the way `Environment::set_bend` clamps it, so the boxes are grown for the
     // curve the shader is actually drawing rather than the one `/squish` was asked for.
     const float bent = amount < 0.0f ? 0.0f : (amount > 1.0f ? 1.0f : amount);

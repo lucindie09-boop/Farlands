@@ -19,9 +19,9 @@ namespace vk1 {
 namespace detail {
 namespace skin_body {
 
-// ---- The game's player body, as boxes ---------------------------------------------
+// ---- The player body, as boxes -----------------------------------------------------
 //
-// The game's preview is a real `player_model` under a camera (`skin_preview.hpp`: yaw -35,
+// The preview is a real `player_model` under a camera (`skin_preview.hpp`: yaw -35,
 // pitch 14, 34 units back). The boxes below are that model's parts in its own units: an 8x8x8
 // head, an 8x12x4 body and 4x12x4 arms and legs, standing on y = 0 and 32 units tall. Every box
 // has its own island of the 64x64 atlas, and the six rects are front, back, right, left, top and
@@ -45,7 +45,7 @@ constexpr farlands::skin::Rect atlas_rect(int x, int y, int w, int h) {
 // meshes measure x -1.5..1.5 at pivots -+5.5, not the 4-wide arms a classic skin layout
 // assumes. Their atlas regions pack the same way: the front and back faces are 3 texels
 // wide, the sides 4, and the top/bottom 3x4. x centres are the glb's, so the figure is
-// not mirrored against the game the way the old table was.
+// not mirrored the way the old table was.
 constexpr BodyBox kBodyBoxes[] = {
     // The right leg and the left, then the body, the right arm and the left, then the head.
     {-2.0f, 0.0f, 0.0f, 2.0f, 2.0f, 12.0f,
@@ -78,7 +78,7 @@ struct Projected {
     float depth = 0.0f;
 };
 
-// The camera the whole figure is seen from: the game's yaw and pitch, and the framing a box
+// The camera the whole figure is seen from: its yaw and pitch, and the framing a box
 // `focal` pixels tall gives the body's 34 units.
 struct View {
     float cos_yaw = 1.0f;
@@ -223,7 +223,7 @@ inline void draw_face(UiRenderer& ui, const farlands::skin::Image& image, const 
             const Projected p01 = mix(corners, u0, v1);
             float quad[4][2] = {{p00.x, p00.y}, {p10.x, p10.y}, {p11.x, p11.y}, {p01.x, p01.y}};
             if (uv_grid) {
-                // The game's UV overlay reads as wireframe: each texel pulled a step in
+                // The UV overlay reads as wireframe: each texel pulled a step in
                 // from its edges so the page's own ink shows through the gaps.
                 const float cx = (p00.x + p10.x + p11.x + p01.x) * 0.25f;
                 const float cy = (p00.y + p10.y + p11.y + p01.y) * 0.25f;
@@ -243,7 +243,7 @@ constexpr float kNeck[3] = {0.0f, 24.0f, 0.0f};
 constexpr std::size_t kHeadBox = 5;
 
 // One corner of the head, turned by the preview's look: Ry(yaw) * Rx(pitch) about the neck,
-// the euler order the game's `Node3D::set_rotation` gives the head node (YXZ).
+// the euler order `Node3D::set_rotation` gives the head node (YXZ).
 inline void turn_head_corner(float& x, float& y, float& z, float pitch, float yaw) {
     const float vx = x - kNeck[0];
     const float vy = y - kNeck[1];

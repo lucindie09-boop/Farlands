@@ -19,9 +19,9 @@
 namespace vk1 {
 namespace detail {
 
-// Defaults are the shipped behaviour: vsync OFF, the game's own `vsync_mode=0`
-// (`project.godot:34`) -- `--vsync` asks for the FIFO frame time a measurement
-// wants. `--novsync` still parses, as the flag's old name.
+// Defaults are the shipped behaviour: vsync OFF (`vsync_mode=0`, `project.godot:34`) --
+// `--vsync` asks for the FIFO frame time a measurement wants. `--novsync` still parses,
+// as the flag's old name.
 struct Options {
     const char* shader_dir = "build/vk";
     int32_t columns = 0;    // 0 = the driver's default
@@ -83,9 +83,9 @@ struct Options {
     // `--far2-distance 0` disables it.
     int32_t far2_distance = 50;
     float far2_detail = 0.125f;
-    // Stream through the game's ChunkWorld/WorldUpdater/MeshManager instead of
+    // Stream through ChunkWorld/WorldUpdater/MeshManager instead of
     // building the fixed region once. `columns` becomes the render distance in
-    // chunks, which is the same knob the game's RD setting turns.
+    // chunks, which is the same knob the RD setting turns.
     bool stream = false;
     // `--far-hole`: the band where the world's geometry stops short of the far plane, filled
     // with the frame's fog colour, so the horizon reads as distance instead of as sky
@@ -151,7 +151,7 @@ struct Options {
     // stop the run when it is done, so the flight matches a fixed wall-clock probe. Zero
     // keeps the frame-count stop (`--frames`).
     double fly_seconds = 0.0;
-    // `--player`: the camera becomes the eye of the game's own `PlayerSim` body,
+    // `--player`: the camera becomes the eye of a `PlayerSim` body,
     // which walks, falls, jumps and swims against the world this run streams. It
     // needs `--stream` (the body collides with the streamed map). F toggles back to
     // the free-fly camera, which is what `--cam` and the cull sweeps still use.
@@ -164,11 +164,11 @@ struct Options {
     // (a cliff at its feet), so the direction is a knob rather than an assumption.
     float demo_yaw = 0.0f;
     // `--edit`: the selection ray, the block outline, the crosshair, and the two mouse
-    // buttons (left breaks, right places) through the game's own BlockEditor. It needs
+    // buttons (left breaks, right places) through BlockEditor. It needs
     // `--stream`, because the editor writes into the streamed map. The outline and the
     // crosshair are drawn whenever there is an eye to draw them for.
     bool edit = false;
-    // What a placement puts down (`--held <block id>`), and the game's default when the
+    // What a placement puts down (`--held <block id>`), and the default when the
     // flag is not given: stone, which is also what the demo places back.
     int32_t held = 0;
     // The Shaders menu's Noisy Blocks grain, on the block makers' 0..100 scale. 25 is
@@ -201,7 +201,7 @@ struct Options {
     // `--debug-screen`: the F3 panel open from the first frame, which a shot can show.
     bool debug_screen = false;
     // `--chunk-borders`: the debug lattice on every chunk boundary near the camera. Off by
-    // default: it is a debug visual, not a feature of the game's frame.
+    // default: it is a debug visual, not a feature of the normal frame.
     bool chunk_borders = false;
     // `--hitboxes`: a box around the player and the first live body. Off by default, like the
     // borders.
@@ -246,7 +246,7 @@ struct Options {
     // row sits in.
     int32_t menu_select = -1;
     // `--window WxH`: the framebuffer a run opens at. The default is the 1152x648 the briefs
-    // measure at; 1894x954 is the other size the owner holds against the game's pictures.
+    // measure at; 1894x954 is the other size the owner holds against the reference pictures.
     int32_t window_w = 1152;
     int32_t window_h = 648;
     // `--borderless`: cover the primary display without decorations, the mode that can take
@@ -365,8 +365,8 @@ struct Options {
     // hash of the trace. Headless, because the loop it runs (`core/mob_loop`) asks no world a
     // question: this is the one run of the goblin a machine without a display can check.
     bool mob_demo = false;
-    // Where `user://` points: the directory the save is read from and written to. The game's
-    // own is its user data directory; pointing this at it opens the game's world here.
+    // Where `user://` points: the directory the save is read from and written to. The default
+    // is the user data directory; pointing this at it opens the world here.
     std::string user_dir = "userdata";
     // A world cell to print when the run ends (`--block x,y,z`), for checking that a save is
     // the world the next run opens.

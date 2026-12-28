@@ -17,7 +17,7 @@ namespace VoxelEngine {
 namespace nav_trace {
 namespace internal {
 
-// The game's own numbers (`nav_trace.hpp`): the file's caps.
+// The file's caps (`nav_trace.hpp`).
 inline constexpr int32_t kMaxLines = 4000;
 inline constexpr double kSampleSeconds = 1.0;
 

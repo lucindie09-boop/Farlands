@@ -26,9 +26,9 @@ namespace spawn_rule {
 
 // One goblin every ten seconds, one at a time: a clock a person can count against, not a swarm.
 inline constexpr int64_t kIntervalTicks = 200;
-// The near edge is just past a goblin's own reach (kChaseReach 1.45 in the game's walking rules),
+// The near edge is just past a goblin's own reach (kChaseReach 1.45 in the walking rules),
 // so a body that turns up is not already in the player's face; the far edge is the crowd spawn's
-// own ring count (kSummonRings 24 in the game's spawn code).
+// own ring count (kSummonRings 24 in the spawn code).
 inline constexpr int32_t kMinDistanceBlocks = 8;
 inline constexpr int32_t kMaxDistanceBlocks = 24;
 // Four at once: enough that a fight can be lost, few enough that a walk is not a wall of bodies.

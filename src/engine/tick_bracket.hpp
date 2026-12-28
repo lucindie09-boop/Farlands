@@ -4,10 +4,10 @@
 // -----------------------------------------------------------------------------
 // The physics tick's bracket: how long the sim's own step took, not how many ticks ran.
 //
-// The game's `debug_tick_marker.cpp` puts two markers at the ends of the physics callback order
-// and reports the time between them, because a tick count says nothing about a tick that took
-// 40 ms. V1 counts ticks (`src/client/player/vk_player.cpp`) and had no time inside them; this is the
-// bracket as arithmetic: one sample a tick, a running total and a worst case, and a report every
+// Two markers at the ends of the physics callback order report the time between them, because a
+// tick count says nothing about a tick that took 40 ms. V1 counts ticks
+// (`src/client/player/vk_player.cpp`) and had no time inside them; this is the bracket as
+// arithmetic: one sample a tick, a running total and a worst case, and a report every
 // `kReportEvery` ticks.
 //
 // Engine-free and header-only, so a test can pin the average, the worst and the report cadence.

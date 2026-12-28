@@ -8,7 +8,7 @@
 // body's boxes, so the front of each part is the one it can use"). That was true while the body
 // was one colour a box. The body draws all six faces of each box now, so this is the rest of the
 // classic layout: the top, bottom, back and both sides of the head, the torso and each arm and
-// leg, at the texels the game's own skin reader uses.
+// leg, at the texels the skin layout uses.
 //
 // One rectangle a face, one mean colour a face: the overlay's pipeline takes ONE COLOUR a
 // triangle, not a texture and a uv, so a face cannot be sampled per pixel. Its mean is the same

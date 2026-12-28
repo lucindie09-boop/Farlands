@@ -52,7 +52,7 @@ bool Hud::create(Context& context, VkDescriptorSetLayout block_layout, const cha
     if (!ui_.create(context, block_layout, shader_dir)) {
         return false;
     }
-    // The screens' own load: the block table, the game's recipes and the seeded grid
+    // The screens' own load: the block table, the recipes and the seeded grid
     // (`HudScreens::load`, vk_hud_crafting.cpp).
     screens_.load();
     // The spent-stack shatter's icon pixels decode the same layer walk once, here at boot
@@ -68,7 +68,7 @@ void Hud::startup_screens(bool inventory, bool chat, bool menu, bool table, int3
     // The menu's render distance starts at the run's own, so the screen tells the truth
     // about the frame the player is looking at.
     if (columns > 0) {
-        // The game's own General > Render Distance row, by the key the table gives it
+        // The General > Render Distance row, by the key the table gives it
         // (`render`/`distance` in settings.cfg): the run's `--chunks` is that row's value.
         menu_.set_number("distance", static_cast<double>(columns));
     }
@@ -108,7 +108,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     // hovered this frame means no box, so a tooltip cannot stay on screen after its screen, its
     // row or the pointer has gone.
     fx_.clear_tooltip();
-    // One rule for every panel (`ui/ui_scale.hpp`), the game's: a whole number of pixels per
+    // One rule for every panel (`ui/ui_scale.hpp`): a whole number of pixels per
     // unit from the General page's GUI Scale choice, whatever the window's size. Worked out
     // first, because the title and the menu are laid out with it.
     scale_ = farlands::ui::ui_scale::screen_scale(gui_scale_choice_);
@@ -117,7 +117,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     launcher_.set_scale(scale_);
     launcher_.set_extent(extent);
     // The reticle's pixels, built before this frame by vk_overlay_marks: over the world, under
-    // every screen the rest of this function draws -- the order the game's canvas keeps.
+    // every screen the rest of this function draws, which is the draw order the HUD keeps.
     flush_crosshair_marks(ui_);
     // The hurt edge sits under everything the HUD says: a hit tints the frame, it does not
     // hide the bar.
@@ -134,7 +134,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
 
     // The log is the world's too: a menu, a death sheet or the title over the frame is the
     // thing being read, and a line of chat under it would be neither. The title is the whole
-    // screen, and the game's title has no chat line across its rows.
+    // screen, and a title has no chat line across its rows.
     if (!fx_.is_dead() && !title_up()) {
         chat_panel_.draw_chat(extent);
     }
@@ -166,7 +166,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     float strip_y = 0.0f;
     hotbar_origin(strip_x, strip_y);
 
-    // The bar itself: the game's own atlas, one quad.
+    // The bar itself: the hotbar atlas, one quad.
     ui_.add_hotbar(strip_x, strip_y, strip_width, strip_height);
     for (int32_t slot = 0; slot < kSlots; ++slot) {
         const float cell_x = strip_x + (kBorder + kCell * static_cast<float>(slot)) * scale_;
@@ -219,10 +219,10 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
             const float width = static_cast<float>(
                 detail::text_width(ui_.font(), name.c_str())) * text_scale;
             const float text_x = std::floor(strip_x + (strip_width - width) * 0.5f);
-            // `HotbarDetail::kNameAboveUnits`: the game draws the name's BASELINE 30 units
+            // `HotbarDetail::kNameAboveUnits`: the name's BASELINE sits 30 units
             // above the bar's top edge, and the two ascents cancel here -- the atlas's
-            // ascent at the 10-unit draw size is 9.07 units, the game's font ascent 9.05 --
-            // so the line's top lands on the same 30 units.
+            // ascent at the 10-unit draw size is 9.07 units against the 9.05 the offset was
+            // measured with -- so the line's top lands on the same 30 units.
             const float text_y = strip_y - hud_detail::kNameAboveUnits * scale_;
             const float offset = std::max(1.0f, scale_);
             UiColour shadow = hud_detail::kDropShadowColour;
@@ -234,7 +234,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         }
     }
 
-    // The debug screen replaces the small counter: one readout at a time, like the game's own.
+    // The debug screen replaces the small counter: one readout at a time, never both.
     const bool debug_open = fx_.debug_open();
     if (debug_open) {
         fx_.draw_debug_panel(extent);
@@ -243,7 +243,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         fx_.draw_fps_counter(extent);
     }
     // The pack's and the table's screens draw here, after the bar, the name and the counter
-    // they dim: the game's inventory and crafting-table nodes come after the HUD's own
+    // they dim: the inventory and crafting-table screens come after the HUD's own
     // children, so their scrims, vignettes and shadows lie over them -- the hotbar's own
     // spend debris with them. The inventory's tooltip follows with the overlays.
     if (screens_.table_open()) {
@@ -263,7 +263,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     if (menu_.is_open()) {
         menu_.begin(extent, scale_);
         menu_.draw(ui_, extent, scale_);
-        // The row under the pointer, in the game's own `Label: value` shape.
+        // The row under the pointer, in its `Label: value` shape.
         const std::string row_tip = menu_.hovered_tooltip();
         if (!row_tip.empty()) {
             fx_.set_tooltip(row_tip);
@@ -290,8 +290,8 @@ void Hud::draw_vitals(VkExtent2D extent, int32_t half_hearts, int32_t air_ticks,
     }
     // The title, the death sheet, a maker and the wand are the whole screen: the hearts
     // belong to the frame the player is driving, and those are what is being read. A
-    // pause page, the inventory or the chat sit over the HUD the way the game's screens
-    // do -- their dim lands on top of the hearts, which stay where they are.
+    // pause page, the inventory or the chat sit over the HUD -- their dim lands on top of
+    // the hearts, which stay where they are.
     // The death sheet is the exception, and it returned above.
     if (title_up() || fx_.is_dead() || maker_open() || wand_.open) {
         return;
@@ -340,8 +340,8 @@ void Hud::draw(VkCommandBuffer cmd, VkDescriptorSet block_set) { ui_.draw(cmd, b
 
 void Hud::set_gui_scale_choice(int32_t choice) {
     gui_scale_choice_ = choice < 0 ? -1 : std::min(choice, 3);
-    // The choice is an index into the page's four rows (1x..4x). With none stored, the game's
-    // own default stands: `UIScale::kDefault` is 2x, whatever the window's size.
+    // The choice is an index into the page's four rows (1x..4x). With none stored, the
+    // default stands: `UIScale::kDefault` is 2x, whatever the window's size.
     std::printf("[v1] settings: gui scale %s\n",
                 gui_scale_choice_ < 0
                     ? "2x (default)"

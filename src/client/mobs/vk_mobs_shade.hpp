@@ -54,6 +54,13 @@ void cell_light_word(uint16_t word, float out_light[4]);
 // winding is the exporter's business and not the light's.
 [[nodiscard]] float face_shade(const farlands::Vec3& unit);
 
+// The hit flash's colour rule, shared by every CPU-lit body path so a body without
+// the textured pass flashes the same colour a skinned one does: the brightest
+// channel survives and the other two die, so the body reads as itself in red light
+// rather than as a pasted red silhouette. `flash` is the window's 0..1; 0 changes
+// nothing.
+void hit_tint(float rgb[3], float flash);
+
 } // namespace mob_shade
 } // namespace detail
 } // namespace vk1

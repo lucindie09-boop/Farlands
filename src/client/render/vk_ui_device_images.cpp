@@ -83,7 +83,7 @@ bool UiRenderer::upload_interface_images(Context& context) {
         std::fprintf(stderr, "ui: vkCreateSampler failed\n");
         return false;
     }
-    // The font takes the same NEAREST as everything else: the game's text is pixel art, and a
+    // The font takes the same NEAREST as everything else: the text is pixel art, and a
     // linear tap blends its stems where the engine's own filter keeps them hard.
     VkSamplerCreateInfo font_sampler_info = sampler_info;
     if (vkCreateSampler(device, &font_sampler_info, nullptr, &device_->font_sampler) != VK_SUCCESS) {

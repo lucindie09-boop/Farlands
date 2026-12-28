@@ -5,11 +5,10 @@
 // The camera the mesh layer takes: `mesh/mesh_far_holes.hpp`'s `FarHoleCamera`, built from
 // V1's own camera.
 //
-// The game's half is `far_hole_camera.hpp`, which asks the engine for the camera's
-// `affine_inverse()` and the projection's `inverse()`. V1 has neither, so the two are built
-// here: the basis is orthonormal, so its inverse is its transpose, and the projection's
-// inverse is the one 4x4 inversion in the tool. The struct itself is the engine-free one,
-// unchanged, so the far-hole diagnostic reads the same numbers from either renderer.
+// Building it needs the camera's inverse basis and the projection's inverse. V1 has neither,
+// so the two are built here: the basis is orthonormal, so its inverse is its transpose, and
+// the projection's inverse is the one 4x4 inversion in the tool. The struct itself is the
+// engine-free one, unchanged, so the far-hole diagnostic reads the same numbers everywhere.
 // -----------------------------------------------------------------------------
 
 #include "mesh/mesh_far_holes.hpp"

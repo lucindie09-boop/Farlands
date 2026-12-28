@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // The idle stroll: when a body with nothing to do picks a walk, and where it picks.
 //
-// The game's own rule: a roll of 1 in 120 per tick, a
+// The rule: a roll of 1 in 120 per tick, a
 // reach of 2 to 6 blocks, and up to 4 blocks of rise for the stand point, because a stroll
 // that stays on the flat never goes up a hill.
 //
@@ -18,7 +18,7 @@
 namespace VoxelEngine {
 namespace mob_stroll {
 
-// The game's own numbers.
+// The rule numbers.
 inline constexpr double kChancePerTick = 1.0 / 120.0;
 inline constexpr double kMinRadius = 2.0;
 inline constexpr double kRadius = 6.0;
@@ -46,7 +46,7 @@ struct Query {
 }
 
 // Where the body walks to: a bearing and a reach, on the ground the caller finds. The reach is
-// kept inside the game's own two numbers, so a bad caller cannot ask for a stroll halfway across
+// kept inside `kMinRadius` and `kRadius`, so a bad caller cannot ask for a stroll halfway across
 // the world.
 struct Goal {
     double x = 0.0;

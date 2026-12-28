@@ -4,6 +4,3 @@
 # doctest internals — false positives from its test runner state machine
 race:doctest*
 race:*doctest*
-
-# godot-cpp internal statics — not our code, not testable
-race:godot::*

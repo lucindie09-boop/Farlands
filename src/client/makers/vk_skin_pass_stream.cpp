@@ -78,7 +78,7 @@ void SkinPass::add_quad(const farlands::Vec3& a, const farlands::Vec3& b,
     float light[4];
     if (light_override != nullptr) {
         // The caller's own cell light -- a dropped pile is lit by the cell its middle is
-        // in, eased, the game's `item_light` instance uniform, not re-read per primitive.
+        // in, eased, as the `item_light` instance uniform, not re-read per primitive.
         for (int i = 0; i < 4; ++i) light[i] = light_override[i];
     } else {
         const farlands::Vec3 centre{(a.x + b.x + c.x + d.x) * 0.25f,

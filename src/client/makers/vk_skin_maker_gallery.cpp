@@ -23,8 +23,8 @@ namespace detail {
 
 namespace {
 
-// `userdata/skins`'s png stems plus the shipped skin, the gallery's whole roster -- the game's
-// list_saved_skins plus its always-present "skin" card.
+// `userdata/skins`'s png stems plus the shipped skin, the gallery's whole roster: the saved
+// list plus its always-present "skin" card.
 void saved_skin_names(std::vector<std::string>& out) {
     std::error_code code;
     const std::filesystem::path root{"userdata/skins"};
@@ -80,7 +80,7 @@ void SkinMakerScreen::load_skin(const char* skin_name) {
     name_.text = skin_name;
     std::snprintf(current_name_, sizeof current_name_, "%s", skin_name);
     current_from_user_ = skin.choice.from_user;
-    // The sidecar's noise comes back with the skin, the game's load_named_skin.
+    // The sidecar's noise comes back with the skin.
     const double sidecar = skin_sidecar_noise(skin_name);
     set_noise(static_cast<float>(sidecar));
     preview_stale_ = true;
@@ -114,7 +114,7 @@ void SkinMakerScreen::refresh_gallery() {
         card.from_user = skin.choice.from_user;
         card.noise = static_cast<float>(skin_sidecar_noise(name));
         // The card wears the grain its sidecar kept, baked once here rather than every
-        // frame, which is what the game's refresh does before the grid is drawn.
+        // frame before the grid is drawn.
         card.image = noised_skin_image(skin.image, card.noise);
         ++gallery_count_;
     }

@@ -128,7 +128,7 @@ void draw_full_frame(Context& context, const FramePasses& passes, const FrameTar
 
 // The sun's screen position and how much of it shows, for the god rays: the projection of a
 // direction at infinity, faded out behind the camera, below the horizon and off-frame. Both
-// fades are `ui/godrays_math.hpp`'s, the game's own numbers.
+// fades are `ui/godrays_math.hpp`'s own numbers.
 void sun_screen_source(const FramePasses& passes, float uv[2], float* visibility);
 
 } // namespace detail

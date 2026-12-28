@@ -1,4 +1,4 @@
-// V1's mob steering, walk half: see mob_steer.hpp. This is the game's walk rules --
+// V1's mob steering, walk half: see mob_steer.hpp. These are the walk rules --
 // the walk, the lip hop, the corner slide, the rise clock, and the ground probes --
 // onto V1's body. The swim's half is
 // mob_steer_swim.cpp; the shared probes are mob_steer_internal.hpp.

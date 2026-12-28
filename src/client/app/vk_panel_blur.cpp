@@ -17,7 +17,7 @@ namespace detail {
 
 namespace {
 
-// The game's numbers for a screen's own blur: `inventory_internal.hpp` kBlurStrength/kBlurOffset
+// The blur numbers a screen uses: `inventory_internal.hpp` kBlurStrength/kBlurOffset
 // and `settings_menu.hpp` kPanelBlurStrength/kPanelBlurOffset are both these two, so the pack and
 // the pause menu blur the world the same way.
 constexpr float kPanelStrength = 0.6f;
@@ -57,16 +57,16 @@ std::vector<std::string> list_with(const std::vector<std::string>& ids, bool blu
 } // namespace
 
 bool blur_screen_open(Hud& hud) {
-    // The game's blur belongs to the menu, and the Tools page and the two makers that are its
-    // pages blur the world with it (`SettingsMenu::blur_begin`). The liquid lab is the exception:
+    // Blur belongs to the menu, and the Tools page and the two makers that are its
+    // pages blur the world with it. The liquid lab is the exception:
     // it is its own overlay with a heavier scrim, not a menu page, so it borrows no blur.
     return hud.menu().is_open() || hud.inventory_open() || tools_screen().is_open() ||
            block_maker().is_open() || skin_maker().is_open();
 }
 
 void sync_panel_blur(PostChain& post, bool open, Window* window) {
-    // The game's Screen Blur switch: N, and only while no screen is up, because with a screen up
-    // the keyboard belongs to the screen (`ShaderOverlay::handle_input` asks the mouse mode). It
+    // The Screen Blur switch: N, and only while no screen is up, because with a screen up
+    // the keyboard belongs to the screen. It
     // edits the chain's own list, which is the one list the picture follows.
     const bool down = window != nullptr && !open && window->key_down(Key::kN);
     if (down && !state.key_down) {

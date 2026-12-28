@@ -24,7 +24,7 @@ int run_skin_demo(const std::string& preferred) {
     std::printf("[v1] skin-demo: layout %s, face %s\n",
                 farlands::skin::layout_supported(skin.image) ? "64x64" : "not 64x64",
                 skin.loaded ? "decoded" : "built-in");
-    // The preview's figure, as the boxes it is drawn from: the game's camera sees this many of
+    // The preview's figure, as the boxes it is drawn from: the preview camera sees this many of
     // their faces at yaw -35 and pitch 14.
     View view;
     view.cos_yaw = std::cos(-35.0f * kDegrees);

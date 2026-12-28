@@ -99,8 +99,8 @@ bool write_png(const std::filesystem::path& path, const float rgb[3]) {
     for (int32_t y = 0; y < kSide; ++y) {
         raw.push_back(0);  // the row's filter: none
         for (int32_t x = 0; x < kSide; ++x) {
-            // A flat cube: a dark border, a lit top and a shaded bottom. The game's icon is a
-            // turning cube rendered offscreen; this is the same block as one still picture.
+            // A flat cube: a dark border, a lit top and a shaded bottom. A turning-cube icon
+            // would be rendered offscreen; this is the same block as one still picture.
             float shade = 0.75f + 0.25f * (1.0f - static_cast<float>(y) / (kSide - 1));
             if (x == 0 || y == 0 || x == kSide - 1 || y == kSide - 1) shade = 0.45f;
             for (int32_t c = 0; c < 3; ++c) {

@@ -1,13 +1,13 @@
 // The Compression row's encoder: BC1 (S3TC/DXT1) for one square level of block art.
 //
-// The game's own compression is Godot's `Image::compress(S3TC)` on the same 16x16 layers
-// (`src/render/texture_array_generator.cpp`), so this is the C++ half of one setting rather than a
-// new picture. What matters for a block array is narrower than for a photograph:
+// This encodes the same 16x16 block-art layers that `src/render/texture_array_generator.cpp`
+// produces, so it is the C++ half of one Compression setting rather than a new picture. What
+// matters for a block array is narrower than for a photograph:
 //
 //   * The art is 16x16 pixel art. A 4x4 block of it holds a handful of colours, so the
 //     four-colour endpoint pair is a good fit and no perceptual metric is needed.
 //   * The terrain shader DISCARDS below alpha 0.5 (`chunk.frag`), so 1-bit alpha is the same
-//     test the uncompressed art gets. That is why BC1 is enough where Godot would reach for
+//     test the uncompressed art gets. That is why BC1 is enough where other formats reach for
 //     DXT5: a soft edge and a cut edge already draw the same.
 //
 // Both of BC1's modes are used, per block: a block with a texel under 0.5 alpha is encoded in

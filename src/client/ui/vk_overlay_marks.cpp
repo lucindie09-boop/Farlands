@@ -72,8 +72,8 @@ uint8_t to_byte(float value) {
 }
 
 // One `draw_rect` as the HUD's 1x1 rectangles: the pixel centre inside the rectangle, turned
-// about the screen's centre when the row has a rotation. That is the coverage the game's own
-// quads get from its rasteriser, and per pixel is the only form that lets each pixel of the
+// about the screen's centre when the row has a rotation. That is the coverage a
+// rasteriser gives a rotated quad, and per pixel is the only form that lets each pixel of the
 // mark read the frame under itself, which is what the shader's SCREEN_UV does.
 void emit_mark(const float rect[4], bool turned, double degrees, float centre_x, float centre_y,
                VkExtent2D extent, const farlands::Color& base, bool contrast, float opacity) {
@@ -136,7 +136,7 @@ void emit_mark(const float rect[4], bool turned, double degrees, float centre_x,
                 rgb[1] = mark.g;
                 rgb[2] = mark.b;
             }
-            // The game's `fill.a = opacity`: the opacity row is the alpha, so a colour picked
+            // `fill.a = opacity`: the opacity row is the alpha, so a colour picked
             // with its own alpha does not change the mark.
             g_mark_pixels.push_back(MarkPixel{static_cast<float>(x), static_cast<float>(y),
                                              to_byte(rgb[0]), to_byte(rgb[1]), to_byte(rgb[2]),
@@ -201,7 +201,7 @@ void build_crosshair_marks(const OverlaySettings& settings, VkExtent2D extent) {
     }
     // `draw_span`: a horizontal span is `thickness` tall starting at its own row, a vertical one
     // `thickness` wide starting at its own column, and both start one half-thickness back --
-    // `floor((thickness - 1) / 2)`, the game's own offset.
+    // `floor((thickness - 1) / 2)`, the offset `draw_span` uses.
     const int32_t back = settings.cross_thickness > 0 ? (settings.cross_thickness - 1) / 2 : 0;
     if (shape.has_cross) {
         for (int32_t i = 0; i < shape.span_count; ++i) {

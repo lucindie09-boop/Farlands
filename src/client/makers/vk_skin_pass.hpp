@@ -71,9 +71,10 @@ public:
     int32_t register_mob_mesh(const std::vector<detail::MobVertex>& vertices);
     // One body's pose for the frame: `rows` is three rows a part (r0.xyz, tx, r1.xyz, ty,
     // r2.xyz, tz), `part_count` how many the body has and `layer` its skin's atlas layer. The
-    // body's own cell light is `light` (rgb block, a sky), one cell per body.
+    // body's own cell light is `light` (rgb block, a sky), one cell per body. `flash` is the
+    // hit's 0..1 red (`mob_hurt::flash_amount`), one value a body.
     void add_mob_instance(int32_t mesh, const float* rows, int32_t part_count,
-                          const float light[4], int32_t layer);
+                          const float light[4], int32_t layer, float flash);
     // Tests and writes depth against the world. Call after the terrain and before the marks.
     // `env_set` is the frame environment's descriptor set, bound as set 1.
     void draw(VkCommandBuffer cmd, const float view_projection[16], VkRenderPass pass,
@@ -89,7 +90,7 @@ private:
         float r, g, b;
         float layer;
         float source;
-        // The cell's light, the game's `item_light`: rgb the block channels and a the sky
+        // The cell's light (`item_light`): rgb the block channels and a the sky
         // channel, each through `kBlockBrightness`. A negative `a` marks an unlit quad.
         float lr, lg, lb, la;
     };
@@ -101,7 +102,9 @@ private:
         float parts[detail::kMobMaxParts][12];
         float light[4];
         float layer;
-        float pad[3];
+        // The hit flash's 0..1, read by the shader as the vec4's y with `layer` as its x.
+        float flash;
+        float pad[2];
     };
     static_assert(sizeof(MobInstance) == detail::kMobMaxParts * 48 + 32,
                   "MobInstance must match skin_instanced.vert's std430 struct");

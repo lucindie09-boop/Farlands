@@ -45,7 +45,7 @@ bool kind_draws(Kind kind) noexcept {
 
 int32_t pass_depth(Kind kind) noexcept {
     switch (kind) {
-        // The game's kWorldPassZ and kScreenPassZ, and its camera case, which draws nothing.
+        // The kWorldPassZ / kScreenPassZ depths, and the camera case, which draws nothing.
         case Kind::kWorld:
         case Kind::kVertex:
         case Kind::kTexture: return -1;
@@ -79,9 +79,9 @@ bool Registry::load_file(const std::string& path, std::string* error) {
         if (id == nullptr || !id->is_string()) continue;
         Effect effect;
         effect.id = id->as_string();
-        // The game's own default: an entry with no kind is a screen pass
-        // (the game's overlay reads `get("kind", "screen")`). Two of the file's entries are
-        // written that way, and dropping them would take two rows off the Shaders page.
+        // The default: an entry with no kind is a screen pass (the loader reads
+        // `get("kind", "screen")`). Two of the file's entries are written that way, and
+        // dropping them would take two rows off the Shaders page.
         effect.kind = kind != nullptr && kind->is_string() ? kind_from_name(kind->as_string())
                                                           : Kind::kScreen;
         // An effect whose kind the stack cannot draw is kept out: the row would print a
@@ -116,9 +116,9 @@ bool Registry::load_text(const std::string& text, std::string* error) {
         if (id == nullptr || !id->is_string()) continue;
         Effect effect;
         effect.id = id->as_string();
-        // The game's own default: an entry with no kind is a screen pass
-        // (the game's overlay reads `get("kind", "screen")`). Two of the file's entries are
-        // written that way, and dropping them would take two rows off the Shaders page.
+        // The default: an entry with no kind is a screen pass (the loader reads
+        // `get("kind", "screen")`). Two of the file's entries are written that way, and
+        // dropping them would take two rows off the Shaders page.
         effect.kind = kind != nullptr && kind->is_string() ? kind_from_name(kind->as_string())
                                                           : Kind::kScreen;
         if (effect.kind == Kind::kCount) continue;

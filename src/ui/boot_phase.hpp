@@ -35,8 +35,8 @@ enum class BootPhase : uint8_t {
 // The five phases a run reports, not counting `kReady`.
 inline constexpr int32_t kBootPhaseCount = 5;
 
-// The line the title draws under its footer: upper case, short, and the same words the
-// game's boot screen uses.
+// The line the title draws under its footer: upper case and short, the same words the
+// boot screen uses.
 [[nodiscard]] inline const char* boot_phase_label(BootPhase phase) {
     switch (phase) {
         case BootPhase::kConfig: return "READING CONFIG";

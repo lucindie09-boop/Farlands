@@ -26,7 +26,7 @@ namespace dr = lab_draw;
 }  // namespace
 
 void LiquidLabScreen::draw_footer(UiRenderer& ui) {
-    // The footer is the game's last row inside the panel: its buttons from the left,
+    // The footer is the last row inside the panel: its buttons from the left,
     // each as wide as its label plus the button chrome, 6 px apart.
     for (const FootWidget& w : foot_) {
         const bool hovered = w.rect.contains(hover_px_, hover_py_);
@@ -107,8 +107,7 @@ void LiquidLabScreen::draw_footer(UiRenderer& ui) {
 
 void LiquidLabScreen::draw_dropdown(UiRenderer& ui) {
     // The open OptionButton's list: a dark slab under the button, one row per item, the
-    // pointer's row lit and the current one marked -- the game's PopupMenu over its
-    // anchor.
+    // pointer's row lit and the current one marked -- a `PopupMenu` over its anchor.
     if (open_pick_ == kPickNone) return;
     const farlands::ui::Rect& anchor = pick_anchor(open_pick_);
     const int32_t count = pick_item_count(open_pick_);

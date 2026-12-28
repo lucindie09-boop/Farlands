@@ -9,7 +9,7 @@
 // to write them again. They are here as data in and data out -- a pile is four numbers, a
 // flight is two points and a clock -- so every renderer answers with one rule.
 //
-// The numbers are the game's own and are part of the rule: two heaps meet at half a block,
+// The numbers are fixed by the rule: two heaps meet at half a block,
 // a merge pops the drawn size for a fifth of a second, the collect takes 0.16 s over a lifted
 // arc and shrinks to 15 percent, and a pile lives five minutes and fades over its last eight
 // seconds.

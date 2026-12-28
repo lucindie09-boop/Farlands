@@ -23,11 +23,11 @@ namespace {
 
 // The array's layer size, which is the block art's own (`vk_texture.cpp`'s `kLayerSize`).
 constexpr int32_t kLayerSize = 16;
-// The game's tick, twenty a second: the animator holds a frame for a count of these.
+// The simulation tick, twenty a second: the animator holds a frame for a count of these.
 constexpr double kTickSeconds = 0.05;
 // One line a second at most. A step is once a hold time and it is not news.
 constexpr double kPrintSeconds = 1.0;
-// The layers this file animates, by the game's own liquid names. The block table resolves
+// The layers this file animates, by liquid name. The block table resolves
 // each one to the layer its faces sample.
 constexpr int32_t kLiquidCount = 3;
 const char* const kLiquidNames[kLiquidCount] = {"water", "lava", "acid"};

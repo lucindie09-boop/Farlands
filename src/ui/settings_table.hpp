@@ -39,7 +39,7 @@ struct Page {
     size_t section_count = 0;
 };
 
-// The game's pages, in the order the pause menu lists them. The titles are the pause
+// The settings pages, in the order the pause menu lists them. The titles are the pause
 // column's own words for them.
 inline constexpr Page kPages[] = {
     {"General", kGeneralSections, sizeof(kGeneralSections) / sizeof(kGeneralSections[0])},

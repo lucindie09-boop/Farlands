@@ -14,11 +14,11 @@ namespace overlay_crack {
 namespace {
 
 // How far off the face the crack sits, in blocks: enough that it is not z-fighting with
-// the block it marks, small enough that it does not float. The game's overlay lifts its
+// the block it marks, small enough that it does not float. The overlay lifts its
 // cube by the same kind of hair.
 constexpr float kLift = 0.002f;
 
-// A texel is drawn if the picture has an opaque one there. The game's crack art is a
+// A texel is drawn if the picture has an opaque one there. The crack art is a
 // soft grey, so "more than a quarter opaque" is the threshold that keeps the faint
 // corners of a stage without drawing its fully transparent margin.
 constexpr uint8_t kOpaque = 64;
@@ -62,7 +62,7 @@ void face_point(int32_t face, float u, float v, float& x, float& y, float& z) {
 }
 
 // One quad a visible texel, on each of the six faces: a face of the block is exactly one
-// picture, which is what the game's own overlay does with the same art.
+// picture, which is how the overlay draws the same art.
 void append_quads(int32_t width, int32_t height, const std::vector<uint8_t>& pixels,
                   std::vector<float>& positions, std::vector<uint32_t>& indices) {
     const float w = static_cast<float>(width);

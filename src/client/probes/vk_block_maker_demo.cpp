@@ -46,7 +46,7 @@ farlands::skin::Image load_block_image(const std::string& path) {
     image.height = static_cast<int32_t>(height);
     image.pixels = std::move(pixels);
     if (image.width != kAtlas || image.height != kAtlas) {
-        // NEAREST onto the atlas, the game's resize: these are pixels, and a filtered
+        // NEAREST onto the atlas: these are pixels, and a filtered
         // resize would invent colours the painter never chose.
         farlands::skin::Image resized;
         resized.width = kAtlas;

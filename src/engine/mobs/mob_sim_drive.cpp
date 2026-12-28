@@ -123,7 +123,7 @@ void MobSim::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResol
     }
 
     for (const std::unique_ptr<MobBody>& body : bodies_) {
-        // Parked is the game's "physics off": no think, look or tick debt.
+        // Parked is "physics off": no think, look or tick debt.
         if (body->dead || body->asleep) continue;
         // The decisions this frame is worth: the same 20 Hz clock the bodies move on, counted
         // here so the frame rate cannot change how often a mob thinks or how often it swings.
@@ -144,7 +144,7 @@ void MobSim::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResol
         }
     }
 
-    // D3: the timed spawn is V1's own rule, not the game's, so it runs only when a run asks.
+    // D3: the timed spawn is V1's own rule, not an inherited one, so it runs only when a run asks.
     if (!timed_spawn_reported_) {
         timed_spawn_reported_ = true;
         std::printf("[v1] mob: timed spawn %s -- %s\n", timed_spawn_ ? "on" : "off",
@@ -162,7 +162,7 @@ void MobSim::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResol
 
     // The session trace (`nav_trace.cpp`): the player's own step lines and the once-a-second
     // sample, fed from the same frame the crowd just settled. It records only once a body
-    // exists, the way the game's recorder installs on the first goblin.
+    // exists, the way the recorder installs on the first goblin.
     if (player != nullptr && !player->dead()) {
         const farlands::Vec3 feet = player->position();
         nav_trace::tick(*this, &map, &feet, delta);
@@ -178,7 +178,7 @@ void MobSim::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResol
 
     VoxelEngine::PlayerInput input;
     for (const std::unique_ptr<MobBody>& body : bodies_) {
-        // Parked holds its pose -- the game's `render_frames(false)` once the turn settles.
+        // Parked holds its pose -- `render_frames(false)` once the turn settles.
         if (body->dead || body->asleep) continue;
         // The jump decisions are the steer layer's (`mob_steer.cpp`), made on the body's
         // own 20 Hz tick beside the wish; this frame only spends the one it asked for, the
@@ -190,11 +190,11 @@ void MobSim::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResol
         }
         input.wish_direction = body->wish;
         input.yaw = std::atan2(body->wish.x, -body->wish.z);
-        // The pace the sim asks for, from the body's own state word the way the game's
-        // speed state does: chasing and its routed form run the
+        // The pace the sim asks for, from the body's own state word the way the speed
+        // state does: chasing and its routed form run the
         // chase pace, the loot errand its own, a flee its own, and everything else --
         // wandering, strolling, swimming, pressing -- the idle stroll. A state name the
-        // pace table does not know is the game's own default anyway, so "idle" is exact.
+        // pace table does not know defaults to idle anyway, so "idle" is exact.
         const char* pace = "idle";
         if (body->looting || body->loot_target_id > 0 || body->inspect_ticks > 0) {
             pace = "loot";
@@ -238,7 +238,7 @@ void MobSim::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResol
         // not overwrite a frame's worth of them itself.
         ease_turned(*body, delta);
     }
-    // A parked body's turn still settles: the game's frame loop keeps the turn running until
+    // A parked body's turn still settles: the frame loop keeps the turn running until
     // the yaw is inside kTurnSettled and only then stops the frames. The ease is the
     // one thing it pays for, and only until it arrives -- `mob_head.cpp`'s ease_turned.
     for (const std::unique_ptr<MobBody>& body : bodies_) {

@@ -37,7 +37,7 @@ namespace {
 namespace categories = farlands::ui::categories;
 namespace jumps = farlands::ui::jumps;
 
-// The plate's halo above a section, in atlas units: the game's `kUnitSectionShadowBlur`. A jump
+// The plate's halo above a section, in atlas units: `kUnitSectionShadowBlur`. A jump
 // stops this much short of the section so the plate stays whole, and a target inside it is the
 // page's top.
 constexpr float kSectionHaloUnits = 4.0f;
@@ -198,7 +198,7 @@ int32_t Menu::visible_rows() const {
 
 int32_t Menu::section_count() const {
     if (page_ == kSettingsPage) return kSettingsCategoryCount;
-    // The game's Shaders page asks for no jump column: `build_shaders_page` leaves `jumps`
+    // The Shaders page asks for no jump column: `build_shaders_page` leaves `jumps`
     // false, so the page has no rail buttons, no lit entry and no plate behind them.
     if (page_ == kShadersPage) return 0;
     const farlands::ui::table::Page* page = current_page();
@@ -223,7 +223,7 @@ int32_t Menu::active_section() const {
     const int32_t count = rail_entries(page_, current_page(), entries, kMaxRailSections);
     if (count <= 0) return -1;
     // The body's top edge as a row: the scroll in pixels over the line's own pitch, plus the
-    // plate's halo -- the game's own edge, which is why a jump to a heading lights that heading
+    // plate's halo -- the same edge, which is why a jump to a heading lights that heading
     // even though it stops just short of it.
     const float s = panel_scale();
     const float pitch = kRowAdvance * s;

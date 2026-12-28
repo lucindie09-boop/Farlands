@@ -1,6 +1,6 @@
 #pragma once
 
-// The game's sixth settings area, "Advanced Rendering", without the page.
+// The sixth settings area, "Advanced Rendering", without the page.
 //
 // The game built each row as a colour picker, slider or button wired to its apply
 // callbacks. What is data here is what the table
@@ -21,14 +21,14 @@
 //
 // The keys are the field names the save path writes, and the labels are the page's own.
 //
-// The two ground lights are the game's old sky day/night colour rows: they tint the ground's
+// The two ground lights are the sky day/night colour rows: they tint the ground's
 // sky light rather than the zenith, so they sit here with the other light controls.
 
 #include "ui/settings_schema.hpp"
 
 namespace farlands::ui::table {
 
-// The game's Light section: three colours, a strength, the darkness the
+// The Light section: three colours, a strength, the darkness the
 // face falls to, and the smooth-lighting switch.
 //
 // The colour defaults are the world's own: white by day, black by night, black for AO and for
@@ -49,11 +49,11 @@ inline constexpr Row kAdvancedLightRows[] = {
     {"darkness_color", "Darkness Colour", RowKind::kColour, 0.0, 1.0, 0.0, 0, 0, 0.0, false,
      farlands::Color{0.0f, 0.0f, 0.0f, 1.0f}},
     // The world's smooth face shading, on by default. It takes
-    // effect on the next world load, which is the game's own note on the row.
+    // effect on the next world load, which is what the row notes.
     {"smooth_lighting", "Smooth Lighting", RowKind::kToggle, 0.0, 1.0, 0.0, 0, 0, 0.0, true},
 };
 
-// The game's Image section: the two knobs of the material's grade.
+// The Image section: the two knobs of the material's grade.
 inline constexpr Row kAdvancedImageRows[] = {
     // "contrast", 0..2 on a 0.05 step.
     {"contrast", "Contrast", RowKind::kSlider, 0.0, 2.0, 0.05, 0, 0, 1.0},
@@ -61,12 +61,12 @@ inline constexpr Row kAdvancedImageRows[] = {
     {"saturation", "Saturation", RowKind::kSlider, 0.0, 2.0, 0.05, 0, 0, 1.0},
 };
 
-// The game's Level of Detail section: the chunk ladder and the far
+// The Level of Detail section: the chunk ladder and the far
 // ladder. Moved here from Render, which is why their stored prefix is still `[render]`.
 inline constexpr Row kAdvancedLodRows[] = {
     // "lod_distance", whole chunks. The default is
-    // the game's own 6: a ladder that starts at 0 meshes every chunk at full detail, which
-    // is the picture the port shipped before the tiers were wired, not the game's.
+    // 6: a ladder that starts at 0 meshes every chunk at full detail, which
+    // is the picture the port shipped before the tiers were wired, not the intended ladder.
     {"lod_distance", "LOD Distance", RowKind::kSlider, 0.0, 64.0, 1.0, 0, 0, 6.0, false,
      farlands::Color{1.0f, 1.0f, 1.0f, 1.0f}, " chunks"},
     // "lod_detail_level", 0.125..1 on 0.005.

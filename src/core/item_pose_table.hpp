@@ -5,7 +5,7 @@
 // item's ART that both hands obey -- where the first-person viewmodel rests it, and how the
 // third-person hand turns and seats it.
 //
-// The rule is the game's: entries are matched by NAME, not by
+// The matching rule: entries are matched by NAME, not by
 // id, because item ids are positional and shift when an entry is inserted; the pose is
 // upper-cased on read, because both consumers compare against "ITEM2"; and an item that names
 // no pose is `kNone`, not an error. Blocks are never posed: an id below the item space answers
@@ -20,7 +20,7 @@
 
 namespace VoxelEngine {
 
-// The three resting poses the game defines, plus "no pose named".
+// The three resting poses, plus "no pose named".
 enum class ItemPose : uint8_t {
     kNone = 0,
     kItem,

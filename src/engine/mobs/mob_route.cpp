@@ -28,7 +28,7 @@ constexpr size_t kMaxWaypoints = 48;
 } // namespace
 
 VoxelEngine::nav::NavView::Sampler sampler_for(const VoxelEngine::ChunkMap& map) {
-    // The game's one rule for what a block is to a body that walks: water is a liquid a body
+    // The one rule for what a block is to a body that walks: water is a liquid a body
     // may be in, lava is a wall, a slab is a surface. Nothing here re-decides it.
     return [&map](int32_t x, int32_t y, int32_t z) {
         return VoxelEngine::nav::classify_block(
@@ -62,7 +62,7 @@ bool plan_route(const VoxelEngine::nav::NavView::Sampler& sampler, const farland
 
     VoxelEngine::nav::NavField field;
     VoxelEngine::nav::NavField::Limits limits;
-    // The chase's escalation lands here: eight times the base cap is the game's
+    // The chase's escalation lands here: eight times the base cap is the
     // kChaseBudgetLimitMs/kChaseMaxMs ratio, word for word.
     const int32_t scale = std::clamp(node_scale, 1, 8);
     limits.max_nodes = kMaxNodes * scale;

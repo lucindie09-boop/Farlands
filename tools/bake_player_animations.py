@@ -500,7 +500,7 @@ def write_header(run_length, idle_length, run, idle):
     lines.append("// GENERATED FILE -- do not edit.")
     lines.append("//")
     lines.append("// Written by `py -3 tools/bake_player_animations.py` from `assets/animations/Run.anim`")
-    lines.append("// and `Idle.anim`. The run is the game's full swing (1.4 rad of leg, 1.0 of arm, its")
+    lines.append("// and `Idle.anim`. The run is the full swing (1.4 rad of leg, 1.0 of arm, its")
     lines.append("// loop closed with one harmonic); the idle is a DELTA from the rest pose, so the body")
     lines.append("// adds it over the walk. The rest pose itself is the identity: `player.glb` has none.")
     lines.append("//")
@@ -527,7 +527,7 @@ def write_header(run_length, idle_length, run, idle):
         lines.append(f"    {{{values}}},")
     lines.append("};")
     lines.append("")
-    lines.append("// The idle as `rest^-1 * key`: what the game's `AnimationNodeAdd2` adds over the walk.")
+    lines.append("// The idle as `rest^-1 * key`: the delta added over the walk.")
     lines.append("inline constexpr Sample kIdleDelta[kPartCount][kSamples] = {")
     for part in range(PART_COUNT):
         values = ", ".join(

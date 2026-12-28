@@ -22,6 +22,7 @@ layout(location = 2) in float v_layer;
 layout(location = 3) in float v_source;
 layout(location = 4) in vec4 v_light;
 layout(location = 5) in vec3 v_world;
+layout(location = 6) in float v_flash;
 
 layout(location = 0) out vec4 out_colour;
 
@@ -37,6 +38,11 @@ void main() {
         texel = vec4(1.0);
     }
     if (texel.a < 0.5) discard;
+    // A landed hit floods the body red: the brightest channel survives and the other
+    // two die, the same rule `mob_shade::hit_tint` applies on the CPU paths, so a
+    // body flashes as itself in red light instead of as a pasted silhouette.
+    float peak = max(texel.r, max(texel.g, texel.b));
+    texel.rgb = mix(texel.rgb, vec3(peak, 0.0, 0.0), clamp(v_flash, 0.0, 1.0));
     vec3 colour = texel.rgb * v_colour;
 
     // The sky half of the light, tinted by `sky_warmth`: warm near the horizon, and for the

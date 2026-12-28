@@ -43,7 +43,7 @@ void dummy_clear();
 [[nodiscard]] bool dummy_feet(float out[3]);
 
 // The aim ray's own test, in world blocks: true when the segment from `origin` along
-// `direction` meets the body's box inside `reach`. The box is the game's own body hitbox, 0.6 by
+// `direction` meets the body's box inside `reach`. The box is the player body hitbox, 0.6 by
 // 0.6 by 1.8 -- not the drawn figure's wider arms.
 [[nodiscard]] bool dummy_aimed(const float origin[3], const float direction[3], double reach);
 

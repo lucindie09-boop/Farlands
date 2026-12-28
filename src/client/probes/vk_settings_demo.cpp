@@ -1,5 +1,5 @@
 // `--settings-demo`: set three rows, save them, read them back, and print what a person
-// would get. Two files are exercised now that V1 writes the game's `settings.cfg` (D6):
+// would get. Two files are exercised now that V1 writes `settings.cfg` (D6):
 // the new file's round trip, and the one-time import from the old `v1_settings.cfg`.
 //
 // Headless on purpose: the file's round trip and the apply table are the two things a
@@ -83,7 +83,7 @@ void run_settings_demo() {
     Store store = defaults;
     for (const Wanted& wanted : kWanted) store.set(wanted.path, wanted.text);
 
-    // 1. The game's file: write it, read it back through the same reader a launch uses.
+    // 1. The settings file: write it, read it back through the same reader a launch uses.
     (void)platform.remove_file(farlands::ui::cfg_file::kSettingsCfgPath);
     std::string error;
     const bool saved = farlands::ui::cfg_file::save(platform, store, &error);

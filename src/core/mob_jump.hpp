@@ -2,9 +2,9 @@
 #define FARLANDS_MOB_JUMP_HPP
 
 // -----------------------------------------------------------------------------
-// When a walking body jumps: the game's own decisions, extracted so both bodies can make them.
+// When a walking body jumps: the shared decisions, extracted so both bodies can make them.
 //
-// The rules are the game's own -- a hop when the next route cell is two
+// The rules are shared -- a hop when the next route cell is two
 // away, the rising corner -- and their numbers are the ones below
 // (kHopLeadTicks 2.5, kHopMinSpeed 0.078, kRunupTicks 8, kHopRunupLimit 3,
 // kCornerJumpLead 0.4, kCornerPress 0.6). They live here unchanged, and the test pins them.
@@ -18,7 +18,7 @@
 namespace VoxelEngine {
 namespace mob_jump {
 
-// The game's numbers, unchanged (pinned in tests/test_mob_loop_rules.cpp).
+// The rule numbers, unchanged (pinned in tests/test_mob_loop_rules.cpp).
 inline constexpr double kHopLeadTicks = 2.5;
 inline constexpr double kHopMinSpeed = 0.078;
 inline constexpr int kRunupTicks = 8;

@@ -1,4 +1,4 @@
-// The Tools page on screen: the game's five rows, each opening the maker it names, and the page's
+// The Tools page on screen: five rows, each opening the maker it names, and the page's
 // Back and Done.
 //
 // The rows and the sentence a refused row says are `ui/tools_page.hpp`'s; this file only draws
@@ -161,7 +161,7 @@ void ToolsScreen::pointer(Window& window, float px, float py) {
         std::fflush(stdout);
         return;
     }
-    // The five rows in the game's order: skin maker, block maker, liquid lab, then the two
+    // The five rows in order: skin maker, block maker, liquid lab, then the two
     // spawns.
     std::string summon_answer;
     const char* said = entry.answer;
@@ -180,7 +180,7 @@ void ToolsScreen::pointer(Window& window, float px, float py) {
             break;
         default: {
             // The crowd lives in the world, which the page does not own: it asks the driver's
-            // spawn path and prints what it says, the game's own `Summoned 1 goblin`. The mob
+            // spawn path and prints what it says, such as `Summoned 1 goblin`. The mob
             // is the row's own name -- `tool_spawn_skeleton` spawns the skeleton.
             const std::string mob = entry.key + 11;
             if (!summon_) {
@@ -203,7 +203,7 @@ void ToolsScreen::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
     ui.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
                 static_cast<float>(extent.height), hud_detail::kDimColour);
     add_screen_vignette(ui, extent);
-    // The game's page has no panel: the section plate is the only thing behind the column.
+    // This page has no panel: the section plate is the only thing behind the column.
     draw_section_plate(ui, section_, box_, scale);
 
     const float text_scale = scale * hud_detail::font_scale(hud_detail::kMenuFontUnits);
@@ -218,7 +218,7 @@ void ToolsScreen::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
         draw_widget_button(ui, rows_[i], scale, tools::kEntries[i].label,
                            i == hover_, false, kText);
     }
-    // The game's footer: Back and Done, the same two buttons every settings page carries.
+    // The footer: Back and Done, the same two buttons every settings page carries.
     draw_widget_button(ui, footer_[0], scale, "Back", hover_footer_ == 0, false, kText);
     draw_widget_button(ui, footer_[1], scale, "Done", hover_footer_ == 1, false, kText);
 }

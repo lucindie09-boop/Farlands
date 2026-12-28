@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // The Tools page as data: the buttons that open a maker, and the rows that spawn a mob.
 //
-// The game's Tools page: five
+// The Tools page: five
 // buttons -- Skin Maker, Block Maker, Liquid Texture Lab, Spawn Goblin, Spawn Zombie, in that
 // order -- and the page's own Back and Done. All of them answer in the client: the three makers are
 // screens (`src/client/app/vk_tools_screen.cpp`), and a spawn row's sentence is printed by the page, plus a
@@ -30,8 +30,8 @@ struct Entry {
     const char* answer;
 };
 
-// The page's rows, in the game's order: the skin maker, the block maker, the lab, then the
-// spawns -- the game's two and the skeleton's own.
+// The page's rows, in order: the skin maker, the block maker, the lab, then the
+// spawns -- goblin and zombie, then the skeleton this build adds.
 inline constexpr Entry kEntries[] = {
     {"tool_skin_maker", "Skin Maker", true, "Opening the skin maker"},
     {"tool_block_maker", "Block Maker", true, "Opening the block tools"},

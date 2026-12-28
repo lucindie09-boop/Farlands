@@ -41,7 +41,7 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     const bool escape_down = window->key_down(Key::kEscape);
     const bool escape_press = escape_edges_.pressed(kEscapeSlot, escape_down);
 
-    // Every press edge, read EVERY frame like Escape's: the curtain's skip is the game's
+    // Every press edge, read EVERY frame like Escape's: the curtain's skip is the
     // "any press" rule, and a tracker a title or death early-return skips would measure a
     // held key as a fresh press when the cover comes up.
     const bool any_press = window->any_press_edge();

@@ -16,7 +16,7 @@ struct OutlineMeshData {
     std::vector<uint32_t> indices;
 };
 
-// Builds the block-outline edge geometry. The game's own algorithm:
+// Builds the block-outline edge geometry. The algorithm:
 // for each axis, faces from + and - directions are XORed per plane so faces
 // covered on both sides (internal walls, e.g. shared slab seams) are removed,
 // then each surviving edge is extruded into a quad of the given thickness.

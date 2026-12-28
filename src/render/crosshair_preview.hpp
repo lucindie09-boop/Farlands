@@ -20,12 +20,12 @@
 
 namespace VoxelEngine::crosshair_preview {
 
-// The card's side in GUI units. The game's card takes its size from the layout; the client draws one
-// square card under the page's rows, and 64 units is the width of the panel's body.
+// The card's side in GUI units: the client draws one square card under the page's rows, and
+// 64 units is the width of the panel's body.
 inline constexpr int32_t kCardUnits = 64;
 
 // Every field the card draws, in the settings' own units (pixels for the lengths, degrees for
-// the turns). `dot_reference` is the game's `cross_dot_collision`.
+// the turns). `dot_reference` is `cross_dot_collision`.
 struct Settings {
     bool cross_on = true;
     int32_t thickness = 2;
@@ -40,7 +40,7 @@ struct Settings {
 };
 
 // The spans for a card whose top-left corner is (x, y) and whose side is `side` pixels. The
-// mark is centred and its own pixel values are used as they are, which is the game's rule.
+// mark is centred and its own pixel values are used as they are, which is the preview's rule.
 [[nodiscard]] inline CrosshairShape shape_in(int32_t x, int32_t y, int32_t side,
                                              const Settings& settings) {
     const int32_t centre_x = x + side / 2;
@@ -60,8 +60,8 @@ struct Settings {
     return wanted > lowest ? (lowest < body_top ? body_top : lowest) : wanted;
 }
 
-// The signature: one prime per field, so a change to any of them moves it. The primes are the
-// game's, and the only thing they have to be is distinct.
+// The signature: one prime per field, so a change to any of them moves it. The primes are
+// fixed constants; the only thing they have to be is distinct.
 [[nodiscard]] inline int64_t signature(const Settings& s, int32_t side) {
     constexpr int64_t kSidePrime = 73856093;
     constexpr int64_t kCrossEnabledPrime = 104729;

@@ -4,10 +4,10 @@
 // -----------------------------------------------------------------------------
 // A settings row's value as the text `settings.cfg` stores, and the text back.
 //
-// The game writes its file in sections of `key=value` lines, a boolean as `true`/`false`, a number as
+// `settings.cfg` holds sections of `key=value` lines, a boolean as `true`/`false`, a number as
 // its shortest decimal, a colour as four 0..1 numbers. The client's own file
-// (`v1_settings.cfg`) used `1`/`0` and `section/key` addresses; adopting the
-// game's file means the two encodings meet, and this header is the
+// (`v1_settings.cfg`) used `1`/`0` and `section/key` addresses; adopting `settings.cfg`
+// means the two encodings meet, and this header is the
 // one place the difference between them is written down.
 //
 // Header-only because the test binary links a fixed source list: a new `.cpp`
@@ -31,7 +31,7 @@ namespace farlands {
 namespace ui {
 namespace cfg {
 
-// The two words the game's file carries for a switch. V1's old file used 1 and 0;
+// The two words `settings.cfg` carries for a switch. V1's old file used 1 and 0;
 // `parse_value` takes both, so an imported line is read rather than refused.
 inline constexpr const char* kTrue = "true";
 inline constexpr const char* kFalse = "false";
@@ -70,7 +70,7 @@ inline constexpr const char* kFalse = "false";
 // The text back as this row's kind of value, clamped. False when the text is not
 // that kind -- the caller keeps the default and says why. `table_file::parse_value`
 // already reads the older 1/0 flags and the same numbers, so this is that reader
-// with the game's spelling first and its result kept.
+// with the `true`/`false` spelling first and its result kept.
 [[nodiscard]] inline bool parse_value(const Row& row, std::string_view text, Value& out) {
     // A switch's own words come first; the shared reader takes them as well, this
     // only keeps the intent of the file explicit.

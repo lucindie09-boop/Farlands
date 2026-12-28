@@ -5,7 +5,7 @@
 // One mob's fight, tick by tick: the loop V1 runs so a body can notice, chase, hit,
 // take damage, die and leave loot.
 //
-// Everything a decision reads is already the game's: `BehaviorPolicy::decide` answers
+// Everything a decision reads is already in the core: `BehaviorPolicy::decide` answers
 // the mode, `BehaviorProfile` holds the reach and the aggro range, `mob_pace` the pace,
 // `MobAttributes` the health and the blow, and `LootRegistry` the loot table. What was
 // missing is the ORDER -- a blow every `kAttackTicks`, a target that is given up, a body
@@ -31,23 +31,23 @@
 namespace VoxelEngine {
 namespace mob_loop {
 
-// The game's decision layer ticks a mob at 20 Hz, the same clock the
+// The decision layer ticks a mob at 20 Hz, the same clock the
 // bodies move on, so a blow's clock is in these ticks and not in frames.
 inline constexpr int32_t kTickHz = 20;
 inline constexpr double kTickSeconds = 1.0 / static_cast<double>(kTickHz);
 
-// A blow every 20 ticks -- one a second (the game's own
-// `kAttackTicks`, which the swing resets as it lands).
+// A blow every 20 ticks -- one a second (`kAttackTicks`, which the swing resets as it
+// lands).
 inline constexpr int32_t kAttackTicks = 20;
 
 // The player's own swing: vanilla's 3-block punch reach and the bare hand's 1
-// half-heart (the game's own `kPunchReach` and `kBareHandDamage`).
+// half-heart (`kPunchReach` and `kBareHandDamage`).
 // Named here because the interaction path is engine-free.
 inline constexpr float kPunchReach = 3.0f;
 inline constexpr float kBareHandDamage = 1.0f;
 
-// The game's attack cadence while the button stays down: one swing every 10 ticks, 0.5 s at
-// 20 tps (the game's own `kPunchInterval`). Named here for
+// The attack cadence while the button stays down: one swing every 10 ticks, 0.5 s at
+// 20 tps (`kPunchInterval`). Named here for
 // the same reason as the reach: the interaction path is engine-free.
 inline constexpr float kPunchInterval = 0.5f;
 
@@ -94,8 +94,8 @@ struct HitResult {
 };
 HitResult take_player_hit(Fight& fight, float half_hearts);
 
-// The loot table a dead body rolls: the one named after the mob, which is the game's rule
-// (the body's own drop rolls `LootTables::roll` on its type), not a name built here.
+// The loot table a dead body rolls: the one named after the mob -- the body's own drop rolls
+// `LootTables::roll` on its type, not a name built here.
 [[nodiscard]] const char* loot_table_for(const char* mob_name);
 
 } // namespace mob_loop

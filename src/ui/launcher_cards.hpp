@@ -10,8 +10,8 @@
 // (`src/client/ui/vk_launcher_cards.cpp`).
 // This header is that placement without a window: the rail is right-aligned to the
 // margin, its top is the margin, and each card is dropped on its own when it would
-// reach the left column or run off the bottom -- the game's own rule ("dropped rather
-// than clipped"), which is per card, not per rail: a window too short for the log
+// reach the left column or run off the bottom -- the "dropped rather
+// than clipped" rule, which is per card, not per rail: a window too short for the log
 // still shows the profile and friends cards.
 //
 // The left column's numbers stay in `launcher_state.hpp`; the rail's live here so a
@@ -33,7 +33,7 @@ inline constexpr float kCardWidth = 240.0f;
 inline constexpr float kProfileCardHeight = 100.0f;
 inline constexpr float kFriendsCardHeight = 180.0f;
 inline constexpr float kLogCardHeight = 100.0f;
-// The closest the rail may come to the column: twenty-four units in the game, and the
+// The closest the rail may come to the column: twenty-four units, and the
 // card is dropped rather than moved when that air is not there.
 inline constexpr float kCardColumnAir = 24.0f;
 // The log card's floor is the window's own bottom less two units,
@@ -43,7 +43,7 @@ inline constexpr float kLogBottomAir = 2.0f;
 
 // The patch card's own numbers, in card pixels: the version right-aligned on its guide,
 // the bullet and the text's left edge, the first line's baseline and the pitch. They are
-// the game's, from its update-log block.
+// the update-log block's own numbers.
 inline constexpr float kLogVersionRight = 227.0f;
 inline constexpr float kLogBulletX = 12.0f;
 inline constexpr float kLogTextX = 18.0f;
@@ -51,7 +51,7 @@ inline constexpr float kLogFirstBaseline = 30.0f;
 inline constexpr float kLogLineH = 9.0f;
 inline constexpr float kLogEntryBottomAir = 8.0f;
 
-// The profile card's portrait and rows (the game's profile block):
+// The profile card's portrait and rows (the profile block):
 // the face is the skin's own 8x8 head at (12, 10), 26 units square; the three flat rows
 // are 15-unit bands centred on the art's icons, their labels starting at the guide's bar.
 inline constexpr float kProfileHeadX = 12.0f;
@@ -64,7 +64,7 @@ inline constexpr float kProfileRowTops[3] = {47.0f, 62.5f, 78.0f};
 inline constexpr float kProfileRowWidth =
     kCardWidth - kProfileRowInset - kProfileRowLabelInset;
 
-// The friends card's controls, in card units (the game's friends block): the search field's box, the three tab segments, the Add Friend
+// The friends card's controls, in card units (the friends block): the search field's box, the three tab segments, the Add Friend
 // row, and the list block the empty text centres itself in.
 inline constexpr float kFriendsStatusRight = 219.0f;
 inline constexpr float kFriendsSearchX = 10.0f;
@@ -89,7 +89,7 @@ inline constexpr float kFriendsAddW = 72.0f;
 inline constexpr float kFriendsAddH = 15.0f;
 inline constexpr float kFriendsAddLabelX = 26.0f;
 
-// The words the cards carry, the game's own: the profile's name and state, the three row
+// The words the cards carry: the profile's name and state, the three row
 // labels and the footer notes they answer with, the friends card's tabs, statuses and
 // empty lines, and the patch card's heading.
 inline constexpr const char* kProfileName = "VoxelSteve";
@@ -132,7 +132,7 @@ struct CardLayout {
 
 // The rail for a window, in GUI units: right-aligned to `margin` from the edge, its top on
 // the wordmark's line (the client draws it in `src/client/ui/vk_launcher_title.cpp`), one scrim cell of air
-// between two cards. Each card follows the game's own rule: the profile needs the column
+// between two cards. Each card follows the same rule: the profile needs the column
 // air, the friends card needs the profile, and the log needs an anchor and the window's
 // two-unit floor -- dropped alone, never the whole rail.
 [[nodiscard]] inline CardLayout compute_cards(float width, float height, float margin,
@@ -149,7 +149,7 @@ struct CardLayout {
     out.visible = true;
     out.profile = Rect{left, top, kCardWidth, kProfileCardHeight};
     // The friends card sits one cell under the profile and, like it, has no bottom rule of
-    // its own in the game -- the window's edge is the only floor it could hit.
+    // its own -- the window's edge is the only floor it could hit.
     out.friends = Rect{left, out.profile.y + out.profile.h + gap, kCardWidth,
                        kFriendsCardHeight};
     // The log anchors on the friends card (which is always there once the profile is) one
@@ -164,8 +164,8 @@ struct CardLayout {
 }
 
 // How many changelog lines the card's body holds: a baseline every `kLogLineH` from
-// `kLogFirstBaseline`, with `kLogEntryBottomAir` kept clear at the bottom. The game's own
-// clip is the same rule read off the baseline (the client's `draw_log` in
+// `kLogFirstBaseline`, with `kLogEntryBottomAir` kept clear at the bottom. The clip is the
+// same rule read off the baseline (the client's `draw_log` in
 // `src/client/ui/vk_launcher_cards.cpp`).
 [[nodiscard]] inline int32_t changelog_lines_that_fit(float card_height) {
     if (card_height <= kLogFirstBaseline + kLogEntryBottomAir) {

@@ -3,12 +3,12 @@
 // `ui/curtain_bodies.hpp` and `ui/curtain_math.hpp` for the rules; this file is the drawing
 // and the clocks.
 //
-// The plate was three flat bands, "the same shape as the game's scrim" as vk_launcher.cpp said.
-// The game's scrim is a grid of squares with per-square noise and a wind, and this is that grid.
-// The curtain was one page of black; the game's is a pile of blocks that falls, seals, and
-// then a lattice of twelve columns that leaves from underneath -- all three now the game's
-// own shape: `curtain_bodies.hpp` is the pile (gravity, contacts, the still freeze, the
-// coverage read, the seal swell), `curtain_math.hpp` is the lattice and the blast.
+// The plate was three flat bands, "the same shape as the scrim" as vk_launcher.cpp said.
+// The scrim is a grid of squares with per-square noise and a wind, and this is that grid.
+// The curtain was one page of black; it is now a pile of blocks that falls, seals, and then a
+// lattice of twelve columns that leaves from underneath -- all three with their own shape:
+// `curtain_bodies.hpp` is the pile (gravity, contacts, the still freeze, the coverage read, the
+// seal swell), `curtain_math.hpp` is the lattice and the blast.
 
 #include "src/client/ui/vk_launcher.hpp"
 
@@ -74,7 +74,7 @@ void Launcher::advance(double dt) {
 
     // The curtain's phases: the cover starts the drop, the drop settles (or its fuse ends),
     // the pile seals under its own swell and the lattice takes over for the hold, then the
-    // rows fall away. The reveal keeps the game's own length, `kRevealGuard`.
+    // rows fall away. The reveal keeps its own length, `kRevealGuard`.
     namespace curtain = farlands::ui::curtain;
     if (cover_ <= 0.0f) curtain_done_ = false;
     if (curtain_phase_ != 0) curtain_wall_ += dt;
@@ -104,7 +104,7 @@ void Launcher::advance(double dt) {
     } else if (curtain_phase_ == 2) {
         curtain_clock_ += dt;
         curtain::step_seal(bodies_, dt);
-        // The hold ends once the swell has sealed and both of the game's clocks have run:
+        // The hold ends once the swell has sealed and both hold clocks have run:
         // kHoldTime since the pile froze and kSealedHold since the wall went exact.
         if (bodies_.sealed && bodies_.hold_clock >= curtain::kHoldTime &&
             bodies_.hold_clock - bodies_.sealed_at >= curtain::kSealedHold) {
@@ -181,7 +181,7 @@ void Launcher::draw_curtain(UiRenderer& ui) const {
     namespace curtain = farlands::ui::curtain;
     const float height = static_cast<float>(extent_.height);
     // The drop, and the hold until the seal: the pile where the bodies left it, each block a
-    // turned square at the game's own drawn scale (0.92 of its cell, swelling to 3.4 as the
+    // turned square at the drawn scale (0.92 of its cell, swelling to 3.4 as the
     // seal runs). Once the seal says the wall is exact the lattice takes over -- it tiles
     // the screen by construction, which is what covers the last hairlines.
     if (curtain_phase_ == 1 || (curtain_phase_ == 2 && !bodies_.sealed)) {
@@ -221,7 +221,7 @@ void Launcher::draw_curtain(UiRenderer& ui) const {
             const double t = age - cell.delay;
             if (t <= 0.0) {
                 // Still waiting out its delay: it holds its place, upright and a pixel
-                // larger than its cell so the tiling has no seams -- the game's own draw.
+                // larger than its cell so the tiling has no seams -- the same draw as the other cells.
                 add_turn(ui, cx, cy, cell.size * 0.5 + 0.5, 0.0);
                 continue;
             }
@@ -238,11 +238,11 @@ void Launcher::draw_curtain(UiRenderer& ui) const {
 }
 
 void Launcher::curtain_press(double x, double y) {
-    // The game's `_unhandled_input`: only the cover and the hold take a press, and only
+    // The press handler (`_unhandled_input`): only the cover and the hold take a press, and only
     // after the 80 ms that keeps the starting click from reading as a skip.
     if (curtain_phase_ == 0 || curtain_wall_ < 0.08) return;
     if (curtain_phase_ == 3) {
-        // A second press ends the reveal outright: the game's finish_reveal.
+        // A second press ends the reveal outright: the finish_reveal path.
         curtain_phase_ = 0;
         curtain_clock_ = 0.0;
         curtain_wall_ = 0.0;

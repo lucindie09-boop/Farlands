@@ -3,7 +3,7 @@
 // top of the world.
 //
 // The geometry is not this file's: see vk_overlay.hpp for where the box and the
-// crosshair come from. Binding the game's own builders here is what makes the outline
+// crosshair come from. Binding the shared builders here is what makes the outline
 // of a slab thin and the outline of a full block a cube without a second rule.
 
 #include "src/client/render/vk_overlay.hpp"
@@ -69,7 +69,7 @@ bool Overlay::create(Context& context, const char* shader_dir) {
         return false;
     }
 
-    // The whole cell's outline, once: the game's own outline builder decides its geometry,
+    // The whole cell's outline, once: the outline builder decides its geometry,
     // and `set_outline_shape` rebuilds it from the aimed block's resolved boxes each time
     // the set changes. The fill's six faces are a unit cube of triangles, scaled to the
     // shape's fill bounds when they are pushed, which no builder in the tree owns.
@@ -84,7 +84,7 @@ bool Overlay::create(Context& context, const char* shader_dir) {
         fill_indices_[i] = static_cast<uint32_t>(i);
     }
 
-    // The break's ten stages, from the game's own crack pictures. A picture that is not
+    // The break's ten stages, from the crack pictures. A picture that is not
     // on disk leaves its stage empty and says so; the outline above still works.
     const int32_t crack_stages = overlay_crack::load(crack_positions_, crack_indices_);
     std::printf("[v1] overlay: %d of %d crack stages from assets/textures/animated\n",
@@ -95,7 +95,7 @@ bool Overlay::create(Context& context, const char* shader_dir) {
 
 void Overlay::rebuild_outline_shape_() {
     // The shape the outline and the fill are built from: the aimed block's resolved
-    // boxes, or the whole cell when none were handed. The game's own outline builder
+    // boxes, or the whole cell when none were handed. The outline builder
     // makes the edges, and the fill is the union of the boxes, padded by 0.001.
     built_outline_thickness_ = settings_.outline_thickness;
     std::vector<VoxelEngine::OutlineBox> shape;

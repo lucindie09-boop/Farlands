@@ -3,12 +3,12 @@
 
 // A texture pack on disk, read without the engine.
 //
-// The game's `TexturePackManager` finds packs through directory and file access and its header
+// `TexturePackManager` finds packs through directory and file access and its header
 // carries engine strings, so the client reads them through `core/platform.hpp`
 // instead. Everything that is pure -- the schema range
 // and the pack-then-builtin resolution order -- is the same rule here: a folder with a `pack.json` and `assets/textures/<name>.png` files.
 //
-// The caller passes its own root (`userdata/packs` in the client, `user://packs` in the game) and its own
+// The caller passes its own root (`userdata/packs` in the client, `user://packs` in the legacy layout) and its own
 // builtin folder, so neither spelling leaks into this header.
 
 #include <optional>
@@ -52,7 +52,7 @@ struct Pack {
                                                            const Pack& pack,
                                                            const std::string& texture_name);
 
-// The pack's picture when it has one, else `<builtin_root>/<name>.png`: the game's resolution
+// The pack's picture when it has one, else `<builtin_root>/<name>.png`: the pack-then-builtin resolution
 // order, one path per name so the array never gains duplicate layers for one texture.
 [[nodiscard]] std::string resolve_face(farlands::Platform& platform, const Pack* pack,
                                        const std::string& texture_name,

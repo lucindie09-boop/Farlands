@@ -308,7 +308,7 @@ void PlayerSim::tick(const PlayerInput& input, CollisionResolver& cr, float step
             fall.kind = DamageKind::Fall;
             // The threshold and the price are this body's own: a mob may take a five-block
             // drop where the player takes damage at three, and a light one at half price.
-            // Both default to the game's numbers, so the player's landing is unchanged.
+            // Both default to the standard values, so the player's landing is unchanged.
             fall.amount =
                 std::floor(fall_distance_ - safe_fall_distance_) * fall_damage_multiplier_;
             queue_damage(fall);

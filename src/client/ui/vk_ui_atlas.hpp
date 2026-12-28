@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // The HUD's own art, in one image.
 //
-// The UI pass samples ONE gui texture, which was the hotbar strip and nothing else. The game's bars
+// The UI pass samples ONE gui texture, which was the hotbar strip and nothing else. The status bars
 // are four more files -- `heart_full.png`, `heart_half.png`, `heart_empty.png` and `bubble.png`, 9x9
 // each -- so this loads them beside the strip and blits all five into one canvas, with a one-texel
 // gap between them so a nearest-sample at an edge cannot pick up its neighbour. The title's three
@@ -13,7 +13,7 @@
 // panel (`effect_background.png`) and the square button (`button_square.png`) are the last two,
 // with the cap a nine-slice stretch keeps beside them.
 //
-// The art is the game's, untouched: this is layout, not drawing. Every sprite's place comes back as
+// The art is used untouched: this is layout, not drawing. Every sprite's place comes back as
 // atlas units, which is what `UiRenderer::add_gui` takes.
 // -----------------------------------------------------------------------------
 
@@ -39,7 +39,7 @@ struct GuiAtlas {
     // button (`button_square.png`), each with the cap its corners keep.
     GuiSlice panel;
     GuiSlice button;
-    // The game's widgets, from the same gui folder: the settings row's button
+    // The widgets, from the same gui folder: the settings row's button
     // (`button.png`, 200 x 20, cap 4), the slider's track (`slider_button.png`, 200 x 20),
     // its handle (`slider.png`, 8 x 20), and the three 20 x 20 icons a row's reset and a
     // heading's buttons use.
@@ -59,7 +59,7 @@ struct GuiAtlas {
     GuiSprite table;
     // The tooltip's frame (`tooltip.png`), with the two-texel cap its corners keep.
     GuiSlice tooltip;
-    // The game's selection and hover textures: a crop of the slot's own art with only its fill
+    // The selection and hover textures: a crop of the slot's own art with only its fill
     // recoloured (`hotbar.cpp` build_fill_highlight_texture, `inventory_slots.cpp`
     // build_hover_texture), made here the same way.
     GuiSprite slot_selected;
@@ -67,7 +67,7 @@ struct GuiAtlas {
     GuiSprite craft_hover;
     GuiSprite out_hover;
     // The wand menu's own art: the large square its cards wear (`button_square_large.png`,
-    // stretched with no 9-slice, as the game's `make_tile` does) and its close button
+    // stretched with no 9-slice, as `make_tile` does) and its close button
     // (`close_button.png`, the tab row's last widget).
     GuiSprite card_button;
     GuiSprite close_button;
@@ -87,7 +87,7 @@ struct GuiAtlas {
     GuiSprite campfire_station_hover;
 };
 
-// Loads the game's files and lays them out side by side. False, with the file named, when one
+// Loads the atlas files and lays them out side by side. False, with the file named, when one
 // does not decode: a HUD with no hearts is worse than a run that says why.
 [[nodiscard]] bool build_gui_atlas(GuiAtlas& out);
 

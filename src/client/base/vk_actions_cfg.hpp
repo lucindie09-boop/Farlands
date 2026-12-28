@@ -2,7 +2,7 @@
 #define FARLANDS_VK_ACTIONS_CFG_HPP
 
 // -----------------------------------------------------------------------------
-// The bindings in the game's own `settings.cfg`.
+// The bindings in `settings.cfg`.
 //
 // The game writes one `[controls]` line per action, its value the serialized events
 // (`settings_menu_save.cpp:111-113`, `serialize_action_events` in
@@ -12,8 +12,8 @@
 //
 // This header is the two-way translation between that text and V1's `Binding`: the Godot keycodes
 // for the keys V1 has, the button indices, the value's text and the section's place in a file that
-// holds the game's own settings beside it. A rebind is then a line the game reads and a line V1
-// reads, which is the point of the row in `docs/archive/v1-missing.md`.
+// holds the other settings beside it. A rebind is then a line the settings file carries and a
+// line V1 reads, which is the point of the row in `docs/archive/v1-missing.md`.
 //
 // Header-only and window-free like `vk_actions.hpp`: the parse, the format and the merge are
 // nothing a GPU or a file is needed for.
@@ -30,11 +30,11 @@
 namespace vk1 {
 namespace controls_cfg {
 
-// The game's file: `SettingsMenu`'s own path.
+// The settings file: `SettingsMenu`'s own path.
 inline constexpr const char* kSettingsPath = "user://settings.cfg";
-// The file V1 wrote before this: read once, when the game's has no `[controls]` yet.
+// The file V1 wrote before this: read once, when the current file has no `[controls]` yet.
 inline constexpr const char* kLegacyPath = "user://v1_controls.cfg";
-// The section the game's `ConfigFile` keeps the bindings under.
+// The section `ConfigFile` keeps the bindings under.
 inline constexpr std::string_view kSection = "controls";
 
 // Godot's `Key` values. A printable key is its ASCII code; every other key is `1 << 22` plus its
@@ -63,7 +63,7 @@ inline constexpr int64_t kGodotSpecial = 1 << 22;
         case Key::kF3: return kGodotSpecial + 0x1E;
         case Key::kF4: return kGodotSpecial + 0x1F;
         case Key::kF5: return kGodotSpecial + 0x20;
-        // The game's F12 (a rebind can name it); the key also drives the pose adjuster.
+        // F12 (a rebind can name it); the key also drives the pose adjuster.
         case Key::kF12: return kGodotSpecial + 0x27;
         // The printable keys are their own ASCII codes, which is Godot's rule too.
         case Key::kSlash: return '/';
@@ -126,7 +126,7 @@ inline constexpr int64_t kGodotSpecial = 1 << 22;
     return false;
 }
 
-// The value text the game's ConfigFile writes for one binding: `["k:87:87"]`, `["m:1"]`. Empty for
+// The value text `ConfigFile` writes for one binding: `["k:87:87"]`, `["m:1"]`. Empty for
 // a binding with no Godot code.
 [[nodiscard]] inline std::string format_value(const Binding& binding) {
     if (!binding.valid()) return std::string();
@@ -279,7 +279,7 @@ inline constexpr int64_t kGodotSpecial = 1 << 22;
     return out;
 }
 
-// The file's own text without its `[controls]` section: every line the game's settings live on is
+// The file's own text without its `[controls]` section: every line the other settings live on is
 // kept as it was, so writing the bindings does not lose a setting.
 [[nodiscard]] inline std::string without_section(std::string_view text) {
     std::string out;

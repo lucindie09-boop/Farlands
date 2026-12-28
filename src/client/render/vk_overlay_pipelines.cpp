@@ -159,7 +159,7 @@ bool Overlay::build_pipelines(VkRenderPass pass) {
     info.renderPass = pass;
     info.subpass = 0;
 
-    // The pose path's pipeline: the game's marker material in Vulkan terms. Additive, so the
+    // The pose path's pipeline: the marker material in Vulkan terms. Additive, so the
     // blend is src*alpha + dst (a route's overlapping cells brighten instead of covering each
     // other), and no depth test or write at all, so a marker inside a hill still reads --
     // `pose_clone_debug.cpp:202-211` sets the same three flags for the same reason.

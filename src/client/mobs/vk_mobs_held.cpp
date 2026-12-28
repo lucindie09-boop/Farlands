@@ -40,7 +40,7 @@ const VoxelEngine::ItemPoseTable& item_poses() {
 }
 
 // The mesh a held id draws: an item is its sprite's own voxel columns, a block its selection boxes
-// through `build_box_mesh` (the game's `held_mesh_of`). `owned` holds a block's mesh; an item's
+// through `build_box_mesh` (`held_mesh_of`). `owned` holds a block's mesh; an item's
 // sprite lives in the item art, so the pointer stays valid after this returns.
 const VoxelEngine::MeshGeometry* held_mesh_of(int32_t item_id, bool is_item,
                                               VoxelEngine::MeshGeometry& owned,
@@ -140,7 +140,7 @@ HeldSeat build_held_seat(const VoxelEngine::obj::Part& arm_part, size_t model_in
                               : farlands::Vec3{0.0f, 0.0f, 0.0f};
         seat.triangles.push_back(triangle);
     }
-    // One line a run: the seat the game's grip rule chose, so a wrongly gripped item is visible
+    // One line a run: the seat the grip rule chose, so a wrongly gripped item is visible
     // rather than merely odd-looking.
     std::printf("[v1] mobs: held %d on arm %d, grip %.3f,%.3f,%.3f size %.3f reach %.3f "
                 "tris %zu\n",

@@ -2,7 +2,7 @@
 #define FARLANDS_UI_LIQUID_LAB_PANEL_HPP
 
 // -----------------------------------------------------------------------------
-// The Liquid Texture Lab's panel as a picture of itself: the game's own container
+// The Liquid Texture Lab's panel as a picture of itself: the container
 // arithmetic, in pixels.
 //
 // The client's half is `src/client/makers/vk_liquid_screen*.cpp` +
@@ -19,8 +19,8 @@
 // the eight thumbnails, then the status/live/world lines.
 //
 // The lab keeps its own 1:1 unit grid, so nothing here
-// takes a scale: the numbers are the game's pixels, and a window that is not 1280x720
-// simply gets a smaller panel, the way the game's does.
+// takes a scale: the numbers are pixels in the panel's own grid, and a window that is not 1280x720
+// simply gets a smaller panel.
 // -----------------------------------------------------------------------------
 
 #include "render/liquid_lab_state.hpp"
@@ -44,7 +44,7 @@ struct Placement {
     }
 };
 
-// The row kinds the two settings columns are built from, in the game's own order:
+// The row kinds the two settings columns are built from, in the panel's column order:
 // a section header, the style-cycle button, the seed row,
 // a slider row, a check toggle, the kernel popup row and the ramp-stops row.
 // `slider` indexes `lab::kSliders`, `check` is 0 flow_box / 1 wrap / 2 loop.
@@ -93,7 +93,7 @@ inline constexpr ColumnRow kRightRows[] = {
 inline constexpr int32_t kRightRowCount =
     static_cast<int32_t>(sizeof(kRightRows) / sizeof(kRightRows[0]));
 
-// The captions over the previews, in the game's own words: they are what makes the tiled
+// The captions over the previews, in the panel's own words: they are what makes the tiled
 // view a seam check and the sheet a picture of the file rather than two more previews.
 inline constexpr const char* kCaptions[] = {
     "LIVE",
@@ -102,7 +102,7 @@ inline constexpr const char* kCaptions[] = {
 };
 inline constexpr int32_t kPreviewCount = 3;
 
-// The row heights, in the game's pixels: a section header is its 13 px label, a slider
+// The row heights, in panel pixels: a section header is its 13 px label, a slider
 // row its 20 px track stack, a button/toggle/edit row the 22 px minimum the house
 // styling gives every control, and the seed/kernel/stops rows
 // the edit/popup height beside it.
@@ -194,7 +194,7 @@ struct Layout {
                             out.panel.w - 20.0f, out.panel.h - 20.0f};
 
     // The column's three bands: an 18 px title, the expanding body, the footer rows.
-    // The game's title at font_size 18 stands about 22 px tall; the footer's tallest
+    // The title at font_size 18 stands about 22 px tall; the footer's tallest
     // control is the 24 px edit row.
     constexpr float kTitleH = 22.0f;
     constexpr float kFooterH = 24.0f;
@@ -226,7 +226,7 @@ struct Layout {
                                     column_height(kRightRows, kRightRowCount));
 
     // The preview column: separation 9 -- the framed live panel (expand), then the
-    // three status lines. The status line is the game's two-line readout (style, size,
+    // three status lines. The status line is the two-line readout (style, size,
     // frames, strip, loop, ms, then the flatness pair), so it stands twice a line tall.
     constexpr float kLineH = 15.0f;
     constexpr float kStatusH = 30.0f;
@@ -302,7 +302,7 @@ struct Layout {
 }
 
 // The label a row prints: an integral row has no decimals; a fractional one prints the
-// game's three-decimal format -- always three, trailing zeros kept.
+// three-decimal format -- always three, trailing zeros kept.
 [[nodiscard]] inline int32_t label_decimals(const lab::SliderRow& row) {
     return row.integral ? 0 : 3;
 }

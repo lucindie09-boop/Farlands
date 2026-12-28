@@ -3,8 +3,8 @@
 //   fog_mode           -> the environment's `daylight.z`, the index the fog shader branches on
 //                         (Off, Edge, Linear, Exponential).
 //   textures_enabled   -> the environment's `effects.w`; off draws the generator's checker.
-//   msaa_3d            -> the scene target's sample count. The row's four values are the game's
-//                         0..3 (Off, 2x, 4x, 8x), mapped to 1, 2, 4 and 8 and clamped by the
+//   msaa_3d            -> the scene target's sample count. The row indexes its enum as 0..3
+//                         (Off, 2x, 4x, 8x), mapped to 1, 2, 4 and 8 and clamped by the
 //                         device. A count is a scene-pass rebuild inside the Context, not a
 //                         restart: the pass's generation moves and every pipeline built against
 //                         it rebuilds itself (`sync_scene_pass`).
@@ -12,7 +12,7 @@
 //                         is all that is read. The chain itself is always in the image (it is one
 //                         upload at load), which is how the game does it too: it generates the
 //                         mipmaps on the CPU before the array exists.
-//   mipmap_bias        -> the same sampler's `mipLodBias`, the game's own -4..4 slider.
+//   mipmap_bias        -> the same sampler's `mipLodBias`, the -4..4 slider.
 //   compression_enabled-> the block array in BC1 rather than RGBA8, which rebuilds the two
 //                         images through `reload` so the set layout and the pipelines survive.
 //
@@ -54,7 +54,7 @@ bool apply_textures(const farlands::ui::Value& value, const MenuKnobs& knobs) {
     return true;
 }
 
-// The row's choice is the game's enum value, so the mapping is the enum: 0 is off.
+// The row's choice is the enum value itself, so the mapping is the enum: 0 is off.
 uint32_t samples_for_choice(int32_t choice) {
     switch (choice) {
         case 1: return 2;

@@ -10,9 +10,8 @@ namespace VoxelEngine {
 // What an item is called on screen, as plain strings so the rules can be tested
 // without an engine: the registry's own name title-cased for a player.
 //
-// The game's own rule: the hotbar, the inventory and the
-// tooltip all read it; the surfaces have to agree word for word, so there is one
-// implementation, and the client's probes pin its answers.
+// One rule feeds the hotbar, the inventory and the tooltip: the surfaces have to agree
+// word for word, so there is one implementation, and the client's probes pin its answers.
 
 // `oak planks` -> `Oak Planks`. Runs of spaces collapse to one and an empty name
 // stays empty.

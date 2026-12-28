@@ -23,7 +23,7 @@ void chat_text(void* user, uint32_t codepoint) {
     }
 }
 
-// One press of the game's completion cycle (`Chat::perform_tab_cycle`): the stored matches,
+// One press of the completion cycle (`Chat::perform_tab_cycle`): the stored matches,
 // one per press, the word under the caret replaced by the chosen one. Up, Down and Tab all
 // step through this list, and it is the list and not a fresh search that they walk, or the
 // word a cycle just wrote would match only itself.
@@ -90,7 +90,7 @@ void ChatBox::click_copy(const std::string& text) {
 }
 
 void ChatBox::click_spot(float x, float y, float z) {
-    // `teleport_to` on the body, then the chat closes: the game's click ends in gameplay,
+    // `teleport_to` on the body, then the chat closes: a click ends in gameplay,
     // so the hook's "Teleported to ..." line is not said.
     if (hooks_ != nullptr && hooks_->teleport) {
         (void)hooks_->teleport(static_cast<double>(x), static_cast<double>(y),
@@ -193,9 +193,9 @@ void ChatBox::delete_backward() {
         }
         return;
     }
-    // Ctrl+Backspace, the game's text line word delete: the trailing room and the
+    // Ctrl+Backspace is the text line's word delete: the trailing room and the
     // word before it go together, so "/give oak  |" loses "oak  " not just the
-    // spaces. The game's word is the run up to the previous word, and "/" starts a
+    // spaces. A word is the run up to the previous word, and "/" starts a
     // word: the word after it goes, the "/" stays, so "/help" becomes "/".
     std::size_t end = input_.size();
     while (end > 0 && input_[end - 1] == ' ') {
@@ -213,7 +213,7 @@ void ChatBox::delete_backward() {
 }
 
 namespace {
-// The game's own held-key delay between two completions (`kTabCycleDelay`).
+// The held-key delay between two completions (`kTabCycleDelay`).
 constexpr double kCycleDelay = 0.1875;
 // Backspace's held-key cadence, the LineEdit's own: a half-second before the first
 // repeat, then the OS's quick rate behind it.
@@ -226,8 +226,8 @@ void ChatBox::tick(double now) {
         return;
     }
     if (repeat_key_ != Key::kKeyCount) {
-        // Released, or nothing to cycle: the hold ends here. A cycle needs matches, which
-        // is the game's own condition (`chat.cpp:173-185`).
+        // Released, or nothing to cycle: the hold ends here. A cycle needs matches
+        // (`chat.cpp:173-185`).
         if (!window_->key_down(repeat_key_) || matches_.empty()) {
             repeat_key_ = Key::kKeyCount;
         } else {
@@ -289,7 +289,7 @@ void ChatBox::on_key(Key key, bool pressed) {
         repeat_next_ = clock() + kCycleDelay;
         return;
     }
-    // The game's rule (`chat.cpp:244-262`): with completions up, Up and Down are the cycle
+    // The rule (`chat.cpp:244-262`): with completions up, Up and Down are the cycle
     // keys; with none, they are the sent-line history.
     if (key == Key::kUp) {
         if (!matches_.empty()) {

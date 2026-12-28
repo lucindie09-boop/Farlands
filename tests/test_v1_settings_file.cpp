@@ -62,7 +62,7 @@ TEST_CASE("v1 settings: a save and a load round trip every field") {
     CHECK(text.find("frustum_culling=0") != std::string::npos);
     CHECK(text.find("noisy_blocks=12") != std::string::npos);
     CHECK(text.find("hiz_occlusion=1") != std::string::npos);
-    CHECK(text.find("This is the game's settings.cfg") != std::string::npos);
+    CHECK(text.find("V1's settings.cfg, adopted at cut-over") != std::string::npos);
 
     const auto loaded = load_v1_settings(platform, kPath, V1Settings{});
     CHECK(loaded.known == 4);

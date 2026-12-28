@@ -47,7 +47,7 @@ Step step(const BehaviorProfile& profile, const MobAttributes& attributes,
 }
 
 float player_swing_damage(int32_t held_block) {
-    // The same lookup the game's `try_punch` makes, then the same floor: an item that
+    // The `try_punch` lookup, then the same floor: an item that
     // states no damage is a fist, never a swing worth nothing.
     const float item_damage = VoxelEngine::ItemRegistry::get_instance().get_item_attack_damage(
         static_cast<BlockID>(held_block));

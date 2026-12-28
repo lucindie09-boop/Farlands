@@ -89,7 +89,7 @@ void item_pixels(int32_t id, IconArt& out) {
 // A block's icon is the three-face rig rasterized: each art texel centre is solved
 // against every face's quad, far boxes first so the near face's texel wins, exactly the
 // order the batch draws them. `ui.frag`'s kLit mode is the colour: the stored byte decoded
-// to linear, times the face's gain plus its sheen, clamped and re-encoded. The game's icon
+// to linear, times the face's gain plus its sheen, clamped and re-encoded. The icon
 // material is opaque, so a texel's own alpha does not thin the mask the way an item
 // sprite's does -- a cell inside a quad is a cell of the icon.
 void block_pixels(int32_t id, IconArt& out) {

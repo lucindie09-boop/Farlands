@@ -43,9 +43,9 @@ public:
     void add_block_fill(float x, float y, float z, float opacity);
 
     // The break crack on the block being mined, in world space: stage 0 is the first
-    // picture and stage 9 the last, from the game's own ten crack sprites. The geometry
+    // picture and stage 9 the last, from the ten crack sprites. The geometry
     // is read from those pictures at create (vk_overlay_crack.cpp), so a stage shows the
-    // game's crack and not a second pattern.
+    // crack itself and not a second pattern.
     void add_break_crack(float x, float y, float z, int32_t stage);
 
     // One flat triangle in world space: a mob's part. Colour per triangle, no texture and no
@@ -67,7 +67,7 @@ public:
 
     // The pose path's cell markers (`pose_clone_debug.cpp:225-230`): one filled cube per
     // route cell, its own colour's alpha included. They go to a third pipeline that adds
-    // light instead of blending towards the frame and tests no depth, because the game's
+    // light instead of blending towards the frame and tests no depth, because the
     // marker material sets exactly those three flags -- additive, depth test off, depth
     // write off -- so a marker inside a hill still reads and overlapping cells brighten.
     void add_path_cube(const farlands::Vec3& min, const farlands::Vec3& max,
@@ -141,7 +141,7 @@ private:
     VkPipeline pipeline_ = VK_NULL_HANDLE;
     // The same pipeline with the depth write on, for the quads `add_solid_quad` collects.
     VkPipeline solid_pipeline_ = VK_NULL_HANDLE;
-    // The pose path's own: additive blend and no depth test at all, the game's marker
+    // The pose path's own: additive blend and no depth test at all, the marker
     // material's three settings. Its geometry rides a second buffer because it is drawn
     // after the marks' own runs, not between them.
     VkPipeline path_pipeline_ = VK_NULL_HANDLE;

@@ -3,13 +3,13 @@
 // of one that counts, and it runs once before the loop because V1 has no
 // streaming.
 //
-// What a reader should know about faithfulness: the terrain and the meshes are
-// the game's own, the light is the game's sky-light pass run the way the world
+// What a reader should know about faithfulness: the terrain and the meshes come
+// from the engine's own data, the light is the sky-light pass run the way the world
 // runs it, and the upload goes through the same `render::RenderDevice` calls the
 // chunk path makes. Nothing here is a stand-in for engine data.
 //
 // The build is passes, not one loop, because a chunk has to see its neighbours:
-// the game's worker hands the mesher up to 26 of them (mesh_manager_worker.cpp),
+// the mesh worker hands the mesher up to 26 of them (mesh_manager_worker.cpp),
 // and a chunk meshed alone treats every missing neighbour as air and emits a wall
 // of faces on all six borders. So the region is generated in full first, lit
 // top-down (a column's light arrives from the chunk above, so that chunk has to be
@@ -134,12 +134,12 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
     const auto start = std::chrono::steady_clock::now();
     const int32_t kColumns = std::clamp(columns > 0 ? columns : kDefaultColumns, 1, kMaxColumns);
 
-    // The game's own data: block_definitions, then terrain_config, biomes and vegetation,
+    // The shipped data: block_definitions, then terrain_config, biomes and vegetation,
     // each through its loader (core/block_table.hpp, world/worldgen_files.hpp).
     VoxelEngine::load_block_table();
     ChunkGenerator generator = VoxelEngine::make_generator();
     MeshBuilder builder;
-    // Greedy meshing on, which is the game's setting everywhere except within 16
+    // Greedy meshing on, which is the default everywhere except within 16
     // blocks of the player (`mesh_manager_rebuild.cpp`, kGreedyDisableBlockRadius):
     // near chunks are not merged so that an edit only re-emits a small region. V1
     // has no player and edits nothing, so every chunk here takes the merged form.
@@ -154,7 +154,7 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
     // by layer, so a chunk's 26 neighbours are a handful of additions away.
     const int32_t layers = kSceneChunkYLast - kSceneChunkYFirst + 1;
     // The region is held in the core's own `ChunkMap` rather than a vector, because
-    // the sideways sky settle is the game's pass and it reaches for neighbours
+    // the sideways sky settle reaches for neighbours
     // through a map (`sky_propagate_add_locked` -> `chunk_map->get_chunk_data_fast`).
     // A map is also what the world streams into, so this is the storage the game
     // uses: the first place V1 stops keeping a second copy of something.

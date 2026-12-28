@@ -14,7 +14,7 @@
 // the noise hash, the emit clock, the lifts with their own life and the heal that fades a hole
 // shut. The colours and the drawing are the caller's.
 //
-// The numbers are the game's, named as they were.
+// The numbers are fixed tuning constants, named as they were.
 // -----------------------------------------------------------------------------
 
 #include <cmath>

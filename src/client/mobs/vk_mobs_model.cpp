@@ -53,7 +53,7 @@ mob_pose::ModelPose build_model_pose(const VoxelEngine::obj::Model& model) {
             info.kind = mob_pose::PartInfo::Kind::Arm;
             info.ordinal = arms++;
             // The idle clip's shoulder: the arm box's top edge on the torso's side, which is the
-            // inner one -- the game's own `part_pivot` for an arm.
+            // inner one -- `part_pivot` for an arm.
             const float model_cx = 0.5f * (model.min.x + model.max.x);
             const float part_cx = 0.5f * (part.min.x + part.max.x);
             info.shoulder_x = part_cx < model_cx ? part.max.x : part.min.x;
@@ -163,7 +163,7 @@ bool MobDraw::load() {
     return true;
 }
 
-// The model for `name`: `Goblin.obj` and `zombie.obj` are the game's own two files, and a third
+// The model for `name`: `Goblin.obj` and `zombie.obj` are the two base files, and a third
 // mob is its name as the file case has it. Read once per name and kept, because a spawn of six
 // bodies parses the file once. False (`-1`) with one printed reason when the file is missing.
 int32_t MobDraw::model_for(const std::string& name) {
@@ -209,7 +209,7 @@ void MobDraw::push_model(const std::string& model_path, const std::string& name,
     }
     models_.push_back(model);
     model_pose_.push_back(build_model_pose(model));
-    // The zombie's own stance: arms out in front, the game's classic tell. It is the model's,
+    // The zombie's own stance: arms out in front, its classic tell. It is the model's,
     // not the behaviour's -- a second mob on zombie.obj would wear it too.
     model_pose_.back().arms_up = name == "zombie";
     // Kicks is the mob's own attribute (`data/mobs.json`): the pose and the fight's roll

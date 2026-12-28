@@ -112,7 +112,7 @@ inline constexpr int64_t kSlowRebuildPrintCap = 200;
 //
 // The slow log could say what a rebuild waited for but not *when* it ran, and that was
 // the open question between the two engines: the same rebuild costs a V1 frame 23 ms and
-// the game's nothing, and one reading of that is that V1 drifts the queue pass into the
+// the other engine nothing, and one reading of that is that V1 drifts the queue pass into the
 // part of the frame where a stall is felt. Evidence only, main thread only -- the queue
 // is drained from WorldUpdater::update, and nothing in the engine reads these back.
 //

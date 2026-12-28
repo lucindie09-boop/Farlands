@@ -60,7 +60,7 @@ struct Result {
     bool moved = false;   // the write lands in the cell that was hit, not the front cell
 };
 
-// The single-block rule the game runs, in the game's own order: the held offer's face variant,
+// The single-block rule, in this order: the held offer's face variant,
 // then slab, stair and wall. A target cell that already holds a block is refused unless one of
 // those rules changed what would land there.
 [[nodiscard]] Result resolve(const BlockRegistry& registry, int32_t offered_block, const Aim& aim,

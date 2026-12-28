@@ -1,4 +1,4 @@
-// V1's mob steering, swim half: the game's swim, swim-along,
+// V1's mob steering, swim half: the swim, swim-along,
 // lip clock and the ground probes
 // (water top, shore, dry stand, swim surface), onto V1's body. The walk's half and the shared probes are
 // mob_steer.cpp / mob_steer_internal.hpp.

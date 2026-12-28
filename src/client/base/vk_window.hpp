@@ -78,7 +78,7 @@ public:
     [[nodiscard]] bool key_down(Key key) const;
     [[nodiscard]] bool mouse_down(MouseButton button) const;
     // Whether ANY key or mouse button went down since the last call, edges only. The
-    // curtain's skip is the game's "any press" rule, which no single binding answers.
+    // curtain's skip is the "any press" rule, which no single binding answers.
     [[nodiscard]] bool any_press_edge();
     // Synthetic input for scripts (`vk_input_script.cpp`): held keys/buttons and a
     // pointer position the frame loop reads through the same methods as the device's.

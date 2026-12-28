@@ -11,7 +11,7 @@ namespace VoxelEngine {
 // ease is testable -- a body that snaps to full swing and one that eases into it look the
 // same in a still picture and differ in every frame that leads to it.
 //
-// The game's own rule, from its viewmodel script's model half
+// The rule, from the viewmodel script's model half
 // (`animate_body` / `advance_native_pose`):
 //
 //   target = clamp(walk_speed / kFullSwingSpeed, 0, 1)
@@ -20,7 +20,7 @@ namespace VoxelEngine {
 //
 // `walk_speed` is in blocks per second; the caller passes the body's horizontal speed.
 
-// The game's clock and ease. `kTickRate` is the 20 Hz tick the ease is measured in,
+// The clock and ease. `kTickRate` is the 20 Hz tick the ease is measured in,
 // `kFullSwingSpeed` the speed at which the blend reaches full, and `kSwingEase` the share
 // of the gap one tick closes.
 inline constexpr double kWalkTickRate = 20.0;
@@ -46,7 +46,7 @@ inline constexpr double kWalkSwingFloor = 0.002;
     return swing;
 }
 
-// How fast the walk cycle runs for a given blend: the game's `full_swing_rate` is the run
+// How fast the walk cycle runs for a given blend: `full_swing_rate` is the run
 // clip's length over one cycle, which is 1.0 for the shipped clip; the client's pose code
 // plays the same rate.
 [[nodiscard]] inline double walk_swing_rate(double swing) {

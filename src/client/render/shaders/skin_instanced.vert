@@ -27,7 +27,7 @@ struct PartRows {
 struct Instance {
     PartRows parts[16];
     vec4 light;   // rgb the cell's block channels, a its sky channel
-    vec4 layer;   // x the skin atlas layer
+    vec4 body;    // x the skin atlas layer, y the hit flash 0..1, zw pad
 };
 layout(std430, set = 0, binding = 2) readonly buffer MobInstances {
     Instance instances[];
@@ -43,6 +43,7 @@ layout(location = 2) out float v_layer;
 layout(location = 3) out float v_source;
 layout(location = 4) out vec4 v_light;
 layout(location = 5) out vec3 v_world;
+layout(location = 6) out float v_flash;
 
 // The face shade (`mob_shade::face_shade`): top 1.0, bottom 0.5, +-X 0.6, +-Z 0.8, as a
 // continuous function of the unit normal.
@@ -69,8 +70,9 @@ void main() {
     // OBJ's `v` runs bottom-up and a PNG's row 0 is its top: the texture pass' own flip.
     v_uv = vec2(in_uv.x, 1.0 - in_uv.y);
     v_colour = clamp(base * shade * in_tint, 0.0, 1.0);
-    v_layer = instances[gl_InstanceIndex].layer.x;
+    v_layer = instances[gl_InstanceIndex].body.x;
     v_source = in_source;
     v_light = instances[gl_InstanceIndex].light;
     v_world = world;
+    v_flash = clamp(instances[gl_InstanceIndex].body.y, 0.0, 1.0);
 }

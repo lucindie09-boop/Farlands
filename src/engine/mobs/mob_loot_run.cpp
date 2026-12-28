@@ -5,7 +5,7 @@
 // swing), and this file owns what happens to the ground under it -- the table's roll on death, the
 // kit that goes with it, and the errand an idle body makes to a pile.
 //
-// The rules are the game's and already in `src/core`: `mob_loop::loot_table_for` names the table,
+// The rules are already in `src/core`: `mob_loop::loot_table_for` names the table,
 // `LootRegistry::roll` rolls it, `mob_loot::in_reach` gates the take and `mob_loot::decide` answers
 // what happens to what came out of it. What is here is the order and the walk.
 
@@ -30,8 +30,8 @@
 namespace VoxelEngine {
 namespace {
 
-// The id a loot drop's name stands for: blocks first, then items, which is the order the
-// game's own name resolution uses (`core/crafting.cpp`).
+// The id a loot drop's name stands for: blocks first, then items, the order
+// `core/crafting.cpp` resolves names in.
 int32_t id_of(const std::string& name) {
     const VoxelEngine::BlockID block =
         VoxelEngine::BlockRegistry::get_instance().get_block_id_by_name(name.c_str());
@@ -76,7 +76,7 @@ int32_t torch_id(const VoxelEngine::MobAttributes& attributes) {
 void MobSim::finish_death(MobBody& body, ItemDrops& drops) {
     if (body.dead) return;
     const farlands::Vec3 feet = body.sim.get_position();
-    // The death and the loot, through the game's own table: `LootRegistry::roll` on the mob's
+    // The death and the loot, through the loot table: `LootRegistry::roll` on the mob's
     // name, and each drop becomes one of V1's piles at the body's feet.
     const std::vector<VoxelEngine::LootDrop> loot = VoxelEngine::LootRegistry::get_instance().roll(
         VoxelEngine::mob_loop::loot_table_for(body.name.c_str()), rng_);
@@ -86,7 +86,7 @@ void MobSim::finish_death(MobBody& body, ItemDrops& drops) {
                 loot.size() == 1 ? "" : "s");
     const farlands::Vec3 at{feet.x, feet.y + 0.5f, feet.z};
     // A scattered spawn, not a straight lift: every pile gets its own way out and its own pop
-    // and spin, so a death's loot scatters the way the game's does.
+    // and spin, so a death's loot scatters.
     for (const VoxelEngine::LootDrop& drop : loot) {
         const int32_t id = id_of(drop.item);
         std::printf("[v1] mob: %s leaves %s x%d (id %d)\n", body.name.c_str(), drop.item.c_str(),
@@ -169,7 +169,7 @@ void MobSim::take_loot(MobBody& body, ItemDrops& drops, const VoxelEngine::Chunk
         return;
     }
     if (body.main_hand > 0) return;
-    // The take: the pile the errand NAMED, the game's own two
+    // The take: the pile the errand NAMED, the two shared
     // reaches asked from the feet, and only while standing on the ground. The reach is the
     // GATE, not the take's own filter -- the errand asks `take_one` only inside it, so a
     // pile still walked to is not an empty answer that cancels the errand every tick.
@@ -309,7 +309,7 @@ void MobSim::loot_answered(MobBody& body) {
 void MobSim::loot_forget(MobBody& body, ItemDrops& drops, farlands::Vec3 at, double reach) {
     // BY VALUE, and it matters: every caller passes the pile's own position, and cancel_loot
     // clears the fields below -- a const& would follow them there and remember the wrong point
-    // (the game's own note on the same trap).
+    // (the same trap as `cancel_loot`).
     {
         char buf[192];
         std::snprintf(buf, sizeof(buf), "LOOT %s forgot pile at %.2f,%.2f,%.2f reach=%.1f",
@@ -412,7 +412,7 @@ void MobSim::loot_errand(MobBody& body, const VoxelEngine::ChunkMap& map, const 
             // refused ask answers straight away, the same line with the straight distance.
             body.loot_announce = true;
             if (!ask_route(body, map, feet, found, "loot", kLootExpansions, kLootPlanMs, 1)) {
-                // The game's own answer to a refused ask: nothing was asked, so there is
+                // The answer to a refused ask: nothing was asked, so there is
                 // no errand -- the pile is forgotten, not stood on. Without this a crowd
                 // that saturates the planner's admission cap leaves every refused goblin
                 // staring at the pile until the ten-second deadline, again and again.
@@ -465,8 +465,8 @@ void MobSim::loot_errand(MobBody& body, const VoxelEngine::ChunkMap& map, const 
 
     // The walk is the steer's own (`mob_steer.cpp`): it ran above while the route had
     // cells left, so its wish -- the slide, the corner press, the hop -- is already
-    // `body.wish`. With nothing left to walk the errand stands on the pile, the game's
-    // own answer for a pile nothing can stand on.
+    // `body.wish`. With nothing left to walk the errand stands on the pile, the same
+    // answer for a pile nothing can stand on.
     if (route_empty) body.wish = farlands::Vec3{};
     body.state = "looting";
 }

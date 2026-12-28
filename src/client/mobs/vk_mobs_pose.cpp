@@ -228,7 +228,7 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
         if (is_leg) {
             angle = info.ordinal == 0 ? leg : -leg;
         } else if (is_arm) {
-            // The main-hand arm (the second `arm`, the game's `arm2`) wears the held pose; a
+            // The main-hand arm (the second `arm`, `arm2`) wears the held pose; a
             // torch in the offhand lifts the same way. The inspection pose turns the main-hand
             // arm to 80 degrees over 0.2 s and back over 0.28 s.
             const bool held_arm = (info.ordinal == 0 ? body.offhand : body.main_hand) > 0;
@@ -286,7 +286,7 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
         }
         // The swing turns about the limb's joint, and the idle clip turns under it at the
         // shoulder: `base * swing * idle`, so a point takes the idle first, exactly the order the
-        // per-vertex path used. Only the two arms the game's clips name carry an idle track.
+        // per-vertex path used. Only the two arms the clips name carry an idle track.
         if (angle != 0.0) {
             double pivot_y = info.joint_y;
             if (is_arm && pose.arms_up) {
@@ -300,8 +300,8 @@ void MobDraw::build_part_matrices(const MobBody& body, const mob_pose::ModelPose
                                                                 info.joint_z));
         }
         if (striking && is_arm && info.ordinal == body.attack_arm) {
-            // The stroke's yaw then roll about the shoulder -- roll innermost, the game's
-            // own Qx * Qy * Qz order -- the pitch already inside the swing's turn above.
+            // The stroke's yaw then roll about the shoulder -- roll innermost, the
+            // Qx * Qy * Qz order -- the pitch already inside the swing's turn above.
             // `rotation_y` grows the other way from the stroke's yaw, so it enters negated.
             m = mob_pose::compose(
                 m, mob_pose::rotation_y_about(-blow.yaw,

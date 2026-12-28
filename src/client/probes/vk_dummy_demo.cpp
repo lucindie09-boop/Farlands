@@ -57,7 +57,7 @@ int run_dummy_demo() {
     const Ray away = ray_from(eye, backward);
     std::printf("[v1] dummy demo: aimed the other way -> %d\n",
                 dummy_aimed(away.origin, away.direction, 5.0) ? 1 : 0);
-    // Reach is the game's: 4.5 blocks for a body's swing, so the third block is inside it. A
+    // Reach is 4.5 blocks for a body's swing, so the third block is inside it. A
     // shorter reach from the same eye must miss, or the reach is not being read at all.
     std::printf("[v1] dummy demo: the same ray at reach 2 -> %d\n",
                 dummy_aimed(through.origin, through.direction, 2.0) ? 1 : 0);

@@ -1,11 +1,11 @@
 // The water pipeline. See vk_water.hpp for why it is a second pipeline at all.
 //
-// The state is the chunk pipeline's with three differences, all of them the game's own
-// rendering mode for the water material (`blend_mix, unshaded, cull_back,
+// The state is the chunk pipeline's with three differences, all of them the water
+// material's rendering mode (`blend_mix, unshaded, cull_back,
 // depth_draw_always` plus vulkan's equivalent of a mix blend):
 //   * ALPHA BLENDING on, source alpha over one-minus-source alpha, which is what lets a
 //     lake be seen through;
-//   * depth WRITE still on, because the game's water material sets `depth_draw_always`
+//   * depth WRITE still on, because the water material sets `depth_draw_always`
 //     and its comment records what happens without it -- a side face behind a top face
 //     draws anyway, so a lava pool's walls show through its own surface;
 //   * the colours are not written to alpha: the swapchain has no alpha channel worth
@@ -153,7 +153,7 @@ bool WaterPipeline::build_pipeline(VkRenderPass pass) {
     VkPipelineDepthStencilStateCreateInfo depth{};
     depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
     depth.depthTestEnable = VK_TRUE;
-    depth.depthWriteEnable = VK_TRUE;  // the game's depth_draw_always, see the header
+    depth.depthWriteEnable = VK_TRUE;  // `depth_draw_always`, see the header
     depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
     depth.depthBoundsTestEnable = VK_FALSE;
     depth.stencilTestEnable = VK_FALSE;

@@ -90,7 +90,7 @@ void Menu::toggle_row(int32_t index) {
 void Menu::cycle_choice(int32_t index, int32_t direction) {
     const Row* row = row_at(index);
     if (row == nullptr || row->kind != RowKind::kChoice || direction == 0) return;
-    // The game's choice rows are buttons that cycle (`on_fog_pressed` is
+    // Choice rows act as buttons that cycle (`on_fog_pressed` is
     // `(mode + 1) % count`): an arrow or a click at either end keeps moving rather
     // than dead-ending on the clamp.
     const int32_t options = row->options > 0 ? row->options : 1;
@@ -127,7 +127,7 @@ void Menu::set_slider_from_pointer(int32_t index, float x) {
     const float s = panel_scale();
     // The track is the option's own 150 units -- the rect `draw_slider_row` paints, the reset
     // standing beside it -- and the handle's centre travels the track less the handle's own
-    // width, as the game's does (`center_grabber` off): a press on the track's left end is the
+    // width (`center_grabber` off): a press on the track's left end is the
     // minimum and one on its right end the maximum.
     const float width =
         std::max(0.0f, rect.w - (kResetWUnits + farlands::ui::geometry::kOptionGap) * s);
@@ -271,7 +271,7 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
     hover_row_ = row_at_point(x, y);
     if (pressed && hover_row_ >= 0) {
         selected_ = hover_row_;
-        // The game's pressed state: this row's art darkens while the button is held.
+        // The pressed state: this row's art darkens while the button is held.
         pressed_row_ = hover_row_;
         pressed_part_ = 0;
         // A shader's settings square is its own button at the row's right end, and so is the
@@ -284,7 +284,7 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
         } else {
             const Row* row = row_at(hover_row_);
             if (row != nullptr && row->kind == RowKind::kSlider) {
-                // A slider follows the press itself, as the game's handle does: the click puts the
+                // A slider follows the press itself, as the handle does: the click puts the
                 // handle on the pointer and the frames after it are the drag, so the release has
                 // nothing left to do.
                 drag_row_ = hover_row_;
@@ -311,7 +311,7 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
                     case RowKind::kToggle: toggle_row(index); break;
                     case RowKind::kAction: press_row(index); break;
                     case RowKind::kChoice:
-                        // The game's row is a button: a press cycles one option forward.
+                        // A choice row is a button: a press cycles one option forward.
                         cycle_choice(index, 1);
                         break;
                     case RowKind::kSlider:

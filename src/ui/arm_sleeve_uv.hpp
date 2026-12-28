@@ -3,13 +3,13 @@
 
 // -----------------------------------------------------------------------------
 // The first-person arm's sleeve: which island of the 64x64 skin each face of the arm's
-// box reads, and the way the game turns them.
+// box reads, and the way they are turned.
 //
-// The game's arm is `player.glb`'s arm limb with its own uv flip
+// The arm is `player.glb`'s arm limb with its own uv flip
 // (`src/client/player/vk_viewmodel_glb.cpp`) over its own uv: a side face's V is mirrored
 // about the sleeve (`uv.y = 52/64 - uv.y`, the sleeve strip being texels 20..32, so the
 // mirror stays inside the island), and the top and bottom faces take each other's uv
-// (the glb authored both ends the wrong way up, and the game swaps the two).
+// (the glb authored both ends the wrong way up, so the two are swapped).
 //
 // The islands are the slim RIGHT arm's -- the main hand's -- the same six the third-person
 // body's arm samples (`vk_player_body_skin.cpp`, part 4): top 3x4, bottom 3x4, front and
@@ -19,7 +19,7 @@
 // arm turns a quarter turn about X). The faces are numbered in the order
 // `vk_viewmodel_cube.cpp` builds them: +X, -X, +Y, -Y, +Z, -Z. `face_uv` answers the
 // island's u0, v0 (top-left) and u1, v1 (bottom-right) in atlas uv, with the V already
-// mirrored where the game mirrors it and the end faces already swapped.
+// mirrored where the sleeve needs it and the end faces already swapped.
 // -----------------------------------------------------------------------------
 
 #include "core/skin_pixels.hpp"

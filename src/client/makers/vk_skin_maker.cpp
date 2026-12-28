@@ -186,7 +186,7 @@ void SkinMakerScreen::save() {
         return;
     }
     // The sidecar keeps the noise the skin was saved with, so LOAD and the gallery's cards
-    // restore the slider that made it -- the game's own pair of files.
+    // restore the slider that made it -- the pair of files the maker writes.
     write_noise_sidecar(base, static_cast<double>(noise_));
     name_.text = base;
     std::snprintf(current_name_, sizeof current_name_, "%s", base.c_str());
@@ -221,7 +221,7 @@ void SkinMakerScreen::pointer(Window& window, float px, float py) {
         return;
     }
 
-    // Ctrl+Z is the game's own undo key on the preview (`skin_preview.cpp`'s _input).
+    // Ctrl+Z is the undo key on the preview (`skin_preview.cpp`'s _input).
     const bool ctrl = window.key_down(Key::kLeftControl);
     const bool undo_key = window.key_down(Key::kZ) && ctrl;
     if (undo_key && !undo_down_) undo();

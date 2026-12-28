@@ -60,7 +60,7 @@ void write_noise_sidecar(const std::string& name, double noise) {
     std::fclose(file);
 }
 
-// `userdata/blocks`'s png stems, the gallery's whole roster -- the game's list_saved_blocks.
+// `userdata/blocks`'s png stems, the gallery's whole roster -- the saved-block list.
 // Defined in vk_block_maker_gallery.cpp for the refresh; declared here for open()'s count.
 
 // A PNG on disk as a 16x16 atlas image: BlockManager::resized_to_atlas's NEAREST resize,
@@ -77,7 +77,7 @@ farlands::skin::Image load_block_image(const std::string& path) {
     image.height = static_cast<int32_t>(height);
     image.pixels = std::move(pixels);
     if (image.width != kAtlas || image.height != kAtlas) {
-        // NEAREST onto the atlas, the game's resize: these are pixels, and a filtered
+        // NEAREST onto the atlas: these are pixels, and a filtered
         // resize would invent colours the painter never chose.
         farlands::skin::Image resized;
         resized.width = kAtlas;
@@ -122,7 +122,7 @@ BlockMakerScreen& block_maker() {
 bool BlockMakerScreen::dark() const { return skin_maker().dark(); }
 
 void BlockMakerScreen::toggle_dark() {
-    // The flag is the skin screen's, which is the game's one `skin_dark_mode_` both pages
+    // The flag is the skin screen's, the one `skin_dark_mode_` both pages
     // share; the stored row is written from it either way.
     skin_maker().set_dark(!skin_maker().dark());
     maker_row_changed();
@@ -214,7 +214,7 @@ void BlockMakerScreen::write_current_block() {
     // BlockManager's debounced save: the clean image the painter holds, mirrored so the next
     // run -- and the Godot build -- opens on what was last painted. The noise slider is a
     // display effect here, so the file never carries the grain; the stored row brings it
-    // back, which is the same picture the game's noise_base snapshot produces.
+    // back, which is the same picture a `noise_base` snapshot produces.
     std::string error;
     if (!write_png_rgba("userdata/current_block.png", painter_state_.image.pixels.data(),
                         painter_state_.image.width, painter_state_.image.height, &error)) {
@@ -237,7 +237,7 @@ void BlockMakerScreen::save() {
         return;
     }
     // The sidecar keeps the noise the block was saved with, so LOAD and the gallery's cards
-    // restore the slider that made it -- the game's own pair of files.
+    // restore the slider that made it -- png and json as a pair of files.
     write_noise_sidecar(base, static_cast<double>(noise_));
     name_.text = base;
     std::printf("[v1] block maker: saved %s (%dx%d, %d stroke(s) kept)\n", path.c_str(),
@@ -270,7 +270,7 @@ void BlockMakerScreen::pointer(Window& window, float px, float py) {
         return;
     }
 
-    // Ctrl+Z is the game's own undo key on the preview (`block_preview.cpp`'s _input).
+    // Ctrl+Z is the undo key on the preview (`block_preview.cpp`'s _input).
     const bool ctrl = window.key_down(Key::kLeftControl);
     const bool undo_key = window.key_down(Key::kZ) && ctrl;
     if (undo_key && !undo_down_) undo();
@@ -319,7 +319,7 @@ void BlockMakerScreen::pointer(Window& window, float px, float py) {
 
     // The cube: a press paints the texel its ray hits or starts the orbit on empty space,
     // the held left button drags whichever began, and the held right button zooms. The
-    // game's pick is a triangle raycast whose UV answer is the same affine read
+    // pick is a triangle raycast whose UV answer is the same affine read
     // pick_block_cube makes of the cube's own faces.
     const bool in_preview = layout.preview.contains(px, py);
     BlockCubeView cube_view;

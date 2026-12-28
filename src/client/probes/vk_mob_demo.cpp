@@ -1,5 +1,5 @@
 // V1's `--mob-demo`: one goblin's whole loop, printed tick by tick, with a hash of the trace.
-// See vk_mobs.hpp. It runs `core/mob_loop` against the game's own `data/mobs.json`,
+// See vk_mobs.hpp. It runs `core/mob_loop` against `data/mobs.json`,
 // `data/behaviors.json` and `data/loot_tables.json`; the only things it writes itself are the
 // player's scripted positions and the pace the mob closes at, which the world would otherwise
 // answer. No window and no GPU, and one seed, so two runs of it are the same run.
@@ -80,7 +80,7 @@ float player_x(int32_t tick) {
 namespace VoxelEngine {
 
 void run_mob_demo() {
-    // The game's three tables, through the same loads the frame loop uses.
+    // The three data tables, through the same loads the frame loop uses.
     const std::string mobs_text = vk1::detail::read_text("data/mobs.json");
     const std::string behaviors_text = vk1::detail::read_text("data/behaviors.json");
     std::string error;
@@ -96,7 +96,7 @@ void run_mob_demo() {
     const VoxelEngine::BehaviorProfile* profile =
         VoxelEngine::BehaviorRegistry::get_instance().for_mob("goblin");
     if (attributes == nullptr || profile == nullptr) {
-        std::printf("[v1] mob-demo: no goblin in the game's files (mob %s, profile %s)\n",
+        std::printf("[v1] mob-demo: no goblin in the data files (mob %s, profile %s)\n",
                     attributes == nullptr ? "missing" : "found",
                     profile == nullptr ? "missing" : "found");
         std::fflush(stdout);
@@ -187,7 +187,7 @@ void run_mob_demo() {
         }
 
         // The player's own swing, once every five ticks from the hundred-and-fiftieth: the
-        // attack that is what a person's click does, through the game's damage chain.
+        // attack that is what a person's click does, through the damage chain.
         bool swung = false;
         bool died_this_tick = false;
         if (!fight.dead && tick >= kSwingStart && (tick - kSwingStart) % kSwingEvery == 0 &&
@@ -213,7 +213,7 @@ void run_mob_demo() {
         ++lines;
 
         if (died_this_tick) {
-            // The death and the loot, through the game's own table and the demo's one seed.
+            // The death and the loot, through the loot table and the demo's one seed.
             loot = VoxelEngine::LootRegistry::get_instance().roll(
                 VoxelEngine::mob_loop::loot_table_for("goblin"), rng);
             break;
@@ -237,7 +237,7 @@ void run_mob_demo() {
 
     // The route, through the same planner the live chase uses, over a small synthetic world: a
     // stone floor with a three-cell wall across the straight line. A machine with no world can
-    // see the game's own field build, the wall go round, and the same two numbers twice.
+    // see the field build, the wall go round, and the same two numbers twice.
     const VoxelEngine::nav::NavView::Sampler ground = [](int32_t x, int32_t y, int32_t z) {
         const VoxelEngine::nav::Cell solid{VoxelEngine::nav::CellClass::Solid, 0.0f, 1.0f};
         if (y == 0) return solid;
@@ -315,7 +315,7 @@ void run_mob_demo() {
                 break;
             }
         }
-        // The game's respawn: full health at the spawn point, the inventory untouched.
+        // The respawn rule: full health at the spawn point, the inventory untouched.
         const double after = kHealth;
         char line[256];
         std::snprintf(line, sizeof(line),
@@ -412,7 +412,7 @@ int run_mob_loot_demo() {
                 static_cast<double>(feet.z), static_cast<double>(feet.x + 0.4f),
                 static_cast<double>(feet.y + 0.2f), static_cast<double>(feet.z));
     std::fflush(stdout);
-    // One take, the game's 60-tick look, then the keep or the throw: 70 ticks is enough for
+    // One take, the 60-tick look, then the keep or the throw: 70 ticks is enough for
     // both lines, and stops before the thrown pile is taken a second time.
     int32_t taken = 0;
     for (int32_t tick = 0; tick < 70; ++tick) {

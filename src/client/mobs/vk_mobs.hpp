@@ -4,7 +4,7 @@
 // V1's mob bodies, split by what they own:
 //
 // - `MobSim` (`engine/mobs/mob_sim.hpp`): the simulation -- spawning, movement,
-//   fighting, routes and loot. It reads the game's own mob data and never opens a
+//   fighting, routes and loot. It reads the mob data files and never opens a
 //   model file, so it links and tests with no Vulkan and no render device.
 // - `MobDraw` (`vk_mob_draw.hpp`): the drawing -- the .obj models, the poses, the
 //   held items and the skin pass. It reads `MobSim`'s bodies and owns every mesh

@@ -1,5 +1,5 @@
-// The CLASSIC rows: the "blocks" array of minecraft_blocks.json, keyed by the older
-// game's numeric id. Split from schematic/mc_palette.cpp, which owns the loader that
+// The CLASSIC rows: the "blocks" array of minecraft_blocks.json, keyed by the Minecraft
+// Classic numeric id. Split from schematic/mc_palette.cpp, which owns the loader that
 // walks them (McPalette::load) and the name-row readers; the readers both halves use
 // are declared in schematic/mc_palette_internal.hpp.
 //

@@ -93,7 +93,7 @@ int32_t HudScreens::shift_craft_to_pack(VoxelEngine::Inventory& inventory, int32
     farlands::ui::craft_cells::Stack& stack = craft_[static_cast<size_t>(cell)];
     if (!farlands::ui::craft_cells::holding(stack)) return 0;
     const int32_t id = stack.id;
-    // The game's order is the hotbar zone first, then the pack -- `craft_stack_plan` is the
+    // The order is the hotbar zone first, then the pack -- `craft_stack_plan` is the
     // same two fills the table's cells use.
     const quick_move::Plan plan = hud_detail::craft_stack_plan(inventory, stack.id, stack.count);
     if (plan.moved <= 0) return 0;
@@ -108,7 +108,7 @@ int32_t HudScreens::shift_craft_to_pack(VoxelEngine::Inventory& inventory, int32
 }
 
 int32_t HudScreens::shift_craft_all() {
-    // The game's `take_craft_output(craft_all)`: the output is taken again and again while
+    // Craft-all: the output is taken again and again while
     // the grid still makes a result and the cursor has room for it.
     int32_t made = 0;
     while (take_output()) {

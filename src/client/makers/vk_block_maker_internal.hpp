@@ -16,8 +16,8 @@
 namespace vk1 {
 namespace detail {
 
-// The sidecar's noise, 0 when absent or unreadable -- the game's load_block_sidecar,
-// which reads the same {"noise": v} document the skin sidecar does, one folder over.
+// The sidecar's noise, 0 when absent or unreadable -- `load_block_sidecar` reads the same
+// {"noise": v} document the skin sidecar does, one folder over.
 inline double block_sidecar_noise(const std::string& name) {
     const std::string path = "userdata/blocks/" + name + ".json";
     VoxelEngine::schematic::JsonValue document;
@@ -35,8 +35,8 @@ inline const std::vector<std::uint8_t>& block_noise_map() {
     return skin_noise_map();
 }
 
-// The painted texture with the slider's grain baked on, for the draw only: the game's
-// BlockManager::set_noise redraws its render from the clean base the same way, and a save
+// The painted texture with the slider's grain baked on, for the draw only:
+// `BlockManager::set_noise` redraws its render from the clean base the same way, and a save
 // still writes what was painted.
 inline farlands::skin::Image noised_block_image(const farlands::skin::Image& image,
                                                 float noise) {

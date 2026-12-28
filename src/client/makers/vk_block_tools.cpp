@@ -185,9 +185,9 @@ int32_t WandTool::cells() const {
 bool WandTool::anchor(VoxelEngine::BlockEditor& editor, int32_t x, int32_t y, int32_t z,
                       std::string* error) {
     if (path_.empty()) {
-        // A wand with no file picked takes the first build file the paste path names: the game's
-        // wand menu is a screen of its own and V1 has no page for it yet, so the tool still has
-        // something to place when the item is used. `set_file` overrides this.
+        // A wand with no file picked takes the first build file the paste path names: V1 has no
+        // wand menu page yet, so the tool still has something to place when the item is used.
+        // `set_file` overrides this.
         const std::vector<std::string> files = paste_files();
         if (!files.empty()) path_ = files.front();
     }

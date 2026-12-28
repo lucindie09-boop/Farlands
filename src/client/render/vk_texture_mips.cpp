@@ -292,8 +292,8 @@ bool create_array_image(Context& context, ArrayFormat& format,
     VkImageCreateInfo image_info{};
     image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     image_info.imageType = VK_IMAGE_TYPE_2D;
-    // sRGB, so a sample is decoded to linear before it is filtered or lit: the game's
-    // `source_color`. Without it the scene target encodes the art a second time.
+    // sRGB, so a sample is decoded to linear before it is filtered or lit. Without it the scene
+    // target encodes the art a second time.
     image_info.format = format.format();
     image_info.extent = {format.size, format.size, 1};
     image_info.mipLevels = format.levels();

@@ -6,8 +6,8 @@
 // undo stack, plus the canvas the maker's page draws it on.
 //
 // The rule is `render/skin_paint.hpp` (the cells a tool touches, and what an undo restores);
-// this pair holds the image and turns a pointer into texels. What the game's `SkinPreview` does
-// with a ray through the body's triangles, V1 does with the canvas rectangle the page draws: one
+// this pair holds the image and turns a pointer into texels. Instead of casting a ray through the
+// body's triangles, V1 uses the canvas rectangle the page draws: one
 // face of the atlas, whole texels, so a press is a texel rather than a ray hit.
 //
 // The pixel buffer is the run's skin image, the same `farlands::skin::Image` `load_body_skin`
@@ -49,7 +49,7 @@ struct SkinPainter {
     int32_t last_x = -1;
     int32_t last_y = -1;
     // The body mode's bounds: `hit_face` is the atlas rectangle the press's ray landed on
-    // (the game's fill floods that face and its box stays inside it), set by the page before
+    // (a fill floods that face and its box stays inside it), set by the page before
     // `skin_press` and consumed by it. `box_face` is the same rectangle remembered for the
     // drag and the release, so a box cannot leave the face it opened on. Both invalid means
     // the canvas path: `face` alone bounds everything, as before.
@@ -69,7 +69,7 @@ struct SkinPainter {
 [[nodiscard]] SkinPainter make_skin_painter(const farlands::skin::Image& image,
                                             std::array<std::uint8_t, 4> colour);
 
-// The page's tool button: one press either way, in the game's order draw, fill, box.
+// The page's tool button: one press either way, in the order draw, fill, box.
 void cycle_skin_tool(SkinPainter& painter);
 
 // The pointer's three states, in the canvas's own texels. Each returns the texels it changed:

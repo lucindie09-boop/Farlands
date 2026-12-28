@@ -65,11 +65,11 @@ float plate_alpha_at(float px, float py, const farlands::ui::Rect& section, floa
 void draw_section_plate(UiRenderer& ui, const farlands::ui::Rect& section,
                         const farlands::ui::Rect& clip, float unit) {
     // The plate behind one section, in screen pixels: the section's own face and the halo the
-    // shader puts round it, on all four sides and round its corners. The node the game hands the
-    // shader is the section grown by the halo, so the plate is a grid over that node --
+    // shader puts round it, on all four sides and round its corners. The box handed to the
+    // shader is the section grown by the halo, so the plate is a grid over that box --
     // `kHaloSteps` cells across each halo, one across the face -- and every corner of a cell
     // carries the shader's own alpha there, which the batch blends across the cell. `clip` is
-    // the pane: the halo reaches past the section, and the game's scroll is what stops it.
+    // the pane: the halo reaches past the section, and the pane's clip is what stops it.
     if (section.w <= 0.0f || section.h <= 0.0f) return;
     const float blur = kPlateBlur * unit;
     const float corner = kPlateCorner * unit;
@@ -116,7 +116,7 @@ void draw_section_plate(UiRenderer& ui, const farlands::ui::Rect& section,
             const uint8_t a11 = fx::alpha_byte(plate_alpha_at(x1, y1, section, blur, corner, drop));
             const uint8_t a01 = fx::alpha_byte(plate_alpha_at(x0, y1, section, blur, corner, drop));
             if (a00 == 0 && a10 == 0 && a11 == 0 && a01 == 0) continue;
-            // The pane clips the halo at its own edge, the way the game's scroll does.
+            // The pane clips the halo at its own edge, as the scroll area does.
             const float left = std::max(x0, clip.x);
             const float right = std::min(x1, clip.x + clip.w);
             const float top = std::max(y0, clip.y);
@@ -136,11 +136,11 @@ void draw_slice_panel(UiRenderer& ui, const farlands::ui::Rect& rect, float scal
     const art::Rect box{rect.x, rect.y, rect.w, rect.h};
     const float cap = art::kPanelCap * scale;
     const art::Cells cells = art::nine_slice(box, cap);
-    // The slab first: the game's panel image has see-through texels in its middle, and the
+    // The slab first: the panel image has see-through texels in its middle, and the
     // world behind it must not read through the page.
     ui.add_rect(rect.x, rect.y, rect.w, rect.h, fill);
 
-    // Then the game's own panel image, stretched by the same nine-cell rule: the corners keep
+    // Then the panel image, stretched by the same nine-cell rule: the corners keep
     // their texels and the edges repeat along one axis. A run that could not load the image, or
     // a rectangle too small for its frame, keeps the flat frame this screen had before.
     const GuiSlice slice = ui.art_panel();
@@ -241,7 +241,7 @@ void draw_spin_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, 
 
 namespace {
 
-// The game's heading icons: `kUnitHeadingIconW` a button, `kUnitRowGap` between them, and the
+// The heading icons: `kUnitHeadingIconW` a button, `kUnitRowGap` between them, and the
 // three of them at the grid's right end, because the heading's label fills the row
 // (`make_heading_row` gives it `SIZE_EXPAND_FILL`).
 constexpr float kHeadingIconW = 10.0f;
@@ -267,9 +267,9 @@ farlands::ui::Rect heading_icon_rect(const farlands::ui::Rect& band, float scale
     if (which < 0 || which > 2 || band.w <= 0.0f) return farlands::ui::Rect{};
     const float icon = kHeadingIconW * scale;
     const float gap = kHeadingIconGap * scale;
-    // The id is `press_share`'s (0 reset, 1 export, 2 import); the slot is the game's order.
+    // The id is `press_share`'s (0 reset, 1 export, 2 import); the slot is the displayed order.
     const int32_t slot = which == 0 ? 2 : which - 1;
-    // The game's heading row is a shrink-centred HBox -- the label then its three icons, 2 units
+    // The heading row is a shrink-centred HBox -- the label then its three icons, 2 units
     // apart (`make_heading_row`) -- so the icons follow the text rather than ending on the grid's
     // right edge.
     const float left = band.x + title_w + gap;
@@ -280,7 +280,7 @@ farlands::ui::Rect heading_icon_rect(const farlands::ui::Rect& band, float scale
 void draw_heading_label(UiRenderer& ui, const farlands::ui::Rect& band, float scale,
                         std::string_view title) {
     if (band.w <= 0.0f) return;
-    // The label starts on the band's left edge, which is the grid's: the game's heading label
+    // The label starts on the band's left edge, which is the grid's: the heading label
     // fills the row and the icons stand at its right end.
     const float text_scale = scale * hud_detail::font_scale(hud_detail::kMenuFontUnits);
     const float text_h = static_cast<float>(ui.font().line_height) * text_scale;
@@ -293,7 +293,7 @@ void draw_heading_icons(UiRenderer& ui, const farlands::ui::Rect& band, float sc
     if (band.w <= 0.0f) return;
     note_icons_once();
     draw_heading_label(ui, band, scale, title);
-    // Export, import, then reset: the game's order, and every one of them live -- V1 has the
+    // Export, import, then reset: that display order, and every one of them live -- V1 has the
     // codec behind the first two (`vk_menu_codes.cpp`), and the third resets the section.
     const float title_w = heading_title_width(ui, scale, title);
     draw_icon_button(ui, heading_icon_rect(band, scale, title_w, 1), ui.art_export(), false, false,

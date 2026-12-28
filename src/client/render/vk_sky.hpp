@@ -6,7 +6,7 @@
 // cover it and nothing has to sort.
 //
 // It carries no geometry. The fragment stage builds the ray from the camera's own basis (pushed
-// as three vectors) and runs the game's sky shader over it. Set 0 is the sky's own two images --
+// as three vectors) and runs the sky shader over it. Set 0 is the sky's own two images --
 // `assets/textures/atmosphere/sun.png`, which the game draws the sun and the moon with, and
 // `north_star.png`, which it draws every star with -- and set 1 the environment, the same buffer
 // the chunk pipeline reads.

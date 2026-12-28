@@ -17,8 +17,8 @@ namespace vk1::detail {
 
 namespace {
 
-// The commands V1 can run, in the order /help lists them. The game's own list is longer;
-// the entries it has and V1 does not answer would only ever say "no such command", so
+// The commands V1 can run, in the order /help lists them. The full command set is longer;
+// the entries V1 does not answer would only ever say "no such command", so
 // they are left out rather than listed and refused.
 const char* const kCommands[] = {"/help",   "/give",   "/tp",     "/up",      "/coords",
                                 "/fly",    "/time",   "/locatebiome", "/summon",
@@ -72,7 +72,7 @@ void ChatBox::run_command(const std::string& line, VoxelEngine::Inventory& inven
             VoxelEngine::load_block_table();
             const VoxelEngine::BlockRegistry& blocks = VoxelEngine::BlockRegistry::get_instance();
             VoxelEngine::BlockID block = blocks.get_block_id_by_name(asked.block.c_str());
-            // An ITEM name (a tool, a bucket) is not a block: the game's name table is both, so a
+            // An ITEM name (a tool, a bucket) is not a block: the name table covers both, so a
             // block-only lookup refused every item name.
             if (block == VoxelEngine::BlockIDs::AIR) {
                 block = VoxelEngine::ItemRegistry::get_instance().get_item_id_by_name(

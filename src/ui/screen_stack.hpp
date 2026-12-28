@@ -18,7 +18,7 @@
 // -- and opened the pause menu on top. A tracker that is skipped for one frame does
 // not measure an edge; it measures how long the key was held the next time it runs.
 //
-// The stack is the same rule the game's own Escape follows (the table, then the pack,
+// The stack is the rule Escape follows (the table, then the pack,
 // then the menu), written once so no screen can get the order wrong.
 // -----------------------------------------------------------------------------
 

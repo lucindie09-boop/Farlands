@@ -12,16 +12,16 @@
 //     yaw   += dx * sensitivity
 //     pitch -= dy * sensitivity
 //
-// The game's own is the same subtraction about the world's up axis: it rotates by
+// The engine's convention is the same subtraction about the world's up axis: it rotates by
 // `-dx * sensitivity` about +Y, whose positive rotation turns left, so the minus sign lands
 // the same way round the world; the pitch term is the same subtraction as V1's. The two
 // agree on what the player sees and disagree on what `dx` means to
 // the yaw number, which is why this header writes both out instead of naming one.
 //
-// **Pitch.** The game clamps at +/-90 degrees (its `kMaxLookPitch`),
+// **Pitch.** The look clamps at +/-90 degrees (`kMaxLookPitch`),
 // and this rule does too. The camera's right vector used to be normalised from the forward one,
 // which is degenerate at the pole and forced a tighter 89.9; `camera_axes_raw` now takes it from
-// the yaw, so the pole is safe and the limit is the game's own number. Arrow-key look keeps its
+// the yaw, so the pole is safe and the limit is that same 90-degree number. Arrow-key look keeps its
 // own 89 degree clamp, untouched: it is a different input at a different speed.
 //
 // Yaw is not wrapped here. V1's camera keeps any yaw (sin and cos do not care), and wrapping
@@ -31,7 +31,7 @@
 
 namespace farlands::look {
 
-// The game's own numbers: the default sensitivity, and the range and step the settings
+// The look numbers: the default sensitivity, and the range and step the settings
 // screen offers.
 inline constexpr float kDefaultSensitivity = 0.003f;
 inline constexpr float kMinSensitivity = 0.001f;
@@ -43,7 +43,7 @@ inline constexpr float kPi = 3.14159265358979323846f;
 } // namespace detail
 
 inline constexpr float kDegreesToRadians = detail::kPi / 180.0f;
-// The game's limit, and now this camera's: 90 degrees, straight up or straight down.
+// The look limit, and now this camera's: 90 degrees, straight up or straight down.
 inline constexpr float kMaxPitchDegrees = 90.0f;
 inline constexpr float kMaxPitch = kMaxPitchDegrees * kDegreesToRadians;
 

@@ -311,8 +311,8 @@ void Viewmodel::write_frame_uniforms(uint32_t slot, const Camera& camera) {
     // cell light and the camera basis. The fragment stage rebuilds the hand's world
     // position from the view-space vertex with them, which is what the player glow
     // and the entity lights measure their falloff against. `camera_basis` is the
-    // drawn basis -- lean included, the way the game's viewmodel inherits its
-    // camera's -- and `back` is the view's -Z.
+    // drawn basis -- lean included, matching the viewmodel's camera
+    // basis -- and `back` is the view's -Z.
     float forward[3];
     float right[3];
     float up[3];

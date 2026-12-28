@@ -4,9 +4,9 @@
 // -----------------------------------------------------------------------------
 // Liquid art in V1: the procedural strip, its playback, and the bucket.
 //
-// The simulation, the three presets and their clamps are the game's own
-// (`render/liquid_texture.hpp`, `render/liquid_texture_settings.hpp`), and the playback
-// count is `render/liquid_animation.hpp`. What is here is the two things the adapter
+// The simulation, the three presets and their clamps are defined in
+// `render/liquid_texture.hpp` and `render/liquid_texture_settings.hpp`, and the playback
+// count in `render/liquid_animation.hpp`. What is here is the two things the adapter
 // owns: running a preset once and saving its strip, and the bucket's fill on the world.
 //
 // The strip is saved as one file per liquid under `user://liquids/`: a small little-endian

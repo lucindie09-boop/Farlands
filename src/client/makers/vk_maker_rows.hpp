@@ -27,8 +27,8 @@ void maker_row_changed();
 [[nodiscard]] bool take_maker_row_change();
 
 // The two rows V1 has a control for, written into `store` from the live screens: `gui/skin_dark_mode`
-// and `gui/block_noise`. A row the run never touched is left alone, so a value only the game's own
-// page can set (`gui/skin_noise`) survives a V1 save instead of being reset to the default.
+// and `gui/block_noise`. A row the run never touched is left alone, so a value set outside these
+// screens (`gui/skin_noise`) survives a V1 save instead of being reset to the default.
 void collect_maker_rows(farlands::ui::table_file::Store& store);
 
 }  // namespace detail

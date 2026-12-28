@@ -7,9 +7,9 @@ namespace VoxelEngine {
 
 namespace {
 
-// The game's epsilon: a pair closer than this has no direction to be pushed in, so it is
-// left where it is and the next tick's walk separates it. Kept at the same value so a pair that
-// stacks exactly does not get a random shove here that it would not get in the game.
+// The epsilon: a pair closer than this has no direction to be pushed in, so it is
+// left where it is and the next tick's walk separates it. A pair that stacks exactly therefore
+// gets no random shove and waits for one of them to walk.
 constexpr float kMinGap = 0.009999999776482582f;
 
 farlands::Vec3 box_min(const PushBody& body) {
@@ -45,11 +45,11 @@ PushPair push_apart(const PushBody& a, const PushBody& b, float strength) {
     const float dx = b.feet.x - a.feet.x;
     const float dz = b.feet.z - a.feet.z;
     const float gap = std::max(std::fabs(dx), std::fabs(dz));
-    // Exactly stacked: the game picks no direction rather than an arbitrary one, so the
+    // Exactly stacked: no direction is picked rather than an arbitrary one, so the
     // pair stays put until one of them walks.
     if (gap < kMinGap) return out;
 
-    // The game's arithmetic, kept to the letter because the FEEL is the point: the direction
+    // The arithmetic is kept to the letter because the FEEL is the point: the direction
     // is scaled by the square root of the gap, not by the gap, and the factor is capped at one.
     // A pair a block or more apart therefore gets the full push and a pair that barely overlaps
     // gets less, which is the reason a crowd pressed into a doorway does not explode apart.

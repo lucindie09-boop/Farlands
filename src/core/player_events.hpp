@@ -8,7 +8,7 @@
 
 namespace VoxelEngine {
 
-// One player action a listener can answer. The names are the game's own signal names;
+// One player action a listener can answer. The names are the signal names listed below;
 // the punch is the exception, because it is the hand's
 // signal, not the controller's: the client's hand update emits it
 // (`src/client/app/vk_scene_hand_update.cpp`) and the third-person
@@ -49,7 +49,7 @@ public:
         return sum;
     }
 
-    // The game's own signal name, for a log line or a listener table. "" for the sentinel.
+    // The signal name, for a log line or a listener table. "" for the sentinel.
     [[nodiscard]] static const char* name(PlayerEvent event) {
         switch (event) {
             case PlayerEvent::kPlace:

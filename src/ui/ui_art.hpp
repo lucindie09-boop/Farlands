@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // The UI art's nine-slice rule, without the art.
 //
-// The game's panels are `assets/textures/gui/*.png`, each image with a cap the stretch leaves
+// The panels are `assets/textures/gui/*.png`, each image with a cap the stretch leaves
 // alone and a middle it repeats. The client draws them through `src/client/ui/vk_ui_atlas.cpp`:
 // the caps are measured off the images and written down here (`kButtonCap = 4` on a
 // 200 x 20 button, `kPanelCap = 4` on a 32 x 32 panel, `kTooltipCap = 2`).
@@ -33,7 +33,7 @@ struct Rect {
     [[nodiscard]] float bottom() const { return y + h; }
 };
 
-// The caps measured off the game's images (used by `src/client/ui/vk_ui_atlas.cpp`). A caller
+// The caps measured off those images (used by `src/client/ui/vk_ui_atlas.cpp`). A caller
 // that adds an image adds its cap here, so two screens cannot disagree about how much is a corner.
 inline constexpr float kButtonCap = 4.0f;
 inline constexpr float kPanelCap = 4.0f;   // effect_background.png, 32 x 32

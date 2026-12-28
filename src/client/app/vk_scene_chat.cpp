@@ -41,8 +41,8 @@ double wrap_degrees(double degrees) {
     return wrapped - 180.0;
 }
 
-// The `/tp` line `/coords` copies: feet position and look, two places, the game's shape
-// (`chat_commands.cpp::command_coords`). The camera's y is the eye, so the feet are 1.62
+// The `/tp` line `/coords` copies: feet position and look, two decimal places, the shape
+// `chat_commands.cpp::command_coords` emits. The camera's y is the eye, so the feet are 1.62
 // under it -- the same offset the teleport hook adds back.
 std::string tp_line(const Camera& camera) {
     char text[160];
@@ -55,7 +55,7 @@ std::string tp_line(const Camera& camera) {
     return text;
 }
 
-// The game's `/tp` answer (`command_tp`): whole blocks of the asked-for spot, and the
+// The `/tp` answer (`command_tp`): whole blocks of the asked-for spot, and the
 // facing only when one was given, degrees wrapped and truncated.
 std::string teleported_line(double x, double y, double z, bool turn, double yaw,
                             double pitch) {
@@ -121,7 +121,7 @@ void install_chat(Hud& hud, const ChatWorld& world) {
         }
         // `command_fly`: a bare /fly toggles; `/fly N` sets the speed to 10*N and only
         // enables flight when it was off -- it never toggles a flying camera back.
-        // With a body the game's `fly_mode_` is the body's own state; the speed is the
+        // With a body, `fly_mode_` is the body's own state; the speed is the
         // camera's `fly_speed` either way, which is what the fly step reads.
         constexpr double kBaseFlySpeed = 10.0;
         const auto number = [](double v, int places) {
@@ -157,7 +157,7 @@ void install_chat(Hud& hud, const ChatWorld& world) {
     };
     session.hooks.summon = [world](const std::string& mob, int32_t amount) -> std::string {
         if (world.mobs == nullptr || world.camera == nullptr) return "not available in this run";
-        // The player's feet, which the game's `spawn_many` measures its rings from: the camera
+        // The player's feet, which `spawn_many` measures its rings from: the camera
         // sits 1.62 above them in first person, and third person moves the camera off the eye.
         const farlands::Vec3 feet = world.body != nullptr && world.body->spawned()
                                         ? world.body->position()
@@ -249,7 +249,7 @@ void install_chat(Hud& hud, const ChatWorld& world) {
             cycle.set_duration(base / multiplier);
             return chat_world::time_speed(base / cycle.get_duration(), cycle.get_duration(), was);
         }
-        // The game's own names, at the same fractions of the day.
+        // The named times, at the same fractions of the day.
         static const struct {
             const char* name;
             double at;
@@ -283,7 +283,7 @@ void install_chat(Hud& hud, const ChatWorld& world) {
                               ChatLink{}};
         }
         // The found line is the teleport link: the spot is the column and the surface height
-        // the search reported, as the game's `report_biome_search` posts it.
+        // the search reported, as `report_biome_search` posts it.
         ChatLink link;
         link.has_spot = true;
         link.spot_x = static_cast<float>(answer.x);

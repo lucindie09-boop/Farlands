@@ -46,7 +46,7 @@ int32_t layer_for_item_frame(int32_t id, int32_t frame);
 // The layer an inventory id draws with: an item's sprite, or a block's top face.
 int32_t layer_for_id(int32_t id);
 
-// The game's dropped-item mesh for an item id (`viewmodel_meshes.cpp::build_sprite_mesh`):
+// The dropped-item mesh for an item id (`viewmodel_meshes.cpp::build_sprite_mesh`):
 // the sprite voxelised into front, back and rim quads at unit size, built once per id.
 // Null for a non-item, an id with no art, or a picture that does not decode -- the caller
 // then draws the flat plate the body is solved as.
@@ -54,7 +54,7 @@ const VoxelEngine::MeshGeometry* sprite_mesh(int32_t id);
 
 // The body box a dropped item is solved as (`DroppedItems::raw_boxes`): the sprite mesh's
 // own bounds, each axis no thinner than `item_body::kItemThickness`, centred on the origin.
-// An item with no art gets the game's `Vector3(1, 1, 1)` box.
+// An item with no art gets a `Vector3(1, 1, 1)` box.
 VoxelEngine::item_body::Box drop_box(int32_t id);
 
 } // namespace item_art

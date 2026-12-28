@@ -83,7 +83,7 @@ public:
     [[nodiscard]] std::vector<LootDrop> roll(const std::string& name, std::mt19937& rng) const;
 
     // The same, on the registry's own generator, for a caller that has no reason
-    // to keep one (the game's own drops).
+    // to keep one (the client's own drops).
     [[nodiscard]] std::vector<LootDrop> roll(const std::string& name);
 
     [[nodiscard]] size_t table_count() const noexcept { return tables_.size(); }

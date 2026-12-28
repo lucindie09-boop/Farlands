@@ -20,7 +20,7 @@
 namespace VoxelEngine {
 namespace mob_pace {
 
-// Blocks a second the game's movement value of 1.0 would mean.
+// Blocks a second a movement value of 1.0 means.
 inline constexpr double kBlocksPerSecond = 9.52;
 // The player's own walk, blocks a second: the sim's `speed_multiplier` of 1.0.
 inline constexpr double kPlayerWalkSpeed = 4.317;

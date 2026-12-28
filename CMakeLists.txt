@@ -118,12 +118,6 @@ set(FARLANDS_CORE_SOURCES
     "src/worldgen/biome_config.cpp"
     "src/worldgen/vegetation_config.cpp"
     "src/worldgen/vegetation_generator.cpp"
-    "src/worldgen/eroded_field.cpp"
-    "src/worldgen/eroded_field_noise.cpp"
-    "src/worldgen/eroded_field_drain.cpp"
-    "src/worldgen/eroded_field_erode.cpp"
-    "src/worldgen/eroded_field_climate.cpp"
-    "src/worldgen/eroded_field_hydro.cpp"
     "src/core/block_types.cpp"
     "src/core/block_table.cpp"
     "src/core/item_body_shape.cpp"
@@ -328,9 +322,6 @@ if(FARLANDS_BUILD_TOOLS)
     add_executable(save_dump tools/save_dump.cpp)
     farlands_enable_warnings(save_dump)
     target_include_directories(save_dump PRIVATE "${CMAKE_SOURCE_DIR}")
-    add_executable(terrain_preview tools/terrain_preview.cpp)
-    farlands_enable_warnings(terrain_preview)
-    target_link_libraries(terrain_preview PRIVATE farlands_core)
 endif()
 
 if(FARLANDS_BUILD_CLIENT)

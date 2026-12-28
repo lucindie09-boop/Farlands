@@ -6,6 +6,13 @@
 
 namespace VoxelEngine {
 
+// World scale of one field cell, in blocks. The bake cache and the chunk
+// generator's samplers share this constant so a baked field lines up with
+// chunk coordinates (4 blocks/cell puts continent spacing at ~3400 blocks).
+inline constexpr int32_t kErodedCellBlocks = 4;
+// The field's sea level in its own 0..1 units (matches eroded_detail::kSeaLevel).
+inline constexpr float kErodedSeaLevel = 0.38f;
+
 // One baked macro-terrain field: the output of the global erosion pipeline
 // (continents and belts, stream-power carving, droplet erosion, wind climate,
 // glacial scouring, water balance). Every channel is a row-major grid of

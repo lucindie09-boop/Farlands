@@ -57,6 +57,11 @@ const TerrainParams& ChunkGenerator::get_params() const {
     return params;
 }
 
+void ChunkGenerator::set_field_source(const ErodedFieldCache* cache, bool block) {
+    field_cache_ = cache;
+    field_blocking_ = block;
+}
+
 void ChunkGenerator::set_biome_config(const BiomeConfig& config) {
     biome_config = config;
 }

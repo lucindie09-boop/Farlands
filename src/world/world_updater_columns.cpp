@@ -14,10 +14,25 @@
 namespace VoxelEngine {
 
 WorldUpdater::ColumnSurfaceBounds WorldUpdater::get_column_surface_bounds(int32_t cx, int32_t cz) {
+    // Queue this column's macro-region bake ahead of the sweep: generation
+    // workers block on the same cache, so requesting here (main thread, once
+    // per new column) is what keeps the ~minute bakes off the critical path.
+    if (chunk_world != nullptr) {
+        chunk_world->request_terrain_field_bake(
+            terrain_params.seed,
+            cx * CHUNK_WIDTH + CHUNK_WIDTH / 2,
+            cz * CHUNK_DEPTH + CHUNK_DEPTH / 2);
+    }
     if (!height_estimator) {
         height_estimator = std::make_unique<ChunkGenerator>(terrain_params);
         height_estimator->set_biome_config(biome_config);
         height_estimator->set_vegetation_config(vegetation_config);
+    }
+    // Point the estimator at the live cache every call: it is created lazily
+    // and an unbaked region must widen the bounds (see get_chunk_height_range),
+    // never describe procedural terrain the generator will not produce.
+    if (chunk_world != nullptr) {
+        height_estimator->set_field_source(chunk_world->eroded_field_cache(), false);
     }
     uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(cx)) << 32)
                  | static_cast<uint64_t>(static_cast<uint32_t>(cz));

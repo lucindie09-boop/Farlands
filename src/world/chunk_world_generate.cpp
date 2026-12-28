@@ -99,6 +99,12 @@ GenerationMemo& generation_memo() {
 
 } // namespace
 
+void ChunkWorld::request_terrain_field_bake(uint32_t seed, int32_t wx, int32_t wz) {
+    if (field_cache_ == nullptr) return;
+    if (field_cache_->seed() != seed) field_cache_->set_seed(seed);
+    field_cache_->request(wx, wz);
+}
+
 // Worker-side half of ChunkWorld: the generation closure that runs on the
 // thread pool (terrain, deferred cross-chunk vegetation, the chunk's own edit
 // map, sky/block light). The main-thread half — installing the results, light
@@ -109,6 +115,12 @@ bool ChunkWorld::generate_chunk(int32_t chunk_x, int32_t chunk_y, int32_t chunk_
                                 const VegetationConfig& veg_config,
                                 int32_t band_lo, int32_t band_hi) {
     if (!thread_pool) return false;
+    // Queue this chunk's macro-region bake now so the worker's blocking lookup
+    // inside generate_chunk usually finds it already done; the streaming sweep
+    // also requests ahead through request_terrain_field_bake.
+    request_terrain_field_bake(params.seed,
+        chunk_x * CHUNK_WIDTH + CHUNK_WIDTH / 2,
+        chunk_z * CHUNK_DEPTH + CHUNK_DEPTH / 2);
     // Main-thread setup: the manifest and the pack indexes are loaded once per
     // key. With the switch off this is one cached boolean; with a missing or
     // malformed cache it leaves the reader closed and generation proceeds.
@@ -172,6 +184,14 @@ bool ChunkWorld::generate_chunk(int32_t chunk_x, int32_t chunk_y, int32_t chunk_
             generator.set_params(params);
             generator.set_biome_config(biomes);
             generator.set_vegetation_config(veg_config);
+            // The field cache is shared state owned by this world; the seed
+            // check keeps a stale task carrying an old world's params off the
+            // new field (it falls back to procedural rather than mix seeds).
+            generator.set_field_source(
+                (field_cache_ != nullptr &&
+                 field_cache_->seed() == static_cast<uint32_t>(params.seed))
+                    ? field_cache_.get() : nullptr,
+                true);
 
             // Uniform-chunk fast paths (all air / all bedrock / all solid
             // subsurface) live in ChunkGenerator::generate_fast_path so the

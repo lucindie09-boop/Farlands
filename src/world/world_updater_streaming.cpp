@@ -310,6 +310,9 @@ void WorldUpdater::rebuild_sweep_columns(int32_t horizontal_rd, int32_t pcx, int
         height_estimator = std::make_unique<ChunkGenerator>(terrain_params);
         height_estimator->set_biome_config(biome_config);
         height_estimator->set_vegetation_config(vegetation_config);
+        if (chunk_world != nullptr) {
+            height_estimator->set_field_source(chunk_world->eroded_field_cache(), false);
+        }
     }
     if (column_height_cache.empty()) column_height_cache.reserve(65536);
     // A new list means a new set of columns to ask for, so the request scan

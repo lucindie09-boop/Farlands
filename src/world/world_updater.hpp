@@ -289,6 +289,10 @@ private:
     int32_t sweep_origin_cx = INT32_MIN;  // player chunk the list was built around
     int32_t sweep_origin_cz = INT32_MIN;
     bool sweep_bands_dirty = true;        // terrain changed under the bands
+    // Last seen ErodedFieldCache::bake_version. A region landing invalidates
+    // the column bounds and sweep bands derived while it was still baking —
+    // those were the provisional all-height range, not the real terrain's.
+    uint64_t last_field_bake_version_ = 0;
     int32_t current_render_distance = 64;
     std::vector<uint64_t> unload_queue;
     std::unordered_set<uint64_t> unload_pending;

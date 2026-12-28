@@ -13,6 +13,7 @@
 #include "world/generation_path_profile.hpp"
 #include "world/terrain_cache.hpp"
 #include "worldgen/generation_slice_profile.hpp"
+#include "worldgen/eroded_field_cache.hpp"
 #include "core/thread_pool.hpp"
 #include "worldgen/chunk_generator.hpp"
 #include <cmath>
@@ -34,9 +35,26 @@ struct CompletionDrainState;
 
 class ChunkWorld {
 public:
+    ChunkWorld();
     void set_mesh_manager(MeshManager* mm) { mesh_manager = mm; }
     void set_light_propagator(LightPropagator* lp) { light_propagator = lp; }
     void set_thread_pool(ThreadPool* tp) { thread_pool = tp; }
+
+    // The baked macro-terrain field cache generation reads through, or nullptr
+    // when the eroded field is disabled (FARLANDS_ERODED_FIELD=0). Estimators
+    // and the column prefetch point their generators at this so an unbaked
+    // region reports conservative bounds instead of procedural ones.
+    [[nodiscard]] ErodedFieldCache* eroded_field_cache() const { return field_cache_.get(); }
+    [[nodiscard]] std::shared_ptr<ErodedFieldCache> eroded_field_cache_shared() const { return field_cache_; }
+    // Ensures the cache carries `seed` and queues the region covering (wx, wz).
+    // Called by the streaming sweep ahead of generation so the bake worker
+    // usually finishes before a generation worker blocks on it.
+    void request_terrain_field_bake(uint32_t seed, int32_t wx, int32_t wz);
+    // Replaces the field cache — tests inject a tiny fast-baking one, nullptr
+    // restores the fully procedural path. Apply before generation is queued.
+    void set_eroded_field_cache(std::shared_ptr<ErodedFieldCache> cache) {
+        field_cache_ = std::move(cache);
+    }
     // Called on the main thread for every chunk installed into the map, with the
     // chunk's coordinates and whether its data holds any non-air block. The
     // generation chain (WorldUpdater) seeds its frontier from this.
@@ -247,6 +265,9 @@ private:
     MeshManager* mesh_manager = nullptr;
     LightPropagator* light_propagator = nullptr;
     ThreadPool* thread_pool = nullptr;
+    // Shared so the column-prefetch config can hold it safely: a bounds task
+    // can outlive the updater that queued it.
+    std::shared_ptr<ErodedFieldCache> field_cache_;
     ChunkMap chunk_map;
     ChunkScheduler chunk_scheduler;
     TerrainCache terrain_cache;

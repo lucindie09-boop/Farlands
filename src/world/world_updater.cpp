@@ -131,6 +131,20 @@ void WorldUpdater::update(bool is_editor, uint64_t epoch, uint64_t& chunks_proce
         }
     }
 
+    // A macro-region bake landing changes what the terrain IS: every column
+    // bound and sweep band computed while it ran was the provisional
+    // all-height range. Invalidate once per landed field so the sweep
+    // re-derives tight bounds instead of generating the whole world column.
+    if (chunk_world != nullptr) {
+        if (const ErodedFieldCache* field_cache = chunk_world->eroded_field_cache()) {
+            const uint64_t bake_version = field_cache->bake_version();
+            if (bake_version != last_field_bake_version_) {
+                last_field_bake_version_ = bake_version;
+                invalidate_height_cache();
+            }
+        }
+    }
+
     update_generation(is_editor, active_render_distance, epoch, player_chunk_x, player_chunk_y, player_chunk_z);
     update_unload(active_render_distance, player_chunk_x, player_chunk_y, player_chunk_z, chunk_changed);
     // Fluids tick after generation/unload (so the cells it looks at are the ones
@@ -274,6 +288,12 @@ std::unique_ptr<ChunkGenerator> WorldUpdater::make_search_generator() const {
     auto generator = std::make_unique<ChunkGenerator>(terrain_params);
     generator->set_biome_config(biome_config);
     generator->set_vegetation_config(vegetation_config);
+    // Non-blocking: a biome search must not stall behind a region bake; an
+    // unbaked area answers from the procedural fallback (approximate, and the
+    // search is already budgeted best-effort).
+    if (chunk_world != nullptr) {
+        generator->set_field_source(chunk_world->eroded_field_cache(), false);
+    }
     return generator;
 }
 

@@ -19,9 +19,13 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
 #include <random>
 
 namespace VoxelEngine {
+
+struct ErodedField;
+class ErodedFieldCache;
 
 // -------------------------------------------------------------------------
 // Chunk generator - Minecraft-style procedural terrain generation
@@ -43,6 +47,14 @@ private:
     BiomeConfig biome_config;
     VegetationConfig vegetation_config;
     std::mt19937 rng;
+    // Baked macro-terrain field source (see worldgen/eroded_field_cache.hpp).
+    // When set, the climate and land-shape samplers read the field's channels
+    // instead of procedural noise. field_blocking_ picks field_at — generation
+    // waits for the region's bake — over field_at_try, which estimators use so
+    // an unbaked region falls back to the procedural path (and get_chunk_height_range
+    // reports conservative bounds instead).
+    const ErodedFieldCache* field_cache_ = nullptr;
+    bool field_blocking_ = false;
     static PerformanceTimer perf_timer;
 
 public:
@@ -359,6 +371,10 @@ float max_water_h = -1.0f;
     void generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t chunk_y, int32_t chunk_z,
                         const CrossChunkWriter& cross_writer = nullptr, bool vegetation_enabled = true);
     void set_params(const TerrainParams& p);
+    // Optional baked macro-terrain field source; nullptr keeps the fully
+    // procedural samplers. `block` selects whether an unbaked region waits for
+    // its bake (chunk generation) or falls back (height estimation).
+    void set_field_source(const ErodedFieldCache* cache, bool block);
     const TerrainParams& get_params() const;
     void set_biome_config(const BiomeConfig& config);
     const BiomeConfig& get_biome_config() const;

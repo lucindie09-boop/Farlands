@@ -45,6 +45,7 @@ void HudScreens::open_campfire(int32_t x, int32_t y, int32_t z) {
     campfire_z_ = z;
     campfire_open_ = true;
     campfire_hover_station_ = -1;
+    campfire_hover_slot_ = -1;
     // One screen at a time, the table's own rule: the pack it may have been
     // opened from goes.
     set_inventory_open(false);
@@ -85,6 +86,10 @@ void HudScreens::tick_campfires(float dt, VoxelEngine::BlockEditor& editor) {
     }
 }
 
+namespace {
+bool g_missing_art_reported = false;
+} // namespace
+
 void HudScreens::draw_campfire(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     const float scale = hud_->scale_;
     const float width = static_cast<float>(clayout::kPanelWidth) * scale;
@@ -105,6 +110,12 @@ void HudScreens::draw_campfire(VkExtent2D extent, const VoxelEngine::Inventory& 
         hud_->ui_.add_gui(panel_x, panel_y, width, height, panel_art.u0, panel_art.v0,
                           panel_art.u1, panel_art.v1, UiColour{});
     } else {
+        if (!g_missing_art_reported) {
+            g_missing_art_reported = true;
+            std::printf("[v1] campfire: campfire_menu.png is not in the UI atlas, "
+                        "the panel is drawn flat\n");
+            std::fflush(stdout);
+        }
         hud_->ui_.add_rect(panel_x, panel_y, width, height, UiColour{125, 124, 124, 255});
     }
 
@@ -162,18 +173,22 @@ void HudScreens::draw_campfire(VkExtent2D extent, const VoxelEngine::Inventory& 
         const float sy = panel_y + static_cast<float>(clayout::icon_y(station)) * scale;
         const float side = static_cast<float>(clayout::kIconSize) * scale;
         if (campfire_hover_station_ == station) {
-            // The station boxes are the art's own brown, so the hover is an
-            // outline rather than the pack's grey crop.
-            const UiColour edge{240, 220, 180, 255};
-            const float box_x = panel_x + static_cast<float>(clayout::station_x(station)) * scale;
-            const float box_y = panel_y + static_cast<float>(clayout::station_y(station)) * scale;
-            const float box_w = static_cast<float>(clayout::station_w(station)) * scale;
-            const float box_h = static_cast<float>(clayout::station_h(station)) * scale;
-            const float t = std::max(1.0f, scale);
-            hud_->ui_.add_rect(box_x, box_y, box_w, t, edge);
-            hud_->ui_.add_rect(box_x, box_y + box_h - t, box_w, t, edge);
-            hud_->ui_.add_rect(box_x, box_y, t, box_h, edge);
-            hud_->ui_.add_rect(box_x + box_w - t, box_y, t, box_h, edge);
+            // The station's own hover crop, over its whole inner box -- the
+            // fill and the shadow bevel the art gives it -- under the icon,
+            // the same order the pack's slots keep.
+            const GuiSprite& lit = hud_->ui_.art_campfire_station_hover();
+            const float box_x =
+                panel_x + static_cast<float>(clayout::station_slot_x(station)) * scale;
+            const float box_y =
+                panel_y + static_cast<float>(clayout::station_slot_y(station)) * scale;
+            const float box_w =
+                static_cast<float>(clayout::station_slot_w(station)) * scale;
+            const float box_h =
+                static_cast<float>(clayout::station_slot_h(station)) * scale;
+            if (sprite_has_area(lit)) {
+                hud_->ui_.add_gui(box_x, box_y, box_w, box_h, lit.u0, lit.v0, lit.u1, lit.v1,
+                                  UiColour{});
+            }
         }
         farlands::ui::craft_cells::Stack contents{};
         if (fire != nullptr) {
@@ -191,7 +206,7 @@ void HudScreens::draw_campfire(VkExtent2D extent, const VoxelEngine::Inventory& 
         const float sx = panel_x + static_cast<float>(clayout::slot_x(slot)) * scale;
         const float sy = panel_y + static_cast<float>(clayout::slot_y(slot)) * scale;
         const float slot_side = static_cast<float>(clayout::kSlotSizePx) * scale;
-        if (hud_->pointer_.hover_slot == slot) {
+        if (campfire_hover_slot_ == slot) {
             const GuiSprite& lit = hud_->ui_.art_slot_hover();
             if (sprite_has_area(lit)) {
                 hud_->ui_.add_gui(sx, sy, slot_side, slot_side, lit.u0, lit.v0, lit.u1,

@@ -4,6 +4,7 @@
 
 #include "src/client/ui/vk_ui.hpp"
 
+#include "ui/campfire_layout.hpp"
 #include "ui/inventory_layout.hpp"
 #include "ui/ui_art.hpp"
 
@@ -169,7 +170,15 @@ bool build_gui_atlas(GuiAtlas& out) {
         {"", recoloured(inventory, craft.tx, craft.ty, craft.size,
                         Rgb{0.494118f, 0.490196f, 0.494118f}, nullptr), 0},
         {"", recoloured(inventory, layout::kCraftOutX, layout::kCraftOutY, layout::kCraftOutSize,
-                        Rgb{0.494118f, 0.490196f, 0.498039f}, nullptr), 0}};
+                        Rgb{0.494118f, 0.490196f, 0.498039f}, nullptr), 0},
+        // The campfire stations' fill is `(51,35,26)` in `campfire_menu.png`;
+        // the crop is the input station's 19x19, uniform, so the one sprite
+        // serves all three stations stretched to their own inner boxes.
+        {"", recoloured(pieces[23].image,
+                        static_cast<int32_t>(farlands::ui::campfire_layout::kInputX),
+                        static_cast<int32_t>(farlands::ui::campfire_layout::kInputY),
+                        static_cast<int32_t>(farlands::ui::campfire_layout::kStationW),
+                        Rgb{0.2f, 0.13725f, 0.10196f}, nullptr), 0}};
     for (Piece& crop : crops) {
         crop.x = width;
         width += crop.image.width + kGap;
@@ -256,6 +265,7 @@ bool build_gui_atlas(GuiAtlas& out) {
         rect_of(out.image, pieces[24].x, 0, pieces[24].image.width, pieces[24].image.height);
     out.campfire_arrow =
         rect_of(out.image, pieces[25].x, 0, pieces[25].image.width, pieces[25].image.height);
+    out.campfire_station_hover = crop_of(crops[4]);
     return true;
 }
 

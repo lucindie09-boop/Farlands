@@ -81,6 +81,10 @@ struct GuiAtlas {
     GuiSprite campfire_menu;
     GuiSprite campfire_flame;
     GuiSprite campfire_arrow;
+    // The stations' hover: a crop of the menu's own station fill recoloured the
+    // same way (`campfire_menu.png`'s `(51,35,26)` box), so the dark interior --
+    // the slot's shadow -- lights up under the icon like a pack slot's does.
+    GuiSprite campfire_station_hover;
 };
 
 // Loads the game's files and lays them out side by side. False, with the file named, when one

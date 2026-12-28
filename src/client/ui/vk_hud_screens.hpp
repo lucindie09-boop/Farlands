@@ -177,8 +177,12 @@ private:
     int32_t campfire_x_ = 0;
     int32_t campfire_y_ = 0;
     int32_t campfire_z_ = 0;
-    // The station the pointer is over (-1 for none), for the hover outline.
+    // The station and pack slot the pointer is over (-1 for none), for the
+    // hover art. The pack slot has its own member for the table's reason:
+    // `inventory_pointer` clears `pointer_.hover_slot` after the screen's own
+    // pointer runs, so the shared field never survives to the draw.
     int32_t campfire_hover_station_ = -1;
+    int32_t campfire_hover_slot_ = -1;
     // The cook book (data/campfire.json) and every fire's state this session.
     VoxelEngine::CampfireBook campfire_book_;
     VoxelEngine::CampfireStore campfires_;

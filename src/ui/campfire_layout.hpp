@@ -81,6 +81,23 @@ inline constexpr int32_t kIconSize = 16;
 [[nodiscard]] constexpr int32_t station_h(int32_t station) {
     return station == 2 ? kOutH : kStationH;
 }
+// The station's inner box: the icon box plus the one-texel inner shadow the
+// art bevels on its top and left (`(28,19,14)` inside the `(51,35,26)` fill).
+// That shadow is part of the slot -- it is what a hover lights and what a
+// press hits -- so it is one texel up and left of `station_*`, one wider and
+// taller. Measured off `campfire_menu.png`.
+[[nodiscard]] constexpr int32_t station_slot_x(int32_t station) {
+    return station_x(station) - 1;
+}
+[[nodiscard]] constexpr int32_t station_slot_y(int32_t station) {
+    return station_y(station) - 1;
+}
+[[nodiscard]] constexpr int32_t station_slot_w(int32_t station) {
+    return station_w(station) + 1;
+}
+[[nodiscard]] constexpr int32_t station_slot_h(int32_t station) {
+    return station_h(station) + 1;
+}
 [[nodiscard]] constexpr int32_t icon_x(int32_t station) {
     return station == 0 ? kInputIconX : station == 1 ? kFuelIconX : kOutIconX;
 }
@@ -88,19 +105,14 @@ inline constexpr int32_t kIconSize = 16;
     return station == 0 ? kInputIconY : station == 1 ? kFuelIconY : kOutIconY;
 }
 
-// The station under a panel-unit point, or -1. Input and fuel share one size;
-// the output's box is its own.
+// The station under a panel-unit point, or -1. The inner box is the hit area:
+// input and fuel share one size; the output's box is its own.
 [[nodiscard]] constexpr int32_t station_at(double x, double y) {
-    if (x >= kInputX && x < kInputX + kStationW && y >= kInputY &&
-        y < kInputY + kStationH) {
-        return 0;
-    }
-    if (x >= kFuelX && x < kFuelX + kStationW && y >= kFuelY &&
-        y < kFuelY + kStationH) {
-        return 1;
-    }
-    if (x >= kOutX && x < kOutX + kOutW && y >= kOutY && y < kOutY + kOutH) {
-        return 2;
+    for (int32_t station = 0; station < 3; ++station) {
+        if (x >= station_slot_x(station) && x < station_slot_x(station) + station_slot_w(station) &&
+            y >= station_slot_y(station) && y < station_slot_y(station) + station_slot_h(station)) {
+            return station;
+        }
     }
     return -1;
 }

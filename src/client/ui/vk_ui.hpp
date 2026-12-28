@@ -204,6 +204,10 @@ public:
     [[nodiscard]] const GuiSprite& art_campfire_menu() const { return art_campfire_menu_; }
     [[nodiscard]] const GuiSprite& art_campfire_flame() const { return art_campfire_flame_; }
     [[nodiscard]] const GuiSprite& art_campfire_arrow() const { return art_campfire_arrow_; }
+    // The stations' hover crop off the menu's own fill.
+    [[nodiscard]] const GuiSprite& art_campfire_station_hover() const {
+        return art_campfire_station_hover_;
+    }
 
 private:
     // create()'s two halves, each in its own file (vk_ui_device_images.cpp and
@@ -249,6 +253,7 @@ private:
     GuiSprite art_campfire_menu_;
     GuiSprite art_campfire_flame_;
     GuiSprite art_campfire_arrow_;
+    GuiSprite art_campfire_station_hover_;
     // The device half, owned and defined by the render layer's vk_ui_device*.cpp files.
     UiDevice* device_ = nullptr;
     uint32_t capacity_ = 0;  // quads

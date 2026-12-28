@@ -185,7 +185,7 @@ void HudScreens::campfire_pointer(Window* window, VoxelEngine::Inventory& invent
     const int32_t station = clayout::station_at(local_x, local_y);
     const int32_t slot = clayout::slot_at(local_x, local_y);
     campfire_hover_station_ = station;
-    hud_->pointer_.hover_slot = slot;
+    campfire_hover_slot_ = slot;
 
     const bool select = window->mouse_down(MouseButton::kLeft);
     const bool right = window->mouse_down(MouseButton::kRight);

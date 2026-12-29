@@ -106,6 +106,17 @@ void write_ppm(const std::filesystem::path& path, int32_t w, int32_t h,
     }
 }
 
+// 8-bit biome-id map (BiomeType values), for comparing the biome footprint
+// against the heightfield pixel for pixel.
+void write_pgm8(const std::filesystem::path& path, int32_t w, int32_t h,
+                const std::vector<Column>& cols) {
+    std::ofstream f(path, std::ios::binary);
+    f << "P5\n" << w << " " << h << "\n255\n";
+    for (const Column& c : cols) {
+        f.put(static_cast<char>(c.biome));
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -148,13 +159,14 @@ int main(int argc, char** argv) {
 
     std::filesystem::create_directories(outdir);
     write_pgm16(std::filesystem::path(outdir) / "height.pgm", size, size, cols, hmin, hmax);
+    write_pgm8(std::filesystem::path(outdir) / "biome.pgm", size, size, cols);
     write_ppm(std::filesystem::path(outdir) / "preview.ppm", size, size, cols, hmin, hmax);
 
     std::printf("chunk_heightmap: seed %d, %dx%d px at %d-block stride "
                 "(%d-block span centred on origin), height %.1f..%.1f -> "
-                "%s/height.pgm, %s/preview.ppm\n",
+                "%s/height.pgm, %s/biome.pgm, %s/preview.ppm\n",
                 seed, size, size, step, span,
                 static_cast<double>(hmin), static_cast<double>(hmax),
-                outdir.c_str(), outdir.c_str());
+                outdir.c_str(), outdir.c_str(), outdir.c_str());
     return 0;
 }

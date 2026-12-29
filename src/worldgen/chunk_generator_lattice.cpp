@@ -109,6 +109,28 @@ void ChunkGeneratorLattice::build_amplification(const ChunkGenerator& gen, int32
     origin_x_ = chunk_x * CHUNK_WIDTH;
     origin_z_ = chunk_z * CHUNK_DEPTH;
 
+    // When every biome carries the same knob the windowed average is that
+    // constant everywhere, so the ~1700-node bio grid below would compute a
+    // value amplification_for already yields. Fill amp_ with the constant
+    // and skip it — bit-identical while the data stays uniform, and the
+    // blend still engages the moment a biome's knob differs.
+    {
+        const float knob = gen.biome_config.amplification[0].weirdness_size;
+        bool uniform = true;
+        for (size_t i = 1; i < gen.biome_config.amplification.size(); ++i) {
+            uniform = uniform &&
+                      gen.biome_config.amplification[i].weirdness_size == knob;
+        }
+        if (uniform) {
+            for (int32_t j = 0; j < AMP_NODES; ++j) {
+                for (int32_t i = 0; i < AMP_NODES; ++i) {
+                    amp_[i][j].weirdness_size = knob;
+                }
+            }
+            return;
+        }
+    }
+
     // Blend windows extend up to climate_blend_radius_nodes nodes beyond the
     // amp grid; biome values inside come from the cached land-shape hilliness
     // nodes, just outside from the raw sampler (bit-identical node values).

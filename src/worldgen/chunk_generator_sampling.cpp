@@ -258,6 +258,12 @@ float ChunkGenerator::sample_small_relief(float x, float z) const {
         return terrain_noise.noise_2d(static_cast<float>(px) * params.small_frequency,
                                       static_cast<float>(pz) * params.small_frequency);
     };
+    // Every caller samples on the 4-block land lattice, so with SP=2 the
+    // fractional part is always 0 and three of the four reads would carry
+    // zero weight. The early-out is exact for any input, on-node or not.
+    if (fx == 0.0f && fz == 0.0f) {
+        return params.small_amplitude * n_at(nx0, nz0);
+    }
     const float v00 = n_at(nx0, nz0), v10 = n_at(nx0 + SP, nz0);
     const float v01 = n_at(nx0, nz0 + SP), v11 = n_at(nx0 + SP, nz0 + SP);
     return params.small_amplitude * lerp(lerp(v00, v10, fx), lerp(v01, v11, fx), fz);
@@ -276,6 +282,11 @@ float ChunkGenerator::sample_mid_relief(float x, float z) const {
         return terrain_noise.noise_2d(static_cast<float>(px) * params.mid_frequency,
                                       static_cast<float>(pz) * params.mid_frequency);
     };
+    // Same on-node degeneracy as sample_small_relief: callers land on the
+    // 4-block lattice, so half the nodes sit exactly on an 8-block node.
+    if (fx == 0.0f && fz == 0.0f) {
+        return params.mid_amplitude * n_at(nx0, nz0);
+    }
     const float v00 = n_at(nx0, nz0), v10 = n_at(nx0 + SP, nz0);
     const float v01 = n_at(nx0, nz0 + SP), v11 = n_at(nx0 + SP, nz0 + SP);
     return params.mid_amplitude * lerp(lerp(v00, v10, fx), lerp(v01, v11, fx), fz);

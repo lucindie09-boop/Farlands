@@ -51,7 +51,12 @@ public:
         }
 
         for (int32_t i = 255; i > 0; --i) {
-            int32_t j = (seed + i) % (i + 1);
+            // uint32 math: a negative seed would otherwise make j negative
+            // and index permutation out of bounds. For non-negative seeds
+            // the result is identical to the signed expression.
+            const int32_t j = static_cast<int32_t>(
+                (static_cast<uint32_t>(seed) + static_cast<uint32_t>(i)) %
+                static_cast<uint32_t>(i + 1));
             uint8_t tmp = permutation[i];
             permutation[i] = permutation[j];
             permutation[j] = tmp;

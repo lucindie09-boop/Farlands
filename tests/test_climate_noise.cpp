@@ -268,7 +268,7 @@ TEST_CASE("climate grid: sample_column routes through hilliness, and Plains/Hill
             }
             CHECK(col.height >= params.sea_level);
             const BiomeType expected =
-                (col.mountain > 0.4f && col.height > params.sea_level + 250.0f)
+                (col.mountain > 0.4f && col.height > params.sea_level + 200.0f)
                     ? BiomeType::Mountains
                     : (col.hilliness > 0.5f ? BiomeType::Hills : BiomeType::Plains);
             CHECK(col.biome == expected);

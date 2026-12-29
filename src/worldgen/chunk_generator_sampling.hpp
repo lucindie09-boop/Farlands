@@ -57,7 +57,7 @@
     // height gate does the real separating — and kMountainBiomeMinHeight is
     // how far above sea level the column must sit.
     static constexpr float kMountainBiomeMinMask = 0.4f;
-    static constexpr float kMountainBiomeMinHeight = 250.0f;
+    static constexpr float kMountainBiomeMinHeight = 200.0f;
     // The land biome for a column/node: Mountains inside a mountain region
     // AND above the height gate, otherwise the hilliness rule. Ocean never
     // appears here — it is the below-sea override applied after the height

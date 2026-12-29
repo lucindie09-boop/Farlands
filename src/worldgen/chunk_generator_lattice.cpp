@@ -40,16 +40,18 @@ struct ChunkGeneratorLattice::Node ChunkGeneratorLattice::node_for(int32_t world
 
 float ChunkGeneratorLattice::land_shape(int32_t world_x, int32_t world_z) const {
     const Node n = node_for(world_x, world_z);
-    const float v00 = land_[n.ix][n.iz],     v10 = land_[n.ix + 1][n.iz];
-    const float v01 = land_[n.ix][n.iz + 1], v11 = land_[n.ix + 1][n.iz + 1];
+    // land_/hill_/amp_ all carry one apron node of margin: node offset o is
+    // stored at o + 1.
+    const float v00 = land_[n.ix + 1][n.iz + 1],     v10 = land_[n.ix + 2][n.iz + 1];
+    const float v01 = land_[n.ix + 1][n.iz + 2], v11 = land_[n.ix + 2][n.iz + 2];
     return ChunkGenerator::lerp(ChunkGenerator::lerp(v00, v10, n.fx),
                                 ChunkGenerator::lerp(v01, v11, n.fx), n.fz);
 }
 
 float ChunkGeneratorLattice::hilliness(int32_t world_x, int32_t world_z) const {
     const Node n = node_for(world_x, world_z);
-    const float v00 = hill_[n.ix][n.iz],     v10 = hill_[n.ix + 1][n.iz];
-    const float v01 = hill_[n.ix][n.iz + 1], v11 = hill_[n.ix + 1][n.iz + 1];
+    const float v00 = hill_[n.ix + 1][n.iz + 1],     v10 = hill_[n.ix + 2][n.iz + 1];
+    const float v01 = hill_[n.ix + 1][n.iz + 2], v11 = hill_[n.ix + 2][n.iz + 2];
     return ChunkGenerator::lerp(ChunkGenerator::lerp(v00, v10, n.fx),
                                 ChunkGenerator::lerp(v01, v11, n.fx), n.fz);
 }
@@ -73,10 +75,13 @@ void ChunkGeneratorLattice::build_land_shape(const ChunkGenerator& gen, int32_t 
                                              int32_t chunk_z) {
     origin_x_ = chunk_x * CHUNK_WIDTH;
     origin_z_ = chunk_z * CHUNK_DEPTH;
-    for (int32_t i = 0; i < NODES; ++i) {
-        for (int32_t j = 0; j < NODES; ++j) {
-            const float x = static_cast<float>(origin_x_ + i * SPACING);
-            const float z = static_cast<float>(origin_z_ + j * SPACING);
+    // AMP_NODES wide: chunk nodes plus one apron node per side, stored at
+    // offset + 1, so the steepness ring can bilinear-read land shape just
+    // outside the chunk instead of paying the per-call sampler per column.
+    for (int32_t i = 0; i < AMP_NODES; ++i) {
+        for (int32_t j = 0; j < AMP_NODES; ++j) {
+            const float x = static_cast<float>(origin_x_ + (i - 1) * SPACING);
+            const float z = static_cast<float>(origin_z_ + (j - 1) * SPACING);
             gen.sample_land_raw(x, z, land_[i][j], hill_[i][j]);
         }
     }
@@ -105,10 +110,12 @@ void ChunkGeneratorLattice::build_amplification(const ChunkGenerator& gen, int32
             const int32_t nzj = j - 1 - R;
             const int32_t wx = origin_x_ + nxi * SPACING;
             const int32_t wz = origin_z_ + nzj * SPACING;
-            if (nxi >= 0 && nxi < NODES &&
-                nzj >= 0 && nzj < NODES) {
+            // hill_ covers node offsets -1..NODES (the apron ring included),
+            // so only nodes past that reach the raw sampler.
+            if (nxi >= -1 && nxi <= NODES &&
+                nzj >= -1 && nzj <= NODES) {
                 bio_grid[i][j] =
-                    ChunkGenerator::land_biome_for_hilliness(hill_[nxi][nzj]);
+                    ChunkGenerator::land_biome_for_hilliness(hill_[nxi + 1][nzj + 1]);
             } else {
                 bio_grid[i][j] = ChunkGenerator::land_biome_for_hilliness(
                     gen.sample_hilliness_raw(static_cast<float>(wx),

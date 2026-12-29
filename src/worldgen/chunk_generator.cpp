@@ -315,10 +315,30 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
                        ? SURFACE_ABOVE_BAND : SURFACE_BELOW_BAND);
         }
     }
-    compute_apron_surfaces(neighbor_surfaces, lattice,
-                           shape_lattice.data(), LATTICE_Y, LATTICE_Z,
-                           shape_origin_x, shape_origin_z, band_y0,
-                           world_x_start, world_z_start);
+    // The apron ring is read only through the steepness check, which only
+    // runs for columns within STEEP_RADIUS of the edge AND only when such a
+    // column's surface lands in the material paint window. Chunks that fail
+    // that test (deep slices, or a surface band that stops short of the
+    // border) skip ~270 apron column samples; the exterior grid cells stay
+    // unread because no skin pass will ask for them.
+    bool apron_needed = false;
+    const int32_t paint_top = world_y_end - 1 + MAX_SUB_DEPTH;
+    for (int32_t x = 0; x < CHUNK_WIDTH && !apron_needed; x++) {
+        for (int32_t z = 0; z < CHUNK_DEPTH && !apron_needed; z++) {
+            if (x >= STEEP_RADIUS && x < CHUNK_WIDTH - STEEP_RADIUS &&
+                z >= STEEP_RADIUS && z < CHUNK_DEPTH - STEEP_RADIUS) {
+                continue;
+            }
+            const int32_t sy = columns[x][z].surface_y;
+            if (sy >= world_y_start && sy <= paint_top) apron_needed = true;
+        }
+    }
+    if (apron_needed) {
+        compute_apron_surfaces(neighbor_surfaces, lattice,
+                               shape_lattice.data(), LATTICE_Y, LATTICE_Z,
+                               shape_origin_x, shape_origin_z, band_y0,
+                               world_x_start, world_z_start);
+    }
 
     // ---- Material pass: solid geometry first, materials second ----
     // The per-column skins and the voxel fill live in

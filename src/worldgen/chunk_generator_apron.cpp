@@ -41,13 +41,14 @@ void ChunkGenerator::compute_apron_surfaces(
             const int32_t nwx = apron_x + a;
             const int32_t nwz = apron_z + b;
 
-            // The same column evaluation the owning chunk runs: per-call land
-            // shape (bit-identical to its lattice nodes), the column sample,
-            // the blended amplification read off the widened lattice, and the
-            // weirdness-driven shape envelope.
-            float land_height = 0.0f, hilliness = 0.0f;
-            sample_land_shape(static_cast<float>(nwx), static_cast<float>(nwz),
-                              land_height, hilliness);
+            // The same column evaluation the owning chunk runs: the land
+            // lattice's bilinear read (bit-identical to the per-call sampler,
+            // and the whole reason the lattice carries an apron node — the
+            // per-call path costs ~76 noise evaluations per column), the
+            // column sample, the blended amplification read off the widened
+            // lattice, and the weirdness-driven shape envelope.
+            const float land_height = lattice.land_shape(nwx, nwz);
+            const float hilliness = lattice.hilliness(nwx, nwz);
             const ColumnSample col = sample_column_from_land(land_height, hilliness);
             const BiomeAmplification blended = lattice.amplification(nwx, nwz);
             const BiomeAmplification amp = amplification_for(col.biome, blended);

@@ -40,7 +40,6 @@ constexpr int32_t kUnderwaterSandDepth = 6;
 constexpr int32_t kUnderwaterSandDepthVar = 2;  // depth wanders 4..8
 constexpr int32_t kMinSubDepth = 2;
 constexpr int32_t kSubDepthNoiseSpan = 4;  // 2 + noise*4 -> depths 2..5
-constexpr int32_t kMaxSubDepth = kMinSubDepth + kSubDepthNoiseSpan - 1;
 constexpr int32_t kSteepDrop = 4;
 constexpr int32_t kPatchDrop = 3;
 
@@ -136,15 +135,18 @@ void ChunkGenerator::materialize_chunk_blocks(
             // Only a surface inside [chunk bottom, chunk top + deepest dirt]
             // can paint anything but stone here; everything else keeps the
             // default stone skin and skips the noise and neighbour work.
-            if (sy < world_y_start || sy > world_y_end - 1 + kMaxSubDepth) {
+            if (sy < world_y_start || sy > world_y_end - 1 + MAX_SUB_DEPTH) {
                 continue;
             }
 
             // Underwater first: shallow floors get sand over sand-then-stone,
-            // deep ones gravel over stone. The sand depth wobbles ±2 by
-            // position so the sand/gravel edge is a band, not a line.
+            // deep ones gravel over stone. The sand depth wobbles 4..8 by
+            // position so the sand/gravel edge is a band, not a line; a floor
+            // deeper than the deepest possible sand is gravel without the
+            // noise read.
             if (water_top >= 0 && sy < water_top) {
-                if (water_top - sy <= underwater_sand_depth_for(
+                if (water_top - sy <= kUnderwaterSandDepth + kUnderwaterSandDepthVar &&
+                    water_top - sy <= underwater_sand_depth_for(
                         terrain_noise, static_cast<float>(wx),
                         static_cast<float>(wz))) {
                     skin.top = BlockIDs::SAND;
@@ -176,15 +178,17 @@ void ChunkGenerator::materialize_chunk_blocks(
             // Beach: within the noise-wobbled 1..beach_top_max band over sea
             // level, sand like the shallows. No near-water requirement —
             // gentle ground just above the sea goes sandy whether or not the
-            // water is beside it, so low inland flats beach too.
+            // water is beside it, so low inland flats beach too. The band can
+            // never top out above beach_limit, so higher ground skips the
+            // noise read entirely.
             const float above_sea = static_cast<float>(sy) - sea_level;
-            if (above_sea >= 0.0f) {
+            const float beach_limit = std::max(1.0f, params.beach_top_max);
+            if (above_sea >= 0.0f && above_sea <= beach_limit) {
                 const float n = material_noise01(terrain_noise,
                                                  static_cast<float>(wx),
                                                  static_cast<float>(wz),
                                                  0.03f, -911.0f, 577.0f);
-                const float beach_top = 1.0f + n *
-                    (std::max(1.0f, params.beach_top_max) - 1.0f);
+                const float beach_top = 1.0f + n * (beach_limit - 1.0f);
                 if (above_sea <= beach_top) {
                     skin.top = BlockIDs::SAND;
                     skin.sub = BlockIDs::SAND;
@@ -196,14 +200,26 @@ void ChunkGenerator::materialize_chunk_blocks(
             }
 
             // Snow line: a broad noise offset keeps the line from reading as a
-            // contour.
-            const float n_snow = material_noise01(terrain_noise,
-                                                  static_cast<float>(wx),
-                                                  static_cast<float>(wz),
-                                                  0.02f, 113.0f, 991.0f);
-            const float snow_line = sea_level + params.snow_line_above_sea +
-                (n_snow - 0.5f) * 2.0f * params.snow_line_var;
-            if (static_cast<float>(sy) > snow_line) {
+            // contour. The line can only sit within ±snow_line_var of its
+            // centre, so a surface clearly below it is grass-bound and one
+            // clearly above is snow without either paying the noise read.
+            const float snow_lo = sea_level + params.snow_line_above_sea -
+                                  params.snow_line_var;
+            const float snow_hi = sea_level + params.snow_line_above_sea +
+                                  params.snow_line_var;
+            bool snowy = false;
+            if (static_cast<float>(sy) > snow_hi) {
+                snowy = true;
+            } else if (static_cast<float>(sy) > snow_lo) {
+                const float n_snow = material_noise01(terrain_noise,
+                                                      static_cast<float>(wx),
+                                                      static_cast<float>(wz),
+                                                      0.02f, 113.0f, 991.0f);
+                const float snow_line = sea_level + params.snow_line_above_sea +
+                    (n_snow - 0.5f) * 2.0f * params.snow_line_var;
+                snowy = static_cast<float>(sy) > snow_line;
+            }
+            if (snowy) {
                 skin.top = BlockIDs::SNOW;
                 skin.sub = BlockIDs::DIRT;
                 skin.sub_depth = dirt_depth_for(terrain_noise,

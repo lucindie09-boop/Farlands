@@ -29,11 +29,10 @@ class ChunkGeneratorLattice {
 public:
     static constexpr int32_t SPACING = 4;
     static constexpr int32_t NODES = CHUNK_WIDTH / SPACING + 1;
-    // amp_ covers the chunk's nodes plus one apron node on each side, so the
-    // steepness check can read blended amplification for the density ring
-    // just outside the chunk (chunk_generator_apron.cpp). land_/hill_ stay
-    // chunk-sized: apron columns read the land shape through the per-call
-    // sampler, which is bit-identical to these nodes anyway.
+    // amp_ and the land channels cover the chunk's nodes plus one apron node
+    // on each side: the steepness check reads blended amplification AND land
+    // shape for the density ring just outside the chunk
+    // (chunk_generator_apron.cpp). Node offset o is stored at o + 1.
     static constexpr int32_t AMP_NODES = NODES + 2;
 
     // Filled once per chunk. build_amplification reads the land-shape hilliness
@@ -47,9 +46,9 @@ public:
     [[nodiscard]] BiomeAmplification amplification(int32_t world_x, int32_t world_z) const;
 
     // Raw nodes, for the callers that bound a cell from its four corners rather
-    // than reading a point (the height-range estimate). amp_node takes chunk
-    // node indices 0..NODES-1; the stored grid has one apron node of margin.
-    [[nodiscard]] float land_node(int32_t i, int32_t j) const { return land_[i][j]; }
+    // than reading a point (the height-range estimate). land_node takes chunk
+    // node indices 0..NODES-1; the stored grids have one apron node of margin.
+    [[nodiscard]] float land_node(int32_t i, int32_t j) const { return land_[i + 1][j + 1]; }
     [[nodiscard]] const BiomeAmplification& amp_node(int32_t i, int32_t j) const {
         return amp_[i + 1][j + 1];
     }
@@ -67,8 +66,8 @@ private:
 
     int32_t origin_x_ = 0;
     int32_t origin_z_ = 0;
-    float land_[NODES][NODES]{};
-    float hill_[NODES][NODES]{};
+    float land_[AMP_NODES][AMP_NODES]{};
+    float hill_[AMP_NODES][AMP_NODES]{};
     BiomeAmplification amp_[AMP_NODES][AMP_NODES]{};
 };
 

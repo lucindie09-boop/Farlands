@@ -139,6 +139,11 @@ private:
     // exact across chunk edges without a per-column find_surface_y.
     static constexpr int32_t STEEP_RADIUS = 2;
 
+    // The deepest subsurface band the material pass paints under a surface
+    // (the 2..5 dirt depth's top end). generate_chunk uses it to skip the
+    // apron ring on chunks where no border column can take a skin.
+    static constexpr int32_t MAX_SUB_DEPTH = 5;
+
     // Stand-ins for a neighbour surface the padded band cannot resolve: above
     // the top pad row (solid reaches the top) or below the bottom pad row
     // (no surface in the band at all). Drops computed against them land far

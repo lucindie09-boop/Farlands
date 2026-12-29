@@ -1,8 +1,28 @@
 #include "worldgen/vegetation_generator.hpp"
+#include "worldgen/density_math.hpp"
 #include "core/block_types.hpp"
 #include <algorithm>
 
 namespace VoxelEngine {
+namespace {
+
+// Forest clumps: a ~200-block noise decides where woods live and where
+// clearings do. kColumnTreeChance is the per-column probability at
+// tree_density 1.0 in full forest — 0.005 lands ~5 trees per chunk in the
+// hills and ~1-2 in the plains, so a wood reads as several trees per chunk
+// instead of the old one-tree-per-chunk cap.
+constexpr float kForestFrequency = 0.005f;
+constexpr float kForestLow = 0.30f;
+constexpr float kForestHigh = 0.70f;
+constexpr float kClearingFloor = 0.05f;   // density kept inside clearings
+constexpr float kColumnTreeChance = 0.005f;
+// Plains–Hills border fade: tree density lerps between the two biomes'
+// values across this hilliness band, centred on the 0.5 biome threshold, so
+// woods thin out toward the plains instead of stopping at the border.
+constexpr float kBorderLo = 0.40f;
+constexpr float kBorderHi = 0.60f;
+
+} // namespace
 
 void VegetationGenerator::generate_vegetation(
     ChunkData& chunk,
@@ -12,58 +32,71 @@ void VegetationGenerator::generate_vegetation(
     float sea_level,
     const BiomeConfig& biomes,
     const VegetationConfig& veg_config,
+    const FastNoise& forest_noise,
     const CrossChunkWriter& cross_writer)
 {
-    const HillsVegConfig& hills_cfg = veg_config.hills;
+    const BiomeVegetation& plains_veg =
+        biomes.vegetation[static_cast<size_t>(BiomeType::Plains)];
+    const BiomeVegetation& hills_veg =
+        biomes.vegetation[static_cast<size_t>(BiomeType::Hills)];
 
     for (int32_t x = 0; x < CHUNK_WIDTH; x++) {
         for (int32_t z = 0; z < CHUNK_DEPTH; z++) {
+            const ChunkGenerator::ChunkColumn& col = columns[x][z];
             // Density-based surface (topmost air→solid transition), NOT the macro
             // heightmap — the real surface can sit above or below it now.
-            int32_t surface_y = columns[x][z].surface_y;
+            const int32_t surface_y = col.surface_y;
             if (surface_y < 0)
                 continue;
             // Reject submerged surfaces (e.g. dips carved below the water level).
-            if (surface_y <= columns[x][z].water_level)
+            if (surface_y <= col.water_level)
                 continue;
 
             // Surface must be inside this chunk for us to place vegetation on it
             if (surface_y < world_y_start || surface_y >= world_y_end)
                 continue;
 
-            const BiomeVegetation& veg = biomes.vegetation[static_cast<size_t>(columns[x][z].biome)];
+            const BiomeVegetation& veg =
+                biomes.vegetation[static_cast<size_t>(col.biome)];
+            if (veg.tree_density <= 0.0f)
+                continue;
 
-            // Any biome whose tree_density is nonzero can carry sparse trees;
-            // the per-biome density scales the shared per-chunk chance (e.g.
-            // Hills 1.0 keeps the historical 25%; Plains 0.3 -> ~7%).
-            if (veg.tree_density > 0.0f) {
-                // Per-chunk sparse tree: some qualifying chunks get exactly one
-                // tree. Only triggers on the first column (0,0) to ensure one
-                // tree per qualifying chunk.
-                if (x == 0 && z == 0) {
-                    uint32_t ch = hash_pos(chunk_x * CHUNK_WIDTH, chunk_z * CHUNK_DEPTH);
-                    const uint32_t chance_pct = static_cast<uint32_t>(
-                        std::max(0.0f, std::min(1.0f, veg.tree_density)) *
-                        static_cast<float>(hills_cfg.chunk_chance_pct));
-                    if ((ch % 100u) < chance_pct) {
-                        // Pick a random column within the chunk for the single tree
-                        int32_t tx = static_cast<int32_t>(ch >> 8) % CHUNK_WIDTH;
-                        int32_t tz = static_cast<int32_t>(ch >> 16) % CHUNK_DEPTH;
-                        int32_t ts = columns[tx][tz].surface_y;
-                        // Trees grow only on grass above sea level: the
-                        // material pass caps sand, gravel, snow and stone
-                        // patches with their own blocks, and this reads the
-                        // finished block rather than re-deriving the rule.
-                        if (ts >= world_y_start && ts < world_y_end &&
-                            static_cast<float>(ts) > sea_level &&
-                            chunk.get_block(tx, ts - world_y_start, tz) == BlockIDs::GRASS) {
-                            uint32_t th = hash_pos(chunk_x * CHUNK_WIDTH + tx, chunk_z * CHUNK_DEPTH + tz);
-                            place_tree(chunk, tx, tz, ts, world_y_start, world_y_end,
-                                       th, chunk_x, chunk_z, veg, veg_config, cross_writer);
-                        }
-                    }
-                }
-            }
+            // Border fade: lerp the Plains and Hills densities by hilliness
+            // across the biome threshold, so tree cover ramps instead of
+            // stepping at the border.
+            const float border_t = density_math::clamp01(
+                (col.sample.hilliness - kBorderLo) / (kBorderHi - kBorderLo));
+            const float density = density_math::lerp(
+                plains_veg.tree_density, hills_veg.tree_density, border_t);
+            if (density <= 0.0f)
+                continue;
+
+            // Forest mask: woods where the ~200-block noise is high, clearings
+            // where it is low (a trickle of trees survives).
+            const int32_t wx = chunk_x * CHUNK_WIDTH + x;
+            const int32_t wz = chunk_z * CHUNK_DEPTH + z;
+            const float fn = density_math::clamp01(
+                forest_noise.noise_2d(static_cast<float>(wx) * kForestFrequency + 811.0f,
+                                      static_cast<float>(wz) * kForestFrequency - 397.0f)
+                * 0.5f + 0.5f);
+            const float forest = kClearingFloor + (1.0f - kClearingFloor) *
+                density_math::smoothstep(kForestLow, kForestHigh, fn);
+
+            const float p = density * forest * kColumnTreeChance;
+            const uint32_t h = hash_pos(wx, wz);
+            if (static_cast<float>(h >> 8) * (1.0f / 16777216.0f) >= p)
+                continue;
+
+            // Trees grow only on grass above sea level: the material pass
+            // caps sand, gravel, snow and stone patches with their own
+            // blocks, and this reads the finished block rather than
+            // re-deriving the rule.
+            if (static_cast<float>(surface_y) <= sea_level ||
+                chunk.get_block(x, surface_y - world_y_start, z) != BlockIDs::GRASS)
+                continue;
+
+            place_tree(chunk, x, z, surface_y, world_y_start, world_y_end,
+                       h, chunk_x, chunk_z, veg, veg_config, cross_writer);
         }
     }
 }

@@ -38,6 +38,7 @@ private:
     FastNoise temp_noise;          // seed+3000: low-frequency 2D temperature field (~8000-block features)
     FastNoise humidity_noise;      // seed+4000: low-frequency 2D humidity field (~8000-block features)
     FastNoise climate_warp_noise;  // seed+5000: low-frequency 2D displacement for climate sampling
+    FastNoise forest_noise;        // seed+11000: ~200-block woods/clearings mask for vegetation
 
     TerrainParams params;
     BiomeConfig biome_config;

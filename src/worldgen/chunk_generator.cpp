@@ -351,7 +351,8 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
         VegetationGenerator veg; GenSliceTimer veg_timer(GenSlice::Vegetation);
         veg.generate_vegetation(chunk, columns, chunk_x, chunk_z,
                                 world_y_start, world_y_end, sea_level,
-                                biome_config, vegetation_config, cross_writer);
+                                biome_config, vegetation_config, forest_noise,
+                                cross_writer);
     }
 
     // NOTE: compute_section_flags() removed - section_block_count is already correct

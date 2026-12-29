@@ -21,6 +21,7 @@ ChunkGenerator::ChunkGenerator(const TerrainParams& p)
     , temp_noise(p.seed + 3000)
     , humidity_noise(p.seed + 4000)
     , climate_warp_noise(p.seed + 5000)
+    , forest_noise(p.seed + 11000)
     , params(p)
     , rng(p.seed)
     {
@@ -49,6 +50,7 @@ void ChunkGenerator::set_params(const TerrainParams& p) {
         temp_noise        = FastNoise(p.seed + 3000);
         humidity_noise    = FastNoise(p.seed + 4000);
         climate_warp_noise = FastNoise(p.seed + 5000);
+        forest_noise        = FastNoise(p.seed + 11000);
         rng.seed(p.seed);
     }
 }

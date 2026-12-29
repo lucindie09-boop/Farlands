@@ -11,15 +11,18 @@ namespace VoxelEngine {
 // Vegetation generation tuning — loaded from data/vegetation.json.
 //
 // Which feature set applies to a column is decided by its biome (see
-// BiomeConfig::vegetation + BiomeType): Hills carries sparse trees (a single
-// isolated tree per qualifying chunk). All numeric knobs below are
-// configurable; defaults preserve the historical behavior.
+// BiomeConfig::vegetation): tree_density scales a per-column chance that
+// the forest noise and the Plains–Hills fade further modulate. All numeric
+// knobs below are configurable; defaults preserve the historical behavior.
 // ---------------------------------------------------------------------------
 
-// Sparse hills: only a fraction of chunks carry a single isolated tree.
+// Legacy sparse-hills knobs. Forest clumps made them obsolete — tree cover
+// is now a per-column probability scaled by the ~200-block forest noise and
+// the Plains–Hills hilliness fade (see vegetation_generator.cpp) — but the
+// fields stay so existing vegetation.json files keep loading.
 struct HillsVegConfig {
-    int32_t chunk_chance_pct = 25;   // % of hills chunks that get one tree
-    int32_t spacing_radius   = 3;
+    int32_t chunk_chance_pct = 25;   // unused
+    int32_t spacing_radius   = 3;    // unused
 };
 
 struct VegetationConfig {

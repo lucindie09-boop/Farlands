@@ -20,6 +20,7 @@ public:
                              float sea_level,
                              const BiomeConfig& biomes,
                              const VegetationConfig& veg_config,
+                             const FastNoise& forest_noise,
                              const CrossChunkWriter& cross_writer = nullptr);
 
 private:

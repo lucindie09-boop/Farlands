@@ -26,20 +26,23 @@ struct ColumnSkin {
 };
 
 // The placement rules, first match wins:
-//   underwater <= 6 deep       -> sand, sand for the dirt depth, then stone
+//   underwater <= ~6 deep (4-8, noise-wobbled) -> sand, sand for the dirt
+//                                               depth, then stone
 //   underwater deeper          -> gravel over stone
-//   a neighbour >= 3 lower     -> stone over stone (steep ground)
-//   <= 1-3 above sea, by water -> sand like the shallows
+//   a neighbour >= 4 lower     -> stone over stone (steep ground)
+//   <= 1-3 above sea            -> sand like the shallows (no water needed:
+//                                  low inland flats go sandy too)
 //   above the snow line        -> snow over dirt
 //   otherwise                  -> grass over 2-5 dirt, then stone
-// A drop of exactly 2 within the same radius mixes grass and stone in
+// A drop of exactly 3 within the same radius mixes grass and stone in
 // patches instead of one or the other.
 constexpr int32_t kUnderwaterSandDepth = 6;
+constexpr int32_t kUnderwaterSandDepthVar = 2;  // depth wanders 4..8
 constexpr int32_t kMinSubDepth = 2;
 constexpr int32_t kSubDepthNoiseSpan = 4;  // 2 + noise*4 -> depths 2..5
 constexpr int32_t kMaxSubDepth = kMinSubDepth + kSubDepthNoiseSpan - 1;
-constexpr int32_t kSteepDrop = 3;
-constexpr int32_t kPatchDrop = 2;
+constexpr int32_t kSteepDrop = 4;
+constexpr int32_t kPatchDrop = 3;
 
 // Sentinels for neighbour surfaces the padded band cannot resolve live in
 // chunk_generator.hpp (SURFACE_ABOVE_BAND / SURFACE_BELOW_BAND); the grid
@@ -61,6 +64,16 @@ int32_t dirt_depth_for(const FastNoise& noise, float wx, float wz) {
     const float n = material_noise01(noise, wx, wz, 0.045f, 311.0f, -733.0f);
     return kMinSubDepth + std::min(kSubDepthNoiseSpan - 1,
                                    static_cast<int32_t>(n * kSubDepthNoiseSpan));
+}
+
+// How deep below the water surface sand still reaches before gravel takes
+// over: the 6-block line wobbled by ±2 so the sand/gravel boundary reads as
+// a band, not a contour.
+int32_t underwater_sand_depth_for(const FastNoise& noise, float wx, float wz) {
+    const float n = material_noise01(noise, wx, wz, 0.05f, -457.0f, 211.0f);
+    return kUnderwaterSandDepth - kUnderwaterSandDepthVar +
+           std::min(2 * kUnderwaterSandDepthVar,
+                    static_cast<int32_t>(n * (2 * kUnderwaterSandDepthVar + 1)));
 }
 
 } // namespace
@@ -128,9 +141,12 @@ void ChunkGenerator::materialize_chunk_blocks(
             }
 
             // Underwater first: shallow floors get sand over sand-then-stone,
-            // deep ones gravel over stone.
+            // deep ones gravel over stone. The sand depth wobbles ±2 by
+            // position so the sand/gravel edge is a band, not a line.
             if (water_top >= 0 && sy < water_top) {
-                if (water_top - sy <= kUnderwaterSandDepth) {
+                if (water_top - sy <= underwater_sand_depth_for(
+                        terrain_noise, static_cast<float>(wx),
+                        static_cast<float>(wz))) {
                     skin.top = BlockIDs::SAND;
                     skin.sub = BlockIDs::SAND;
                     skin.sub_depth = dirt_depth_for(terrain_noise,
@@ -158,9 +174,11 @@ void ChunkGenerator::materialize_chunk_blocks(
             if (steep) continue;
 
             // Beach: within the noise-wobbled 1..beach_top_max band over sea
-            // level and next to water, sand like the shallows.
+            // level, sand like the shallows. No near-water requirement —
+            // gentle ground just above the sea goes sandy whether or not the
+            // water is beside it, so low inland flats beach too.
             const float above_sea = static_cast<float>(sy) - sea_level;
-            if (col.near_water && above_sea >= 0.0f) {
+            if (above_sea >= 0.0f) {
                 const float n = material_noise01(terrain_noise,
                                                  static_cast<float>(wx),
                                                  static_cast<float>(wz),

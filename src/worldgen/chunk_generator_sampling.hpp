@@ -52,9 +52,10 @@
     static BiomeType land_biome_for_hilliness(float hilliness);
     // Mountain mask at or above this picks the Mountains biome ahead of the
     // hilliness rule. One threshold for the column sample and the node grid.
-    // 0.55 keeps the biome on the lifted core: at 0.3 the mask's wide skirt
-    // labelled gentle foothills and distant low patches as Mountains.
-    static constexpr float kMountainBiomeMin = 0.55f;
+    // 0.70 keeps the biome on the lifted core: lower thresholds let the
+    // mask's wide skirt label gentle foothills and distant low patches as
+    // Mountains.
+    static constexpr float kMountainBiomeMin = 0.70f;
     // The land biome for a column/node: Mountains where the mask is clearly
     // present, otherwise the hilliness rule. Ocean never appears here — it
     // is the below-sea override applied after the height is built.

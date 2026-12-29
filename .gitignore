@@ -44,3 +44,9 @@ dist/
 
 # Probe scratch directory written by the settings demo.
 user_settings_demo/
+
+# chunk_heightmap output dirs (preview.png/.ppm, height.pgm) written into the
+# repo root by benchmarking runs.
+chunk_preview/
+step*_*/
+terrain_*/

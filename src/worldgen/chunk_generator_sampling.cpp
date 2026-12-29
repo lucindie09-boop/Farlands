@@ -193,6 +193,9 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
                                (sz - 27000.0f) * 0.0003f));
     m *= smoothstep(0.0f, 40.0f, out_height - params.sea_level);
     out_height += 100.0f * m;
+    // Roughen: the same relief term again, scaled by the mountain mask, so
+    // the core's bumps roughly double instead of rising as a smooth dome.
+    out_height += relief * lerp(0.25f, 1.0f, out_hilliness) * m;
 
     // Dry valleys: lower the land along the lines where this noise crosses
     // zero. The dip is deepest in the hills (hilliness-scaled) and fades to

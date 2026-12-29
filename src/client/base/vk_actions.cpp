@@ -29,7 +29,7 @@ void ActionMap::poll(const Window& window) {
         const bool now =
             bound.mouse ? window.mouse_down(bound.button)
                         : (window.key_down(bound.key) || virtual_key);
-        pressed_[index] = now && !down_[index];
+        pressed_[index] = !edges_suppressed_ && now && !down_[index];
         down_[index] = now;
     }
 }

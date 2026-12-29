@@ -139,6 +139,15 @@ public:
                chat_.is_open() || launcher_.active() || fx_.is_dead() || maker_open() ||
                wand_.open;
     }
+    // A text field owns the keyboard: the chat box, the menu's search row or
+    // the launcher's friends field. While one is up the frame loop suppresses
+    // action press edges, so typing a letter bound to an action (F = fly)
+    // types the letter instead of firing it.
+    [[nodiscard]] bool text_input_active() const {
+        return chat_.is_open() ||
+               (menu_.is_open() && menu_.search_focused()) ||
+               launcher_.text_focused();
+    }
     // The Tools page and its makers take the pointer and stop the world's keys, like pause.
     [[nodiscard]] bool maker_open() const {
         return tools_screen().is_open() || block_maker().is_open() ||

@@ -280,8 +280,11 @@ void update_pose_clone_keys(Window* window, Hud& hud, const VoxelEngine::ChunkMa
         pose_clone_path_toggle();
     }
     // P with F3 held belongs to the debug screen's report page, so the pose path's gate is:
-    // F3 up and the mouse captured.
+    // F3 up, the mouse captured, and no screen owning the keyboard -- typing 'p' in the
+    // chat must not plan a route (P is a raw key, not an action, so the edge
+    // suppression does not reach it).
     if (world != nullptr && body != nullptr && pose_p_pressed && pose_captured &&
+        !hud.screen_open() &&
         !window->key_down(Key::kF3) && !hud.input().virtual_key_down(Key::kF3)) {
         pose_clone_path_plan(*world, body->position());
     }

@@ -397,6 +397,13 @@ public:
     // previous frame. Defined in vk_actions.cpp, which is the only part that knows the window.
     void poll(const class Window& window);
 
+    // While a text field owns the keyboard (the chat box, a search row), the
+    // caller sets this before poll: `down` keeps tracking so a key held
+    // through the field never reads as a fresh press later, but no `pressed`
+    // edge is reported — typing "f" must not toggle fly. The frame loop
+    // re-evaluates it every frame.
+    void set_edges_suppressed(bool suppressed) { edges_suppressed_ = suppressed; }
+
     // A key the window is not reporting, held as if a hand were on it: `--press W` for a
     // scripted run, and the same door a pad or a touch source will use. It goes through the
     // bindings like any other key, so `--press Enter` fires only when something is bound to
@@ -442,6 +449,7 @@ private:
     std::array<bool, static_cast<size_t>(kActionCount)> down_{};
     std::array<bool, static_cast<size_t>(kActionCount)> pressed_{};
     std::array<bool, static_cast<size_t>(Key::kKeyCount)> virtual_keys_{};
+    bool edges_suppressed_ = false;
 };
 
 } // namespace vk1

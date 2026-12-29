@@ -275,7 +275,12 @@ void GameSession::update() {
         window->poll_events();
     }
     input_script.update(window->now(), *window);
-    resources->passes.hud().input().poll(*window);
+    // A text field owns the keyboard this frame: action edges are suppressed
+    // so typing can't fire bound actions (F toggles fly, T re-toggles chat).
+    // `down` still tracks, so a key held through the field never edges later.
+    auto& actions = resources->passes.hud().input();
+    actions.set_edges_suppressed(resources->passes.hud().text_input_active());
+    actions.poll(*window);
     now = clock.now(window->now());
     dt = clock.dt(window->now());
     detail::frame_debug(resources->passes.hud(), window, dt);

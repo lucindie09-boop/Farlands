@@ -31,6 +31,18 @@
       "tree_density": 1.0,
       "tree_variants": {"oak": 1.0, "spruce": 0.0}
     },
+    "mountains": {
+      "surface": "grass",
+      "subsurface": "dirt",
+      "near_water_surface": "mud",
+      "near_water_subsurface": "dirt",
+      "weirdness_size_amplification": 1.0,
+      "preferred_continentalness": 0.7,
+      "preferred_temperature": 0.5,
+      "preferred_humidity": 0.4,
+      "tree_density": 1.0,
+      "tree_variants": {"oak": 1.0, "spruce": 0.0}
+    },
     "ocean": {
       "surface": "sand",
       "subsurface": "sand",

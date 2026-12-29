@@ -128,6 +128,15 @@ BiomeType ChunkGenerator::land_biome_for_hilliness(float hilliness) {
     return hilliness > 0.5f ? BiomeType::Hills : BiomeType::Plains;
 }
 
+// The mountain mask decides the biome before hilliness does: a column well
+// inside a mountain region is Mountains even where its hilliness reads low.
+BiomeType ChunkGenerator::land_biome_at(float hilliness, float mountain) {
+    if (mountain > kMountainBiomeMin) {
+        return BiomeType::Mountains;
+    }
+    return land_biome_for_hilliness(hilliness);
+}
+
 // Domain warp for the land fields: displace the sample point with a
 // low-frequency noise field before reading the terrain, so contour lines and
 // ridges flow instead of reading as isotropic noise blobs. Two warp octaves,
@@ -164,7 +173,8 @@ float ChunkGenerator::hilliness_at(float sx, float sz) const {
 // relief goes both above and below the base, turning it down flattens the
 // land without creating a step.
 void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
-                                     float& out_hilliness) const {
+                                     float& out_hilliness,
+                                     float& out_mountain) const {
     float sx = 0.0f, sz = 0.0f;
     warp_land_point(x, z, sx, sz);
     out_hilliness = hilliness_at(sx, sz);
@@ -192,6 +202,7 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
         terrain_noise.noise_2d((sx + 31000.0f) * 0.0003f,
                                (sz - 27000.0f) * 0.0003f));
     m *= smoothstep(0.0f, 40.0f, out_height - params.sea_level);
+    out_mountain = m;
     out_height += 100.0f * m;
     // Roughen: the same relief term again, scaled by the mountain mask, so
     // the core's bumps roughly double instead of rising as a smooth dome.
@@ -206,19 +217,12 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     out_height -= 20.0f * valley * lerp(0.5f, 1.0f, out_hilliness);
 }
 
-// Hilliness alone at a lattice node: the biome-blend grid reads only this
-// channel, so it skips the height stack's noise reads entirely.
-float ChunkGenerator::sample_hilliness_raw(float x, float z) const {
-    float sx = 0.0f, sz = 0.0f;
-    warp_land_point(x, z, sx, sz);
-    return hilliness_at(sx, sz);
-}
-
-// Both land channels on the 4-block lattice (same idiom as the climate
+// All three land channels on the 4-block lattice (same idiom as the climate
 // fields), so the chunk-cached lattice path and the per-call path are
 // bit-identical.
 void ChunkGenerator::sample_land_shape(float x, float z, float& out_height,
-                                       float& out_hilliness) const {
+                                       float& out_hilliness,
+                                       float& out_mountain) const {
     constexpr int32_t SPACING = 4;
     const int32_t cix = lattice_base(static_cast<int32_t>(std::floor(x)), SPACING);
     const int32_t ciz = lattice_base(static_cast<int32_t>(std::floor(z)), SPACING);
@@ -228,12 +232,14 @@ void ChunkGenerator::sample_land_shape(float x, float z, float& out_height,
     const float z0 = static_cast<float>(ciz),        z1 = static_cast<float>(ciz + SPACING);
     float h00 = 0.0f, h10 = 0.0f, h01 = 0.0f, h11 = 0.0f;
     float i00 = 0.0f, i10 = 0.0f, i01 = 0.0f, i11 = 0.0f;
-    sample_land_raw(x0, z0, h00, i00);
-    sample_land_raw(x1, z0, h10, i10);
-    sample_land_raw(x0, z1, h01, i01);
-    sample_land_raw(x1, z1, h11, i11);
+    float m00 = 0.0f, m10 = 0.0f, m01 = 0.0f, m11 = 0.0f;
+    sample_land_raw(x0, z0, h00, i00, m00);
+    sample_land_raw(x1, z0, h10, i10, m10);
+    sample_land_raw(x0, z1, h01, i01, m01);
+    sample_land_raw(x1, z1, h11, i11, m11);
     out_height = lerp(lerp(h00, h10, fx), lerp(h01, h11, fx), fz);
     out_hilliness = lerp(lerp(i00, i10, fx), lerp(i01, i11, fx), fz);
+    out_mountain = lerp(lerp(m00, m10, fx), lerp(m01, m11, fx), fz);
 }
 
 // 150-block-scale relief: coarse lattice + bilinear lerp, world-anchored
@@ -307,13 +313,16 @@ float ChunkGenerator::sample_weirdness(float x, float z) const {
 }
 
 // Land biome at a 4-block lattice node (world coords, multiples of
-// ChunkGeneratorLattice::SPACING): Hills where the land is hilly, Plains
-// where it is not. This is the node value the chunk path caches, so both
-// paths agree bit-for-bit. Ocean never appears here — it is the below-sea
-// override applied after the height is built.
+// ChunkGeneratorLattice::SPACING): Mountains inside a mountain region,
+// Hills where the land is hilly, Plains where it is not. This is the node
+// value the chunk path caches, so both paths agree bit-for-bit. Ocean
+// never appears here — it is the below-sea override applied after the
+// height is built.
 BiomeType ChunkGenerator::biome_at_node_raw(int32_t nx, int32_t nz) const {
-    return land_biome_for_hilliness(
-        sample_hilliness_raw(static_cast<float>(nx), static_cast<float>(nz)));
+    float height = 0.0f, hilliness = 0.0f, mountain = 0.0f;
+    sample_land_raw(static_cast<float>(nx), static_cast<float>(nz),
+                    height, hilliness, mountain);
+    return land_biome_at(hilliness, mountain);
 }
 
 // Blended knobs at a single lattice node (single-point path).
@@ -406,9 +415,9 @@ float ChunkGenerator::amplified_weirdness(float raw_mask, float hilliness) const
 // the column height IS the (bedrock-floored, squish-mapped) land height now
 // that no per-biome height amplification remains.
 float ChunkGenerator::quick_height_estimate(int32_t world_x, int32_t world_z) const {
-    float land_height = 0.0f, hilliness = 0.0f;
+    float land_height = 0.0f, hilliness = 0.0f, mountain = 0.0f;
     sample_land_shape(static_cast<float>(world_x), static_cast<float>(world_z),
-                      land_height, hilliness);
+                      land_height, hilliness, mountain);
     const float height = std::max(static_cast<float>(params.bedrock_height) + 1.0f,
                                   land_height);
     // Routed through the squish map so this estimate keeps tracking the

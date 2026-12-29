@@ -256,8 +256,9 @@ TEST_CASE("climate grid: sample_column routes through hilliness, and Plains/Hill
     TerrainParams params;
     ChunkGenerator gen(params);
 
-    // For land columns, sample_column's biome must equal the hilliness rule:
-    // Hills above 0.5, Plains below; ocean stays height-decided.
+    // For land columns, sample_column's biome must equal the land rule:
+    // Mountains above the mountain-mask threshold, else Hills above 0.5,
+    // Plains below; ocean stays height-decided.
     for (int32_t z = -4000; z <= 4000; z += 250) {
         for (int32_t x = -4000; x <= 4000; x += 250) {
             const auto col = gen.sample_column_debug(x, z);
@@ -266,9 +267,11 @@ TEST_CASE("climate grid: sample_column routes through hilliness, and Plains/Hill
                 continue;
             }
             CHECK(col.height >= params.sea_level);
-            const BiomeType expected = col.hilliness > 0.5f
-                                           ? BiomeType::Hills
-                                           : BiomeType::Plains;
+            const BiomeType expected = col.mountain > 0.3f
+                                           ? BiomeType::Mountains
+                                           : (col.hilliness > 0.5f
+                                                  ? BiomeType::Hills
+                                                  : BiomeType::Plains);
             CHECK(col.biome == expected);
         }
     }
@@ -281,14 +284,14 @@ TEST_CASE("climate grid: sample_column routes through hilliness, and Plains/Hill
                 gen.sample_hilliness_debug(static_cast<float>(x), static_cast<float>(z));
             if (!found_plains && hilliness <= 0.5f) {
                 const auto col = gen.sample_column_debug(x, z);
-                if (col.biome != BiomeType::Ocean) {
+                if (col.biome != BiomeType::Ocean && col.biome != BiomeType::Mountains) {
                     CHECK(col.biome == BiomeType::Plains);
                     found_plains = true;
                 }
             }
             if (!found_hills && hilliness > 0.5f) {
                 const auto col = gen.sample_column_debug(x, z);
-                if (col.biome != BiomeType::Ocean) {
+                if (col.biome != BiomeType::Ocean && col.biome != BiomeType::Mountains) {
                     CHECK(col.biome == BiomeType::Hills);
                     found_hills = true;
                 }

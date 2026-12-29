@@ -80,9 +80,10 @@ bool as_text(const JsonValue* value, std::string& out) {
 
 const char* biome_name(BiomeType b) {
     switch (b) {
-        case BiomeType::Ocean:  return "ocean";
-        case BiomeType::Hills:  return "hills";
-        case BiomeType::Plains: return "plains";
+        case BiomeType::Ocean:     return "ocean";
+        case BiomeType::Hills:     return "hills";
+        case BiomeType::Plains:    return "plains";
+        case BiomeType::Mountains: return "mountains";
         default:                return "unknown";
     }
 }
@@ -116,12 +117,16 @@ void BiomeConfig::reset_defaults() {
         {BlockIDs::GRASS, BlockIDs::DIRT, BlockIDs::MUD, BlockIDs::DIRT};
     surfaces[static_cast<size_t>(BiomeType::Plains)] =
         {BlockIDs::GRASS, BlockIDs::DIRT, BlockIDs::MUD, BlockIDs::DIRT};
+    surfaces[static_cast<size_t>(BiomeType::Mountains)] =
+        {BlockIDs::GRASS, BlockIDs::DIRT, BlockIDs::MUD, BlockIDs::DIRT};
 
     for (auto& v : vegetation) {
         v = BiomeVegetation{};
     }
     vegetation[static_cast<size_t>(BiomeType::Hills)].tree_density  = 1.0f;
     vegetation[static_cast<size_t>(BiomeType::Hills)].tree_variants = {1.0f, 0.0f};
+    vegetation[static_cast<size_t>(BiomeType::Mountains)].tree_density  = 1.0f;
+    vegetation[static_cast<size_t>(BiomeType::Mountains)].tree_variants = {1.0f, 0.0f};
 
     for (auto& a : amplification) {
         a = BiomeAmplification{};  // weirdness_size 1.0 = neutral

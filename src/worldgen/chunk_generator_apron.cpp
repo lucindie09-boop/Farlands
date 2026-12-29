@@ -49,7 +49,8 @@ void ChunkGenerator::compute_apron_surfaces(
             // lattice, and the weirdness-driven shape envelope.
             const float land_height = lattice.land_shape(nwx, nwz);
             const float hilliness = lattice.hilliness(nwx, nwz);
-            const ColumnSample col = sample_column_from_land(land_height, hilliness);
+            const ColumnSample col = sample_column_from_land(land_height, hilliness,
+                                                              lattice.mountain(nwx, nwz));
             const BiomeAmplification blended = lattice.amplification(nwx, nwz);
             const BiomeAmplification amp = amplification_for(col.biome, blended);
             const float weirdness = amplified_weirdness(

@@ -25,7 +25,7 @@ inline constexpr NamedNumber kTimeOfDay[] = {
 };
 // A short biome list; the real table comes from `data/biomes.json`, and /locatebiome
 // reads it there.
-inline constexpr const char* kBiomeNames[] = {"ocean", "hills", "plains"};
+inline constexpr const char* kBiomeNames[] = {"ocean", "hills", "plains", "mountains"};
 inline constexpr const char* kTimeVerbs[] = {"set", "speed"};
 inline constexpr const char* kPasteKeywords[] = {"undo", "fluids", "gaps", "air", "strict"};
 // /summon's mobs, by the name the command takes: every mob's tool is the goblin's.

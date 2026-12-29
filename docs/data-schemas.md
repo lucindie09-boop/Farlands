@@ -260,7 +260,7 @@ Read by `src/worldgen/biome_config.cpp`.
 |---|---|---|
 | `underwater_surface` | string | The block used for a surface that ended up under water |
 | `climate.temp_cold_max` / `temp_hot_min` / `hum_dry_max` / `hum_humid_min` | number | Thresholds of the legacy 3×3 temperature×humidity grid, kept for the debug biome lookup — generation selects land biomes from hilliness instead |
-| `biomes.<name>` | object | One entry per biome; `<name>` is the enum's name (`plains`, `hills`, `ocean`) |
+| `biomes.<name>` | object | One entry per biome; `<name>` is the enum's name (`plains`, `hills`, `mountains`, `ocean`) |
 
 Each biome object:
 
@@ -274,7 +274,8 @@ Each biome object:
 | `tree_variants` | object | Variant name → weight (`{"oak": 1.0, "spruce": 0.0}`) |
 
 Terrain height relief and the 3D-shaping weirdness mask are both driven by
-the land shape's own hilliness field (Hills above 0.5, Plains below), so the
+the land shape's own fields: the mountain-region mask picks Mountains first,
+then hilliness picks Hills above 0.5 and Plains below, so the
 old `height_amplification` / `weirdness_amplification` /
 `min_weirdness_amplification` keys no longer exist. `weirdness_size` is
 blended across biome borders over `climate_blend_radius_nodes` (see

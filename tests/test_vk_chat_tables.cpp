@@ -18,7 +18,7 @@ TEST_CASE("vk chat tables: the copy of the game's completion names has the game'
     for (const auto& when : kTimeOfDay) mine_time.emplace_back(when.name);
     CHECK(mine_time == time);
 
-    const std::vector<std::string> biomes = {"ocean", "hills", "plains"};
+    const std::vector<std::string> biomes = {"ocean", "hills", "plains", "mountains"};
     CHECK(std::vector<std::string>(std::begin(kBiomeNames), std::end(kBiomeNames)) == biomes);
 
     const std::vector<std::string> verbs = {"set", "speed"};

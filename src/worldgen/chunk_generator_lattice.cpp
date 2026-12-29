@@ -56,6 +56,14 @@ float ChunkGeneratorLattice::hilliness(int32_t world_x, int32_t world_z) const {
                                 ChunkGenerator::lerp(v01, v11, n.fx), n.fz);
 }
 
+float ChunkGeneratorLattice::mountain(int32_t world_x, int32_t world_z) const {
+    const Node n = node_for(world_x, world_z);
+    const float v00 = mount_[n.ix + 1][n.iz + 1],     v10 = mount_[n.ix + 2][n.iz + 1];
+    const float v01 = mount_[n.ix + 1][n.iz + 2], v11 = mount_[n.ix + 2][n.iz + 2];
+    return ChunkGenerator::lerp(ChunkGenerator::lerp(v00, v10, n.fx),
+                                ChunkGenerator::lerp(v01, v11, n.fx), n.fz);
+}
+
 float ChunkGeneratorLattice::weirdness(int32_t world_x, int32_t world_z) const {
     const Node n = node_for(world_x, world_z);
     const float v00 = weird_[n.ix + 1][n.iz + 1],     v10 = weird_[n.ix + 2][n.iz + 1];
@@ -90,7 +98,7 @@ void ChunkGeneratorLattice::build_land_shape(const ChunkGenerator& gen, int32_t 
         for (int32_t j = 0; j < AMP_NODES; ++j) {
             const float x = static_cast<float>(origin_x_ + (i - 1) * SPACING);
             const float z = static_cast<float>(origin_z_ + (j - 1) * SPACING);
-            gen.sample_land_raw(x, z, land_[i][j], hill_[i][j]);
+            gen.sample_land_raw(x, z, land_[i][j], hill_[i][j], mount_[i][j]);
             weird_[i][j] = gen.sample_weirdness_node(x, z);
         }
     }
@@ -119,16 +127,14 @@ void ChunkGeneratorLattice::build_amplification(const ChunkGenerator& gen, int32
             const int32_t nzj = j - 1 - R;
             const int32_t wx = origin_x_ + nxi * SPACING;
             const int32_t wz = origin_z_ + nzj * SPACING;
-            // hill_ covers node offsets -1..NODES (the apron ring included),
-            // so only nodes past that reach the raw sampler.
+            // hill_/mount_ cover node offsets -1..NODES (the apron ring
+            // included), so only nodes past that reach the raw sampler.
             if (nxi >= -1 && nxi <= NODES &&
                 nzj >= -1 && nzj <= NODES) {
-                bio_grid[i][j] =
-                    ChunkGenerator::land_biome_for_hilliness(hill_[nxi + 1][nzj + 1]);
+                bio_grid[i][j] = ChunkGenerator::land_biome_at(
+                    hill_[nxi + 1][nzj + 1], mount_[nxi + 1][nzj + 1]);
             } else {
-                bio_grid[i][j] = ChunkGenerator::land_biome_for_hilliness(
-                    gen.sample_hilliness_raw(static_cast<float>(wx),
-                                             static_cast<float>(wz)));
+                bio_grid[i][j] = gen.biome_at_node_raw(wx, wz);
             }
         }
     }

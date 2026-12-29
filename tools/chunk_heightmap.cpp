@@ -92,6 +92,10 @@ void write_ppm(const std::filesystem::path& path, int32_t w, int32_t h,
             r = static_cast<uint8_t>(40 + 60 * t);
             g = static_cast<uint8_t>(110 + 80 * t);
             b = static_cast<uint8_t>(50 + 40 * t);
+        } else if (c.biome == static_cast<uint8_t>(BiomeType::Mountains)) {
+            r = static_cast<uint8_t>(90 + 70 * t);
+            g = static_cast<uint8_t>(85 + 65 * t);
+            b = static_cast<uint8_t>(80 + 60 * t);
         } else {
             r = static_cast<uint8_t>(120 + 80 * t);
             g = static_cast<uint8_t>(140 + 60 * t);

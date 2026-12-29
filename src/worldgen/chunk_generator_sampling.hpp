@@ -50,6 +50,13 @@
     // below. One rule shared by the column sample, the per-node biome grid
     // and the chunk lattice so no two paths can disagree.
     static BiomeType land_biome_for_hilliness(float hilliness);
+    // Mountain mask at or above this picks the Mountains biome ahead of the
+    // hilliness rule. One threshold for the column sample and the node grid.
+    static constexpr float kMountainBiomeMin = 0.3f;
+    // The land biome for a column/node: Mountains where the mask is clearly
+    // present, otherwise the hilliness rule. Ocean never appears here — it
+    // is the below-sea override applied after the height is built.
+    static BiomeType land_biome_at(float hilliness, float mountain);
     // The macro land warp, shared by the land shape and the hilliness field
     // so both read the same displaced domain.
     void warp_land_point(float x, float z, float& out_x, float& out_z) const;
@@ -58,13 +65,14 @@
     float hilliness_at(float sx, float sz) const;
     // Per-lattice-node land evaluation: one warp feeds the hilliness field
     // and the base+relief height stack, returned together so callers that
-    // need both never pay the warp twice.
-    void sample_land_raw(float x, float z, float& out_height, float& out_hilliness) const;
-    // Hilliness alone at a node (the biome grid reads only this).
-    float sample_hilliness_raw(float x, float z) const;
-    // 4-block-lattice bilinear read of both land channels; bit-identical to
-    // the chunk-cached lattice path.
-    void sample_land_shape(float x, float z, float& out_height, float& out_hilliness) const;
+    // need both never pay the warp twice. out_mountain is the mountain
+    // region mask (0 = normal land, 1 = core) the same node produced.
+    void sample_land_raw(float x, float z, float& out_height, float& out_hilliness,
+                         float& out_mountain) const;
+    // 4-block-lattice bilinear read of all three land channels; bit-identical
+    // to the chunk-cached lattice path.
+    void sample_land_shape(float x, float z, float& out_height, float& out_hilliness,
+                           float& out_mountain) const;
     float sample_small_relief(float x, float z) const;
     float sample_mid_relief(float x, float z) const;
     // Weirdness mask node value: the raw fBm gate at a lattice node (world

@@ -57,10 +57,14 @@ public:
         bool near_water;
         float land_height;
         // The land shape's hilliness at this column ([0,1]): it chose the
-        // biome (Hills above 0.5, Plains below) and scaled the relief that
-        // produced land_height, and it also drives the 3D-shaping weirdness
-        // mask, so the density pass reads it back from here.
+        // biome (Mountains above the mountain-mask threshold, else Hills
+        // above 0.5, Plains below) and scaled the relief that produced
+        // land_height, and it also drives the 3D-shaping weirdness mask, so
+        // the density pass reads it back from here.
         float hilliness;
+        // The mountain region mask at this column ([0,1]): above
+        // kMountainBiomeMin the biome is Mountains regardless of hilliness.
+        float mountain;
     };
 
 private:
@@ -223,7 +227,8 @@ private:
                                       const BiomeAmplification& blended) const;
     // Column evaluation from the land-shape fields a caller already sampled
     // (lattice-interpolated by generate_chunk, per-call bilinear elsewhere).
-    ColumnSample sample_column_from_land(float land_height, float hilliness) const;
+    ColumnSample sample_column_from_land(float land_height, float hilliness,
+                                         float mountain) const;
     // The biome a column belongs to, and the height that decides it. One
     // rule, read by the generator's own column sample and by the locator's
     // cheap probe, so a search cannot disagree with the terrain it points at.
@@ -231,7 +236,8 @@ private:
         BiomeType biome;
         float height;
     };
-    ColumnBiome column_biome(float hilliness, float land_height) const;
+    ColumnBiome column_biome(float hilliness, float land_height,
+                             float mountain) const;
 
     // -------------------------------------------------------------------------
     // Material pass

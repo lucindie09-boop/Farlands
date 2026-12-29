@@ -184,6 +184,14 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     const float relief = detail + flow
                        + sample_mid_relief(x, z) + sample_small_relief(x, z);
     out_height = base + relief * lerp(0.25f, 1.0f, out_hilliness);
+
+    // Dry valleys: lower the land along the lines where this noise crosses
+    // zero. The dip is deepest in the hills (hilliness-scaled) and fades to
+    // half strength in the plains.
+    const float n = terrain_noise.noise_2d((sx - 7000.0f) * 0.0025f,
+                                           (sz + 3000.0f) * 0.0025f);
+    const float valley = 1.0f - smoothstep(0.0f, 0.12f, std::abs(n));
+    out_height -= 20.0f * valley * lerp(0.5f, 1.0f, out_hilliness);
 }
 
 // Hilliness alone at a lattice node: the biome-blend grid reads only this

@@ -185,6 +185,15 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
                        + sample_mid_relief(x, z) + sample_small_relief(x, z);
     out_height = base + relief * lerp(0.25f, 1.0f, out_hilliness);
 
+    // Mountain regions: 0 = normal land, 1 = mountain core. A few broad
+    // regions that rise gradually into landmarks on the horizon; the fade
+    // near sea level leaves the sea floor alone.
+    float m = smoothstep(0.15f, 0.55f,
+        terrain_noise.noise_2d((sx + 31000.0f) * 0.0003f,
+                               (sz - 27000.0f) * 0.0003f));
+    m *= smoothstep(0.0f, 40.0f, out_height - params.sea_level);
+    out_height += 100.0f * m;
+
     // Dry valleys: lower the land along the lines where this noise crosses
     // zero. The dip is deepest in the hills (hilliness-scaled) and fades to
     // half strength in the plains.

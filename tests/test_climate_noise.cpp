@@ -101,16 +101,15 @@ TEST_CASE("climate noise: chunk-cached lattice matches the per-call samplers") {
     TerrainParams params;
     ChunkGenerator gen(params);
 
-    // generate_chunk reads climate from a per-chunk 4-block lattice; one-off
-    // queries (height estimation, /locatebiome, tools) read the per-call
-    // samplers. Both must agree exactly at every column of a chunk.
+    // generate_chunk reads the land shape and the amplification blend from
+    // per-chunk lattices; one-off queries (height estimation, /locatebiome,
+    // tools) read the per-call samplers. Both must agree exactly at every
+    // column of a chunk.
     const int32_t cx = 7, cz = -11;
     const int32_t wx0 = cx * CHUNK_WIDTH, wz0 = cz * CHUNK_DEPTH;
     for (int32_t x = 0; x < CHUNK_WIDTH; x += 3) {
         for (int32_t z = 0; z < CHUNK_DEPTH; z += 3) {
             const int32_t wx = wx0 + x, wz = wz0 + z;
-            CHECK(gen.sample_temperature_lattice_debug(cx, cz, wx, wz) ==
-                  gen.sample_temperature_debug(static_cast<float>(wx), static_cast<float>(wz)));
             // Same guarantee for the amplification blend: the chunk-cached
             // blend lattice (generate_chunk's path, separable prefix sums)
             // and the per-call sampler (direct window sum) read the same node
@@ -119,14 +118,15 @@ TEST_CASE("climate noise: chunk-cached lattice matches the per-call samplers") {
             // step from this.
             const BiomeAmplification lat = gen.blend_amplification_lattice_debug(cx, cz, wx, wz);
             const BiomeAmplification dir = gen.blend_amplification_debug(wx, wz);
-            CHECK(std::abs(lat.height - dir.height) < 1e-4f);
-            CHECK(std::abs(lat.weirdness - dir.weirdness) < 1e-4f);
-            CHECK(std::abs(lat.min_weirdness - dir.min_weirdness) < 1e-4f);
-            // Same guarantee for the macro land height: generate_chunk reads
-            // it from a per-chunk lattice now (81 nodes), the per-call
-            // sampler from its own 4-corner evaluation — must be bit-identical.
+            CHECK(std::abs(lat.weirdness_size - dir.weirdness_size) < 1e-4f);
+            // Same guarantee for the macro land height and hilliness:
+            // generate_chunk reads them from a per-chunk lattice now (81
+            // nodes), the per-call sampler from its own 4-corner evaluation —
+            // must be bit-identical.
             CHECK(gen.sample_land_shape_lattice_debug(cx, cz, wx, wz) ==
                   gen.sample_land_shape_debug(static_cast<float>(wx), static_cast<float>(wz)));
+            CHECK(gen.sample_hilliness_lattice_debug(cx, cz, wx, wz) ==
+                  gen.sample_hilliness_debug(static_cast<float>(wx), static_cast<float>(wz)));
         }
     }
 }
@@ -252,12 +252,12 @@ TEST_CASE("climate grid: temperate band maps to Plains, extremes to Hills") {
     CHECK(gen.biome_from_climate_debug(0.57f, 0.5f, 0.5f) == BiomeType::Hills);
 }
 
-TEST_CASE("climate grid: sample_column routes through the grid and Plains/Hills appear in the world") {
+TEST_CASE("climate grid: sample_column routes through hilliness, and Plains/Hills appear in the world") {
     TerrainParams params;
     ChunkGenerator gen(params);
 
-    // For land columns, sample_column's biome must equal the grid lookup of
-    // its own sampled climate values; ocean stays height-decided.
+    // For land columns, sample_column's biome must equal the hilliness rule:
+    // Hills above 0.5, Plains below; ocean stays height-decided.
     for (int32_t z = -4000; z <= 4000; z += 250) {
         for (int32_t x = -4000; x <= 4000; x += 250) {
             const auto col = gen.sample_column_debug(x, z);
@@ -266,28 +266,27 @@ TEST_CASE("climate grid: sample_column routes through the grid and Plains/Hills 
                 continue;
             }
             CHECK(col.height >= params.sea_level);
-            // ColumnSample no longer carries continentalness (nothing read it),
-            // so the debug column query asks the sampler for it.
-            const float cont = gen.sample_continentalness_debug(static_cast<float>(x),
-                                                                static_cast<float>(z));
-            CHECK(col.biome == gen.biome_from_climate_debug(col.temperature, col.humidity, cont));
+            const BiomeType expected = col.hilliness > 0.5f
+                                           ? BiomeType::Hills
+                                           : BiomeType::Plains;
+            CHECK(col.biome == expected);
         }
     }
 
-    // Plains and Hills both actually occur as land biomes. Find a neutral-
-    // temperature land column (Plains) and a cold one (Hills).
+    // Plains and Hills both actually occur as land biomes.
     bool found_plains = false, found_hills = false;
     for (int32_t z = -24000; z <= 24000 && !(found_plains && found_hills); z += 500) {
         for (int32_t x = -24000; x <= 24000 && !(found_plains && found_hills); x += 500) {
-            const float t = gen.sample_temperature_debug(static_cast<float>(x), static_cast<float>(z));
-            if (!found_plains && t > 0.43f && t < 0.57f) {
+            const float hilliness =
+                gen.sample_hilliness_debug(static_cast<float>(x), static_cast<float>(z));
+            if (!found_plains && hilliness <= 0.5f) {
                 const auto col = gen.sample_column_debug(x, z);
                 if (col.biome != BiomeType::Ocean) {
                     CHECK(col.biome == BiomeType::Plains);
                     found_plains = true;
                 }
             }
-            if (!found_hills && t <= 0.43f) {
+            if (!found_hills && hilliness > 0.5f) {
                 const auto col = gen.sample_column_debug(x, z);
                 if (col.biome != BiomeType::Ocean) {
                     CHECK(col.biome == BiomeType::Hills);

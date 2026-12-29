@@ -259,7 +259,7 @@ Read by `src/worldgen/biome_config.cpp`.
 | Key | Type | Meaning |
 |---|---|---|
 | `underwater_surface` | string | The block used for a surface that ended up under water |
-| `climate.temp_cold_max` / `temp_hot_min` / `hum_dry_max` / `hum_humid_min` | number | The thresholds of the 3×3 temperature×humidity land grid: below cold and above hot are the outer bands, between them is the temperate one |
+| `climate.temp_cold_max` / `temp_hot_min` / `hum_dry_max` / `hum_humid_min` | number | Thresholds of the legacy 3×3 temperature×humidity grid, kept for the debug biome lookup — generation selects land biomes from hilliness instead |
 | `biomes.<name>` | object | One entry per biome; `<name>` is the enum's name (`plains`, `hills`, `ocean`) |
 
 Each biome object:
@@ -268,17 +268,18 @@ Each biome object:
 |---|---|---|
 | `surface` / `subsurface` | string | The blocks laid on the top two layers |
 | `near_water_surface` / `near_water_subsurface` | string | Swapped in where the surface is close to water level |
-| `height_amplification` | number | Multiplies the macro height's distance from sea level (1.0 neutral) |
-| `weirdness_amplification` | number | Scales the weirdness mask that gates the 3D density field |
-| `min_weirdness_amplification` | number | The mask floor, expressed as an offset above neutral (1.0 = no floor) |
 | `weirdness_size_amplification` | number | Scales the whole 3D-shape envelope — strength *and* surface band, and so `density_margin()` |
 | `preferred_continentalness` / `preferred_temperature` / `preferred_humidity` | number | Reference data for profile-based biome selection. Sampled and carried today, not yet consulted by selection |
 | `tree_density` | number | How likely a qualifying column gets vegetation |
 | `tree_variants` | object | Variant name → weight (`{"oak": 1.0, "spruce": 0.0}`) |
 
-All four amplification knobs are blended across biome borders over
-`climate_blend_radius_nodes` (see `terrain_config.json`); radius 0 makes every
-column use its own biome's values exactly.
+Terrain height relief and the 3D-shaping weirdness mask are both driven by
+the land shape's own hilliness field (Hills above 0.5, Plains below), so the
+old `height_amplification` / `weirdness_amplification` /
+`min_weirdness_amplification` keys no longer exist. `weirdness_size` is
+blended across biome borders over `climate_blend_radius_nodes` (see
+`terrain_config.json`); radius 0 makes every column use its own biome's
+value exactly.
 
 ## data/vegetation.json
 

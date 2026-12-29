@@ -124,7 +124,7 @@ void BiomeConfig::reset_defaults() {
     vegetation[static_cast<size_t>(BiomeType::Hills)].tree_variants = {1.0f, 0.0f};
 
     for (auto& a : amplification) {
-        a = BiomeAmplification{};  // 1.0 / 1.0 = neutral
+        a = BiomeAmplification{};  // weirdness_size 1.0 = neutral
     }
     for (auto& c : preferred_continentalness) {
         c = 0.5f;  // 0.5 = neutral continentalness in the [0,1] sampler range
@@ -207,15 +207,6 @@ bool BiomeConfig::load_from_text(const char* text, size_t length, BiomeConfig& o
         }
 
         float value = 0.0f;
-        if (as_number(b.member("height_amplification"), value)) {
-            out.amplification[ix].height = value;
-        }
-        if (as_number(b.member("weirdness_amplification"), value)) {
-            out.amplification[ix].weirdness = value;
-        }
-        if (as_number(b.member("min_weirdness_amplification"), value)) {
-            out.amplification[ix].min_weirdness = value;
-        }
         if (as_number(b.member("weirdness_size_amplification"), value)) {
             float size = value;
             // Clamped to [0, 2]: the density margin the chunk scheduler pads by

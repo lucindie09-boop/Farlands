@@ -54,12 +54,11 @@ public:
         float water_level;
         bool near_water;
         float land_height;
-        // No continentalness field: it was sampled per column on the chunk path
-        // and never read (biome_from_climate ignores it too), so it is gone
-        // rather than carried as a placeholder. sample_continentalness remains
-        // for the debug accessor and quick_height_estimate.
-        float temperature;
-        float humidity;
+        // The land shape's hilliness at this column ([0,1]): it chose the
+        // biome (Hills above 0.5, Plains below) and scaled the relief that
+        // produced land_height, and it also drives the 3D-shaping weirdness
+        // mask, so the density pass reads it back from here.
+        float hilliness;
     };
 
 private:
@@ -194,22 +193,17 @@ private:
     // the public overloads differ only in where `blended` comes from.
     ShapedColumn sample_shaped_column(int32_t world_x, int32_t world_z,
                                       const BiomeAmplification& blended) const;
-    // Column evaluation with pre-supplied climate values, macro land height
-    // and blended amplification knobs (all lattice-interpolated by the
-    // caller, e.g. generate_chunk's chunk-cached lattices).
-    ColumnSample sample_column_with_climate(float temperature, float humidity,
-                                            float land_height,
-                                            const BiomeAmplification& blended) const;
-    // The biome a column belongs to, and the amplified macro height that decides
-    // it. One rule, read by the generator's own column sample and by the
-    // locator's cheap probe, so a search cannot disagree with the terrain it
-    // points at.
+    // Column evaluation from the land-shape fields a caller already sampled
+    // (lattice-interpolated by generate_chunk, per-call bilinear elsewhere).
+    ColumnSample sample_column_from_land(float land_height, float hilliness) const;
+    // The biome a column belongs to, and the height that decides it. One
+    // rule, read by the generator's own column sample and by the locator's
+    // cheap probe, so a search cannot disagree with the terrain it points at.
     struct ColumnBiome {
         BiomeType biome;
         float height;
     };
-    ColumnBiome column_biome(float temperature, float humidity, float land_height,
-                             const BiomeAmplification& blended) const;
+    ColumnBiome column_biome(float hilliness, float land_height) const;
 
     // -------------------------------------------------------------------------
     // Block selection helpers
@@ -252,14 +246,15 @@ float max_water_h = -1.0f;
     bool generate_fast_path(ChunkData& chunk, int32_t chunk_x, int32_t chunk_y, int32_t chunk_z);
     float sample_continentalness_debug(float x, float z) const;
     ColumnSample sample_column_debug(int32_t world_x, int32_t world_z) const;
-    float sample_temperature_lattice_debug(int32_t chunk_x, int32_t chunk_z,
-                                           int32_t wx, int32_t wz) const;
     float sample_weirdness_debug(float x, float z) const;
     float sample_temperature_debug(float x, float z) const;
     float sample_humidity_debug(float x, float z) const;
+    float sample_hilliness_debug(float x, float z) const;
     float sample_land_shape_debug(float x, float z) const;
     float sample_land_shape_lattice_debug(int32_t chunk_x, int32_t chunk_z,
                                           int32_t wx, int32_t wz) const;
+    float sample_hilliness_lattice_debug(int32_t chunk_x, int32_t chunk_z,
+                                         int32_t wx, int32_t wz) const;
     BiomeAmplification blend_amplification_debug(int32_t world_x, int32_t world_z) const;
     BiomeAmplification blend_amplification_lattice_debug(int32_t chunk_x, int32_t chunk_z,
                                                          int32_t wx, int32_t wz) const;
@@ -338,13 +333,11 @@ float max_water_h = -1.0f;
     // Per-column data used during chunk generation (replaces 7 separate arrays)
     // -------------------------------------------------------------------------
     struct ChunkColumn {
-        ColumnSample sample{};   // full macro column sample (height/water/temp/...)
+        ColumnSample sample{};   // full macro column sample (height/water/land/hilliness)
         int32_t height = 0;
         BiomeType biome = BiomeType::Hills;
         int32_t water_level = -1;
         bool near_water = false;
-        float temperature = 0.0f;
-        float humidity = 0.0f;
         float weirdness = 0.0f;  // cached 3D-shaping mask for this column
         float weirdness_size = 1.0f;  // cached shape envelope scale (1.0 = neutral)
         int32_t surface_y = -1;  // topmost density surface inside this chunk, -1 if none

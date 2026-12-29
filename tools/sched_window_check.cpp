@@ -35,17 +35,6 @@ static TerrainParams game_params(int32_t radius_nodes, int32_t seed) {
     return p;
 }
 
-static BiomeConfig game_biomes() {
-    BiomeConfig bc;
-    auto set = [&](BiomeType b, float h, float w, float mw) {
-        bc.amplification[static_cast<size_t>(b)] = BiomeAmplification{h, w, mw};
-    };
-    set(BiomeType::Plains, 0.6f, 0.5f, 1.0f);
-    set(BiomeType::Hills,  1.0f, 1.0f, 1.1f);
-    set(BiomeType::Ocean,  1.0f, 1.0f, 1.0f);
-    return bc;
-}
-
 // Real macro surface spread across a chunk, from 5 sub-column samples (corners
 // + centre). This tracks actual adjacent-column height differences, not the
 // deliberately loosened range used for fast-path classification.
@@ -68,9 +57,7 @@ int main(int argc, char** argv) {
     const int32_t seed   = (argc > 2) ? std::atoi(argv[2]) : 12345;
 
     TerrainParams params = game_params(radius, seed);
-    BiomeConfig biomes = game_biomes();
     ChunkGenerator gen(params);
-    gen.set_biome_config(biomes);
 
     // ---- Find chunk columns whose sub-columns differ by a real wall ----
     int32_t best_cx = 0, best_cz = 0;

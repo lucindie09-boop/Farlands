@@ -63,9 +63,6 @@ uint64_t digest(const VoxelEngine::BiomeConfig& c) {
         for (float w : v.tree_variants) h = mix_float(h, w);
     }
     for (const VoxelEngine::BiomeAmplification& a : c.amplification) {
-        h = mix_float(h, a.height);
-        h = mix_float(h, a.weirdness);
-        h = mix_float(h, a.min_weirdness);
         h = mix_float(h, a.weirdness_size);
     }
     for (float v : c.preferred_continentalness) h = mix_float(h, v);
@@ -84,7 +81,7 @@ uint64_t digest(const VoxelEngine::VegetationConfig& c) {
 }
 
 // What a rejected load leaves behind, measured rather than assumed.
-constexpr uint64_t kBiomesDefaults = 8919932067122727321ULL;
+constexpr uint64_t kBiomesDefaults = 5135154706320090915ULL;
 constexpr uint64_t kVegetationDefaults = 14062750761250855446ULL;
 
 struct Case {
@@ -104,7 +101,7 @@ const Case kCases[] = {
      " \"biomes\": {\"hills\": {\"surface\": \"stone\","
      " \"tree_density\": 0.5, \"tree_variants\": {\"oak\": 0.25, \"spruce\": 0.75},"
      " \"weirdness_size_amplification\": 1.5}}}\n",
-     true, 12760549806888430157ULL, true, 12844075162609361002ULL},
+     true, 7428167982795483679ULL, true, 12844075162609361002ULL},
     {"bad_json", "{\"tree_trunk_height\": 7, \"hills\": {\"chunk_chance_pct\":}}\n",
      false, kBiomesDefaults, false, kVegetationDefaults},
     {"truncated", "{\"tree_trunk_height\": 7\n",
@@ -119,11 +116,11 @@ const Case kCases[] = {
     {"wrong_type_number", "{\"tree_trunk_height\": \"seven\","
      " \"hills\": {\"chunk_chance_pct\": \"often\"},\n"
      " \"climate\": {\"temp_cold_max\": \"cold\"},"
-     " \"biomes\": {\"hills\": {\"height_amplification\": \"tall\"}}}\n",
+     " \"biomes\": {\"hills\": {\"weirdness_size_amplification\": \"wide\"}}}\n",
      true, kBiomesDefaults, true, kVegetationDefaults},
     {"unknown_biome_name", "{\"biomes\": {\"tundra\": {\"surface\": \"stone\"},"
      " \"plains\": {\"surface\": \"sand\"}}}\n",
-     true, 11449969242588776270ULL, true, kVegetationDefaults},
+     true, 12394410557330718010ULL, true, kVegetationDefaults},
     // Godot kept the last entry; a duplicate key rejects the file (divergence kept).
     {"duplicate_name", "{\"biomes\": {\"hills\": {\"surface\": \"stone\"},"
      " \"hills\": {\"surface\": \"sand\"}}}\n",
@@ -134,7 +131,7 @@ const Case kCases[] = {
      " \"spacing_radius\": -4}, \"tree_trunk_height\": 999,"
      " \"biomes\": {\"hills\": {\"weirdness_size_amplification\": 99.0,"
      " \"tree_variants\": {\"oak\": 1, \"spruce\": 1, \"birch\": 1}}}}\n",
-     true, 17321500700944320921ULL, true, 7343422383208318300ULL},
+     true, 12571109738938525475ULL, true, 7343422383208318300ULL},
     {"biome_not_object", "{\"biomes\": {\"hills\": 5}}\n",
      true, kBiomesDefaults, true, kVegetationDefaults},
     {"tree_variants_not_object", "{\"biomes\": {\"hills\": {\"tree_variants\": [1, 2]}}}\n",

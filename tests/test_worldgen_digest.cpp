@@ -20,6 +20,7 @@
 #include "core/terrain_cache_format.hpp"
 #include "worldgen/chunk_generator.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -33,7 +34,7 @@ using BlockCounts = std::array<uint32_t, BlockRegistry::MAX_BLOCK_TYPES>;
 // Set from the first deliberate run; see the failure message. Do not regenerate
 // this value to make a red test green without deciding whether the cache key's
 // terrain-data version must change.
-constexpr uint64_t kExpectedWorldgenDigest = 8771869678933030654ULL;
+constexpr uint64_t kExpectedWorldgenDigest = 5181293189640376320ULL;
 
 struct SpillRecord {
     int32_t x = 0;
@@ -94,13 +95,17 @@ TEST_CASE("worldgen digest: regenerated chunks match the cache version guard") {
     params.seed = 0x5EED1234u;
     ChunkGenerator gen(params);
 
-    // Guarantee hills and a tree in every hills chunk so the spill assertion is
-    // not vacuous. These are generator inputs, not the shipped defaults: the
-    // cache key covers the raw biome/vegetation JSON separately, and this test
-    // is guarding the generator code's output shape.
+    // Guarantee vegetation in every land biome so the spill assertion is not
+    // vacuous: biomes are picked by hilliness now, so every land biome gets
+    // trees rather than biasing the climate grid. These are generator inputs,
+    // not the shipped defaults: the cache key covers the raw biome/vegetation
+    // JSON separately, and this test is guarding the generator code's output
+    // shape.
     BiomeConfig biome_config;
-    biome_config.temp_cold_max = 1.0f;
-    biome_config.temp_hot_min = 1.0f;
+    for (auto& v : biome_config.vegetation) {
+        v.tree_density = 1.0f;
+        v.tree_variants = {1.0f, 0.0f};
+    }
     gen.set_biome_config(biome_config);
     VegetationConfig vegetation_config;
     vegetation_config.hills.chunk_chance_pct = 100;
@@ -111,12 +116,29 @@ TEST_CASE("worldgen digest: regenerated chunks match the cache version guard") {
     BlockCounts land_counts{};
 
     // A 5x5 surface grid makes the spill assertion meaningful: a single chunk
-    // can be a plain with no canopy, which would make the guard vacuous.
+    // can be a plain with no canopy, which would make the guard vacuous. The
+    // surface row is found rather than hard-coded: under the hilliness base
+    // scale land sits far below the old y=512 macro base, and the density
+    // surface wanders around the macro height, so a fixed cy can miss every
+    // column. Sample the region's columns and take the median surface row.
+    std::vector<int32_t> surface_rows;
+    surface_rows.reserve(400);
     for (int32_t cz = -2; cz <= 2; ++cz) {
         for (int32_t cx = -2; cx <= 2; ++cx) {
-            // The macro surface base is y=512, so cy 16 is the first chunk
-            // around the surface; lower chunks are solid and have no vegetation.
-            hash_chunk(gen, cx, 16, cz, hash, total_spill, land_counts);
+            for (int32_t lx = 0; lx < CHUNK_WIDTH; lx += 8) {
+                for (int32_t lz = 0; lz < CHUNK_DEPTH; lz += 8) {
+                    const int32_t sy =
+                        gen.find_surface_y(cx * CHUNK_WIDTH + lx, cz * CHUNK_DEPTH + lz);
+                    surface_rows.push_back(sy / CHUNK_HEIGHT);
+                }
+            }
+        }
+    }
+    std::sort(surface_rows.begin(), surface_rows.end());
+    const int32_t surface_cy = surface_rows[surface_rows.size() / 2];
+    for (int32_t cz = -2; cz <= 2; ++cz) {
+        for (int32_t cx = -2; cx <= 2; ++cx) {
+            hash_chunk(gen, cx, surface_cy, cz, hash, total_spill, land_counts);
         }
     }
     // The floor is a different path: the column fill below the terrain, with

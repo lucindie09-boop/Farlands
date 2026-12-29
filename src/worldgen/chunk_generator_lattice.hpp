@@ -1,9 +1,10 @@
 #ifndef FARLANDS_CHUNK_GENERATOR_LATTICE_HPP
 #define FARLANDS_CHUNK_GENERATOR_LATTICE_HPP
 
-// The cache a chunk column is read from: the climate fields, the macro land shape and
-// the blended amplification knobs of one chunk, each sampled once per 4-block node
-// (9x9 over a 32-block chunk) and bilinearly read back per column.
+// The cache a chunk column is read from: the macro land shape (height and
+// hilliness), and the blended amplification knobs of one chunk, each sampled
+// once per 4-block node (9x9 over a 32-block chunk) and bilinearly read back
+// per column.
 //
 // The node values come from ChunkGenerator's own samplers, which is what makes the
 // cache and the per-call path agree: a chunk edge meets its neighbour's queries
@@ -29,16 +30,14 @@ public:
     static constexpr int32_t SPACING = 4;
     static constexpr int32_t NODES = CHUNK_WIDTH / SPACING + 1;
 
-    // Filled once per chunk. build_amplification reads the climate nodes, so it
-    // comes after build_climate.
-    void build_climate(const ChunkGenerator& gen, int32_t chunk_x, int32_t chunk_z);
+    // Filled once per chunk. build_amplification reads the land-shape hilliness
+    // nodes, so it comes after build_land_shape.
     void build_land_shape(const ChunkGenerator& gen, int32_t chunk_x, int32_t chunk_z);
     void build_amplification(const ChunkGenerator& gen, int32_t chunk_x, int32_t chunk_z);
 
     // Bilinear reads at a world column.
-    [[nodiscard]] float temperature(int32_t world_x, int32_t world_z) const;
-    [[nodiscard]] float humidity(int32_t world_x, int32_t world_z) const;
     [[nodiscard]] float land_shape(int32_t world_x, int32_t world_z) const;
+    [[nodiscard]] float hilliness(int32_t world_x, int32_t world_z) const;
     [[nodiscard]] BiomeAmplification amplification(int32_t world_x, int32_t world_z) const;
 
     // Raw nodes, for the callers that bound a cell from its four corners rather
@@ -61,9 +60,8 @@ private:
 
     int32_t origin_x_ = 0;
     int32_t origin_z_ = 0;
-    float temp_[NODES][NODES]{};
-    float hum_[NODES][NODES]{};
     float land_[NODES][NODES]{};
+    float hill_[NODES][NODES]{};
     BiomeAmplification amp_[NODES][NODES]{};
 };
 

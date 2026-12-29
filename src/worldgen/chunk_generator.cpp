@@ -42,52 +42,44 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
     float max_height = -1e9f;
 
     // ---- Geometry pass (1/3): macro columns + cached weirdness mask ----
-    // The climate fields are evaluated once on the chunk's 4-block lattice
-    // (~160 raw evaluations) and every column interpolates from it instead of
-    // running the per-call samplers (bit-identical values at shared nodes).
+    // The land shape (height AND hilliness) is evaluated once on the chunk's
+    // 4-block lattice (81 evaluations) instead of 4 per column (~4096),
+    // bit-identical to the per-call sampler.
     ChunkGeneratorLattice lattice;
-    lattice.build_climate(*this, chunk_x, chunk_z);
+    lattice.build_land_shape(*this, chunk_x, chunk_z);
 
-    // Amplification blend lattice: effective per-node knobs after the
+    // Amplification blend lattice: effective per-node knob after the
     // border blend (see blend_amplitudes). Cheap — the biome windows reuse
-    // the cached climate lattice plus raw samples only just outside the chunk.
-    // With blending disabled (radius 0) it is skipped entirely: every column
-    // uses its own biome's knobs (amplification_for), so the lattice would
-    // only be wasted work.
+    // the cached hilliness nodes plus raw samples only just outside the
+    // chunk. With blending disabled (radius 0) it is skipped entirely:
+    // every column uses its own biome's knob (amplification_for), so the
+    // lattice would only be wasted work. It reads the hilliness nodes, so
+    // it must come after build_land_shape.
     const bool blend_enabled = params.climate_blend_radius_nodes > 0;
     if (blend_enabled) {
         lattice.build_amplification(*this, chunk_x, chunk_z);
     }
 
-    // Land-shape lattice: the macro height is evaluated once per 4-block
-    // node (81 evaluations) instead of 4 per column (~4096), mirroring the
-    // climate lattice. Bit-identical to the per-call sampler.
-    lattice.build_land_shape(*this, chunk_x, chunk_z);
-
     for (int32_t x = 0; x < CHUNK_WIDTH; x++) {
         for (int32_t z = 0; z < CHUNK_DEPTH; z++) {
             int32_t wx = world_x_start + x;
             int32_t wz = world_z_start + z;
+            const float land_height = lattice.land_shape(wx, wz);
+            const float hilliness = lattice.hilliness(wx, wz);
+            ColumnSample col = sample_column_from_land(land_height, hilliness);
             const BiomeAmplification blended = blend_enabled
                 ? lattice.amplification(wx, wz)
                 : BiomeAmplification{};
-            ColumnSample col = sample_column_with_climate(
-                lattice.temperature(wx, wz),
-                lattice.humidity(wx, wz),
-                lattice.land_shape(wx, wz),
-                blended);
             columns[x][z].sample       = col;
             columns[x][z].height       = static_cast<int32_t>(std::round(col.height));
             columns[x][z].biome        = col.biome;
             columns[x][z].water_level  = col.water_level >= 0.0f
                 ? static_cast<int32_t>(std::round(col.water_level))
                 : -1;
-            columns[x][z].temperature  = col.temperature;
-            columns[x][z].humidity     = col.humidity;
             const BiomeAmplification col_amp = amplification_for(col.biome, blended);
             columns[x][z].weirdness    = amplified_weirdness(
                 sample_weirdness(static_cast<float>(wx), static_cast<float>(wz)),
-                col_amp);
+                hilliness);
             columns[x][z].weirdness_size = std::max(col_amp.weirdness_size, 0.0f);
             min_height = std::min(min_height, col.height);
             max_height = std::max(max_height, col.height);

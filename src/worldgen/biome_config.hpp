@@ -44,36 +44,15 @@ struct BiomeVegetation {
     std::array<float, 2> tree_variants{1.0f, 0.0f};
 };
 
-// Per-biome terrain amplification knobs (1.0 / 0.0 = neutral, worldgen
-// unchanged).
+// Per-biome shape-envelope knob. 1.0 = neutral (the built-in band and
+// strength range), 0 = the zone alters nothing, 2 = double the reach and
+// displacement. Clamped to [0, 2] on load, because the density margin that
+// chunk scheduling pads by grows with the widest band in the config.
 //
-// height:    scales a column's displacement around sea level — < 1 flattens
-//            toward sea level, > 1 exaggerates relief. Applied AFTER biome
-//            classification (land/ocean split stays where the raw height put
-//            it). Feeds sample_column and the scheduler's quick_height_estimate.
-// weirdness: scales the 3D-shaping weirdness mask — 0 pins every column to
-//            the minimum shaping strength, > 1 pushes more columns toward the
-//            maximum (saturated masks). Feeds the density field in
-//            generate_chunk, find_surface_y and single-point density queries.
-// min_weirdness: floor for the amplified shaping MASK, expressed as an offset
-//            above neutral (1.0 = no floor; each +0.1 raises the floor by
-//            0.1, so 1.1 floors the mask at 0.1). Values at or below 1.0 are
-//            inert. Applied as clamp01(max(raw_mask * weirdness,
-//            min_weirdness - 1.0)).
-// weirdness_size: SIZE of a weirdness zone, scaling both halves of the 3D
-//            shape envelope — how far terrain is displaced (the strength
-//            range) and how many blocks around the macro surface may be
-//            altered (the inner/outer surface band). 1.0 = neutral (strength
-//            range 5..50, band 9/28 blocks). 0 = the zone alters nothing (no
-//            band, no displacement); 2 = twice the reach and twice the
-//            displacement. Clamped to [0, 2] on load, because the density
-//            margin that chunk scheduling pads by grows with the widest band
-//            in the config. Unlike `weirdness`, which only moves a column
-//            along the fixed strength ramp, this changes the envelope itself.
+// This is the only amplification knob left: terrain height relief is driven
+// by the land shape's own hilliness field, and the 3D-shaping weirdness mask
+// is derived from that same hilliness, so neither needs a per-biome factor.
 struct BiomeAmplification {
-    float height         = 1.0f;
-    float weirdness      = 1.0f;
-    float min_weirdness  = 1.0f;
     float weirdness_size = 1.0f;
 };
 

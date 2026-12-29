@@ -49,8 +49,8 @@ bool generation_memo_enabled() {
 }
 
 // Batch a column's band into one generation task. Every vertical slice of a
-// column runs the identical macro column pass (1,024 sample_column_with_climate
-// calls plus their weirdness masks), and the scheduler has no worker affinity, so
+// column runs the identical macro column pass (1,024 column samples
+// plus their weirdness masks), and the scheduler has no worker affinity, so
 // a cache cannot share it: the slices are dequeued by different workers at the
 // same instant and all miss. Generating the band in one task shares the pass for
 // real -- one pass for 2-6 slices instead of one each -- at the cost of a coarser

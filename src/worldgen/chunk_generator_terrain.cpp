@@ -14,83 +14,30 @@ namespace VoxelEngine {
 // Fast chunk content estimation (for surface-aware generation)
 // -------------------------------------------------------------------------
 ChunkGenerator::HeightRange ChunkGenerator::get_chunk_height_range(int32_t chunk_x, int32_t chunk_z) const {
-    // Lattice-based: the land-shape and blended-amplification fields are
-    // evaluated once on the chunk's 4-block nodes (81 each) and combined per
-    // cell. This is ~2x cheaper than the old 5 per-column queries (which each
-    // paid the border-blend neighborhood) and covers every column instead of
-    // just the corners, so the fast-path classification is both faster and
-    // tighter. The final column height is sea + (raw - sea) * amp with both
-    // fields bilinearly interpolated between nodes, so within each cell the
-    // product is bounded by every (raw x amp) combo of the cell's four
-    // corners; ocean columns use the fixed ocean amp. The 3D density
-    // shaping can still push the real surface up to density_margin() above or
-    // below the macro heightmap (the widest surface band any biome's
-    // weirdness_size can produce), so the range is padded by that.
+    // Lattice-based: the land-shape field (height and hilliness) is evaluated
+    // once on the chunk's 4-block nodes (81 each) and combined per cell. This
+    // is ~2x cheaper than the old 5 per-column queries and covers every column
+    // instead of just the corners, so the fast-path classification is both
+    // faster and tighter. The column height IS the land height now — no
+    // per-biome amplification remains — and the land field is bilinearly
+    // interpolated between nodes, so the node extremes bound every column in
+    // the chunk. The 3D density shaping can still push the real surface up to
+    // density_margin() above or below the macro heightmap (the widest surface
+    // band any biome's weirdness_size can produce), so the range is padded by
+    // that.
     ChunkGeneratorLattice lattice;
     lattice.build_land_shape(*this, chunk_x, chunk_z);
-    lattice.build_climate(*this, chunk_x, chunk_z);
-    lattice.build_amplification(*this, chunk_x, chunk_z);
 
-    const BiomeAmplification& ocean_amp =
-        biome_config.amplification[static_cast<size_t>(BiomeType::Ocean)];
-    // With blending disabled every column uses its own biome's knobs (no
-    // field interpolation), so a land biome can appear anywhere inside a
-    // cell, not only at its corners. The column knobs then range over all
-    // land biomes; include those extremes per cell so the range stays a safe
-    // bound (slightly looser, never tighter than reality).
-    const bool zero_blend = params.climate_blend_radius_nodes <= 0;
-    float land_amp_lo = 1e9f, land_amp_hi = -1e9f;
-    if (zero_blend) {
-        for (int32_t b = 0; b < static_cast<int32_t>(BiomeType::Count); ++b) {
-            if (static_cast<BiomeType>(b) == BiomeType::Ocean) continue;
-            const float h = biome_config.amplification[static_cast<size_t>(b)].height;
-            land_amp_lo = std::min(land_amp_lo, h);
-            land_amp_hi = std::max(land_amp_hi, h);
-        }
-    }
     float min_h = 1e9f;
     float max_h = -1e9f;
-    bool any_ocean_node = false;
-    for (int32_t i = 0; i < ChunkGeneratorLattice::NODES - 1; ++i) {
-        for (int32_t j = 0; j < ChunkGeneratorLattice::NODES - 1; ++j) {
-            const float r0 = lattice.land_node(i, j),         r1 = lattice.land_node(i + 1, j);
-            const float r2 = lattice.land_node(i, j + 1),     r3 = lattice.land_node(i + 1, j + 1);
-            const float a0 = lattice.amp_node(i, j).height;
-            const float a1 = lattice.amp_node(i + 1, j).height;
-            const float a2 = lattice.amp_node(i, j + 1).height;
-            const float a3 = lattice.amp_node(i + 1, j + 1).height;
-            const float r[4] = {r0, r1, r2, r3};
-            const float a[4] = {a0, a1, a2, a3};
-            if (zero_blend) {
-                const float rmin = std::min(std::min(r0, r1), std::min(r2, r3));
-                const float rmax = std::max(std::max(r0, r1), std::max(r2, r3));
-                const float dlo = rmin - params.sea_level;
-                const float dhi = rmax - params.sea_level;
-                if (dhi >= 0.0f) {
-                    max_h = std::max(max_h, params.sea_level + dhi * land_amp_hi);
-                }
-                if (dlo >= 0.0f) {
-                    min_h = std::min(min_h, params.sea_level + dlo * land_amp_lo);
-                }
-            }
-            for (int ci = 0; ci < 4; ++ci) {
-                const float d = r[ci] - params.sea_level;
-                // Land columns: interpolated amp lies within the corner amps.
-                for (int cj = 0; cj < 4; ++cj) {
-                    const float h = params.sea_level + d * a[cj];
-                    min_h = std::min(min_h, h);
-                    max_h = std::max(max_h, h);
-                }
-                // Ocean columns (raw below sea level): fixed ocean amp.
-                const float ho = params.sea_level + d * ocean_amp.height;
-                min_h = std::min(min_h, ho);
-                max_h = std::max(max_h, ho);
-            }
-            if (std::min(std::min(r0, r1), std::min(r2, r3)) < params.sea_level) {
-                any_ocean_node = true;
-            }
+    for (int32_t i = 0; i < ChunkGeneratorLattice::NODES; ++i) {
+        for (int32_t j = 0; j < ChunkGeneratorLattice::NODES; ++j) {
+            const float h = lattice.land_node(i, j);
+            min_h = std::min(min_h, h);
+            max_h = std::max(max_h, h);
         }
     }
+    const bool any_ocean_node = min_h < params.sea_level;
     const float max_water_h = any_ocean_node ? squish::sea_level(params) : -1.0f;
     const float margin = density_margin();
     if (params.squish_enabled) {
@@ -119,12 +66,11 @@ ChunkGenerator::ShapedColumn ChunkGenerator::sample_shaped_column(
         int32_t world_x, int32_t world_z, const BiomeAmplification& blended) const {
     const float x = static_cast<float>(world_x);
     const float z = static_cast<float>(world_z);
-    const float t = sample_temperature(x, z);
-    const float h = sample_humidity(x, z);
-    const ColumnSample column = sample_column_with_climate(
-        t, h, sample_land_shape(x, z, t, h), blended);
+    float land_height = 0.0f, hilliness = 0.0f;
+    sample_land_shape(x, z, land_height, hilliness);
+    const ColumnSample column = sample_column_from_land(land_height, hilliness);
     const BiomeAmplification amp = amplification_for(column.biome, blended);
-    const float weirdness = amplified_weirdness(sample_weirdness(x, z), amp);
+    const float weirdness = amplified_weirdness(sample_weirdness(x, z), hilliness);
     const ShapeEnvelope env = shape_envelope(weirdness, amp.weirdness_size);
     // band_outer carries the search slack too, so it is exactly the ±range
     // find_surface_y scans — and the range a march can restrict itself to.

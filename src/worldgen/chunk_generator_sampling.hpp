@@ -46,19 +46,36 @@
     };
     BiomeType land_biome_from_grid(float temperature, float humidity) const;
     BiomeType biome_from_climate(float temperature, float humidity, float cont) const;
-    float sample_land_shape_raw(float x, float z) const;
-    float sample_land_shape(float x, float z, float /*temperature*/, float /*humidity*/) const;
+    // The land biome a hilliness value maps to: Hills above 0.5, Plains
+    // below. One rule shared by the column sample, the per-node biome grid
+    // and the chunk lattice so no two paths can disagree.
+    static BiomeType land_biome_for_hilliness(float hilliness);
+    // The macro land warp, shared by the land shape and the hilliness field
+    // so both read the same displaced domain.
+    void warp_land_point(float x, float z, float& out_x, float& out_z) const;
+    // Hilliness in [0,1] at an already-warped land point: broad noise ->
+    // smoothstep. Plains are where this is low; it scales only the relief.
+    float hilliness_at(float sx, float sz) const;
+    // Per-lattice-node land evaluation: one warp feeds the hilliness field
+    // and the base+relief height stack, returned together so callers that
+    // need both never pay the warp twice.
+    void sample_land_raw(float x, float z, float& out_height, float& out_hilliness) const;
+    // Hilliness alone at a node (the biome grid reads only this).
+    float sample_hilliness_raw(float x, float z) const;
+    // 4-block-lattice bilinear read of both land channels; bit-identical to
+    // the chunk-cached lattice path.
+    void sample_land_shape(float x, float z, float& out_height, float& out_hilliness) const;
     float sample_small_relief(float x, float z) const;
     float sample_mid_relief(float x, float z) const;
     float sample_weirdness(float x, float z) const;
 
     // -------------------------------------------------------------------------
-    // Amplification blending across biome borders
+    // Shape-envelope blending across biome borders
     //
-    // Each 4-block climate-lattice node's effective knobs (height /
-    // weirdness / min_weirdness / weirdness_size) are the arithmetic mean over the biome nodes
+    // Each 4-block lattice node's effective knob (weirdness_size — the only
+    // amplification field left) is the arithmetic mean over the biome nodes
     // within climate_blend_radius_nodes (each node of radius = ~4 blocks of
-    // transition on each side of a border). A uniform average makes the knobs
+    // transition on each side of a border). A uniform average makes the knob
     // ramp linearly from one biome's plateau to the next across the whole
     // window, so the blend band genuinely widens with the radius — an
     // inverse-distance kernel was tried first and it front-loaded almost the
@@ -76,23 +93,17 @@
     BiomeAmplification blend_amplitudes(BiomeAt biome_at) const {
         const int32_t R = std::min(std::max(params.climate_blend_radius_nodes, 0),
                                    CLIMATE_BLEND_MAX_RADIUS);
-        double h_sum = 0.0, w_sum = 0.0, m_sum = 0.0, s_sum = 0.0;
+        double s_sum = 0.0;
         double n = 0.0;
         for (int32_t dj = -R; dj <= R; ++dj) {
             for (int32_t di = -R; di <= R; ++di) {
                 const BiomeAmplification& a =
                     biome_config.amplification[static_cast<size_t>(biome_at(di, dj))];
-                h_sum += static_cast<double>(a.height);
-                w_sum += static_cast<double>(a.weirdness);
-                m_sum += static_cast<double>(a.min_weirdness);
                 s_sum += static_cast<double>(a.weirdness_size);
                 n += 1.0;
             }
         }
         BiomeAmplification out;
-        out.height = static_cast<float>(h_sum / n);
-        out.weirdness = static_cast<float>(w_sum / n);
-        out.min_weirdness = static_cast<float>(m_sum / n);
         out.weirdness_size = static_cast<float>(s_sum / n);
         return out;
     }
@@ -104,6 +115,11 @@
     // the moment the full expression ended. The struct is five floats.
     BiomeAmplification amplification_for(BiomeType biome,
                                         const BiomeAmplification& blended) const;
-    float amplified_weirdness(float raw_mask, const BiomeAmplification& a) const;
+    // Weirdness mask for a column: the raw 2D mask scaled by a gain that
+    // grows with hilliness, never allowed below a floor that also grows with
+    // it, then clamped to [0, 1] so the shaping strength stays within
+    // [shape_strength_min, max]. Plains (hilliness 0) get gain 0.6 and no
+    // floor; fully hilly columns get gain 1.0 and a 0.1 floor.
+    float amplified_weirdness(float raw_mask, float hilliness) const;
 
 #endif // FARLANDS_CHUNK_GENERATOR_SAMPLING_HPP

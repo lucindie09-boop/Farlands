@@ -201,40 +201,23 @@ bool ChunkGenerator::find_nearest_biome(BiomeType target, int32_t center_x, int3
 }
 
 BiomeType ChunkGenerator::classify_biome(int32_t world_x, int32_t world_z) const {
-    const float x = static_cast<float>(world_x);
-    const float z = static_cast<float>(world_z);
-    const float t = sample_temperature(x, z);
-    const float h = sample_humidity(x, z);
-    return column_biome(t, h, sample_land_shape(x, z, t, h),
-                        params.climate_blend_radius_nodes > 0
-                            ? blend_amplification_at(world_x, world_z)
-                            : BiomeAmplification{})
-        .biome;
+    float land_height = 0.0f, hilliness = 0.0f;
+    sample_land_shape(static_cast<float>(world_x), static_cast<float>(world_z),
+                      land_height, hilliness);
+    return column_biome(hilliness, land_height).biome;
 }
 
 ChunkGenerator::ColumnSample ChunkGenerator::sample_column(int32_t world_x, int32_t world_z) const {
-    const float x = static_cast<float>(world_x);
-    const float z = static_cast<float>(world_z);
-    const float t = sample_temperature(x, z);
-    const float h = sample_humidity(x, z);
-    return sample_column_with_climate(t, h,
-                                      sample_land_shape(x, z, t, h),
-                                      params.climate_blend_radius_nodes > 0
-                                          ? blend_amplification_at(world_x, world_z)
-                                          : BiomeAmplification{});
+    float land_height = 0.0f, hilliness = 0.0f;
+    sample_land_shape(static_cast<float>(world_x), static_cast<float>(world_z),
+                      land_height, hilliness);
+    return sample_column_from_land(land_height, hilliness);
 }
 
-ChunkGenerator::ColumnSample ChunkGenerator::sample_column_with_climate(
-        float temperature, float humidity, float land_height,
-        const BiomeAmplification& blended) const {
-    // The continentalness sample that used to sit here was dead work:
-    // biome_from_climate ignores its `cont` argument and nothing read
-    // ColumnSample::cont, so it cost a 12,000-block noise read per column (1,024
-    // a chunk) for a value with no consumer - and the field is gone with it.
-    // sample_continentalness stays for the debug accessor and
-    // quick_height_estimate, which still ask for the real value.
+ChunkGenerator::ColumnSample ChunkGenerator::sample_column_from_land(
+        float land_height, float hilliness) const {
     const float saved_land_height = land_height;
-    const ColumnBiome column = column_biome(temperature, humidity, land_height, blended);
+    const ColumnBiome column = column_biome(hilliness, land_height);
     const bool ocean = column.biome == BiomeType::Ocean;
     // Water tops out at the sea level the terrain was generated against. In a
     // squished world that is the slice centre, not the configured level, and
@@ -245,34 +228,25 @@ ChunkGenerator::ColumnSample ChunkGenerator::sample_column_with_climate(
     // The one place the macro height becomes the terrain's height: the squish,
     // identity when the toggle is off.
     return ColumnSample{column.biome, squish::height(params, column.height), water_level, false,
-                        saved_land_height, temperature, humidity};
+                        saved_land_height, hilliness};
 }
 
-ChunkGenerator::ColumnBiome ChunkGenerator::column_biome(float temperature, float humidity,
-                                                         float land_height,
-                                                         const BiomeAmplification& blended) const {
-    // Biomes are selected and shape the terrain FIRST: the climate grid picks a
-    // land biome everywhere (ocean never enters the grid), and the column's
-    // height is that biome's amplification of the macro surface around sea
-    // level (1.0 = neutral; the blended field ramps across borders when
-    // blending is enabled).
-    const BiomeType land_biome = biome_from_climate(temperature, humidity, 0.0f);
-    const BiomeAmplification amp = amplification_for(land_biome, blended);
-    // Amplified in RAW space: the ocean test compares against the configured sea
-    // level there, and the squish map is monotone about exactly that level (its
-    // centre is sea level), so deciding before or after mapping is the same
-    // call. Mapping last also keeps the bedrock floor clamp in the units the
-    // bedrock layer is actually placed in.
-    float height = params.sea_level + (land_height - params.sea_level) * amp.height;
-    height = std::max(static_cast<float>(params.bedrock_height) + 1.0f, height);
+ChunkGenerator::ColumnBiome ChunkGenerator::column_biome(float hilliness,
+                                                         float land_height) const {
+    // The biome is picked AFTER the height is built: hilliness above 0.5
+    // makes the column Hills (it chose how much of the relief survived),
+    // anything lower is Plains. It only selects blocks and trees — the
+    // height itself is already final.
+    const BiomeType land_biome = land_biome_for_hilliness(hilliness);
+    // The bedrock floor clamp stays in raw space, as before.
+    const float height = std::max(static_cast<float>(params.bedrock_height) + 1.0f, land_height);
 
     // Oceans are the last step in the generation scheme: any column whose
-    // terrain, after the land biome altered it, still sits below sea level
-    // becomes an ocean biome — water fills up to sea level and the biome
-    // switches to the ocean set (water + sand surfaces). The sea bed keeps
-    // the height the land biome gave it, so the floor is shaped by the
-    // climate: temperate (plains) basins shelf out shallow, cold/hot (hills)
-    // basins drop steeply.
+    // terrain still sits below sea level becomes an ocean biome — water
+    // fills up to sea level and the biome switches to the ocean set (water
+    // + sand surfaces). The sea bed keeps the height the land shape gave
+    // it, so the floor is shaped by hilliness: hilly basins drop steeply,
+    // flat ones shelf out shallow.
     return ColumnBiome{height < params.sea_level ? BiomeType::Ocean : land_biome, height};
 }
 

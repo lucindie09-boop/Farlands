@@ -93,9 +93,10 @@ inline float ChunkGenerator::density_margin() const {
 
 // Signed density at a world point (macro surface + 3D deformation).
 // >0 solid, <=0 air. Unlike the cached-weirdness overload used by the
-// chunk generator, this recomputes the weirdness mask per call (scaled by
-// the column's effective amplification: its own biome's knobs when the
-// blend radius is 0, the blended field on land otherwise).
+// chunk generator, this recomputes the weirdness mask per call (driven by
+// the column's hilliness, with the shape-envelope size from its effective
+// amplification: its own biome's knob when the blend radius is 0, the
+// blended field on land otherwise).
 inline float ChunkGenerator::sample_terrain_density(int32_t world_x, int32_t world_y, int32_t world_z,
                                                     const ColumnSample& column) const {
     const BiomeAmplification blended = blend_amplification_at(world_x, world_z);
@@ -103,7 +104,8 @@ inline float ChunkGenerator::sample_terrain_density(int32_t world_x, int32_t wor
     return sample_terrain_density(
         world_x, world_y, world_z, column,
         amplified_weirdness(sample_weirdness(static_cast<float>(world_x),
-                                             static_cast<float>(world_z)), amp),
+                                             static_cast<float>(world_z)),
+                            column.hilliness),
         amp.weirdness_size);
 }
 

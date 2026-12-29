@@ -43,20 +43,6 @@ TerrainParams game_params(int32_t seed) {
     return p;
 }
 
-BiomeConfig game_biomes() {
-    BiomeConfig bc;
-    auto set = [&](BiomeType b, float height, float weirdness, float min_weirdness) {
-        const size_t i = static_cast<size_t>(b);
-        bc.amplification[i].height = height;
-        bc.amplification[i].weirdness = weirdness;
-        bc.amplification[i].min_weirdness = min_weirdness;
-    };
-    set(BiomeType::Plains, 0.4f, 0.6f, 1.0f);
-    set(BiomeType::Hills, 1.0f, 1.0f, 1.1f);
-    set(BiomeType::Ocean, 1.0f, 1.0f, 1.0f);
-    return bc;
-}
-
 uint64_t pack_chunk(int32_t cx, int32_t cy, int32_t cz) {
     constexpr uint32_t OFF = 1u << 20;
     constexpr uint32_t MASK = 0x1FFFFF;
@@ -103,7 +89,6 @@ int main(int argc, char** argv) {
     BlockRegistry::get_instance().initialize_default_blocks();
     TerrainParams params = game_params(seed);
     ChunkGenerator gen(params);
-    gen.set_biome_config(game_biomes());
 
     const int32_t region_x0 = -16;
     const int32_t region_x1 = max_distance + 32;

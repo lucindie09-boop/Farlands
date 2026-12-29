@@ -12,16 +12,20 @@ using namespace VoxelEngine;
 using namespace biome_amplification_test;
 
 // =========================================================================
-// Biome amplification defaults
+// Biome amplification: only weirdness_size remains
+//
+// Terrain height relief is driven by the land shape's own hilliness field
+// and the 3D-shaping weirdness mask is derived from that same hilliness, so
+// the per-biome height / weirdness / min_weirdness knobs were removed. What
+// is left is weirdness_size — the scale of the shape envelope — plus the
+// hilliness rules themselves: biome = Hills above 0.5 else Plains, relief
+// scaled by lerp(0.25, 1.0, hilliness).
 // =========================================================================
 
 TEST_CASE("biome amplification: defaults are neutral") {
     BiomeConfig bc;
     bc.reset_defaults();
     for (int i = 0; i < static_cast<int>(BiomeType::Count); ++i) {
-        CHECK(bc.amplification[static_cast<size_t>(i)].height == 1.0f);
-        CHECK(bc.amplification[static_cast<size_t>(i)].weirdness == 1.0f);
-        CHECK(bc.amplification[static_cast<size_t>(i)].min_weirdness == 1.0f);
         CHECK(bc.amplification[static_cast<size_t>(i)].weirdness_size == 1.0f);
         CHECK(bc.preferred_continentalness[static_cast<size_t>(i)] == 0.5f);
         CHECK(bc.preferred_temperature[static_cast<size_t>(i)] == 0.5f);
@@ -29,249 +33,97 @@ TEST_CASE("biome amplification: defaults are neutral") {
     }
 }
 
-// =========================================================================
-// Height amplification: height = sea_level + (raw - sea_level) * amp
-// =========================================================================
-
-TEST_CASE("biome amplification: hills height scales around sea level") {
+TEST_CASE("hilliness: biome follows hilliness, not the biome config") {
     TerrainParams params;
     ChunkGenerator baseline(params);
 
     int32_t hx = 0, hz = 0;
-    if (!find_isolated_column(baseline, BiomeType::Hills, hx, hz)) {
-        MESSAGE("No isolated hills column found in the probe window; skipping");
-        return;
-    }
-    const float raw = baseline.get_terrain_height(hx, hz);
-    CHECK(raw >= params.sea_level);
+    if (!find_seed_column(baseline, BiomeType::Hills, hx, hz)) return;
+    int32_t px = 0, pz = 0;
+    if (!find_seed_column(baseline, BiomeType::Plains, px, pz)) return;
 
+    // The hilliness rule is exact: above 0.5 is Hills, at or below is Plains.
+    CHECK(baseline.sample_hilliness_debug(static_cast<float>(hx), static_cast<float>(hz)) > 0.5f);
+    CHECK(baseline.sample_hilliness_debug(static_cast<float>(px), static_cast<float>(pz)) <= 0.5f);
+
+    // Extreme weirdness_size knobs must not move the biome or the height:
+    // neither is amplified per-biome any more.
     BiomeConfig bc;
     bc.reset_defaults();
-    bc.amplification[static_cast<size_t>(BiomeType::Hills)].height = 2.0f;
-    ChunkGenerator amp2(params);
-    amp2.set_biome_config(bc);
+    for (auto& a : bc.amplification) a.weirdness_size = 0.0f;
+    ChunkGenerator gen0(params);
+    gen0.set_biome_config(bc);
 
-    const float expected2 = params.sea_level + (raw - params.sea_level) * 2.0f;
-    CHECK(std::abs(amp2.get_terrain_height(hx, hz) - expected2) < 0.01f);
-    // Classification is decided on the raw height, so the biome is unchanged.
-    CHECK(amp2.get_biome(hx, hz) == BiomeType::Hills);
-
-    bc.amplification[static_cast<size_t>(BiomeType::Hills)].height = 0.5f;
-    ChunkGenerator amp_half(params);
-    amp_half.set_biome_config(bc);
-
-    const float expected_half = params.sea_level + (raw - params.sea_level) * 0.5f;
-    CHECK(std::abs(amp_half.get_terrain_height(hx, hz) - expected_half) < 0.01f);
-    CHECK(amp_half.get_biome(hx, hz) == BiomeType::Hills);
+    CHECK(gen0.get_biome(hx, hz) == BiomeType::Hills);
+    CHECK(gen0.get_biome(px, pz) == BiomeType::Plains);
+    CHECK(gen0.get_terrain_height(hx, hz) ==
+          doctest::Approx(baseline.get_terrain_height(hx, hz)));
+    CHECK(gen0.get_terrain_height(px, pz) ==
+          doctest::Approx(baseline.get_terrain_height(px, pz)));
 }
 
-TEST_CASE("biome amplification: ocean seabed is shaped by the climate land biome, not the ocean knob") {
+TEST_CASE("hilliness: plains are flatter than hills") {
     TerrainParams params;
-    ChunkGenerator baseline(params);
+    ChunkGenerator gen(params);
 
-    // Find an ocean column with a moderate floor so no bedrock clamp or
-    // pathological knob can interfere with the exact expectation.
-    int32_t ox = 0, oz = 0;
-    bool found = false;
-    for (int32_t z = -24000; z <= 24000 && !found; z += 500) {
-        for (int32_t x = -24000; x <= 24000 && !found; x += 500) {
-            if (baseline.get_biome(x, z) != BiomeType::Ocean) continue;
-            const float raw = baseline.get_terrain_height(x, z);
-            if (raw > params.sea_level - 150.0f && raw < params.sea_level - 5.0f) {
-                ox = x; oz = z; found = true;
+    // Mean |height(x+4) - height(x)| over a window is a cheap relief meter:
+    // the same noise stack feeds both, so the only difference between a
+    // hilly and a flat area is the lerp(0.25, 1.0, hilliness) relief scale.
+    double flat_sum = 0.0, hill_sum = 0.0;
+    int flat_n = 0, hill_n = 0;
+    for (int32_t z = -12000; z <= 12000; z += 256) {
+        for (int32_t x = -12000; x <= 12000; x += 256) {
+            const float hilliness =
+                gen.sample_hilliness_debug(static_cast<float>(x), static_cast<float>(z));
+            const float h0 = gen.sample_land_shape_debug(static_cast<float>(x), static_cast<float>(z));
+            const float h1 = gen.sample_land_shape_debug(static_cast<float>(x + 4), static_cast<float>(z));
+            const float d = std::abs(h1 - h0);
+            if (hilliness <= 0.2f) {
+                flat_sum += d;
+                ++flat_n;
+            } else if (hilliness >= 0.8f) {
+                hill_sum += d;
+                ++hill_n;
             }
         }
     }
-    if (!found) {
-        MESSAGE("No moderate ocean column found in the probe window; skipping");
-        return;
-    }
-    // Neutral config: every biome knob is 1.0, so the floor equals the raw macro.
-    const float raw = baseline.get_terrain_height(ox, oz);
-
-    // Lowering the ocean biome's own height knob must NOT move the seabed: the
-    // floor was shaped first by the land biome the climate grid picked, and the
-    // ocean override only comes last (biome + water), keeping that height.
-    BiomeConfig bc;
-    bc.reset_defaults();
-    bc.amplification[static_cast<size_t>(BiomeType::Ocean)].height = 0.5f;
-    ChunkGenerator amp_half(params);
-    amp_half.set_biome_config(bc);
-
-    // Neutral land knobs => the floor stays at the raw macro height.
-    CHECK(std::abs(amp_half.get_terrain_height(ox, oz) - raw) < 0.01f);
-    CHECK(amp_half.get_biome(ox, oz) == BiomeType::Ocean);
+    REQUIRE(flat_n > 20);
+    REQUIRE(hill_n > 20);
+    const double flat_mean = flat_sum / flat_n;
+    const double hill_mean = hill_sum / hill_n;
+    // The relief scale ratio between the two buckets is ~0.36/0.9 = 0.4;
+    // the base layer is shared, so the observed ratio sits well below that
+    // but must still separate clearly.
+    CHECK(hill_mean > flat_mean * 1.3);
 }
 
-// =========================================================================
-// Weirdness amplification: mask is scaled (clamped) before shaping strength
-// =========================================================================
-
-TEST_CASE("biome amplification: weirdness scales the shaping mask") {
+TEST_CASE("hilliness: quick height estimate tracks the generated surface") {
     TerrainParams params;
+    ChunkGenerator gen(params);
 
-    // The knob is per-biome, but land is now split between Hills and Plains by
-    // the climate grid — so apply it to whatever land biome each scanned
-    // column actually has, never assuming Hills.
-    ChunkGenerator gen1(params);  // neutral defaults
-
-    auto amp0_gen = [&](BiomeType b) {
-        // Pin both the multiplier and its floor to 0 so the effective factor
-        // is truly 0 (with the neutral min of 1.0, max(0, 1) would stay at 1).
-        BiomeConfig bc;
-        bc.reset_defaults();
-        bc.amplification[static_cast<size_t>(b)].weirdness = 0.0f;
-        bc.amplification[static_cast<size_t>(b)].min_weirdness = 0.0f;
-        ChunkGenerator gen0(params);
-        gen0.set_biome_config(bc);
-        return gen0;
-    };
-
-    // (a) Where the raw mask is exactly zero the knob is invisible: both
-    // generators must produce identical density (0 * amp == 0).
-    bool found_zero_mask = false;
-    for (int32_t z = -2048; z <= 2048 && !found_zero_mask; z += 32) {
-        for (int32_t x = -2048; x <= 2048 && !found_zero_mask; x += 32) {
-            const BiomeType b = gen1.get_biome(x, z);
-            if (b == BiomeType::Ocean) continue;
-            if (gen1.sample_weirdness_debug(static_cast<float>(x), static_cast<float>(z)) != 0.0f) continue;
-            auto col = gen1.sample_column_debug(x, z);
-            const int32_t y = static_cast<int32_t>(std::round(col.height));
-            const ChunkGenerator gen0 = amp0_gen(b);
-            CHECK(gen0.sample_terrain_density(x, y, z, col) ==
-                  gen1.sample_terrain_density(x, y, z, col));
-            found_zero_mask = true;
+    // The scheduler's estimate must equal the column height the generator
+    // produces: both are squish(max(bedrock+1, land_height)) of the same
+    // land-shape read, with no amplification left to drift between them.
+    for (int32_t z = -512; z <= 512; z += 64) {
+        for (int32_t x = -512; x <= 512; x += 64) {
+            const auto col = gen.sample_column_debug(x, z);
+            CHECK(gen.quick_height_estimate(x, z) ==
+                  doctest::Approx(col.height).epsilon(1e-6));
         }
     }
-    CHECK(found_zero_mask);
-
-    // (b) Where shaping is active the knob must actually change the density
-    // field (amp 0 pins to minimum strength, neutral keeps the full mask).
-    bool found_diff = false;
-    for (int32_t z = -2048; z <= 2048 && !found_diff; z += 32) {
-        for (int32_t x = -2048; x <= 2048 && !found_diff; x += 32) {
-            const BiomeType b = gen1.get_biome(x, z);
-            if (b == BiomeType::Ocean) continue;
-            if (gen1.sample_weirdness_debug(static_cast<float>(x), static_cast<float>(z)) < 0.75f) continue;
-            auto col = gen1.sample_column_debug(x, z);
-            const int32_t y = static_cast<int32_t>(std::round(col.height));
-            const ChunkGenerator gen0 = amp0_gen(b);
-            for (int32_t dy = -8; dy <= 8 && !found_diff; dy += 2) {
-                if (gen0.sample_terrain_density(x, y + dy, z, col) !=
-                    gen1.sample_terrain_density(x, y + dy, z, col)) {
-                    found_diff = true;
-                }
-            }
-        }
-    }
-    CHECK(found_diff);
 }
 
 // =========================================================================
-// min_weirdness_amplification: mask floor expressed as an offset above 1.0
+// weirdness_size blending across biome (hilliness) borders
 // =========================================================================
 
-TEST_CASE("biome amplification: min weirdness floors the mask above 1.0") {
-    TerrainParams params;
-    ChunkGenerator gen_default(params);  // amp 1, min 1 (no floor)
-
-    // Same per-biome treatment as the weirdness test: apply the knobs to the
-    // land biome each scanned column actually has.
-    auto make_gen = [&](BiomeType b, float amp, float min) {
-        BiomeConfig bc;
-        bc.reset_defaults();
-        bc.amplification[static_cast<size_t>(b)].weirdness = amp;
-        bc.amplification[static_cast<size_t>(b)].min_weirdness = min;
-        ChunkGenerator g(params);
-        g.set_biome_config(bc);
-        return g;
-    };
-
-    // (a) A minimum at or below 1.0 is inert (no floor): amp 0.5 with min 1.0
-    // behaves bit-identically to amp 0.5 with min 0.0.
-    bool compared = false;
-    for (int32_t z = -2048; z <= 2048 && !compared; z += 32) {
-        for (int32_t x = -2048; x <= 2048 && !compared; x += 32) {
-            const BiomeType b = gen_default.get_biome(x, z);
-            if (b == BiomeType::Ocean) continue;
-            const ChunkGenerator gen_a = make_gen(b, 0.5f, 1.0f);
-            const ChunkGenerator gen_b = make_gen(b, 0.5f, 0.0f);
-            auto col = gen_a.sample_column_debug(x, z);
-            const int32_t y = static_cast<int32_t>(std::round(col.height));
-            for (int32_t dy = -6; dy <= 6; dy += 2) {
-                const float d0 = gen_a.sample_terrain_density(x, y + dy, z, col);
-                CHECK(gen_b.sample_terrain_density(x, y + dy, z, col) == d0);
-            }
-            compared = true;
-        }
-    }
-    CHECK(compared);
-
-    // 1.1 floors the mask at 0.1 (the old 0.1 behavior); 1.2 floors it at 0.2.
-    bool found_zero_mask = false;
-    for (int32_t z = -2048; z <= 2048 && !found_zero_mask; z += 32) {
-        for (int32_t x = -2048; x <= 2048 && !found_zero_mask; x += 32) {
-            const BiomeType b = gen_default.get_biome(x, z);
-            if (b == BiomeType::Ocean) continue;
-            if (gen_default.sample_weirdness_debug(static_cast<float>(x), static_cast<float>(z)) != 0.0f) continue;
-            const ChunkGenerator gen_11 = make_gen(b, 1.0f, 1.1f);
-            const ChunkGenerator gen_12 = make_gen(b, 1.0f, 1.2f);
-            auto col = gen_11.sample_column_debug(x, z);
-            const int32_t y = static_cast<int32_t>(std::round(col.height));
-            // (b) Where the raw mask is zero the floor binds: the 1.1
-            // generator must differ from the default (floor 0.1 > mask 0) and
-            // from the 1.2 generator (0.1 vs 0.2 floors).
-            bool differs_from_default = false;
-            bool differs_from_12 = false;
-            for (int32_t dy = -6; dy <= 6; dy += 2) {
-                const float d11 = gen_11.sample_terrain_density(x, y + dy, z, col);
-                const float d0 = gen_default.sample_terrain_density(x, y + dy, z, col);
-                const float d12 = gen_12.sample_terrain_density(x, y + dy, z, col);
-                if (d11 != d0) differs_from_default = true;
-                if (d11 != d12) differs_from_12 = true;
-            }
-            CHECK(differs_from_default);
-            CHECK(differs_from_12);
-            found_zero_mask = true;
-        }
-    }
-    CHECK(found_zero_mask);
-
-    // (c) Where the raw mask exceeds both floors the floor is invisible:
-    // 1.1 and 1.2 must agree exactly (both yield mask == raw). A pure
-    // multiplier would always differ here, so this pins the semantics to
-    // "mask floor", not "factor floor".
-    bool found_above = false;
-    for (int32_t z = -2048; z <= 2048 && !found_above; z += 32) {
-        for (int32_t x = -2048; x <= 2048 && !found_above; x += 32) {
-            const BiomeType b = gen_default.get_biome(x, z);
-            if (b == BiomeType::Ocean) continue;
-            if (gen_default.sample_weirdness_debug(static_cast<float>(x), static_cast<float>(z)) < 0.4f) continue;
-            const ChunkGenerator gen_11 = make_gen(b, 1.0f, 1.1f);
-            const ChunkGenerator gen_12 = make_gen(b, 1.0f, 1.2f);
-            auto col = gen_11.sample_column_debug(x, z);
-            const int32_t y = static_cast<int32_t>(std::round(col.height));
-            for (int32_t dy = -6; dy <= 6; dy += 2) {
-                const float d11 = gen_11.sample_terrain_density(x, y + dy, z, col);
-                CHECK(gen_12.sample_terrain_density(x, y + dy, z, col) == d11);
-            }
-            found_above = true;
-        }
-    }
-    CHECK(found_above);
-}
-
-// =========================================================================
-// Amplification blending across biome borders
-// =========================================================================
-
-TEST_CASE("biome amplification: knobs blend smoothly across biome borders") {
+TEST_CASE("biome amplification: weirdness_size blends smoothly across biome borders") {
     TerrainParams params;
     BiomeConfig bc;
     bc.reset_defaults();
-    // Distinct knobs for a clean measurement: Plains neutral, Hills strong.
-    bc.amplification[static_cast<size_t>(BiomeType::Plains)].height = 1.0f;
-    bc.amplification[static_cast<size_t>(BiomeType::Hills)].height = 2.0f;
+    // Distinct knobs for a clean measurement: Plains neutral, Hills wide.
+    bc.amplification[static_cast<size_t>(BiomeType::Plains)].weirdness_size = 1.0f;
+    bc.amplification[static_cast<size_t>(BiomeType::Hills)].weirdness_size = 2.0f;
     ChunkGenerator gen(params);
     gen.set_biome_config(bc);
 
@@ -279,8 +131,8 @@ TEST_CASE("biome amplification: knobs blend smoothly across biome borders") {
     // an axis (both nodes, so the blend at each is a pure node blend).
     bool found = false;
     int32_t px = 0, pz = 0, hx = 0, hz = 0;
-    for (int32_t z = -2048; z <= 2048 && !found; z += 64) {
-        for (int32_t x = -2048; x <= 2048 && !found; x += 64) {
+    for (int32_t z = -24000; z <= 24000 && !found; z += 256) {
+        for (int32_t x = -24000; x <= 24000 && !found; x += 256) {
             if (gen.get_biome(x, z) != BiomeType::Plains) continue;
             for (int32_t dir = 0; dir < 4 && !found; ++dir) {
                 const int32_t sx = (dir == 0) ? 1 : (dir == 1) ? -1 : 0;
@@ -307,19 +159,21 @@ TEST_CASE("biome amplification: knobs blend smoothly across biome borders") {
 
     // Each side is pulled toward the other: Plains rises above its 1.0,
     // Hills drops below its 2.0, and both stay strictly between.
-    CHECK(at_plains.height > 1.0f);
-    CHECK(at_plains.height < 2.0f);
-    CHECK(at_hills.height > 1.0f);
-    CHECK(at_hills.height < 2.0f);
+    CHECK(at_plains.weirdness_size > 1.0f);
+    CHECK(at_plains.weirdness_size < 2.0f);
+    CHECK(at_hills.weirdness_size > 1.0f);
+    CHECK(at_hills.weirdness_size < 2.0f);
 
-    // Uniform window average: each side is pulled toward the other equally
-    // (no extreme-biome half-weight rule), so the two sides give up close to
-    // the same share of the 1.0 gap.
-    const float share_from_hills = (at_plains.height - 1.0f) / (2.0f - 1.0f);
-    const float share_from_plains = (2.0f - at_hills.height) / (2.0f - 1.0f);
-    CHECK(std::abs(share_from_hills - share_from_plains) < 0.05f);
+    // Uniform window average: each side is pulled toward the other (no
+    // extreme-biome half-weight rule). Hilliness borders are wigglier than
+    // the old climate borders were, so the two sides need not give up exactly
+    // the same share — but an inverse-distance kernel would still show a much
+    // larger skew than this tolerance allows.
+    const float share_from_hills = (at_plains.weirdness_size - 1.0f) / (2.0f - 1.0f);
+    const float share_from_plains = (2.0f - at_hills.weirdness_size) / (2.0f - 1.0f);
+    CHECK(std::abs(share_from_hills - share_from_plains) < 0.25f);
 
-    // Radius 0 disables blending: each node uses its own biome's knobs
+    // Radius 0 disables blending: each node uses its own biome's knob
     // exactly.
     TerrainParams p0 = params;
     p0.climate_blend_radius_nodes = 0;
@@ -327,50 +181,6 @@ TEST_CASE("biome amplification: knobs blend smoothly across biome borders") {
     gen0.set_biome_config(bc);
     const BiomeAmplification at_plains0 = gen0.blend_amplification_debug(px, pz);
     const BiomeAmplification at_hills0 = gen0.blend_amplification_debug(hx, hz);
-    CHECK(at_plains0.height == 1.0f);
-    CHECK(at_hills0.height == 2.0f);
-}
-
-// =========================================================================
-// Amplification blend: ocean seabed follows the climate land blend
-// =========================================================================
-
-TEST_CASE("biome amplification: ocean columns use the climate land blend for their floor") {
-    TerrainParams params;
-    ChunkGenerator baseline(params);
-
-    // Moderate floor (raw just under sea level) so extreme land knobs can't
-    // drive the floor below the bedrock clamp.
-    int32_t ox = 0, oz = 0;
-    bool found = false;
-    for (int32_t z = -24000; z <= 24000 && !found; z += 500) {
-        for (int32_t x = -24000; x <= 24000 && !found; x += 500) {
-            if (baseline.get_biome(x, z) != BiomeType::Ocean) continue;
-            const float raw = baseline.get_terrain_height(x, z);
-            if (raw > params.sea_level - 45.0f && raw < params.sea_level - 5.0f) {
-                ox = x; oz = z; found = true;
-            }
-        }
-    }
-    if (!found) {
-        MESSAGE("No moderate ocean column found in the probe window; skipping");
-        return;
-    }
-    const float raw = baseline.get_terrain_height(ox, oz);
-    CHECK(raw < params.sea_level);
-
-    // Land biomes with extreme knobs now reach into ocean basins: the floor
-    // scales with the blended land field, NOT the ocean's own (neutral) amp.
-    BiomeConfig bc;
-    bc.reset_defaults();
-    bc.amplification[static_cast<size_t>(BiomeType::Plains)].height = 4.0f;
-    bc.amplification[static_cast<size_t>(BiomeType::Hills)].height = 4.0f;
-    ChunkGenerator gen(params);
-    gen.set_biome_config(bc);
-
-    const float land_knob = gen.blend_amplification_debug(ox, oz).height;
-    CHECK(land_knob > 1.0f);  // the blend picked up the extreme land knobs
-    const float expected = params.sea_level + (raw - params.sea_level) * land_knob;
-    CHECK(std::abs(gen.get_terrain_height(ox, oz) - expected) < 0.01f);
-    CHECK(gen.get_biome(ox, oz) == BiomeType::Ocean);
+    CHECK(at_plains0.weirdness_size == 1.0f);
+    CHECK(at_hills0.weirdness_size == 2.0f);
 }

@@ -50,16 +50,21 @@
     // below. One rule shared by the column sample, the per-node biome grid
     // and the chunk lattice so no two paths can disagree.
     static BiomeType land_biome_for_hilliness(float hilliness);
-    // Mountain mask at or above this picks the Mountains biome ahead of the
-    // hilliness rule. One threshold for the column sample and the node grid.
-    // 0.70 keeps the biome on the lifted core: lower thresholds let the
-    // mask's wide skirt label gentle foothills and distant low patches as
-    // Mountains.
-    static constexpr float kMountainBiomeMin = 0.70f;
-    // The land biome for a column/node: Mountains where the mask is clearly
-    // present, otherwise the hilliness rule. Ocean never appears here — it
-    // is the below-sea override applied after the height is built.
-    static BiomeType land_biome_at(float hilliness, float mountain);
+    // Mountains needs BOTH the mask and real elevation: the mask alone
+    // labels interior valleys and low pockets inside a region as Mountains
+    // (they read as plains), while height alone would call tall regular
+    // hills mountains. kMountainBiomeMinMask is the low skirt floor — the
+    // height gate does the real separating — and kMountainBiomeMinHeight is
+    // how far above sea level the column must sit.
+    static constexpr float kMountainBiomeMinMask = 0.4f;
+    static constexpr float kMountainBiomeMinHeight = 250.0f;
+    // The land biome for a column/node: Mountains inside a mountain region
+    // AND above the height gate, otherwise the hilliness rule. Ocean never
+    // appears here — it is the below-sea override applied after the height
+    // is built. height is the bedrock-clamped land height; sea_level is
+    // params.sea_level.
+    static BiomeType land_biome_at(float hilliness, float mountain, float height,
+                                   float sea_level);
     // The macro land warp, shared by the land shape and the hilliness field
     // so both read the same displaced domain.
     void warp_land_point(float x, float z, float& out_x, float& out_z) const;

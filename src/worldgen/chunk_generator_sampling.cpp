@@ -128,10 +128,14 @@ BiomeType ChunkGenerator::land_biome_for_hilliness(float hilliness) {
     return hilliness > 0.5f ? BiomeType::Hills : BiomeType::Plains;
 }
 
-// The mountain mask decides the biome before hilliness does: a column well
-// inside a mountain region is Mountains even where its hilliness reads low.
-BiomeType ChunkGenerator::land_biome_at(float hilliness, float mountain) {
-    if (mountain > kMountainBiomeMin) {
+// Mountains needs the mask AND the elevation: mask > kMountainBiomeMinMask
+// keeps tall regular hills out (they sit outside every mountain region),
+// height > sea_level + kMountainBiomeMinHeight drops the valleys and low
+// pockets inside a region that would otherwise read as plains.
+BiomeType ChunkGenerator::land_biome_at(float hilliness, float mountain,
+                                        float height, float sea_level) {
+    if (mountain > kMountainBiomeMinMask &&
+        height > sea_level + kMountainBiomeMinHeight) {
         return BiomeType::Mountains;
     }
     return land_biome_for_hilliness(hilliness);
@@ -322,7 +326,7 @@ BiomeType ChunkGenerator::biome_at_node_raw(int32_t nx, int32_t nz) const {
     float height = 0.0f, hilliness = 0.0f, mountain = 0.0f;
     sample_land_raw(static_cast<float>(nx), static_cast<float>(nz),
                     height, hilliness, mountain);
-    return land_biome_at(hilliness, mountain);
+    return land_biome_at(hilliness, mountain, height, params.sea_level);
 }
 
 // Blended knobs at a single lattice node (single-point path).

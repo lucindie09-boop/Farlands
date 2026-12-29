@@ -132,7 +132,8 @@ void ChunkGeneratorLattice::build_amplification(const ChunkGenerator& gen, int32
             if (nxi >= -1 && nxi <= NODES &&
                 nzj >= -1 && nzj <= NODES) {
                 bio_grid[i][j] = ChunkGenerator::land_biome_at(
-                    hill_[nxi + 1][nzj + 1], mount_[nxi + 1][nzj + 1]);
+                    hill_[nxi + 1][nzj + 1], mount_[nxi + 1][nzj + 1],
+                    land_[nxi + 1][nzj + 1], gen.params.sea_level);
             } else {
                 bio_grid[i][j] = gen.biome_at_node_raw(wx, wz);
             }

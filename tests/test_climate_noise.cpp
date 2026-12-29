@@ -267,11 +267,10 @@ TEST_CASE("climate grid: sample_column routes through hilliness, and Plains/Hill
                 continue;
             }
             CHECK(col.height >= params.sea_level);
-            const BiomeType expected = col.mountain > 0.70f
-                                           ? BiomeType::Mountains
-                                           : (col.hilliness > 0.5f
-                                                  ? BiomeType::Hills
-                                                  : BiomeType::Plains);
+            const BiomeType expected =
+                (col.mountain > 0.4f && col.height > params.sea_level + 250.0f)
+                    ? BiomeType::Mountains
+                    : (col.hilliness > 0.5f ? BiomeType::Hills : BiomeType::Plains);
             CHECK(col.biome == expected);
         }
     }

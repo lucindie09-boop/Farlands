@@ -234,14 +234,15 @@ ChunkGenerator::ColumnSample ChunkGenerator::sample_column_from_land(
 ChunkGenerator::ColumnBiome ChunkGenerator::column_biome(float hilliness,
                                                          float land_height,
                                                          float mountain) const {
-    // The biome is picked AFTER the height is built: the mountain mask
-    // above kMountainBiomeMin makes the column Mountains, otherwise
-    // hilliness above 0.5 makes it Hills (it chose how much of the relief
-    // survived), anything lower is Plains. It only selects blocks and
-    // trees — the height itself is already final.
-    const BiomeType land_biome = land_biome_at(hilliness, mountain);
     // The bedrock floor clamp stays in raw space, as before.
     const float height = std::max(static_cast<float>(params.bedrock_height) + 1.0f, land_height);
+    // The biome is picked AFTER the height is built: Mountains inside a
+    // mountain region AND above the height gate, otherwise hilliness above
+    // 0.5 makes the column Hills (it chose how much of the relief
+    // survived), anything lower is Plains. It only selects blocks and
+    // trees — the height itself is already final.
+    const BiomeType land_biome = land_biome_at(hilliness, mountain, height,
+                                               params.sea_level);
 
     // Oceans are the last step in the generation scheme: any column whose
     // terrain still sits below sea level becomes an ocean biome — water

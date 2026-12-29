@@ -109,6 +109,7 @@ if(NOT FARLANDS_SANITIZER STREQUAL "fuzz")
 set(FARLANDS_CORE_SOURCES
     "src/core/terrain_params.cpp"
     "src/worldgen/chunk_generator.cpp"
+    "src/worldgen/chunk_generator_apron.cpp"
     "src/worldgen/chunk_generator_columns.cpp"
     "src/worldgen/chunk_generator_materials.cpp"
     "src/worldgen/chunk_generator_terrain.cpp"

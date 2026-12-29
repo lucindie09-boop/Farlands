@@ -175,74 +175,53 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
 
     // ---- Shape noise lattice ----
     // The 3D shape field is sampled once per world-aligned 4x4x4 lattice node
-    // (CHUNK_WIDTH is a multiple of SPACING, so nodes land on identical world
-    // coordinates across chunk boundaries) and trilinearly interpolated per
-    // voxel below. This is bit-identical to sample_shape_3d_interp(), keeping
-    // the chunk grid and any single-point density query in exact agreement.
+    // and trilinearly interpolated per voxel below. This is bit-identical to
+    // sample_shape_3d_interp(), keeping the chunk grid and any single-point
+    // density query in exact agreement. x/z carry one apron node on each side
+    // (stored index = node offset + 1) so compute_apron_surfaces can evaluate
+    // the STEEP_RADIUS ring outside the chunk through the same lattice; y has
+    // no apron — every consumer reads the same padded band.
     constexpr int32_t SPACING = SHAPE_LATTICE_SPACING;
-    constexpr int32_t LATTICE_X = CHUNK_WIDTH / SPACING + 1;
+    constexpr int32_t LATTICE_X = CHUNK_WIDTH / SPACING + 3;
     constexpr int32_t LATTICE_Y = DENSITY_STRIDE_Y / SPACING + 1;
-    constexpr int32_t LATTICE_Z = CHUNK_DEPTH / SPACING + 1;
+    constexpr int32_t LATTICE_Z = CHUNK_DEPTH / SPACING + 3;
     thread_local std::vector<float> shape_lattice;
     shape_lattice.resize(static_cast<size_t>(LATTICE_X) * LATTICE_Y * LATTICE_Z);
-    auto lat = [&](int32_t gx, int32_t gy, int32_t gz) -> float& {
-        return shape_lattice[(static_cast<size_t>(gx) * LATTICE_Y + gy) * LATTICE_Z + gz];
+    auto lat = [&](int32_t sx, int32_t gy, int32_t sz) -> float& {
+        return shape_lattice[(static_cast<size_t>(sx) * LATTICE_Y + gy) * LATTICE_Z + sz];
     };
 
-    for (int32_t gx = 0; gx < LATTICE_X; gx++) {
+    for (int32_t sx = 0; sx < LATTICE_X; sx++) {
         for (int32_t gy = 0; gy < LATTICE_Y; gy++) {
-            for (int32_t gz = 0; gz < LATTICE_Z; gz++) {
-                lat(gx, gy, gz) = sample_shape_3d(
-                    static_cast<float>(world_x_start + gx * SPACING),
+            for (int32_t sz = 0; sz < LATTICE_Z; sz++) {
+                lat(sx, gy, sz) = sample_shape_3d(
+                    static_cast<float>(world_x_start + (sx - 1) * SPACING),
                     static_cast<float>(world_y_start - DENSITY_PAD_BOTTOM + gy * SPACING),
-                    static_cast<float>(world_z_start + gz * SPACING));
+                    static_cast<float>(world_z_start + (sz - 1) * SPACING));
             }
         }
     }
 
+    // Every column's density goes through fill_density_column — the same
+    // routine compute_apron_surfaces uses for the ring outside the chunk —
+    // writing straight into the padded buffer (fixed x/z, iy strides
+    // CHUNK_DEPTH). lattice_origin is one spacing left of the chunk so the
+    // stored apron nodes resolve as indices 0..LATTICE_X-1.
+    const int32_t shape_origin_x = world_x_start - SPACING;
+    const int32_t shape_origin_z = world_z_start - SPACING;
+    const int32_t band_y0 = world_y_start - DENSITY_PAD_BOTTOM;
     for (int32_t x = 0; x < CHUNK_WIDTH; x++) {
         for (int32_t z = 0; z < CHUNK_DEPTH; z++) {
             const ChunkColumn& col = columns[x][z];
             const ShapeEnvelope shape_env =
                 shape_envelope(col.weirdness, col.weirdness_size);
-
-            // Local lattice cell for this voxel. world_x_start is a multiple of
-            // SPACING, so the fractional coordinates derived from local (x, ly,
-            // z) are exactly the world ones used by sample_shape_3d_interp().
-            const int32_t ix = x / SPACING;
-            const int32_t iz = z / SPACING;
-            const float fx = static_cast<float>(x - ix * SPACING) / static_cast<float>(SPACING);
-            const float fz = static_cast<float>(z - iz * SPACING) / static_cast<float>(SPACING);
-
-            for (int32_t iy = 0; iy < DENSITY_STRIDE_Y; iy++) {
-                const float delta = col.sample.height -
-                    static_cast<float>(world_y_start - DENSITY_PAD_BOTTOM + iy);
-                // Outside the column's shape band the envelope is exactly zero
-                // and density_from_shape returns `delta + shape * strength * 0`
-                // = delta, so the 8-tap lattice interpolation cannot change the
-                // value: skip it. A chunk whose surface sits elsewhere in the
-                // column is nearly all such cells, and the lattice reads are the
-                // only cost the band clamp still paid for them.
-                if (std::abs(delta) >= shape_env.band_outer) {
-                    dens(x, iy, z) = delta;
-                    continue;
-                }
-
-                // Clamp the top cell so the highest density row interpolates
-                // onto the top lattice node (fy == 1.0 at the corner).
-                const int32_t cy = std::min(iy / SPACING, LATTICE_Y - 2);
-                const float fy = static_cast<float>(iy - cy * SPACING) / static_cast<float>(SPACING);
-
-                const float shape = trilinear_interp(
-                    lat(ix,     cy,     iz),     lat(ix + 1, cy,     iz),
-                    lat(ix,     cy + 1, iz),     lat(ix + 1, cy + 1, iz),
-                    lat(ix,     cy,     iz + 1), lat(ix + 1, cy,     iz + 1),
-                    lat(ix,     cy + 1, iz + 1), lat(ix + 1, cy + 1, iz + 1),
-                    fx, fy, fz);
-
-                dens(x, iy, z) = density_from_shape(
-                    delta, shape_env.strength, shape, shape_env.band_inner, shape_env.band_outer);
-            }
+            fill_density_column(col.sample, shape_env,
+                                world_x_start + x, world_z_start + z,
+                                shape_origin_x, shape_origin_z, band_y0,
+                                shape_lattice.data(), LATTICE_Y, LATTICE_Z,
+                                density_buf.data() +
+                                    (static_cast<size_t>(x) * DENSITY_STRIDE_Y) * CHUNK_DEPTH + z,
+                                CHUNK_DEPTH, DENSITY_STRIDE_Y);
         }
     }
 
@@ -313,10 +292,39 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
 
     density_timer.stop(); GenSliceTimer materials_timer(GenSlice::Materials);
     const int32_t top_wy = static_cast<int32_t>(std::ceil(max_height + shape_margin));
+
+    // ---- Steepness-check neighbour surfaces ----
+    // The drop test reads the real density surface of every column within
+    // STEEP_RADIUS, across chunk edges included. Interior cells come straight
+    // from this chunk's surface pass (sentinel when the padded band saw no
+    // transition, same rule the material pass used); the exterior ring is
+    // evaluated once here through the same column sample and shape lattice,
+    // so it agrees with what the owning chunk computes.
+    int32_t neighbor_surfaces[CHUNK_WIDTH + 2 * STEEP_RADIUS]
+                             [CHUNK_DEPTH + 2 * STEEP_RADIUS];
+    for (int32_t a = 0; a < CHUNK_WIDTH + 2 * STEEP_RADIUS; a++) {
+        for (int32_t b = 0; b < CHUNK_DEPTH + 2 * STEEP_RADIUS; b++) {
+            const int32_t lx = a - STEEP_RADIUS;
+            const int32_t lz = b - STEEP_RADIUS;
+            if (lx < 0 || lx >= CHUNK_WIDTH || lz < 0 || lz >= CHUNK_DEPTH) {
+                continue;
+            }
+            const int32_t s = columns[lx][lz].surface_y;
+            neighbor_surfaces[a][b] = s >= 0 ? s
+                : (dens(lx, DENSITY_STRIDE_Y - 1, lz) > 0.0f
+                       ? SURFACE_ABOVE_BAND : SURFACE_BELOW_BAND);
+        }
+    }
+    compute_apron_surfaces(neighbor_surfaces, lattice,
+                           shape_lattice.data(), LATTICE_Y, LATTICE_Z,
+                           shape_origin_x, shape_origin_z, band_y0,
+                           world_x_start, world_z_start);
+
     // ---- Material pass: solid geometry first, materials second ----
     // The per-column skins and the voxel fill live in
     // chunk_generator_materials.cpp; this call hands it the padded density
-    // field (row 0 sits DENSITY_PAD_BOTTOM below the chunk's bottom).
+    // field (row 0 sits DENSITY_PAD_BOTTOM below the chunk's bottom) and the
+    // resolved neighbour-surface grid.
     // Optimized: build into a dense buffer first, then use set_data() to avoid
     // palette upgrade thrashing from thousands of set_block() calls.
     thread_local std::vector<BlockID> dense_buffer;
@@ -324,6 +332,7 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
 
     materialize_chunk_blocks(dense_buffer.data(), columns, density_buf.data(),
                              DENSITY_STRIDE_Y, DENSITY_PAD_BOTTOM,
+                             neighbor_surfaces,
                              world_x_start, world_y_start, world_z_start,
                              top_wy, sea_level);
 

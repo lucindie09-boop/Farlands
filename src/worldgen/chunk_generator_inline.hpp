@@ -117,4 +117,55 @@ inline float ChunkGenerator::sample_shaped_density(int32_t world_x, int32_t worl
                                   column.weirdness, column.weirdness_size);
 }
 
+// The per-column density fill generate_chunk and compute_apron_surfaces
+// share: delta from the column's macro height plus the trilinear shape field
+// over the world-aligned lattice. `lattice` is row-major with node strides
+// lattice_y/lattice_z; out[iy * out_stride] receives density row iy, whose
+// world y is band_y0 + iy. Keeping this in one place is what makes an apron
+// column's density bit-identical to the same column inside its own chunk.
+inline void ChunkGenerator::fill_density_column(
+        const ColumnSample& column, const ShapeEnvelope& env,
+        int32_t world_x, int32_t world_z,
+        int32_t lattice_origin_x, int32_t lattice_origin_z, int32_t band_y0,
+        const float* lattice, int32_t lattice_y, int32_t lattice_z,
+        float* out, int32_t out_stride, int32_t stride_y) const {
+    constexpr int32_t SPACING = SHAPE_LATTICE_SPACING;
+    // Node indices into the caller's lattice: lattice_origin is the world
+    // coordinate of stored node (0, *, 0), so the index is the floored node
+    // coordinate divided by the spacing. Both consumers pass an origin one
+    // spacing left of their chunk, which keeps apron columns at index >= 0.
+    const int32_t dx = world_x - lattice_origin_x;
+    const int32_t dz = world_z - lattice_origin_z;
+    const int32_t gx = density_math::lattice_base(dx, SPACING) / SPACING;
+    const int32_t gz = density_math::lattice_base(dz, SPACING) / SPACING;
+    const float fx = static_cast<float>(dx - gx * SPACING) /
+                     static_cast<float>(SPACING);
+    const float fz = static_cast<float>(dz - gz * SPACING) /
+                     static_cast<float>(SPACING);
+    const auto lat = [&](int32_t nx, int32_t ny, int32_t nz) -> float {
+        return lattice[(static_cast<size_t>(nx) * lattice_y + ny) * lattice_z + nz];
+    };
+    for (int32_t iy = 0; iy < stride_y; iy++) {
+        const float delta = column.height -
+            static_cast<float>(band_y0 + iy);
+        // Outside the column's shape band the envelope is exactly zero and
+        // density_from_shape returns delta, so the 8-tap interpolation cannot
+        // change the value: skip it.
+        if (std::abs(delta) >= env.band_outer) {
+            out[static_cast<size_t>(iy) * out_stride] = delta;
+            continue;
+        }
+        const int32_t cy = std::min(iy / SPACING, lattice_y - 2);
+        const float fy = static_cast<float>(iy - cy * SPACING) / static_cast<float>(SPACING);
+        const float shape = trilinear_interp(
+            lat(gx,     cy,     gz),     lat(gx + 1, cy,     gz),
+            lat(gx,     cy + 1, gz),     lat(gx + 1, cy + 1, gz),
+            lat(gx,     cy,     gz + 1), lat(gx + 1, cy,     gz + 1),
+            lat(gx,     cy + 1, gz + 1), lat(gx + 1, cy + 1, gz + 1),
+            fx, fy, fz);
+        out[static_cast<size_t>(iy) * out_stride] = density_from_shape(
+            delta, env.strength, shape, env.band_inner, env.band_outer);
+    }
+}
+
 } // namespace VoxelEngine

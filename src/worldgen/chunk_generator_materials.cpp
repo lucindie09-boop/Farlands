@@ -9,9 +9,7 @@
 #include "worldgen/chunk_generator.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
-#include <limits>
 
 namespace VoxelEngine {
 namespace {
@@ -42,14 +40,11 @@ constexpr int32_t kSubDepthNoiseSpan = 4;  // 2 + noise*4 -> depths 2..5
 constexpr int32_t kMaxSubDepth = kMinSubDepth + kSubDepthNoiseSpan - 1;
 constexpr int32_t kSteepDrop = 3;
 constexpr int32_t kPatchDrop = 2;
-constexpr int32_t kDropRadius = 2;
 
-// Sentinels for neighbour surfaces the padded band cannot resolve: above the
-// top pad row the drop is hugely negative; below the bottom pad row the
-// column is air the whole way down and any real surface is far below us.
-constexpr int64_t kSurfaceAbove = (int64_t{1} << 40);
-constexpr int64_t kSurfaceBelow = -(int64_t{1} << 40);
-constexpr float kUnknownHeight = -std::numeric_limits<float>::infinity();
+// Sentinels for neighbour surfaces the padded band cannot resolve live in
+// chunk_generator.hpp (SURFACE_ABOVE_BAND / SURFACE_BELOW_BAND); the grid
+// arrives already resolved, interior cells from this chunk's surface pass
+// and the apron ring from compute_apron_surfaces.
 
 // [0,1] world-position noise for the material dials (dirt depth, beach edge,
 // snow line, grass/stone patches). Each call uses its own offset and
@@ -76,11 +71,12 @@ void ChunkGenerator::materialize_chunk_blocks(
     const float* density_buffer,
     int32_t density_stride_y,
     int32_t density_y_bias,
+    const int32_t (&neighbor_surfaces)[CHUNK_WIDTH + 2 * STEEP_RADIUS]
+                                     [CHUNK_DEPTH + 2 * STEEP_RADIUS],
     int32_t world_x_start, int32_t world_y_start, int32_t world_z_start,
     int32_t top_wy, float sea_level) const {
 
     const int32_t world_y_end = world_y_start + CHUNK_HEIGHT;
-    const float margin = density_margin();
     const int32_t sea_level_i = static_cast<int32_t>(sea_level);
 
     auto dens = [&](int32_t x, int32_t row, int32_t z) -> float {
@@ -94,59 +90,13 @@ void ChunkGenerator::materialize_chunk_blocks(
                             static_cast<size_t>(z) * CHUNK_WIDTH * CHUNK_HEIGHT];
     };
 
-    // Memoized edge-neighbour data for the steepness test, indexed by the
-    // neighbour's chunk-local coordinate offset by kDropRadius: macro height
-    // (for the decisive bound) and, only when the bound is inconclusive, the
-    // real surface from find_surface_y.
-    constexpr int32_t kApronX = CHUNK_WIDTH + 2 * kDropRadius;
-    constexpr int32_t kApronZ = CHUNK_DEPTH + 2 * kDropRadius;
-    float apron_h[kApronX * kApronZ];
-    int32_t apron_sn[kApronX * kApronZ];
-    std::fill(apron_h, apron_h + kApronX * kApronZ, kUnknownHeight);
-    std::fill(apron_sn, apron_sn + kApronX * kApronZ,
-              std::numeric_limits<int32_t>::min());
-
     // Folds one neighbour column into the steep/patch verdict for a surface at
-    // sy: interior neighbours reuse this chunk's surface pass (the padded
-    // density band already resolved their surface_y, with sentinels for the
-    // cases it cannot see); edge neighbours go through the macro bound first
-    // — most are nowhere near a 3-block drop — and only pay find_surface_y
-    // when the bound is inconclusive.
-    auto note_neighbor = [&](int32_t lx, int32_t lz, int32_t nwx, int32_t nwz,
-                             int32_t sy, bool& steep, bool& patch) {
-        int64_t sn = 0;
-        if (lx >= 0 && lx < CHUNK_WIDTH && lz >= 0 && lz < CHUNK_DEPTH) {
-            const int32_t s = columns[lx][lz].surface_y;
-            if (s >= 0) {
-                sn = s;
-            } else {
-                sn = dens(lx, density_stride_y - 1, lz) > 0.0f ? kSurfaceAbove : kSurfaceBelow;
-            }
-        } else {
-            const size_t ai = static_cast<size_t>(lx + kDropRadius) * kApronZ +
-                              static_cast<size_t>(lz + kDropRadius);
-            if (apron_h[ai] == kUnknownHeight) {
-                float h = 0.0f, hilliness = 0.0f;
-                sample_land_shape(static_cast<float>(nwx), static_cast<float>(nwz),
-                                  h, hilliness);
-                apron_h[ai] = h;
-            }
-            const float h = apron_h[ai];
-            // The real surface sits within `margin` of the macro height: when
-            // even the nearest possible surface cannot make the drop, the
-            // expensive query cannot change the verdict.
-            if (static_cast<float>(sy) - h - margin >= static_cast<float>(kSteepDrop)) {
-                steep = true;
-                return;
-            }
-            if (static_cast<float>(sy) - h + margin <= static_cast<float>(kPatchDrop - 1)) {
-                return;
-            }
-            if (apron_sn[ai] == std::numeric_limits<int32_t>::min()) {
-                apron_sn[ai] = find_surface_y(nwx, nwz);
-            }
-            sn = apron_sn[ai];
-        }
+    // sy: the neighbour_surfaces grid already holds the real density surface
+    // (or a band sentinel) for every column within STEEP_RADIUS, interior and
+    // apron alike, so the drop test is a single subtract.
+    auto note_neighbor = [&](int32_t lx, int32_t lz, int32_t sy,
+                             bool& steep, bool& patch) {
+        const int64_t sn = neighbor_surfaces[lx + STEEP_RADIUS][lz + STEEP_RADIUS];
         const int64_t drop = static_cast<int64_t>(sy) - sn;
         if (drop >= kSteepDrop) {
             steep = true;
@@ -198,10 +148,10 @@ void ChunkGenerator::materialize_chunk_blocks(
             // every later rule.
             bool steep = false;
             bool patch = false;
-            for (int32_t dx = -kDropRadius; dx <= kDropRadius && !steep; dx++) {
-                for (int32_t dz = -kDropRadius; dz <= kDropRadius; dz++) {
+            for (int32_t dx = -STEEP_RADIUS; dx <= STEEP_RADIUS && !steep; dx++) {
+                for (int32_t dz = -STEEP_RADIUS; dz <= STEEP_RADIUS; dz++) {
                     if (dx == 0 && dz == 0) continue;
-                    note_neighbor(x + dx, z + dz, wx + dx, wz + dz, sy, steep, patch);
+                    note_neighbor(x + dx, z + dz, sy, steep, patch);
                     if (steep) break;
                 }
             }

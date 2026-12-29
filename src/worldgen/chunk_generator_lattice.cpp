@@ -23,13 +23,18 @@ namespace VoxelEngine {
 
 struct ChunkGeneratorLattice::Node ChunkGeneratorLattice::node_for(int32_t world_x,
                                                                   int32_t world_z) const {
-    const int32_t ix = (world_x - origin_x_) / SPACING;
-    const int32_t iz = (world_z - origin_z_) / SPACING;
+    // Floor division, not truncation: apron reads (the steepness check's
+    // density ring) land left of the chunk origin, where `/` would round the
+    // wrong way.
+    const int32_t dx = world_x - origin_x_;
+    const int32_t dz = world_z - origin_z_;
+    const int32_t ix = density_math::lattice_base(dx, SPACING) / SPACING;
+    const int32_t iz = density_math::lattice_base(dz, SPACING) / SPACING;
     Node node;
     node.ix = ix;
     node.iz = iz;
-    node.fx = static_cast<float>(world_x - origin_x_ - ix * SPACING) / static_cast<float>(SPACING);
-    node.fz = static_cast<float>(world_z - origin_z_ - iz * SPACING) / static_cast<float>(SPACING);
+    node.fx = static_cast<float>(dx - ix * SPACING) / static_cast<float>(SPACING);
+    node.fz = static_cast<float>(dz - iz * SPACING) / static_cast<float>(SPACING);
     return node;
 }
 
@@ -51,10 +56,11 @@ float ChunkGeneratorLattice::hilliness(int32_t world_x, int32_t world_z) const {
 
 BiomeAmplification ChunkGeneratorLattice::amplification(int32_t world_x, int32_t world_z) const {
     const Node n = node_for(world_x, world_z);
-    const BiomeAmplification& v00 = amp_[n.ix][n.iz];
-    const BiomeAmplification& v10 = amp_[n.ix + 1][n.iz];
-    const BiomeAmplification& v01 = amp_[n.ix][n.iz + 1];
-    const BiomeAmplification& v11 = amp_[n.ix + 1][n.iz + 1];
+    // amp_ has one apron node of margin: node offset o is stored at o + 1.
+    const BiomeAmplification& v00 = amp_[n.ix + 1][n.iz + 1];
+    const BiomeAmplification& v10 = amp_[n.ix + 2][n.iz + 1];
+    const BiomeAmplification& v01 = amp_[n.ix + 1][n.iz + 2];
+    const BiomeAmplification& v11 = amp_[n.ix + 2][n.iz + 2];
     BiomeAmplification out;
     out.weirdness_size =
         ChunkGenerator::lerp(ChunkGenerator::lerp(v00.weirdness_size, v10.weirdness_size, n.fx),
@@ -82,17 +88,21 @@ void ChunkGeneratorLattice::build_amplification(const ChunkGenerator& gen, int32
     origin_z_ = chunk_z * CHUNK_DEPTH;
 
     // Blend windows extend up to climate_blend_radius_nodes nodes beyond the
-    // chunk; biome values inside come from the cached land-shape hilliness
+    // amp grid; biome values inside come from the cached land-shape hilliness
     // nodes, just outside from the raw sampler (bit-identical node values).
+    // The amp grid itself is AMP_NODES wide: chunk nodes plus one apron node
+    // per side for the steepness check's density ring.
     const int32_t R = std::min(std::max(gen.params.climate_blend_radius_nodes, 0),
                                ChunkGenerator::CLIMATE_BLEND_MAX_RADIUS);
-    const int32_t EXT = NODES + 2 * R;
-    constexpr int32_t MAX_EXT = 2 * ChunkGenerator::CLIMATE_BLEND_MAX_RADIUS + NODES;
+    const int32_t EXT = AMP_NODES + 2 * R;
+    constexpr int32_t MAX_EXT = 2 * ChunkGenerator::CLIMATE_BLEND_MAX_RADIUS + AMP_NODES;
+    // bio_grid[i][j] holds the biome at node offset (i - 1 - R, j - 1 - R):
+    // index 0 is the leftmost node any amp window can reach.
     BiomeType bio_grid[MAX_EXT][MAX_EXT];
     for (int32_t j = 0; j < EXT; ++j) {
         for (int32_t i = 0; i < EXT; ++i) {
-            const int32_t nxi = i - R;   // node index, 0..8 inside the chunk
-            const int32_t nzj = j - R;
+            const int32_t nxi = i - 1 - R;   // node offset, -1-R .. NODES+R
+            const int32_t nzj = j - 1 - R;
             const int32_t wx = origin_x_ + nxi * SPACING;
             const int32_t wz = origin_z_ + nzj * SPACING;
             if (nxi >= 0 && nxi < NODES &&
@@ -115,9 +125,9 @@ void ChunkGeneratorLattice::build_amplification(const ChunkGenerator& gen, int32
     // the prefix is laid out x-major to match the window reads.
     if (R == 0) {
         // Radius 0 = the node's own biome exactly (no prefix arithmetic).
-        for (int32_t j = 0; j < NODES; ++j) {
-            for (int32_t i = 0; i < NODES; ++i) {
-                const size_t ix = static_cast<size_t>(bio_grid[i + R][j + R]);
+        for (int32_t j = 0; j < AMP_NODES; ++j) {
+            for (int32_t i = 0; i < AMP_NODES; ++i) {
+                const size_t ix = static_cast<size_t>(bio_grid[i][j]);
                 amp_[i][j] = gen.biome_config.amplification[ix];
             }
         }
@@ -139,8 +149,10 @@ void ChunkGeneratorLattice::build_amplification(const ChunkGenerator& gen, int32
                     + static_cast<double>(a.weirdness_size);
         }
     }
-    for (int32_t j = 0; j < NODES; ++j) {
-        for (int32_t i = 0; i < NODES; ++i) {
+    // amp_[i][j] is node offset (i-1, j-1); its window covers bio offsets
+    // (i-1-R .. i-1+R), i.e. bio_grid columns i .. i+2R.
+    for (int32_t j = 0; j < AMP_NODES; ++j) {
+        for (int32_t i = 0; i < AMP_NODES; ++i) {
             const size_t x1 = static_cast<size_t>(i);
             const size_t y1 = static_cast<size_t>(j);
             const size_t x2 = x1 + static_cast<size_t>(window);

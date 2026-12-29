@@ -131,6 +131,19 @@ private:
     // subsurface depth right for surfaces just over the top edge.
     static constexpr int32_t DENSITY_PAD_TOP = 8;
     static constexpr int32_t DENSITY_PAD_BOTTOM = 4;
+
+    // The steepness check looks this many blocks out from each column. The
+    // neighbour surfaces it reads come from a density ring of the same width
+    // computed once per chunk (compute_apron_surfaces), so the drop test is
+    // exact across chunk edges without a per-column find_surface_y.
+    static constexpr int32_t STEEP_RADIUS = 2;
+
+    // Stand-ins for a neighbour surface the padded band cannot resolve: above
+    // the top pad row (solid reaches the top) or below the bottom pad row
+    // (no surface in the band at all). Drops computed against them land far
+    // outside the steep/patch thresholds.
+    static constexpr int32_t SURFACE_ABOVE_BAND = (int32_t{1} << 30);
+    static constexpr int32_t SURFACE_BELOW_BAND = -(int32_t{1} << 30);
     static constexpr float SHAPE_FREQUENCY     = 0.026f; // ~38-block horizontal feature scale
     static constexpr float SHAPE_Y_ANISOTROPY  = 1.35f;  // ~0.035 effective vertical scale
     // Remaining tuning — macro/base height, domain-warp amplitudes, the
@@ -222,16 +235,54 @@ private:
     // steep stone, beach, snow, grass over dirt — live in
     // chunk_generator_materials.cpp), then the voxel pass. density_y_bias is
     // DENSITY_PAD_BOTTOM: density row 0 sits that many blocks below the
-    // chunk's bottom edge.
+    // chunk's bottom edge. neighbor_surfaces is the (CHUNK_WIDTH+2R) x
+    // (CHUNK_DEPTH+2R) grid of resolved neighbour surface heights the
+    // steepness test reads, indexed by chunk-local coordinate + STEEP_RADIUS.
     // -------------------------------------------------------------------------
     void materialize_chunk_blocks(BlockID* dense_buffer,
                                   const ChunkColumn (&columns)[CHUNK_WIDTH][CHUNK_DEPTH],
                                   const float* density_buffer,
                                   int32_t density_stride_y,
                                   int32_t density_y_bias,
+                                  const int32_t (&neighbor_surfaces)[CHUNK_WIDTH + 2 * STEEP_RADIUS]
+                                                               [CHUNK_DEPTH + 2 * STEEP_RADIUS],
                                   int32_t world_x_start, int32_t world_y_start,
                                   int32_t world_z_start,
                                   int32_t top_wy, float sea_level) const;
+
+    // The per-column density fill shared by generate_chunk and
+    // compute_apron_surfaces — one implementation so an apron column's
+    // density is bit-identical to the same column inside its own chunk.
+    // lattice_origin_x/z is the world coordinate of stored node (0, *, 0):
+    // callers pass one SHAPE_LATTICE_SPACING left of the chunk origin so the
+    // apron ring's nodes land at non-negative indices. band_y0 is the world y
+    // of density row 0. Body in chunk_generator_inline.hpp.
+    void fill_density_column(const ColumnSample& column, const ShapeEnvelope& env,
+                             int32_t world_x, int32_t world_z,
+                             int32_t lattice_origin_x, int32_t lattice_origin_z,
+                             int32_t band_y0,
+                             const float* lattice, int32_t lattice_y, int32_t lattice_z,
+                             float* out, int32_t out_stride, int32_t stride_y) const;
+
+    // Resolves the surface height of every column in the STEEP_RADIUS apron
+    // around the chunk — the ring the steepness test reads across chunk
+    // edges. Interior cells are already filled by the caller from the chunk's
+    // own surface pass; this fills only the exterior ring, evaluating each
+    // apron column's density exactly as its own chunk will (same column
+    // sample, same world-aligned shape lattice), so the surfaces agree
+    // bit-for-bit with what the neighbour chunk computes. grid index [a][b]
+    // is world column (world_x_start - STEEP_RADIUS + a, ... + b);
+    // lattice_origin_x/z and band_y0 are the shape-lattice and density-band
+    // origins generate_chunk used (one spacing left of the chunk, pad-bottom
+    // below its bottom edge).
+    void compute_apron_surfaces(
+        int32_t (&surfaces)[CHUNK_WIDTH + 2 * STEEP_RADIUS]
+                           [CHUNK_DEPTH + 2 * STEEP_RADIUS],
+        const ChunkGeneratorLattice& lattice,
+        const float* shape_lattice, int32_t lattice_y, int32_t lattice_z,
+        int32_t lattice_origin_x, int32_t lattice_origin_z,
+        int32_t band_y0,
+        int32_t world_x_start, int32_t world_z_start) const;
 
 public:
     // -------------------------------------------------------------------------

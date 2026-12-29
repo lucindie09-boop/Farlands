@@ -12,6 +12,7 @@
 #include "ui/inventory_layout.hpp"
 
 #include <cstdio>
+#include <iterator>
 
 namespace vk1 {
 namespace detail {
@@ -209,11 +210,18 @@ bool Hud::handle_chat_keys(Window* window, VoxelEngine::Inventory& inventory) {
     if (!chat_.is_open()) {
         return false;
     }
-    static constexpr Key kChatKeys[7] = {Key::kEscape,    Key::kEnter,
+    // The chat keys: the editing set (Escape, Enter, Backspace, Tab, Up, Down,
+    // keypad Enter) plus the clipboard letters A/C/V/X, which ChatBox reads with
+    // Control held. kA is also a movement key in the world; while the box is open
+    // it is the select-all edge instead, which is why it is tracked here and not
+    // as an action.
+    static constexpr Key kChatKeys[] = {Key::kEscape,    Key::kEnter,
                                         Key::kBackspace, Key::kTab,
                                         Key::kUp,        Key::kDown,
-                                        Key::kKeypadEnter};
-    for (int i = 0; i < 7; ++i) {
+                                        Key::kKeypadEnter,
+                                        Key::kA,         Key::kC,
+                                        Key::kV,         Key::kX};
+    for (std::size_t i = 0; i < std::size(kChatKeys); ++i) {
         const bool down = window->key_down(kChatKeys[i]);
         if (down && !key_edges_.chat[i]) {
             chat_.on_key(kChatKeys[i], true);

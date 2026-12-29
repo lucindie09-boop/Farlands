@@ -22,6 +22,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstdint>
+#include <string>
 
 namespace vk1 {
 namespace {
@@ -36,13 +37,15 @@ SDL_Scancode scancode_for(Key key) {
         SDL_SCANCODE_RIGHTBRACKET, SDL_SCANCODE_UP,         SDL_SCANCODE_DOWN,
         SDL_SCANCODE_LEFT,        SDL_SCANCODE_RIGHT,       SDL_SCANCODE_LSHIFT,
         SDL_SCANCODE_LCTRL,       SDL_SCANCODE_A,           SDL_SCANCODE_B,
-        SDL_SCANCODE_D,           SDL_SCANCODE_E,           SDL_SCANCODE_F,
+        SDL_SCANCODE_C,           SDL_SCANCODE_D,           SDL_SCANCODE_E,
+        SDL_SCANCODE_F,
         SDL_SCANCODE_G,           SDL_SCANCODE_H,           SDL_SCANCODE_K,
         SDL_SCANCODE_L,           SDL_SCANCODE_P,           SDL_SCANCODE_Q,
         SDL_SCANCODE_S,           SDL_SCANCODE_T,           SDL_SCANCODE_W,
-        SDL_SCANCODE_N,           SDL_SCANCODE_Z,           SDL_SCANCODE_F1,
-        SDL_SCANCODE_F2,          SDL_SCANCODE_F3,          SDL_SCANCODE_F4,
-        SDL_SCANCODE_F5,          SDL_SCANCODE_F12,         SDL_SCANCODE_1,
+        SDL_SCANCODE_N,           SDL_SCANCODE_Z,           SDL_SCANCODE_V,
+        SDL_SCANCODE_X,           SDL_SCANCODE_F1,          SDL_SCANCODE_F2,
+        SDL_SCANCODE_F3,          SDL_SCANCODE_F4,          SDL_SCANCODE_F5,
+        SDL_SCANCODE_F12,         SDL_SCANCODE_1,
         SDL_SCANCODE_2,           SDL_SCANCODE_3,           SDL_SCANCODE_4,
         SDL_SCANCODE_5,           SDL_SCANCODE_6,           SDL_SCANCODE_7,
         SDL_SCANCODE_8,           SDL_SCANCODE_9,
@@ -293,6 +296,16 @@ void Window::set_clipboard(const char* text) {
     if (text != nullptr) {
         (void)SDL_SetClipboardText(text);
     }
+}
+
+std::string Window::get_clipboard() const {
+    char* text = SDL_GetClipboardText();
+    if (text == nullptr) {
+        return {};
+    }
+    std::string out(text);
+    SDL_free(text);
+    return out;
 }
 
 void Window::cursor_pos(double& x, double& y) const {

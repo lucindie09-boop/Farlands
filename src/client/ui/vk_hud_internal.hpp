@@ -196,6 +196,8 @@ inline constexpr UiColour kChatPlayerColour{255, 255, 255, 255};
 inline constexpr UiColour kChatErrorColour{255, 115, 115, 255};
 inline constexpr UiColour kChatSuccessColour{153, 242, 153, 255};
 inline constexpr UiColour kChatBoxColour{0, 0, 0, 140};
+// The Ctrl+A selection's wash behind the input line's tail.
+inline constexpr UiColour kChatSelectionColour{110, 160, 240, 100};
 
 // -----------------------------------------------------------------------------
 // The HUD's own state, grouped so vk_hud.hpp stays under the file cap. Each struct is one
@@ -354,10 +356,11 @@ struct HudDragState {
     int32_t moves = 0;
 };
 
-// The press edges the chat box and the menu read: the chat's six keys plus open and slash,
-// the menu's four arrows plus Enter and Backspace. Each tracks its edge every frame.
+// The press edges the chat box and the menu read: the chat's eleven keys plus open and
+// slash, the menu's four arrows plus Enter and Backspace. Each tracks its edge every frame.
 struct HudKeyEdges {
-    std::array<bool, 7> chat{};
+    // Eleven: the chat's editing set plus the clipboard letters (vk_hud_keys.cpp).
+    std::array<bool, 11> chat{};
     bool chat_open = false;
     bool slash = false;
     std::array<bool, 6> menu{};

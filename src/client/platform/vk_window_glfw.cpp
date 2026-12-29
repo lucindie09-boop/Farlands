@@ -13,6 +13,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdio>
+#include <string>
 
 namespace vk1 {
 namespace {
@@ -31,13 +32,15 @@ int code_for(Key key) {
         GLFW_KEY_RIGHT_BRACKET, GLFW_KEY_UP,             GLFW_KEY_DOWN,
         GLFW_KEY_LEFT,          GLFW_KEY_RIGHT,          GLFW_KEY_LEFT_SHIFT,
         GLFW_KEY_LEFT_CONTROL,  GLFW_KEY_A,              GLFW_KEY_B,
-        GLFW_KEY_D,             GLFW_KEY_E,              GLFW_KEY_F,
+        GLFW_KEY_C,             GLFW_KEY_D,              GLFW_KEY_E,
+        GLFW_KEY_F,
         GLFW_KEY_G,             GLFW_KEY_H,              GLFW_KEY_K,
         GLFW_KEY_L,             GLFW_KEY_P,              GLFW_KEY_Q,
         GLFW_KEY_S,             GLFW_KEY_T,              GLFW_KEY_W,
-        GLFW_KEY_N,             GLFW_KEY_Z,              GLFW_KEY_F1,
-        GLFW_KEY_F2,            GLFW_KEY_F3,             GLFW_KEY_F4,
-        GLFW_KEY_F5,            GLFW_KEY_F12,            GLFW_KEY_1,
+        GLFW_KEY_N,             GLFW_KEY_Z,              GLFW_KEY_V,
+        GLFW_KEY_X,             GLFW_KEY_F1,             GLFW_KEY_F2,
+        GLFW_KEY_F3,            GLFW_KEY_F4,             GLFW_KEY_F5,
+        GLFW_KEY_F12,           GLFW_KEY_1,
         GLFW_KEY_2,             GLFW_KEY_3,              GLFW_KEY_4,
         GLFW_KEY_5,             GLFW_KEY_6,              GLFW_KEY_7,
         GLFW_KEY_8,             GLFW_KEY_9,
@@ -275,6 +278,14 @@ void Window::set_clipboard(const char* text) {
     if (native_ != nullptr && text != nullptr) {
         glfwSetClipboardString(static_cast<GLFWwindow*>(native_), text);
     }
+}
+
+std::string Window::get_clipboard() const {
+    if (native_ == nullptr) {
+        return {};
+    }
+    const char* text = glfwGetClipboardString(static_cast<GLFWwindow*>(native_));
+    return text != nullptr ? std::string(text) : std::string();
 }
 
 void Window::cursor_pos(double& x, double& y) const {

@@ -24,6 +24,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 namespace vk1 {
 
@@ -100,8 +101,11 @@ public:
         virtual_x_ = x;
         virtual_y_ = y;
     }
-    // The system clipboard, for the chat's click-to-copy lines (`chat_draw.cpp::copy_line`).
+    // The system clipboard, for the chat's click-to-copy lines (`chat_draw.cpp::copy_line`)
+    // and its Ctrl+C/V/X editing. `get_clipboard` answers the text or an empty string when
+    // the clipboard holds nothing readable as text.
     void set_clipboard(const char* text);
+    [[nodiscard]] std::string get_clipboard() const;
     void cursor_pos(double& x, double& y) const;
     // The wheel's movement since the last call, in notches, positive away from the user,
     // and clears it. One notch is one line of a list: a widget layer that had to guess a

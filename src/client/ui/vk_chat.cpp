@@ -102,12 +102,14 @@ void ChatBox::click_spot(float x, float y, float z) {
 void ChatBox::open() {
     open_ = true;
     drop_completion();
+    collapse_selection();
 }
 
 void ChatBox::close() {
     open_ = false;
     input_.clear();
     drop_completion();
+    collapse_selection();
     repeat_key_ = Key::kKeyCount;
     backspace_next_ = -1.0;
     history_.reset_cursor();
@@ -122,6 +124,9 @@ void ChatBox::on_char(uint32_t codepoint) {
     if (codepoint < 32 || codepoint > 126) {
         return;
     }
+    // A selection goes first: typing over it is the replace, the same as every
+    // line edit on the desktop.
+    erase_selection();
     input_.push_back(static_cast<char>(codepoint));
     drop_completion();
     update_ghost();
@@ -137,11 +142,14 @@ void ChatBox::history_step(int32_t direction) {
         return;
     }
     input_ = line;
+    collapse_selection();
     drop_completion();
     update_ghost();
 }
 
 void ChatBox::tab_cycle(bool forward) {
+    // Any cycle rewrites the word under the caret, so a selection cannot survive it.
+    collapse_selection();
     // `Chat::perform_tab_cycle` (`chat_complete.cpp:235-310`), word for word: the caret
     // is the line's end here, so the word under it is the last one.
     const farlands::chat::WordSpan span =
@@ -185,7 +193,62 @@ void ChatBox::tab_cycle(bool forward) {
     update_ghost();
 }
 
+bool ChatBox::selection_active() const {
+    return sel_begin_ != std::string::npos && sel_begin_ < input_.size();
+}
+
+void ChatBox::collapse_selection() { sel_begin_ = std::string::npos; }
+
+bool ChatBox::erase_selection() {
+    if (!selection_active()) {
+        return false;
+    }
+    input_.resize(sel_begin_);
+    collapse_selection();
+    return true;
+}
+
+void ChatBox::copy_selection() {
+    if (!selection_active() || window_ == nullptr) {
+        return;
+    }
+    // The selection runs to the line's end, so the tail IS the selection.
+    window_->set_clipboard(input_.c_str() + sel_begin_);
+}
+
+void ChatBox::paste_clipboard() {
+    if (window_ == nullptr) {
+        return;
+    }
+    const std::string clip = window_->get_clipboard();
+    // The font atlas is ASCII 32..126, the same door on_char keeps: clipboard text
+    // outside it would store characters the log cannot draw. The cap keeps a
+    // clipboard-sized paste from turning one frame's text_width into the frame.
+    std::string clean;
+    clean.reserve(clip.size());
+    for (const char ch : clip) {
+        if (ch < 32 || ch > 126) {
+            continue;
+        }
+        if (input_.size() + clean.size() >= 1024) {
+            break;
+        }
+        clean.push_back(ch);
+    }
+    if (clean.empty()) {
+        return;
+    }
+    erase_selection();
+    input_ += clean;
+    drop_completion();
+    update_ghost();
+}
+
 void ChatBox::delete_backward() {
+    // A selection goes as one piece before a single character is touched.
+    if (erase_selection()) {
+        return;
+    }
     const bool word = window_ != nullptr && window_->key_down(Key::kLeftControl);
     if (!word) {
         if (!input_.empty()) {
@@ -265,6 +328,33 @@ void ChatBox::on_key(Key key, bool pressed) {
     // Any other key ends a held cycle: only Tab and Up repeat.
     if (key != Key::kTab && key != Key::kUp) {
         repeat_key_ = Key::kKeyCount;
+    }
+    // The clipboard four, Control held (`chat_line.hpp`'s editing set). The letter
+    // keys reach here as key presses, not text: GLFW's char callback reports
+    // Ctrl+letter as a control codepoint the ASCII door drops anyway.
+    if (window_ != nullptr && window_->key_down(Key::kLeftControl)) {
+        if (key == Key::kA) {
+            if (!input_.empty()) {
+                sel_begin_ = 0;
+            }
+            return;
+        }
+        if (key == Key::kC) {
+            copy_selection();
+            return;
+        }
+        if (key == Key::kX) {
+            copy_selection();
+            if (erase_selection()) {
+                drop_completion();
+                update_ghost();
+            }
+            return;
+        }
+        if (key == Key::kV) {
+            paste_clipboard();
+            return;
+        }
     }
     if (key == Key::kEscape) {
         close();

@@ -111,6 +111,10 @@ public:
     // to show; cleared by Tab, Enter, Escape, close and every edit to the line (the edit
     // recomputes it straight away).
     [[nodiscard]] const std::string& ghost() const { return ghost_; }
+    // The input selection's start, or npos when nothing is selected. The caret is always the
+    // line's end, so a selection is the tail [selection_begin(), input().size()); the HUD
+    // draws it as a highlight and Ctrl+C copies exactly that span.
+    [[nodiscard]] std::size_t selection_begin() const { return sel_begin_; }
     // The parameter hint: `set <when> | speed [multiplier]` after `/time `, `<block>` after
     // `/give `, and so on. Empty when the position has no hint.
     [[nodiscard]] std::string param_hint() const;
@@ -163,6 +167,17 @@ private:
     // One Backspace: a character, or with Control held the word to the left of it --
     // the LineEdit's own ctrl+backspace.
     void delete_backward();
+    // The selection's three moves: `selection_active` asks, `collapse_selection` drops it
+    // without touching the line, and `erase_selection` removes the span and drops it. The
+    // last answers whether there was one, so an edit path can tell "deleted the selection"
+    // from "deleted a character".
+    [[nodiscard]] bool selection_active() const;
+    void collapse_selection();
+    bool erase_selection();
+    // The clipboard commands (`on_key`'s Ctrl branch): A selects the line, C copies the
+    // selection, X cuts it, V pastes the clipboard's text over it.
+    void copy_selection();
+    void paste_clipboard();
     // `chat_complete.cpp::update_ghost_text`: recompute `ghost_` after any change to the line.
     void update_ghost();
     // Clears the candidates, the cycle position and the ghost (any edit to the line).
@@ -191,6 +206,9 @@ private:
     double backspace_next_ = -1.0;
     // The inline ghost text the HUD draws after the caret.
     std::string ghost_;
+    // The selection's start offset into `input_`; npos when nothing is selected. Always a
+    // tail selection: the caret has no left-of-end position in this box.
+    std::size_t sel_begin_ = std::string::npos;
     // The /give pool: visible block names, then item names.
     std::vector<std::string> give_names_;
 };

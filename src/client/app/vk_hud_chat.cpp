@@ -144,9 +144,19 @@ void HudChatPanel::draw_chat(VkExtent2D extent) {
         const float text_h = static_cast<float>(hud_->ui_.font().line_height) * input_scale;
         const float text_x = box_x + 12.0f;
         const float text_y = std::floor(box_y + (kInputHeight - text_h) * 0.5f);
-        hud_->ui_.add_text(text_x, text_y, hud_->chat_.input(), UiColour{255, 255, 255, 255}, input_scale);
+        const std::string& line = hud_->chat_.input();
         const float width =
-            static_cast<float>(text_width(hud_->ui_.font(), hud_->chat_.input().c_str())) * input_scale;
+            static_cast<float>(text_width(hud_->ui_.font(), line.c_str())) * input_scale;
+        // The selection is always the line's tail, so its highlight runs from the
+        // prefix's width to the caret. Drawn before the text so the glyphs stay on top.
+        const std::size_t sel = hud_->chat_.selection_begin();
+        if (sel != std::string::npos && sel < line.size()) {
+            const float before = static_cast<float>(
+                text_width(hud_->ui_.font(), line.substr(0, sel).c_str())) * input_scale;
+            hud_->ui_.add_rect(text_x + before, text_y, width - before, text_h,
+                         hud_detail::kChatSelectionColour);
+        }
+        hud_->ui_.add_text(text_x, text_y, line, UiColour{255, 255, 255, 255}, input_scale);
         // The ghost sits right after the caret at the input's own size, measured by the same
         // font, in the 30%-white pulse (`chat.cpp`: `_process`'s `pulse_alpha`).
         // It is only a ghost until Tab: the caret stays where the typed word ends.

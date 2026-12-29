@@ -42,6 +42,10 @@ enum class Key : uint8_t {
     // The pose adjuster's mode cycle, on B (`viewmodel_hud.cpp`). No action is
     // bound to it, so it costs the walk nothing.
     kB,
+    // C, V and X are the chat line's clipboard keys (`vk_chat.cpp`): copy,
+    // paste and cut, read with LeftControl held. Like B they are keys, not
+    // actions.
+    kC,
     kD,
     kE,
     kF,
@@ -64,6 +68,8 @@ enum class Key : uint8_t {
     // The Skin Maker's undo, Ctrl+Z (`skin_preview.cpp`'s _input). Read as a
     // key like G/H/K/L, gated to the maker's own page.
     kZ,
+    kV,
+    kX,
     kF1,
     kF2,
     kF3,
@@ -130,8 +136,10 @@ inline constexpr KeyName kKeyNames[] = {
     {Key::kQ, "Q"},
     {Key::kS, "S"},                   {Key::kT, "T"},
     {Key::kW, "W"},                   {Key::kN, "N"},   {Key::kZ, "Z"},
+    {Key::kV, "V"},                   {Key::kX, "X"},
     {Key::kF1, "F1"},                 {Key::kF2, "F2"},                 {Key::kF12, "F12"},
     {Key::kB, "B"},
+    {Key::kC, "C"},
     {Key::kF3, "F3"},                 {Key::kF4, "F4"},
     {Key::kF5, "F5"},
     {Key::k1, "1"},                   {Key::k2, "2"},

@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 
 namespace VoxelEngine {
@@ -313,6 +314,9 @@ void WorldSession::print_summary() {
                     s.elapsed_ms, resident, s.updater.get_render_distance());
     }
     std::printf("[v1] region: %d chunks held at once, uploads on the frame thread\n", resident);
+    if (std::getenv("FARLANDS_GEN_PROFILE") != nullptr) {
+        std::printf("[v1] gen: %s\n", s.world.get_generation_path_report().c_str());
+    }
     // The simulation's own numbers: whether a table turned it on at all, and what the
     // flood it ran came to. `pending` is what is still owed at the end of the run, so a
     // pour that has not finished spreading says so instead of looking settled.

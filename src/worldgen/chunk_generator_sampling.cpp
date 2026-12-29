@@ -198,7 +198,7 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
                                            (sz + 5000.0f) * 0.002f);
     float ridge = 1.0f - smoothstep(0.0f, 0.18f, std::abs(r));
     ridge *= ridge;  // sharper crest, wider foot
-    const float area = smoothstep(0.1f, 0.4f,
+    const float area = smoothstep(-0.1f, 0.25f,
         terrain_noise.noise_2d((sx - 3000.0f) * 0.0008f,
                                (sz - 15000.0f) * 0.0008f));
     out_height += 35.0f * ridge * area;

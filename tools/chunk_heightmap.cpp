@@ -7,9 +7,11 @@
 // eroded macro field has its own preview (tools/terrain_preview.cpp).
 //
 // Build: cmake --build --preset debug --target chunk_heightmap
-// Run:   bin/chunk_heightmap [seed] [size] [outdir]
+// Run:   bin/chunk_heightmap [seed] [size] [outdir] [step]
 //        (run from the repo root so data/*.json resolve; default 1337 2048
-//        chunk_preview, world coords centred on the origin)
+//        chunk_preview, world coords centred on the origin. step is the
+//        world-block stride per pixel: 4 gives a 2048px image over an
+//        8192x8192-block area)
 
 #include "core/terrain_params.hpp"
 #include "world/worldgen_files.hpp"
@@ -39,16 +41,18 @@ struct Column {
 // Rows are split into bands, one band per worker; each worker owns its
 // ChunkGenerator so the const samplers never share state.
 void sample_band(const WorldGenConfig& cfg, int32_t x0, int32_t z0, int32_t size,
-                 int32_t z_begin, int32_t z_end, std::vector<Column>& out) {
+                 int32_t step, int32_t pz_begin, int32_t pz_end,
+                 std::vector<Column>& out) {
     ChunkGenerator gen(cfg.terrain);
     gen.set_biome_config(cfg.biomes);
     gen.set_vegetation_config(cfg.vegetation);
-    for (int32_t z = z_begin; z < z_end; ++z) {
-        Column* row = out.data() + static_cast<size_t>(z - z0) * size;
-        for (int32_t i = 0; i < size; ++i) {
-            const int32_t x = x0 + i;
-            const ChunkGenerator::ColumnSample s = gen.sample_column_debug(x, z);
-            row[i] = Column{s.height, s.water_level, static_cast<uint8_t>(s.biome)};
+    for (int32_t pz = pz_begin; pz < pz_end; ++pz) {
+        Column* row = out.data() + static_cast<size_t>(pz) * size;
+        const int32_t wz = z0 + pz * step;
+        for (int32_t px = 0; px < size; ++px) {
+            const ChunkGenerator::ColumnSample s =
+                gen.sample_column_debug(x0 + px * step, wz);
+            row[px] = Column{s.height, s.water_level, static_cast<uint8_t>(s.biome)};
         }
     }
 }
@@ -104,6 +108,7 @@ int main(int argc, char** argv) {
     const int32_t seed = (argc > 1) ? std::atoi(argv[1]) : 1337;
     const int32_t size = (argc > 2) ? std::atoi(argv[2]) : 2048;
     const std::string outdir = (argc > 3) ? argv[3] : "chunk_preview";
+    const int32_t step = (argc > 4) ? std::atoi(argv[4]) : 1;
 
     WorldGenConfig cfg;
     const bool worldgen_ok = load_worldgen(cfg);
@@ -112,8 +117,9 @@ int main(int argc, char** argv) {
     }
     cfg.terrain.seed = seed;
 
-    const int32_t x0 = -size / 2;
-    const int32_t z0 = -size / 2;
+    const int32_t span = size * step;
+    const int32_t x0 = -span / 2;
+    const int32_t z0 = -span / 2;
     std::vector<Column> cols(static_cast<size_t>(size) * size);
 
     const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
@@ -121,10 +127,10 @@ int main(int argc, char** argv) {
     std::vector<std::thread> workers;
     workers.reserve(bands);
     for (int32_t b = 0; b < bands; ++b) {
-        const int32_t z_begin = z0 + size * b / bands;
-        const int32_t z_end = z0 + size * (b + 1) / bands;
-        workers.emplace_back(sample_band, std::cref(cfg), x0, z0, size, z_begin, z_end,
-                             std::ref(cols));
+        const int32_t pz_begin = size * b / bands;
+        const int32_t pz_end = size * (b + 1) / bands;
+        workers.emplace_back(sample_band, std::cref(cfg), x0, z0, size, step,
+                             pz_begin, pz_end, std::ref(cols));
     }
     for (std::thread& t : workers) {
         t.join();
@@ -140,9 +146,11 @@ int main(int argc, char** argv) {
     write_pgm16(std::filesystem::path(outdir) / "height.pgm", size, size, cols, hmin, hmax);
     write_ppm(std::filesystem::path(outdir) / "preview.ppm", size, size, cols, hmin, hmax);
 
-    std::printf("chunk_heightmap: seed %d, %dx%d columns centred on origin, "
-                "height %.1f..%.1f -> %s/height.pgm, %s/preview.ppm\n",
-                seed, size, size, static_cast<double>(hmin), static_cast<double>(hmax),
+    std::printf("chunk_heightmap: seed %d, %dx%d px at %d-block stride "
+                "(%d-block span centred on origin), height %.1f..%.1f -> "
+                "%s/height.pgm, %s/preview.ppm\n",
+                seed, size, size, step, span,
+                static_cast<double>(hmin), static_cast<double>(hmax),
                 outdir.c_str(), outdir.c_str());
     return 0;
 }

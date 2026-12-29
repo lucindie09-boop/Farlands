@@ -265,10 +265,33 @@ float ChunkGenerator::sample_mid_relief(float x, float z) const {
 // low weirdness (gentle shaping) with scattered strong zones. The pre-strip
 // version multiplied by an elevation term that no longer exists here, so
 // the mask is purely the smoothstep field now.
-float ChunkGenerator::sample_weirdness(float x, float z) const {
-    float raw = weirdness_noise.fbm(
+//
+// Node value at a lattice node: one fBm read. The mask varies over
+// hundreds of blocks, so the 4-block lattice read below loses nothing a
+// viewer could see, and it takes the per-column cost from one fBm eval to
+// a share of one node eval.
+float ChunkGenerator::sample_weirdness_node(float x, float z) const {
+    const float raw = weirdness_noise.fbm(
         x + 12000.0f, z - 12000.0f, 3, 0.5f, params.weirdness_scale);
     return smoothstep(params.weirdness_low, params.weirdness_high, raw);
+}
+
+// The mask at an arbitrary column: bilinear over the four surrounding
+// world-anchored nodes (same idiom as sample_land_shape), which is exactly
+// what the chunk lattice's cached weird_ grid reads back.
+float ChunkGenerator::sample_weirdness(float x, float z) const {
+    constexpr int32_t SPACING = ChunkGeneratorLattice::SPACING;
+    const int32_t cix = lattice_base(static_cast<int32_t>(std::floor(x)), SPACING);
+    const int32_t ciz = lattice_base(static_cast<int32_t>(std::floor(z)), SPACING);
+    const float fx = (x - static_cast<float>(cix)) / static_cast<float>(SPACING);
+    const float fz = (z - static_cast<float>(ciz)) / static_cast<float>(SPACING);
+    const float x0 = static_cast<float>(cix),        x1 = static_cast<float>(cix + SPACING);
+    const float z0 = static_cast<float>(ciz),        z1 = static_cast<float>(ciz + SPACING);
+    const float v00 = sample_weirdness_node(x0, z0);
+    const float v10 = sample_weirdness_node(x1, z0);
+    const float v01 = sample_weirdness_node(x0, z1);
+    const float v11 = sample_weirdness_node(x1, z1);
+    return lerp(lerp(v00, v10, fx), lerp(v01, v11, fx), fz);
 }
 
 // Land biome at a 4-block lattice node (world coords, multiples of

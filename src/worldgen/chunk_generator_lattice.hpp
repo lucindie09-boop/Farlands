@@ -43,6 +43,7 @@ public:
     // Bilinear reads at a world column.
     [[nodiscard]] float land_shape(int32_t world_x, int32_t world_z) const;
     [[nodiscard]] float hilliness(int32_t world_x, int32_t world_z) const;
+    [[nodiscard]] float weirdness(int32_t world_x, int32_t world_z) const;
     [[nodiscard]] BiomeAmplification amplification(int32_t world_x, int32_t world_z) const;
 
     // Raw nodes, for the callers that bound a cell from its four corners rather
@@ -68,6 +69,12 @@ private:
     int32_t origin_z_ = 0;
     float land_[AMP_NODES][AMP_NODES]{};
     float hill_[AMP_NODES][AMP_NODES]{};
+    // Raw weirdness mask at the same nodes: the mask varies over hundreds
+    // of blocks, so the chunk's columns and the apron ring bilinear-read it
+    // instead of paying one fBm eval per column. Node values come from
+    // ChunkGenerator::sample_weirdness_node, the same eval the per-call
+    // sample_weirdness bilinear uses, so the paths agree bit-for-bit.
+    float weird_[AMP_NODES][AMP_NODES]{};
     BiomeAmplification amp_[AMP_NODES][AMP_NODES]{};
 };
 

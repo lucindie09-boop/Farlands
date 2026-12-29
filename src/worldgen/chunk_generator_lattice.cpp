@@ -56,6 +56,14 @@ float ChunkGeneratorLattice::hilliness(int32_t world_x, int32_t world_z) const {
                                 ChunkGenerator::lerp(v01, v11, n.fx), n.fz);
 }
 
+float ChunkGeneratorLattice::weirdness(int32_t world_x, int32_t world_z) const {
+    const Node n = node_for(world_x, world_z);
+    const float v00 = weird_[n.ix + 1][n.iz + 1],     v10 = weird_[n.ix + 2][n.iz + 1];
+    const float v01 = weird_[n.ix + 1][n.iz + 2], v11 = weird_[n.ix + 2][n.iz + 2];
+    return ChunkGenerator::lerp(ChunkGenerator::lerp(v00, v10, n.fx),
+                                ChunkGenerator::lerp(v01, v11, n.fx), n.fz);
+}
+
 BiomeAmplification ChunkGeneratorLattice::amplification(int32_t world_x, int32_t world_z) const {
     const Node n = node_for(world_x, world_z);
     // amp_ has one apron node of margin: node offset o is stored at o + 1.
@@ -83,6 +91,7 @@ void ChunkGeneratorLattice::build_land_shape(const ChunkGenerator& gen, int32_t 
             const float x = static_cast<float>(origin_x_ + (i - 1) * SPACING);
             const float z = static_cast<float>(origin_z_ + (j - 1) * SPACING);
             gen.sample_land_raw(x, z, land_[i][j], hill_[i][j]);
+            weird_[i][j] = gen.sample_weirdness_node(x, z);
         }
     }
 }

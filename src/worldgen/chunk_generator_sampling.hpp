@@ -67,6 +67,11 @@
     void sample_land_shape(float x, float z, float& out_height, float& out_hilliness) const;
     float sample_small_relief(float x, float z) const;
     float sample_mid_relief(float x, float z) const;
+    // Weirdness mask node value: the raw fBm gate at a lattice node (world
+    // coords, multiples of ChunkGeneratorLattice::SPACING). The chunk
+    // lattice caches these; sample_weirdness bilinear-reads the same four
+    // world-anchored nodes per call, so both paths agree bit-for-bit.
+    float sample_weirdness_node(float x, float z) const;
     float sample_weirdness(float x, float z) const;
 
     // -------------------------------------------------------------------------

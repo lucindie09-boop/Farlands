@@ -53,8 +53,7 @@ void ChunkGenerator::compute_apron_surfaces(
             const BiomeAmplification blended = lattice.amplification(nwx, nwz);
             const BiomeAmplification amp = amplification_for(col.biome, blended);
             const float weirdness = amplified_weirdness(
-                sample_weirdness(static_cast<float>(nwx), static_cast<float>(nwz)),
-                hilliness);
+                lattice.weirdness(nwx, nwz), hilliness);
             const ShapeEnvelope env =
                 shape_envelope(weirdness, std::max(amp.weirdness_size, 0.0f));
 

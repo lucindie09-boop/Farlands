@@ -78,8 +78,7 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
                 : -1;
             const BiomeAmplification col_amp = amplification_for(col.biome, blended);
             columns[x][z].weirdness    = amplified_weirdness(
-                sample_weirdness(static_cast<float>(wx), static_cast<float>(wz)),
-                hilliness);
+                lattice.weirdness(wx, wz), hilliness);
             columns[x][z].weirdness_size = std::max(col_amp.weirdness_size, 0.0f);
             min_height = std::min(min_height, col.height);
             max_height = std::max(max_height, col.height);

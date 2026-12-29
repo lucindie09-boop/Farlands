@@ -22,6 +22,14 @@ struct TerrainParams {
 
     int32_t subsurface_cover_depth = 4;
 
+    // Surface-material tuning (data/terrain_config.json). The snow line sits
+    // snow_line_above_sea blocks over sea level plus a world-position noise
+    // offset of ±snow_line_var; the beach band tops out beach_top_max blocks
+    // over sea level, its exact edge wobbling between 1 and that max.
+    float snow_line_above_sea = 240.0f;
+    float snow_line_var = 40.0f;
+    float beach_top_max = 3.0f;
+
     // Climate noise scales (lower = broader regions). Consumed by
     // WorldUpdater::set_biome_size (climate_*_scale = base / biome_size);
     // the resulting scales feed the climate samplers in chunk_generator.

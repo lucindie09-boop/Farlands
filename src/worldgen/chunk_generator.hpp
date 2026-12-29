@@ -47,6 +47,7 @@ private:
 
 public:
     struct ShapedColumn;  // defined with the public sampling API below
+    struct ChunkColumn;   // defined with the per-column data below
 
     struct ColumnSample {
         BiomeType biome;
@@ -122,6 +123,14 @@ private:
     static constexpr float SURFACE_BAND_INNER  = 9.0f;
     static constexpr float SURFACE_BAND_OUTER  = 28.0f;
     static constexpr float DENSITY_MARGIN_SLACK = 2.0f;
+
+    // The density field is evaluated this many rows past each vertical edge of
+    // the chunk (both multiples of SHAPE_LATTICE_SPACING so the lattice stays
+    // world-aligned): rows below let a neighbour column's surface inside this
+    // chunk's apron resolve for the steepness test, rows above keep the
+    // subsurface depth right for surfaces just over the top edge.
+    static constexpr int32_t DENSITY_PAD_TOP = 8;
+    static constexpr int32_t DENSITY_PAD_BOTTOM = 4;
     static constexpr float SHAPE_FREQUENCY     = 0.026f; // ~38-block horizontal feature scale
     static constexpr float SHAPE_Y_ANISOTROPY  = 1.35f;  // ~0.035 effective vertical scale
     // Remaining tuning — macro/base height, domain-warp amplitudes, the
@@ -206,10 +215,23 @@ private:
     ColumnBiome column_biome(float hilliness, float land_height) const;
 
     // -------------------------------------------------------------------------
-    // Block selection helpers
+    // Material pass
+    //
+    // Fills the dense block buffer from the finished density field: per-column
+    // surface skins first (the placement rules — underwater sand/gravel,
+    // steep stone, beach, snow, grass over dirt — live in
+    // chunk_generator_materials.cpp), then the voxel pass. density_y_bias is
+    // DENSITY_PAD_BOTTOM: density row 0 sits that many blocks below the
+    // chunk's bottom edge.
     // -------------------------------------------------------------------------
-    BlockID get_surface_block(BiomeType biome, int32_t y, bool has_surface_water, bool near_water) const;
-    BlockID get_subsurface_block(BiomeType biome, bool near_water) const;
+    void materialize_chunk_blocks(BlockID* dense_buffer,
+                                  const ChunkColumn (&columns)[CHUNK_WIDTH][CHUNK_DEPTH],
+                                  const float* density_buffer,
+                                  int32_t density_stride_y,
+                                  int32_t density_y_bias,
+                                  int32_t world_x_start, int32_t world_y_start,
+                                  int32_t world_z_start,
+                                  int32_t top_wy, float sea_level) const;
 
 public:
     // -------------------------------------------------------------------------
@@ -232,7 +254,6 @@ float max_water_h = -1.0f;
     // what keeps every height range inside the one slice. Body in
     // chunk_generator_inline.hpp.
     [[nodiscard]] float density_margin() const;
-    BlockID get_chunk_subsurface_block(int32_t chunk_x, int32_t chunk_z) const;
 
     // -------------------------------------------------------------------------
     // Fast uniform-chunk fill (all air / all bedrock / all solid subsurface)
@@ -340,7 +361,7 @@ float max_water_h = -1.0f;
         bool near_water = false;
         float weirdness = 0.0f;  // cached 3D-shaping mask for this column
         float weirdness_size = 1.0f;  // cached shape envelope scale (1.0 = neutral)
-        int32_t surface_y = -1;  // topmost density surface inside this chunk, -1 if none
+        int32_t surface_y = -1;  // topmost density surface in the padded band, -1 if none
     };
 
     // Cross-chunk block writer callback type

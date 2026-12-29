@@ -17,6 +17,7 @@ public:
                              const ChunkGenerator::ChunkColumn (&columns)[CHUNK_WIDTH][CHUNK_DEPTH],
                              int32_t chunk_x, int32_t chunk_z,
                              int32_t world_y_start, int32_t world_y_end,
+                             float sea_level,
                              const BiomeConfig& biomes,
                              const VegetationConfig& veg_config,
                              const CrossChunkWriter& cross_writer = nullptr);

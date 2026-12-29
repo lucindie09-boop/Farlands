@@ -110,14 +110,6 @@ int32_t ChunkGenerator::find_surface_y(int32_t world_x, int32_t world_z) const {
     return static_cast<int32_t>(column.height);
 }
 
-BlockID ChunkGenerator::get_chunk_subsurface_block(int32_t chunk_x, int32_t chunk_z) const {
-    int32_t wx = chunk_x * CHUNK_WIDTH;
-    int32_t wz = chunk_z * CHUNK_DEPTH;
-    // Sample center column for biome
-    ColumnSample col = sample_column(wx + CHUNK_WIDTH / 2, wz + CHUNK_DEPTH / 2);
-    return get_subsurface_block(col.biome, false);
-}
-
 bool ChunkGenerator::generate_fast_path(ChunkData& chunk, int32_t chunk_x, int32_t chunk_y, int32_t chunk_z) {
     const int32_t world_y_start = chunk_y * CHUNK_HEIGHT;
     const int32_t world_y_end = world_y_start + CHUNK_HEIGHT;
@@ -154,10 +146,10 @@ bool ChunkGenerator::generate_fast_path(ChunkData& chunk, int32_t chunk_x, int32
         return true;
     }
 
-    // Entirely below the surface band: solid subsurface block throughout.
+    // Entirely below the surface band: plain stone throughout — deep ground
+    // has no topsoil under the new material rules.
     if (world_y_end < static_cast<int32_t>(height_range.min_h - margin)) {
-        BlockID solid_block = get_chunk_subsurface_block(chunk_x, chunk_z);
-        chunk.fill_blocks(solid_block);
+        chunk.fill_blocks(BlockIDs::STONE);
         chunk.propagate_sky_light(nullptr); // first block is opaque → all light = 0
         // Without this flag every underground chunk gets a box mesh.
         chunk.compute_fully_solid();

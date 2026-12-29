@@ -14,6 +14,7 @@ namespace VoxelEngine {
 void cleanup_generated_columns(BlockID* dense_buffer,
                                const float* density_buffer,
                                int32_t density_stride_y,
+                               int32_t density_y_bias,
                                int32_t world_y_start,
                                int32_t top_wy,
                                float sea_level,

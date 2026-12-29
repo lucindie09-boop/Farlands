@@ -251,17 +251,4 @@ ChunkGenerator::ColumnBiome ChunkGenerator::column_biome(float hilliness,
 }
 
 
-BlockID ChunkGenerator::get_surface_block(BiomeType biome, int32_t /*y*/, bool has_surface_water, bool near_water) const {
-    if (has_surface_water) {
-        return biome_config.underwater_surface;
-    }
-    const BiomeSurface& s = biome_config.surfaces[static_cast<size_t>(biome)];
-    return near_water ? s.near_water_surface : s.surface;
-}
-
-BlockID ChunkGenerator::get_subsurface_block(BiomeType biome, bool near_water) const {
-    const BiomeSurface& s = biome_config.surfaces[static_cast<size_t>(biome)];
-    return near_water ? s.near_water_subsurface : s.subsurface;
-}
-
 } // namespace VoxelEngine

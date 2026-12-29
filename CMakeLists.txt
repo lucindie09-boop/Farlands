@@ -110,6 +110,7 @@ set(FARLANDS_CORE_SOURCES
     "src/core/terrain_params.cpp"
     "src/worldgen/chunk_generator.cpp"
     "src/worldgen/chunk_generator_columns.cpp"
+    "src/worldgen/chunk_generator_materials.cpp"
     "src/worldgen/chunk_generator_terrain.cpp"
     "src/worldgen/chunk_generator_lattice.cpp"
     "src/worldgen/chunk_generator_sampling.cpp"

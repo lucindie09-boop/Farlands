@@ -293,7 +293,7 @@ Read by `src/worldgen/vegetation_config.cpp`.
 
 ## data/terrain_config.json
 
-A **flat object of 25 numbers** — no nesting. Read by
+A **flat object of 28 numbers** — no nesting. Read by
 `src/core/terrain_params.cpp` into `TerrainParams`. The layer names and what the
 stack does with them are diagrammed in
 [ARCHITECTURE.md](../ARCHITECTURE.md#terrain-generation); the values are at the
@@ -311,6 +311,7 @@ top of the file and every one of them is a dial for the macro surface.
 | Climate fields | `climate_temp_base_scale`, `climate_humidity_base_scale` |
 | Climate domain warp | `climate_warp_amp_x1`, `climate_warp_amp_z1`, `climate_warp_amp_x2`, `climate_warp_amp_z2` |
 | Biome blending | `climate_blend_radius_nodes` |
+| Surface materials | `snow_line_above_sea`, `snow_line_var`, `beach_top_max` |
 
 ## data/recipes.json
 

@@ -15,12 +15,17 @@ namespace VoxelEngine {
 void cleanup_generated_columns(BlockID* dense_buffer,
                                const float* density_buffer,
                                int32_t density_stride_y,
+                               int32_t density_y_bias,
                                int32_t world_y_start,
                                int32_t top_wy,
                                float sea_level,
                                const ChunkGenerator::ChunkColumn (*columns)[CHUNK_DEPTH]) {
+    // density_y_bias is DENSITY_PAD_BOTTOM: density row 0 sits that many
+    // blocks below the chunk's bottom edge, so chunk-local ly maps to
+    // ly + density_y_bias.
     auto dens = [&](int32_t x, int32_t ly, int32_t z) -> const float& {
-        return density_buffer[(static_cast<size_t>(x) * density_stride_y + ly) * CHUNK_DEPTH + z];
+        return density_buffer[(static_cast<size_t>(x) * density_stride_y +
+                               ly + density_y_bias) * CHUNK_DEPTH + z];
     };
     auto dense = [&](int32_t x, int32_t y, int32_t z) -> BlockID& {
         return dense_buffer[static_cast<size_t>(x) + static_cast<size_t>(y) * CHUNK_WIDTH +

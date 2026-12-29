@@ -15,7 +15,7 @@
   "shape_strength_min": 5.0,
   "shape_strength_max": 50.0,
   "weirdness_scale": 0.024,
-  "weirdness_low": 0.10,
+  "weirdness_low": 0.1,
   "weirdness_high": 0.75,
   "climate_temp_base_scale": 0.000125,
   "climate_humidity_base_scale": 0.000125,
@@ -23,5 +23,8 @@
   "climate_warp_amp_z1": 15.0,
   "climate_warp_amp_x2": 8.0,
   "climate_warp_amp_z2": 12.0,
-  "climate_blend_radius_nodes": 16
+  "climate_blend_radius_nodes": 16,
+  "snow_line_above_sea": 240.0,
+  "snow_line_var": 40.0,
+  "beach_top_max": 3.0
 }

@@ -155,16 +155,22 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
     }
 
     columns_timer.stop(); GenSliceTimer density_timer(GenSlice::Density);
-    // ---- Geometry pass (2/3): signed density field over the whole chunk ----
-    // One extra row of density above the chunk so the top voxel layer can decide
-    // air/solid for the voxel above it. Buffers are thread-local so generation
-    // workers reuse them across chunks instead of reallocating every call;
-    // every cell is fully rewritten each call, so no clearing is needed.
-    const int32_t DENSITY_STRIDE_Y = CHUNK_HEIGHT + 1;
+    // ---- Geometry pass (2/3): signed density field over the chunk plus its
+    // vertical apron ----
+    // DENSITY_PAD_BOTTOM rows below and DENSITY_PAD_TOP rows above the chunk
+    // let the surface pass resolve columns whose ground sits just outside the
+    // chunk's own rows — subsurface depth at the top edge and the steepness
+    // test's neighbour surfaces at the bottom. The top row still has no row
+    // above it, so the surface scan stops one short. Buffers are thread-local
+    // so generation workers reuse them across chunks instead of reallocating
+    // every call; every cell is fully rewritten each call, so no clearing is
+    // needed.
+    const int32_t DENSITY_STRIDE_Y =
+        CHUNK_HEIGHT + DENSITY_PAD_TOP + DENSITY_PAD_BOTTOM;
     thread_local std::vector<float> density_buf;
     density_buf.resize(static_cast<size_t>(CHUNK_WIDTH) * DENSITY_STRIDE_Y * CHUNK_DEPTH);
-    auto dens = [&](int32_t x, int32_t ly, int32_t z) -> float& {
-        return density_buf[(static_cast<size_t>(x) * DENSITY_STRIDE_Y + ly) * CHUNK_DEPTH + z];
+    auto dens = [&](int32_t x, int32_t iy, int32_t z) -> float& {
+        return density_buf[(static_cast<size_t>(x) * DENSITY_STRIDE_Y + iy) * CHUNK_DEPTH + z];
     };
 
     // ---- Shape noise lattice ----
@@ -188,7 +194,7 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
             for (int32_t gz = 0; gz < LATTICE_Z; gz++) {
                 lat(gx, gy, gz) = sample_shape_3d(
                     static_cast<float>(world_x_start + gx * SPACING),
-                    static_cast<float>(world_y_start + gy * SPACING),
+                    static_cast<float>(world_y_start - DENSITY_PAD_BOTTOM + gy * SPACING),
                     static_cast<float>(world_z_start + gz * SPACING));
             }
         }
@@ -208,8 +214,9 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
             const float fx = static_cast<float>(x - ix * SPACING) / static_cast<float>(SPACING);
             const float fz = static_cast<float>(z - iz * SPACING) / static_cast<float>(SPACING);
 
-            for (int32_t ly = 0; ly < DENSITY_STRIDE_Y; ly++) {
-                const float delta = col.sample.height - static_cast<float>(world_y_start + ly);
+            for (int32_t iy = 0; iy < DENSITY_STRIDE_Y; iy++) {
+                const float delta = col.sample.height -
+                    static_cast<float>(world_y_start - DENSITY_PAD_BOTTOM + iy);
                 // Outside the column's shape band the envelope is exactly zero
                 // and density_from_shape returns `delta + shape * strength * 0`
                 // = delta, so the 8-tap lattice interpolation cannot change the
@@ -217,23 +224,23 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
                 // column is nearly all such cells, and the lattice reads are the
                 // only cost the band clamp still paid for them.
                 if (std::abs(delta) >= shape_env.band_outer) {
-                    dens(x, ly, z) = delta;
+                    dens(x, iy, z) = delta;
                     continue;
                 }
 
-                // Clamp the top cell so the extra density row (ly == CHUNK_HEIGHT)
-                // interpolates exactly onto the top lattice node (fy == 1.0).
-                const int32_t iy = std::min(ly / SPACING, LATTICE_Y - 2);
-                const float fy = static_cast<float>(ly - iy * SPACING) / static_cast<float>(SPACING);
+                // Clamp the top cell so the highest density row interpolates
+                // onto the top lattice node (fy == 1.0 at the corner).
+                const int32_t cy = std::min(iy / SPACING, LATTICE_Y - 2);
+                const float fy = static_cast<float>(iy - cy * SPACING) / static_cast<float>(SPACING);
 
                 const float shape = trilinear_interp(
-                    lat(ix,     iy,     iz),     lat(ix + 1, iy,     iz),
-                    lat(ix,     iy + 1, iz),     lat(ix + 1, iy + 1, iz),
-                    lat(ix,     iy,     iz + 1), lat(ix + 1, iy,     iz + 1),
-                    lat(ix,     iy + 1, iz + 1), lat(ix + 1, iy + 1, iz + 1),
+                    lat(ix,     cy,     iz),     lat(ix + 1, cy,     iz),
+                    lat(ix,     cy + 1, iz),     lat(ix + 1, cy + 1, iz),
+                    lat(ix,     cy,     iz + 1), lat(ix + 1, cy,     iz + 1),
+                    lat(ix,     cy + 1, iz + 1), lat(ix + 1, cy + 1, iz + 1),
                     fx, fy, fz);
 
-                dens(x, ly, z) = density_from_shape(
+                dens(x, iy, z) = density_from_shape(
                     delta, shape_env.strength, shape, shape_env.band_inner, shape_env.band_outer);
             }
         }
@@ -241,14 +248,18 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
 
     // ---- Geometry pass (3/3): locate the topmost density surface per column ----
     // Vegetation and the material pass need the *actual* (density) surface, not
-    // the macro heightmap value. Columns whose surface lies outside this chunk
-    // get -1 and are skipped by vegetation.
+    // the macro heightmap value. The scan covers the whole padded band, so a
+    // surface just above the chunk's top or just below its bottom still
+    // resolves — the material pass needs it for subsurface depth at the edges
+    // and the steepness test needs it for neighbour columns. The top buffer
+    // row has no row above it, so it cannot be a transition and the scan stops
+    // one short; -1 then means "no surface inside the band".
     for (int32_t x = 0; x < CHUNK_WIDTH; x++) {
         for (int32_t z = 0; z < CHUNK_DEPTH; z++) {
             int32_t surface = -1;
-            for (int32_t ly = CHUNK_HEIGHT - 1; ly >= 0; ly--) {
-                if (dens(x, ly, z) > 0.0f && dens(x, ly + 1, z) <= 0.0f) {
-                    surface = world_y_start + ly;
+            for (int32_t iy = DENSITY_STRIDE_Y - 2; iy >= 0; iy--) {
+                if (dens(x, iy, z) > 0.0f && dens(x, iy + 1, z) <= 0.0f) {
+                    surface = world_y_start - DENSITY_PAD_BOTTOM + iy;
                     break;
                 }
             }
@@ -303,93 +314,22 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
     density_timer.stop(); GenSliceTimer materials_timer(GenSlice::Materials);
     const int32_t top_wy = static_cast<int32_t>(std::ceil(max_height + shape_margin));
     // ---- Material pass: solid geometry first, materials second ----
-    // Optimized: Build into a dense buffer first, then use build_from_dense()
-    // to avoid palette upgrade thrashing from thousands of set_block() calls.
+    // The per-column skins and the voxel fill live in
+    // chunk_generator_materials.cpp; this call hands it the padded density
+    // field (row 0 sits DENSITY_PAD_BOTTOM below the chunk's bottom).
+    // Optimized: build into a dense buffer first, then use set_data() to avoid
+    // palette upgrade thrashing from thousands of set_block() calls.
     thread_local std::vector<BlockID> dense_buffer;
     dense_buffer.resize(static_cast<size_t>(CHUNK_WIDTH) * CHUNK_HEIGHT * CHUNK_DEPTH);
-    std::fill(dense_buffer.begin(), dense_buffer.end(), BlockIDs::AIR);
-    auto dense = [&](int32_t x, int32_t y, int32_t z) -> BlockID& {
-        return dense_buffer[static_cast<size_t>(x) + static_cast<size_t>(y) * CHUNK_WIDTH + static_cast<size_t>(z) * CHUNK_WIDTH * CHUNK_HEIGHT];
-    };
 
-    const int32_t bed = params.bedrock_height;
-
-    for (int32_t x = 0; x < CHUNK_WIDTH; x++) {
-        for (int32_t z = 0; z < CHUNK_DEPTH; z++) {
-            const ChunkColumn& col = columns[x][z];
-            const int32_t water_top = col.water_level >= 0
-                ? col.water_level
-                : (col.surface_y >= 0 && col.surface_y < sea_level
-                   ? static_cast<int32_t>(sea_level) : -1);
-            const bool has_surface_water = col.water_level >= 0;
-            const BlockID surface_block = get_surface_block(col.biome, col.height, has_surface_water, col.near_water);
-            const BlockID subsurface_block = get_subsurface_block(col.biome, col.near_water);
-            const float macro_height_f = static_cast<float>(col.height);
-
-            // Bedrock occupies world y in [0, bed)
-            int32_t bedrock_overlap_start = std::max(0, world_y_start);
-            int32_t bedrock_overlap_end   = std::min(bed, world_y_end);
-            if (bedrock_overlap_start < bedrock_overlap_end) {
-                for (int32_t local_y = bedrock_overlap_start - world_y_start; local_y < bedrock_overlap_end - world_y_start; local_y++) {
-                    dense(x, local_y, z) = BlockIDs::BEDROCK;
-                }
-            }
-
-            for (int32_t ly = 0; ly < CHUNK_HEIGHT; ly++) {
-                const int32_t wy = world_y_start + ly;
-                if (wy > top_wy && wy > water_top) break;  // above both: air already
-
-                // Bedrock region takes priority.
-                if (wy < bed) {
-                    dense(x, ly, z) = BlockIDs::AIR;
-                    continue;
-                }
-
-                const float density = dens(x, ly, z);
-                const bool solid = density > 0.0f;
-
-                if (!solid) {
-                    // Water: fill air voxels between the terrain floor and the
-                    // water surface.  Use whichever is lower — the macro
-                    // heightmap or the actual density surface — so that 3D shape
-                    // deformation doesn't leave dry gaps whether it pushes
-                    // terrain down (surface_y < macro) or up (macro < surface_y
-                    // peaks).
-                    const int32_t macro_h = static_cast<int32_t>(macro_height_f);
-                    const int32_t ref_surface = col.surface_y >= 0
-                        ? std::min(col.surface_y, macro_h)
-                        : macro_h;
-                    if (wy > ref_surface && wy <= water_top) {
-                        // Inert generated water, as above.
-                        dense(x, ly, z) = BlockIDs::SURFACE_WATER;
-                    } else {
-                        dense(x, ly, z) = BlockIDs::AIR;
-                    }
-                    continue;
-                }
-
-                // Material pass: biome topsoil only on upward surfaces that also
-                // coincide with the macro surface; everything deeper stays stone.
-                const float above_density = dens(x, ly + 1, z);
-                const bool is_upward_surface = above_density <= 0.0f;
-                const bool near_macro_surface = static_cast<float>(wy) >= macro_height_f - 14.0f;
-
-                BlockID block;
-                if (is_upward_surface && near_macro_surface) {
-                    block = surface_block;
-                } else if (near_macro_surface &&
-                           static_cast<float>(wy) >= macro_height_f - static_cast<float>(params.subsurface_cover_depth)) {
-                    block = subsurface_block;
-                } else {
-                    block = BlockIDs::STONE;
-                }
-                dense(x, ly, z) = block;
-            }
-        }
-    }
+    materialize_chunk_blocks(dense_buffer.data(), columns, density_buf.data(),
+                             DENSITY_STRIDE_Y, DENSITY_PAD_BOTTOM,
+                             world_x_start, world_y_start, world_z_start,
+                             top_wy, sea_level);
 
     // Isolated-voxel scan, thin-water-sheet repair and water gap flood fill.
     cleanup_generated_columns(dense_buffer.data(), density_buf.data(), DENSITY_STRIDE_Y,
+                              DENSITY_PAD_BOTTOM,
                               world_y_start, top_wy, sea_level, columns);
 
     // Bulk build from dense buffer - avoids palette upgrade thrashing
@@ -401,7 +341,7 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
     if (vegetation_enabled && !params.squish_enabled) {
         VegetationGenerator veg; GenSliceTimer veg_timer(GenSlice::Vegetation);
         veg.generate_vegetation(chunk, columns, chunk_x, chunk_z,
-                                world_y_start, world_y_end,
+                                world_y_start, world_y_end, sea_level,
                                 biome_config, vegetation_config, cross_writer);
     }
 

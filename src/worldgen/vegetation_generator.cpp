@@ -9,6 +9,7 @@ void VegetationGenerator::generate_vegetation(
     const ChunkGenerator::ChunkColumn (&columns)[CHUNK_WIDTH][CHUNK_DEPTH],
     int32_t chunk_x, int32_t chunk_z,
     int32_t world_y_start, int32_t world_y_end,
+    float sea_level,
     const BiomeConfig& biomes,
     const VegetationConfig& veg_config,
     const CrossChunkWriter& cross_writer)
@@ -49,8 +50,13 @@ void VegetationGenerator::generate_vegetation(
                         int32_t tx = static_cast<int32_t>(ch >> 8) % CHUNK_WIDTH;
                         int32_t tz = static_cast<int32_t>(ch >> 16) % CHUNK_DEPTH;
                         int32_t ts = columns[tx][tz].surface_y;
+                        // Trees grow only on grass above sea level: the
+                        // material pass caps sand, gravel, snow and stone
+                        // patches with their own blocks, and this reads the
+                        // finished block rather than re-deriving the rule.
                         if (ts >= world_y_start && ts < world_y_end &&
-                            ts > columns[tx][tz].water_level) {
+                            static_cast<float>(ts) > sea_level &&
+                            chunk.get_block(tx, ts - world_y_start, tz) == BlockIDs::GRASS) {
                             uint32_t th = hash_pos(chunk_x * CHUNK_WIDTH + tx, chunk_z * CHUNK_DEPTH + tz);
                             place_tree(chunk, tx, tz, ts, world_y_start, world_y_end,
                                        th, chunk_x, chunk_z, veg, veg_config, cross_writer);

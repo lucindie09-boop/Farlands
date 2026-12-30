@@ -42,11 +42,20 @@ void ChunkGenerator::warp_climate_point(float x, float z, float& out_x, float& o
 
 // The (x,z) temperature field (climate plan): a latitude wave — 0 = coldest,
 // 1 = hottest, one full cycle every kClimateCycleBlocks, warmest toward +Z —
-// plus a small wobble so the band edges meander instead of drawing ruler-
-// straight lines. Returned unclamped; callers clamp after any lapse.
+// with the latitude warped north-south by two noise octaves (kClimateLatWarp*:
+// ~1000 blocks on ~2500-block features plus ~150 on ~400) so the bands
+// meander instead of running ruler-straight, plus a small wobble so band
+// edges wiggle along the band. Returned unclamped; callers clamp after any
+// lapse.
 float ChunkGenerator::temperature_field(float x, float z) const {
+    const float jz =
+        climate_warp_noise.noise_2d(x * kClimateLatWarpFreq1, z * kClimateLatWarpFreq1)
+            * kClimateLatWarpAmp1
+        + climate_warp_noise.noise_2d((x + 5000.0f) * kClimateLatWarpFreq2,
+                                      (z + 5000.0f) * kClimateLatWarpFreq2)
+            * kClimateLatWarpAmp2;
     const float latitude = 0.5f + 0.4f * std::sin(
-        z * 6.2831853f / kClimateCycleBlocks);
+        (z + jz) * 6.2831853f / kClimateCycleBlocks);
     const float wobble = temp_noise.noise_2d(x * params.climate_temp_scale,
                                              z * params.climate_temp_scale);
     return latitude + wobble * kClimateWobbleAmp;

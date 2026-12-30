@@ -165,6 +165,17 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     float desert = hot * dry;
     desert *= 1.0f - smoothstep(0.0f, kMountainBiomeMinMask, m);
     desert *= smoothstep(0.0f, 40.0f, out_height - params.sea_level);
+    // Mountain proximity, earlier than the mountain mask itself: the same
+    // raw mountain noise the mask smoothsteps (mountains begin at n = 0.15),
+    // faded across n in [-0.1, 0.1] so desert dies out before ranges start.
+    // Read at the desert-warped point like the mask's climate reads; the
+    // ~3300-block feature scale makes the skipped land warp (~74 blocks)
+    // invisible. World coords stand in for sample coords here — same
+    // ~0.02-phase offset, same invisibility.
+    const float mountain_n =
+        terrain_noise.noise_2d((wx + 31000.0f) * 0.0003f,
+                               (wz - 27000.0f) * 0.0003f);
+    desert *= 1.0f - smoothstep(-0.1f, 0.1f, mountain_n);
     out_desert = desert;
 
     // Desert calm, applied as corrections now that the mask is final (every

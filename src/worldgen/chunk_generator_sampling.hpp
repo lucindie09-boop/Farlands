@@ -132,11 +132,18 @@
     static constexpr float kTaigaHumidMin = 0.45f;
     // Climate plan: temperature is a function of latitude — warm toward +Z
     // (south), cold toward −Z, one full cycle every kClimateCycleBlocks —
-    // plus a small noise wobble (kClimateWobbleAmp, on the ~8000-block
-    // climate_temp_scale field) so band edges meander, minus a lapse with
-    // height. Z = 0 starts mild; the hottest line is +5000, coldest −5000.
+    // with the latitude itself warped (kClimateLatWarp*: ~1000 blocks on
+    // ~2500-block features plus ~150 on ~400) so the bands meander
+    // north-south, plus a small noise wobble (kClimateWobbleAmp, on the
+    // ~8000-block climate_temp_scale field) so band edges wiggle along the
+    // band, minus a lapse with height. Z = 0 starts mild; the hottest line
+    // is +5000, coldest −5000.
     static constexpr float kClimateCycleBlocks = 20000.0f;
     static constexpr float kClimateWobbleAmp = 0.04f;
+    static constexpr float kClimateLatWarpAmp1 = 1000.0f; // ~2500-block features
+    static constexpr float kClimateLatWarpFreq1 = 0.0004f;
+    static constexpr float kClimateLatWarpAmp2 = 150.0f;  // ~400-block features
+    static constexpr float kClimateLatWarpFreq2 = 0.0025f;
     static constexpr float kTempLapseStart = 60.0f;  // blocks above sea level
     static constexpr float kTempLapseRate = 0.0012f; // per block
     // Dune field (plan step 3): a wind-aligned wave train — a gentle rise

@@ -181,7 +181,7 @@ public:
     // back whatever a frame budget cut off. With nearest=false the queues
     // drain front-first (the pre-positioning path, where there is no player
     // chunk to measure distance from).
-    size_t poll_completed_meshes_batch(int32_t pcx, int32_t pcy, int32_t pcz,
+    size_t poll_completed_meshes_batch(int32_t pcx, int32_t /*pcy*/, int32_t pcz,
                                        uint64_t epoch, size_t max_count, bool nearest,
                                        std::vector<std::pair<CompletedMesh, bool>>& out) {
         out.clear();
@@ -218,10 +218,11 @@ public:
             std::vector<uint32_t> order(n);
             std::iota(order.begin(), order.end(), 0u);
             auto dist = [&](uint32_t i) {
+                // Horizontal-only, matching the streaming/LOD convention:
+                // height must not reorder which finished mesh installs first.
                 const int64_t dx = static_cast<int64_t>(queue[i].chunk_x) - pcx;
-                const int64_t dy = static_cast<int64_t>(queue[i].chunk_y) - pcy;
                 const int64_t dz = static_cast<int64_t>(queue[i].chunk_z) - pcz;
-                return dx * dx + dy * dy + dz * dz;
+                return dx * dx + dz * dz;
             };
             std::partial_sort(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(take_n),
                               order.end(),

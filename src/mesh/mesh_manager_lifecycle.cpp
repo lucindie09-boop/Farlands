@@ -417,22 +417,24 @@ void MeshManager::advance_render_stats_sweep() {
     }
 }
 
-int32_t MeshManager::player_chunk_dist_sq(int32_t cx, int32_t cy, int32_t cz) const {
+int32_t MeshManager::player_chunk_dist_sq(int32_t cx, int32_t /*cy*/, int32_t cz) const {
     if (last_player_chunk_x == INT32_MIN) return 0;
+    // Horizontal-only, like every other LOD distance: vertical position must
+    // not reorder the rebuild queue or shift a chunk's LOD tier.
     const int64_t dx = static_cast<int64_t>(cx) - last_player_chunk_x;
-    const int64_t dy = static_cast<int64_t>(cy) - last_player_chunk_y;
     const int64_t dz = static_cast<int64_t>(cz) - last_player_chunk_z;
-    const int64_t d = dx * dx + dy * dy + dz * dz;
+    const int64_t d = dx * dx + dz * dz;
     return d > INT32_MAX ? INT32_MAX : static_cast<int32_t>(d);
 }
 
-float MeshManager::compute_chunk_detail_level(int32_t cx, int32_t cy, int32_t cz) const {
+float MeshManager::compute_chunk_detail_level(int32_t cx, int32_t /*cy*/, int32_t cz) const {
     if (lod_distance <= 0) return 1.0f;
     if (last_player_chunk_x == INT32_MIN) return 1.0f;
     int32_t dx = cx - last_player_chunk_x;
-    int32_t dy = cy - last_player_chunk_y;
     int32_t dz = cz - last_player_chunk_z;
-    int32_t dist = std::max({std::abs(dx), std::abs(dy), std::abs(dz)});
+    // 2D Chebyshev: LOD distance ignores verticality, matching the
+    // horizontal-only render distance and lod_shell traversal.
+    int32_t dist = std::max(std::abs(dx), std::abs(dz));
 
     // Tiered LOD, each tier using the same stride-reduction mechanism:
     //   Tier 0 (full res): dist <= lod_distance + 1

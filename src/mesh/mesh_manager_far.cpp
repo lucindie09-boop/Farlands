@@ -27,9 +27,10 @@ bool MeshManager::should_use_far_region_for_chunk(int32_t cx, int32_t cy, int32_
         return false;
     }
     const int32_t dx = std::abs(cx - last_player_chunk_x);
-    const int32_t dy = std::abs(cy - last_player_chunk_y);
     const int32_t dz = std::abs(cz - last_player_chunk_z);
-    return std::max({dx, dy, dz}) > lod0_region_min_distance_;
+    // 2D like the rest of the LOD ladder: height alone must not push a
+    // chunk into (or out of) the far-merge region.
+    return std::max(dx, dz) > lod0_region_min_distance_;
 }
 
 void MeshManager::maybe_auto_far_merge_tuning() {

@@ -30,9 +30,8 @@ struct ColumnSkin {
 //                                               depth, then stone
 //   underwater deeper          -> gravel over stone
 //   a neighbour >= 4 lower     -> stone over stone (steep ground)
-//   desert climate mask        -> sand, 3-5 deep, then stone; the mask's
-//                                  edge is noise-broken so sand and grass
-//                                  mix in patches
+//   desert climate mask        -> sand, 3-5 deep, then stone; sand exactly
+//                                  on the biome contour, no edge mixing
 //   <= 1-3 above sea            -> sand like the shallows (no water needed:
 //                                  low inland flats go sandy too)
 //   above the snow line        -> snow over dirt
@@ -45,11 +44,10 @@ constexpr int32_t kMinSubDepth = 2;
 constexpr int32_t kSubDepthNoiseSpan = 4;  // 2 + noise*4 -> depths 2..5
 constexpr int32_t kSteepDrop = 4;
 constexpr int32_t kPatchDrop = 3;
-// Desert: the whole biome core (mask >= kDesertBiomeMin) is sand; below the
-// mask's floor nothing is. Between them a ~40-block position noise slides
-// the sand/grass line so the two mix in patches instead of drawing the
-// climate contour.
-constexpr float kDesertSandFloor = 0.25f;
+// Desert: sand exactly where the biome rule puts the Desert biome (the
+// mask's kDesertBiomeMin contour) — no noise-broken edge, so the sand
+// border is the same smooth climate contour the biome map draws and no
+// sand/grass exclaves line it.
 
 // Sentinels for neighbour surfaces the padded band cannot resolve live in
 // chunk_generator.hpp (SURFACE_ABOVE_BAND / SURFACE_BELOW_BAND); the grid
@@ -190,26 +188,17 @@ void ChunkGenerator::materialize_chunk_blocks(
             }
             if (steep) continue;
 
-            // Desert: the climate mask's core is all sand; toward its edge a
-            // position noise slides the threshold so sand and grass mix in
-            // patches. Columns clearly below the floor skip the noise read.
+            // Desert: sand exactly on the biome contour — the same mask
+            // threshold land_biome_at uses, so the material border and the
+            // biome border can never disagree.
             const float desert = col.sample.desert;
-            if (desert > kDesertSandFloor) {
-                const float n_edge =
-                    desert >= kDesertBiomeMin
-                        ? 1.0f
-                        : material_noise01(terrain_noise,
-                                           static_cast<float>(wx),
-                                           static_cast<float>(wz),
-                                           0.025f, 887.0f, -419.0f);
-                if (desert > kDesertBiomeMin - (kDesertBiomeMin - kDesertSandFloor) * n_edge) {
-                    skin.top = BlockIDs::SAND;
-                    skin.sub = BlockIDs::SAND;
-                    skin.sub_depth = desert_sand_depth_for(
-                        terrain_noise, static_cast<float>(wx),
-                        static_cast<float>(wz));
-                    continue;
-                }
+            if (desert > kDesertBiomeMin) {
+                skin.top = BlockIDs::SAND;
+                skin.sub = BlockIDs::SAND;
+                skin.sub_depth = desert_sand_depth_for(
+                    terrain_noise, static_cast<float>(wx),
+                    static_cast<float>(wz));
+                continue;
             }
 
             // Snow biomes (climate plan): taiga and snowy plains keep a snow

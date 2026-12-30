@@ -95,8 +95,8 @@
     // kDesertHumHigh, humidity), desert = hot * dry. kDesertBiomeMin is the
     // biome pick; the material pass reads the continuous mask for its
     // patchy edge.
-    static constexpr float kDesertTempLow = 0.65f;
-    static constexpr float kDesertTempHigh = 0.75f;
+    static constexpr float kDesertTempLow = 0.73f;
+    static constexpr float kDesertTempHigh = 0.83f;
     static constexpr float kDesertHumLow = 0.40f;
     static constexpr float kDesertHumHigh = 0.52f;
     static constexpr float kDesertBiomeMin = 0.5f;

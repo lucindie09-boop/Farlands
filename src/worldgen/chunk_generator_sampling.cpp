@@ -130,17 +130,21 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     out_height -= valley_dip;
 
     // Desert mask: hot AND dry climate at this world point, per the climate
-    // plan — the latitude temperature field (with its height lapse) against
-    // the coast-blended humidity. It is forced to zero toward mountain
-    // regions and near sea level, so neither dunes nor sand ever run into a
-    // coast or a range. Carried out like the mountain mask: the biome pick
-    // thresholds it at 0.5 and the material pass reads the continuous value
-    // for its patchy edge.
+    // plan — the latitude temperature field against the coast-blended
+    // humidity. The hot term deliberately reads the lapse-free field
+    // (sample_temperature_raw, not the lapse-adjusted `temperature`): a
+    // desert is a region, so hills and dunes inside it must not locally
+    // cool below the hot threshold and punch exclaves out of the biome.
+    // It is forced to zero toward mountain regions and near sea level, so
+    // neither dunes nor sand ever run into a coast or a range. Carried out
+    // like the mountain mask: the biome pick thresholds it at 0.5 and the
+    // material pass reads the continuous value for its edge.
     float temperature = 0.0f, humidity = 0.0f;
     sample_climate_raw(x, z, out_height, temperature, humidity);
     out_temperature = temperature;
     out_humidity = humidity;
-    const float hot = smoothstep(kDesertTempLow, kDesertTempHigh, temperature);
+    const float hot = smoothstep(kDesertTempLow, kDesertTempHigh,
+                                 sample_temperature_raw(x, z));
     const float dry = 1.0f - smoothstep(kDesertHumLow, kDesertHumHigh, humidity);
     float desert = hot * dry;
     desert *= 1.0f - smoothstep(0.0f, kMountainBiomeMinMask, m);

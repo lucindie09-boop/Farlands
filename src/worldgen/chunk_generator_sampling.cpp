@@ -246,6 +246,7 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     float desert = hot * dry;
     desert *= 1.0f - smoothstep(0.0f, kMountainBiomeMinMask, m);
     desert *= smoothstep(0.0f, 40.0f, out_height - params.sea_level);
+    desert = 0.0f;  // shelved until climate is reworked
     out_desert = desert;
 
     // Desert calm, applied as corrections now that the mask is final (every
@@ -256,6 +257,13 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     const float relief_calm = lerp(1.0f, kDesertReliefCalm, out_desert);
     out_height += (relief_calm - 1.0f) * (mid_relief + small_relief) * hill_factor;
     out_height += valley_dip * out_desert;
+
+    // Dunes: the wind-aligned wave train added back on top of the calmed
+    // relief, scaled by the mask so crests die out before the sand does.
+    // The mask is shelved at 0 today, so skip the two noise reads entirely.
+    if (out_desert > 0.0f) {
+        out_height += dune_height(sx, sz) * out_desert;
+    }
 }
 
 // All four land channels on the 4-block lattice (same idiom as the climate

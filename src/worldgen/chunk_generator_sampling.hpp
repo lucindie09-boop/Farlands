@@ -73,6 +73,20 @@
     // the same mask). Dunes (step 3) add their height back on top.
     static constexpr float kDesertReliefCalm = 1.0f / 3.0f;
     static constexpr float kDesertShapeCalm = 0.1f;
+    // Dune field (plan step 3): a wind-aligned wave train — a gentle rise
+    // into the wind over 3/4 of the wavelength, a steep fall behind — with
+    // noise-bent crests, gated by a field noise into dune fields vs flat
+    // sand. kDuneHeight is the full-amplitude crest height; the caller
+    // scales the result by the desert mask so dunes shrink out before the
+    // sand does. Definition lives in chunk_generator_dunes.cpp.
+    static constexpr float kDuneSpacing = 80.0f;
+    static constexpr float kDuneHeight = 10.0f;
+    static constexpr float kDuneBendAmp = 35.0f;
+    static constexpr float kDuneBendFreq = 0.006f;
+    static constexpr float kDuneWindX = 0.94f;
+    static constexpr float kDuneWindZ = 0.34f;
+    static constexpr float kDuneFieldFreq = 0.0022f;
+    static constexpr float kDuneFieldOffset = 4000.0f;
     // The land biome for a column/node: Mountains inside a mountain region
     // AND above the height gate, Desert where the hot-and-dry climate mask
     // is above 0.5, otherwise the hilliness rule. Ocean never appears here —
@@ -91,7 +105,8 @@
     // and the base+relief height stack, returned together so callers that
     // need both never pay the warp twice. out_mountain is the mountain
     // region mask (0 = normal land, 1 = core) and out_desert the hot-and-dry
-    // climate mask the same node produced.
+    // climate mask the same node produced; the desert calm corrections and
+    // the dune field ride on top of the height stack before it returns.
     void sample_land_raw(float x, float z, float& out_height, float& out_hilliness,
                          float& out_mountain, float& out_desert) const;
     // 4-block-lattice bilinear read of all four land channels; bit-identical
@@ -100,6 +115,9 @@
                            float& out_mountain, float& out_desert) const;
     float sample_small_relief(float x, float z) const;
     float sample_mid_relief(float x, float z) const;
+    // Unmasked dune height (0..kDuneHeight) at an already-warped land point;
+    // sample_land_raw scales it by the desert mask before adding it.
+    float dune_height(float sx, float sz) const;
     // Weirdness mask node value: the raw fBm gate at a lattice node (world
     // coords, multiples of ChunkGeneratorLattice::SPACING). The chunk
     // lattice caches these; sample_weirdness bilinear-reads the same four

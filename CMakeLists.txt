@@ -117,6 +117,7 @@ set(FARLANDS_CORE_SOURCES
     "src/worldgen/chunk_generator_sampling.cpp"
     "src/worldgen/chunk_generator_sampling_setup.cpp"
     "src/worldgen/chunk_generator_cleanup.cpp"
+    "src/worldgen/chunk_generator_dunes.cpp"
     "src/worldgen/biome_config.cpp"
     "src/worldgen/vegetation_config.cpp"
     "src/worldgen/vegetation_generator.cpp"

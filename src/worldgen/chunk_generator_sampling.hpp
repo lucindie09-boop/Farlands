@@ -52,7 +52,13 @@
     // Memoized coast_at_cell — a cell's eight probes are paid once per
     // generator, not once per climate node.
     float coast_cell_cached(int32_t cell_x, int32_t cell_z) const;
-    // Bilinear coast field at a world point.
+    // 3x3-box blur of coast_cell_cached: raw cell values are quantized to
+    // eighths, and unblurred neighbours can differ enough to flip the dry
+    // threshold across a single cell edge — the ~64-block exclaves. The
+    // blur spreads each transition over ~3 cells so humidity (and the
+    // biomes gated on it) vary at region scale.
+    float coast_cell_blurred(int32_t cell_x, int32_t cell_z) const;
+    // Bilinear coast field at a world point, over the blurred cells.
     float coast_field(float x, float z) const;
 
     // Blend windows are clamped to this half-extent (in nodes). Each node of
@@ -110,10 +116,10 @@
     // cold pair — Taiga where humidity also passes kTaigaHumidMin, SnowyPlains
     // otherwise. Hard thresholds on the bilinear climate fields, so the
     // borders follow the same smooth contours as the desert mask.
-    // kSnowTempMax is tuned for the plan's ~10-20%-of-land snow target: the
-    // raw sine band below it covers ~6% of a climate cycle before the
-    // wobble and lapse widen it.
-    static constexpr float kSnowTempMax = 0.09f;
+    // kSnowTempMax is tuned for the plan's ~10-20%-of-land snow target
+    // against the lapse-free field: biome temperature no longer dips with
+    // height, so the threshold sits well above the raw sine minimum.
+    static constexpr float kSnowTempMax = 0.28f;
     static constexpr float kTaigaHumidMin = 0.45f;
     // Climate plan: temperature is a function of latitude — warm toward +Z
     // (south), cold toward −Z, one full cycle every kClimateCycleBlocks —

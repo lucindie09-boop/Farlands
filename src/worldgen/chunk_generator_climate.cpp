@@ -136,8 +136,20 @@ float ChunkGenerator::coast_cell_cached(int32_t cell_x, int32_t cell_z) const {
     return v;
 }
 
+// 3x3 box blur over the raw coast cells — see the declaration for why the
+// unblurred eighth-steps punch biome-scale holes in the humidity field.
+float ChunkGenerator::coast_cell_blurred(int32_t cell_x, int32_t cell_z) const {
+    float sum = 0.0f;
+    for (int32_t dz = -1; dz <= 1; ++dz) {
+        for (int32_t dx = -1; dx <= 1; ++dx) {
+            sum += coast_cell_cached(cell_x + dx, cell_z + dz);
+        }
+    }
+    return sum * (1.0f / 9.0f);
+}
+
 // Bilinear coast field on the 64-block grid, same lattice idiom as the
-// climate samplers: node values come from coast_cell_cached, so every
+// climate samplers: node values come from coast_cell_blurred, so every
 // consumer reads identical values.
 float ChunkGenerator::coast_field(float x, float z) const {
     constexpr int32_t SPACING = kCoastCellBlocks;
@@ -145,10 +157,10 @@ float ChunkGenerator::coast_field(float x, float z) const {
     const int32_t ciz = lattice_base(static_cast<int32_t>(std::floor(z)), SPACING);
     const float fx = (x - static_cast<float>(cix)) / static_cast<float>(SPACING);
     const float fz = (z - static_cast<float>(ciz)) / static_cast<float>(SPACING);
-    const float v00 = coast_cell_cached(cix / SPACING, ciz / SPACING);
-    const float v10 = coast_cell_cached(cix / SPACING + 1, ciz / SPACING);
-    const float v01 = coast_cell_cached(cix / SPACING, ciz / SPACING + 1);
-    const float v11 = coast_cell_cached(cix / SPACING + 1, ciz / SPACING + 1);
+    const float v00 = coast_cell_blurred(cix / SPACING, ciz / SPACING);
+    const float v10 = coast_cell_blurred(cix / SPACING + 1, ciz / SPACING);
+    const float v01 = coast_cell_blurred(cix / SPACING, ciz / SPACING + 1);
+    const float v11 = coast_cell_blurred(cix / SPACING + 1, ciz / SPACING + 1);
     return lerp(lerp(v00, v10, fx), lerp(v01, v11, fx), fz);
 }
 

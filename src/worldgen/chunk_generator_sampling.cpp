@@ -131,20 +131,20 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
 
     // Desert mask: hot AND dry climate at this world point, per the climate
     // plan — the latitude temperature field against the coast-blended
-    // humidity. The hot term deliberately reads the lapse-free field
-    // (sample_temperature_raw, not the lapse-adjusted `temperature`): a
-    // desert is a region, so hills and dunes inside it must not locally
-    // cool below the hot threshold and punch exclaves out of the biome.
-    // It is forced to zero toward mountain regions and near sea level, so
-    // neither dunes nor sand ever run into a coast or a range. Carried out
-    // like the mountain mask: the biome pick thresholds it at 0.5 and the
-    // material pass reads the continuous value for its edge.
-    float temperature = 0.0f, humidity = 0.0f;
-    sample_climate_raw(x, z, out_height, temperature, humidity);
-    out_temperature = temperature;
+    // humidity. Both biome-facing fields stay lapse-free: a biome is a
+    // region, so hills and dunes inside it must not locally cool below a
+    // threshold and punch exclaves out of it (the lapse-adjusted pair
+    // remains available through sample_climate_raw for height-aware
+    // callers). Forced to zero toward mountain regions and near sea level,
+    // so neither dunes nor sand ever run into a coast or a range. Carried
+    // out like the mountain mask: the biome pick thresholds it at 0.5 and
+    // the material pass reads the continuous value for its edge.
+    const float field_temperature = sample_temperature_raw(x, z);
+    const float humidity = sample_humidity_raw(x, z);
+    out_temperature = field_temperature;
     out_humidity = humidity;
     const float hot = smoothstep(kDesertTempLow, kDesertTempHigh,
-                                 sample_temperature_raw(x, z));
+                                 field_temperature);
     const float dry = 1.0f - smoothstep(kDesertHumLow, kDesertHumHigh, humidity);
     float desert = hot * dry;
     desert *= 1.0f - smoothstep(0.0f, kMountainBiomeMinMask, m);

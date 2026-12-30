@@ -46,10 +46,15 @@ which file each knob lives in. The description of the generator is in
 - **Data-driven worldgen**: Macro-surface layers load from `data/terrain_config.json`; per-biome
   surfaces/tree variants load from `data/biomes.json`. Temperature is a latitude field —
   `0.5 + 0.4·sin(2πz/20000)`, warm toward +Z, one 20000-block cycle — plus a ±0.04 wobble on the
-  ~8000-block `climate_temp_scale` noise so band edges meander, minus a lapse of 0.0012/block
-  above sea level + 60 (`kClimate*`/`kTempLapse*` in `chunk_generator_sampling.hpp`). Humidity
+  ~8000-block `climate_temp_scale` noise so band edges meander. Biome selection reads the
+  **lapse-free** field (`sample_temperature_raw`): a biome is a region, so high ground must not
+  grow its own cold/desert tendrils; the 0.0012/block lapse above sea level + 60 survives only
+  on the height-aware `temperature_at`/`sample_climate_raw` path (debug accessor, future
+  peak-snow rule) (`kClimate*`/`kTempLapse*` in `chunk_generator_sampling.hpp`). Humidity
   blends a coast term — the share of eight rough-height probes (four directions at 300 and 900
-  blocks) sitting below sea level, evaluated on a 64-block grid and bilinearly blended
+  blocks) sitting below sea level, evaluated on a 64-block grid, 3×3-box-blurred per node (raw
+  eighth-steps would flip the dry threshold across single cell edges — biome-scale exclaves)
+  and bilinearly blended
   (`kCoast*` in `chunk_generator_climate.cpp`) — with the warped noise field (~8000-block
   features at `biome_size` 1 -- the engine default; the game scene runs 0.25, so its features
   are ~2000 blocks -- scales from `climate_*_base_scale`, read through a recursive anisotropic

@@ -230,9 +230,10 @@ TEST_CASE("climate grid: sample_column routes through hilliness, and Plains/Hill
 
     // For land columns, sample_column's biome must equal the land rule:
     // Mountains above the mountain-mask threshold, then the climate plan's
-    // cold pair under temperature 0.09 (Taiga when humidity passes 0.5, else
-    // SnowyPlains), then Desert above the climate mask's 0.5, else Hills
-    // above 0.5 hilliness, Plains below; ocean stays height-decided.
+    // cold pair under the snow temperature (Taiga when humidity passes its
+    // minimum, else SnowyPlains), then Desert above the climate mask's 0.5,
+    // else Hills above 0.5 hilliness, Plains below; ocean stays
+    // height-decided.
     for (int32_t z = -4000; z <= 4000; z += 250) {
         for (int32_t x = -4000; x <= 4000; x += 250) {
             const auto col = gen.sample_column_debug(x, z);
@@ -244,8 +245,8 @@ TEST_CASE("climate grid: sample_column routes through hilliness, and Plains/Hill
             const BiomeType expected =
                 (col.mountain > 0.4f && col.height > params.sea_level + 200.0f)
                     ? BiomeType::Mountains
-                    : (col.temperature < 0.09f
-                           ? (col.humidity > 0.5f ? BiomeType::Taiga
+                    : (col.temperature < 0.28f
+                           ? (col.humidity > 0.45f ? BiomeType::Taiga
                                                   : BiomeType::SnowyPlains)
                            : (col.desert > 0.5f
                                   ? BiomeType::Desert
@@ -264,9 +265,10 @@ TEST_CASE("climate grid: sample_column routes through hilliness, and Plains/Hill
                 gen.sample_hilliness_debug(static_cast<float>(x), static_cast<float>(z));
             if (!found_plains && hilliness <= 0.5f) {
                 const auto col = gen.sample_column_debug(x, z);
-                // The lapse-adjusted temperature is the biome rule's input:
-                // below 0.3 the column is a snow biome, not Plains.
-                if (col.temperature >= 0.09f &&
+                // The lapse-free temperature is the biome rule's input:
+                // under the snow threshold the column is a snow biome, not
+                // Plains.
+                if (col.temperature >= 0.28f &&
                     col.biome != BiomeType::Ocean && col.biome != BiomeType::Mountains &&
                     col.biome != BiomeType::Desert) {
                     CHECK(col.biome == BiomeType::Plains);
@@ -275,7 +277,7 @@ TEST_CASE("climate grid: sample_column routes through hilliness, and Plains/Hill
             }
             if (!found_hills && hilliness > 0.5f) {
                 const auto col = gen.sample_column_debug(x, z);
-                if (col.temperature >= 0.09f &&
+                if (col.temperature >= 0.28f &&
                     col.biome != BiomeType::Ocean && col.biome != BiomeType::Mountains &&
                     col.biome != BiomeType::Desert) {
                     CHECK(col.biome == BiomeType::Hills);

@@ -75,7 +75,8 @@ inline float ChunkGenerator::sample_terrain_density(int32_t world_x, int32_t wor
                                                     float weirdness_size) const {
     // Existing terrain remains the macro surface.
     const float delta = column.height - static_cast<float>(world_y);
-    const ShapeEnvelope env = shape_envelope(weirdness, weirdness_size);
+    const ShapeEnvelope env = shape_envelope(weirdness, weirdness_size,
+                                             column.desert);
     // Centred (signed) 3D shape noise — NOT a ridged/absolute field, which
     // would shift the average height instead of displacing the boundary.
     const float shape = sample_shape_3d_interp(world_x, world_y, world_z);

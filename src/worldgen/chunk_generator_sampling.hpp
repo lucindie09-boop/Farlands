@@ -60,14 +60,19 @@
     static constexpr float kMountainBiomeMinHeight = 200.0f;
     // Desert climate mask: hot = smoothstep(kDesertTempLow, kDesertTempHigh,
     // temperature), dry = 1 - smoothstep(kDesertHumLow, kDesertHumHigh,
-    // humidity), desert = hot * dry. The wider bands put ~9-12% of land above
-    // the biome threshold on the test seeds. kDesertBiomeMin is the biome
-    // pick; the material pass reads the continuous mask for its patchy edge.
-    static constexpr float kDesertTempLow = 0.50f;
-    static constexpr float kDesertTempHigh = 0.62f;
-    static constexpr float kDesertHumLow = 0.38f;
-    static constexpr float kDesertHumHigh = 0.50f;
+    // humidity), desert = hot * dry. kDesertBiomeMin is the biome pick; the
+    // material pass reads the continuous mask for its patchy edge.
+    static constexpr float kDesertTempLow = 0.44f;
+    static constexpr float kDesertTempHigh = 0.56f;
+    static constexpr float kDesertHumLow = 0.44f;
+    static constexpr float kDesertHumHigh = 0.56f;
     static constexpr float kDesertBiomeMin = 0.5f;
+    // Desert calm (plan step 2): inside the mask the mid/small relief lattices
+    // drop to a third of their amplitude, the dry-valley dip fades out, and
+    // the 3D shape envelope's strength drops to a tenth (shape_envelope reads
+    // the same mask). Dunes (step 3) add their height back on top.
+    static constexpr float kDesertReliefCalm = 1.0f / 3.0f;
+    static constexpr float kDesertShapeCalm = 0.1f;
     // The land biome for a column/node: Mountains inside a mountain region
     // AND above the height gate, Desert where the hot-and-dry climate mask
     // is above 0.5, otherwise the hilliness rule. Ocean never appears here —

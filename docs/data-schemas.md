@@ -278,7 +278,11 @@ the land shape's own fields: the mountain-region mask picks Mountains first,
 the hot-and-dry climate mask picks Desert above 0.5, then hilliness picks
 Hills above 0.5 and Plains below, so the
 old `height_amplification` / `weirdness_amplification` /
-`min_weirdness_amplification` keys no longer exist. `weirdness_size` is
+`min_weirdness_amplification` keys no longer exist. Inside the desert mask
+the terrain calms: the mid/small relief lattices drop to a third, the
+dry-valley dip fades out, and the 3D shape envelope's strength drops to a
+tenth (`kDesertReliefCalm` / `kDesertShapeCalm` in
+`chunk_generator_sampling.hpp`). `weirdness_size` is
 blended across biome borders over `climate_blend_radius_nodes` (see
 `terrain_config.json`); radius 0 makes every column use its own biome's
 value exactly.

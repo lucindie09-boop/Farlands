@@ -194,8 +194,11 @@ private:
         float band_outer = 0.0f;
     };
 
+    // `desert` is the column's desert mask: inside it the strength drops to
+    // kDesertShapeCalm of its value (the band reach is unchanged).
     [[nodiscard]] ShapeEnvelope shape_envelope(float weirdness,
-                                              float weirdness_size) const;
+                                              float weirdness_size,
+                                              float desert) const;
 #include "worldgen/chunk_generator_sampling.hpp"
 
     // Signed, normalized 3D fBm (FastNoise::fbm_3d already normalizes by the

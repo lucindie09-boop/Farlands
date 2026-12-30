@@ -215,7 +215,8 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
         for (int32_t z = 0; z < CHUNK_DEPTH; z++) {
             const ChunkColumn& col = columns[x][z];
             const ShapeEnvelope shape_env =
-                shape_envelope(col.weirdness, col.weirdness_size);
+                shape_envelope(col.weirdness, col.weirdness_size,
+                               col.sample.desert);
             fill_density_column(col.sample, shape_env,
                                 world_x_start + x, world_z_start + z,
                                 shape_origin_x, shape_origin_z, band_y0,

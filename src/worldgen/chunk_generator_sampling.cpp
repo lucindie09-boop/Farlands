@@ -199,12 +199,16 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
          params.sea_level) * 0.7f;
 
     // Relief: ~1000-block detail plus ridged flow, both warped, plus the
-    // mid (~500-block) and small (~150-block) relief lattices.
+    // mid (~500-block) and small (~150-block) relief lattices. The two
+    // lattice terms are kept apart from detail/flow because the desert calm
+    // below rescales only them.
     const float detail = terrain_noise.noise_2d(sx * 0.001f, sz * 0.001f) * 100.0f;
     const float flow = terrain_noise.fbm(sx * 0.0032f, sz * 0.0032f, 3, 0.5f, 1.0f) * 16.0f;
-    const float relief = detail + flow
-                       + sample_mid_relief(x, z) + sample_small_relief(x, z);
-    out_height = base + relief * lerp(0.25f, 1.0f, out_hilliness);
+    const float mid_relief = sample_mid_relief(x, z);
+    const float small_relief = sample_small_relief(x, z);
+    const float relief = detail + flow + mid_relief + small_relief;
+    const float hill_factor = lerp(0.25f, 1.0f, out_hilliness);
+    out_height = base + relief * hill_factor;
 
     // Mountain regions: 0 = normal land, 1 = mountain core. A few broad
     // regions that rise gradually into landmarks on the horizon; the fade
@@ -217,15 +221,17 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     out_height += 100.0f * m;
     // Roughen: the same relief term again, scaled by the mountain mask, so
     // the core's bumps roughly double instead of rising as a smooth dome.
-    out_height += relief * lerp(0.25f, 1.0f, out_hilliness) * m;
+    out_height += relief * hill_factor * m;
 
     // Dry valleys: lower the land along the lines where this noise crosses
     // zero. The dip is deepest in the hills (hilliness-scaled) and fades to
-    // half strength in the plains.
+    // half strength in the plains. Kept as a named dip: the desert calm
+    // below adds the desert share back.
     const float n = terrain_noise.noise_2d((sx - 7000.0f) * 0.0025f,
                                            (sz + 3000.0f) * 0.0025f);
     const float valley = 1.0f - smoothstep(0.0f, 0.12f, std::abs(n));
-    out_height -= 20.0f * valley * lerp(0.5f, 1.0f, out_hilliness);
+    const float valley_dip = 20.0f * valley * lerp(0.5f, 1.0f, out_hilliness);
+    out_height -= valley_dip;
 
     // Desert mask: hot AND dry climate at this world point (the climate
     // fields carry their own domain warp, so the mask meanders with them).
@@ -241,6 +247,15 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     desert *= 1.0f - smoothstep(0.0f, kMountainBiomeMinMask, m);
     desert *= smoothstep(0.0f, 40.0f, out_height - params.sea_level);
     out_desert = desert;
+
+    // Desert calm, applied as corrections now that the mask is final (every
+    // height term above is additive, so this is exact): the mid/small relief
+    // lattices drop to a third and the valley dip fades out inside the mask.
+    // The 3D-shaping share of the calm lives in shape_envelope, which reads
+    // this same out_desert per column.
+    const float relief_calm = lerp(1.0f, kDesertReliefCalm, out_desert);
+    out_height += (relief_calm - 1.0f) * (mid_relief + small_relief) * hill_factor;
+    out_height += valley_dip * out_desert;
 }
 
 // All four land channels on the 4-block lattice (same idiom as the climate
@@ -402,11 +417,16 @@ BiomeAmplification ChunkGenerator::blend_amplification_at(int32_t world_x, int32
 // band_outer the height range was padded by, so no surface can leave the kept
 // region and the band filter's window is exact rather than a guess.
 ChunkGenerator::ShapeEnvelope ChunkGenerator::shape_envelope(float weirdness,
-                                                            float weirdness_size) const {
+                                                            float weirdness_size,
+                                                            float desert) const {
     const float size = std::max(weirdness_size, 0.0f);
+    // Desert calm: the displacement drops to a tenth inside the mask. The
+    // band reach is left alone — it is the envelope's extent, not an amount,
+    // and density_margin is sized from the config maximum anyway.
+    const float calm = lerp(1.0f, kDesertShapeCalm, desert);
     ShapeEnvelope e;
     e.strength = lerp(params.shape_strength_min, params.shape_strength_max,
-                      clamp01(weirdness)) * size;
+                      clamp01(weirdness)) * size * calm;
     if (params.squish_enabled) {
         const float outer = squish::band_outer(params);
         e.strength *= outer / SURFACE_BAND_OUTER;

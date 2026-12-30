@@ -72,7 +72,8 @@ ChunkGenerator::ShapedColumn ChunkGenerator::sample_shaped_column(
                                                         desert);
     const BiomeAmplification amp = amplification_for(column.biome, blended);
     const float weirdness = amplified_weirdness(sample_weirdness(x, z), hilliness);
-    const ShapeEnvelope env = shape_envelope(weirdness, amp.weirdness_size);
+    const ShapeEnvelope env = shape_envelope(weirdness, amp.weirdness_size,
+                                             column.desert);
     // band_outer carries the search slack too, so it is exactly the ±range
     // find_surface_y scans — and the range a march can restrict itself to.
     return ShapedColumn{column, weirdness, amp.weirdness_size,

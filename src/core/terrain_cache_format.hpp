@@ -16,7 +16,7 @@ namespace VoxelEngine {
 // CrossChunkWriter spill list; light, meshes and edit maps are deliberately not
 // part of it.
 inline constexpr uint32_t kTerrainCacheFormatVersion = 1;
-inline constexpr uint32_t kTerrainCacheDataVersion = 15;
+inline constexpr uint32_t kTerrainCacheDataVersion = 17;
 inline constexpr uint32_t kTerrainCachePackMagic = 0x31435446u; // "FTC1" in LE bytes
 inline constexpr int32_t kTerrainCacheRegionChunks = 8;
 inline constexpr size_t kTerrainCacheHeaderSize = 40;

@@ -57,7 +57,8 @@ void ChunkGenerator::compute_apron_surfaces(
             const float weirdness = amplified_weirdness(
                 lattice.weirdness(nwx, nwz), hilliness);
             const ShapeEnvelope env =
-                shape_envelope(weirdness, std::max(amp.weirdness_size, 0.0f));
+                shape_envelope(weirdness, std::max(amp.weirdness_size, 0.0f),
+                               col.desert);
 
             float d[STRIDE_Y];
             fill_density_column(col, env, nwx, nwz,

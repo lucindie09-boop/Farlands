@@ -19,13 +19,15 @@ which file each knob lives in. The description of the generator is in
   lattice so the whole field is one continuous surface (no chunk seams). Domain-warp amplitudes
   (18/30/10/16 across two recursive octaves) give landforms their flowing ridges. All tuning
   loads from `data/terrain_config.json`
-- **Biomes shape terrain first, oceans decide water last**: the climate grid selects a land
-  biome (Plains/Hills) on every column and that biome's amplification knobs shape its height;
-  any column still below `sea_level` (200) then becomes Ocean last — water fills to sea level,
-  the biome switches to the ocean set (sand surfaces), and the sea bed keeps the height the land
-  biome gave it (Plains basins shelf shallow, Hills drop steep). Coasts stay seamless by
-  construction; continentalness never gates water (it is a live per-column value carried for
-  future preferred-profile selection)
+- **Biomes shape terrain first, oceans decide water last**: a land biome is picked on every
+  column — Mountains inside a mountain region above the height gate, then the climate plan's
+  cold pair (Taiga/SnowyPlains under the temperature threshold, split by humidity), then Desert
+  on the hot-and-dry climate mask, else Hills/Plains by hilliness — and that biome's
+  amplification knobs shape its height; any column still below `sea_level` (200) then becomes
+  Ocean last — water fills to sea level, the biome switches to the ocean set (sand surfaces),
+  and the sea bed keeps the height the land biome gave it (Plains basins shelf shallow, Hills
+  drop steep). Coasts stay seamless by construction; continentalness never gates water (it is
+  a live per-column value carried for future preferred-profile selection)
 - **Weirdness-gated 3D shaping**: A 2D fBm (~42-block lobes, `weirdness_scale` 0.024) through
   `smoothstep(0.10, 0.75)` picks where shaping is strong; `strength = lerp(5, 50, weirdness)`
   scales the signed 3D shape field, and a surface band fades it fully out 9→28 blocks from the
@@ -42,15 +44,23 @@ which file each knob lives in. The description of the generator is in
 ## Data-driven worldgen
 
 - **Data-driven worldgen**: Macro-surface layers load from `data/terrain_config.json`; per-biome
-  surfaces/tree variants load from `data/biomes.json`. Temperature/humidity samplers are live
-  (~8000-block climate features at `biome_size` 1 -- the engine default; the game scene runs
-  0.25, so its features are ~2000 blocks -- scales from `climate_*_base_scale`),
-  read through a recursive anisotropic domain warp (`climate_warp_amp_x1/z1/x2/z2`, same scheme
-  as the macro height warp) so biome boundaries flow and meander, and sampled on a 4-block
+  surfaces/tree variants load from `data/biomes.json`. Temperature is a latitude field —
+  `0.5 + 0.4·sin(2πz/20000)`, warm toward +Z, one 20000-block cycle — plus a ±0.04 wobble on the
+  ~8000-block `climate_temp_scale` noise so band edges meander, minus a lapse of 0.0012/block
+  above sea level + 60 (`kClimate*`/`kTempLapse*` in `chunk_generator_sampling.hpp`). Humidity
+  blends a coast term — the share of eight rough-height probes (four directions at 300 and 900
+  blocks) sitting below sea level, evaluated on a 64-block grid and bilinearly blended
+  (`kCoast*` in `chunk_generator_climate.cpp`) — with the warped noise field (~8000-block
+  features at `biome_size` 1 -- the engine default; the game scene runs 0.25, so its features
+  are ~2000 blocks -- scales from `climate_*_base_scale`, read through a recursive anisotropic
+  domain warp `climate_warp_amp_x1/z1/x2/z2`), so coasts read wetter than inland; both are
+  sampled on a 4-block
   world-aligned lattice with bilinear interpolation (no chunk seams); the macro land height gets
   the same per-chunk lattice treatment (81 evaluations per chunk instead of 4 per column). The
-  3×3 climate grid maps the temperate band to Plains and the cold/hot bands to Hills — adding a
-  biome is a grid entry + enum value + JSON entry. The per-biome amplification knobs
+  land biome rule is `land_biome_at` (Mountain mask + height gate, then temperature <
+  `kSnowTempMax` picks Taiga/SnowyPlains by `kTaigaHumidMin`, then the desert mask, then
+  hilliness) — the debug-only 3×3 climate grid (`land_biome_from_grid`) remains for
+  `biome_from_climate_debug` and its tests. The per-biome amplification knobs
   (height/weirdness/min_weirdness/weirdness_size) are blended across borders: each 4-block
   lattice node's effective knobs are the arithmetic mean over the biome nodes within
   `climate_blend_radius_nodes` (2 nodes = 8 blocks), which ramps the knobs linearly from one
@@ -164,7 +174,7 @@ column, plus its mesh — costs more per chunk.
 ## The data files
 
 - **`data/biomes.json`** → `BiomeConfig` (`src/worldgen/biome_config.hpp`): keyed by biome name,
-  hosts the `BiomeType` enum (Ocean/Hills/Plains/Mountains/Desert), per-biome surface/subsurface + near-water
+  hosts the `BiomeType` enum (Ocean/Hills/Plains/Mountains/Desert/SnowyPlains/Taiga), per-biome surface/subsurface + near-water
   block names (resolved via `BlockRegistry::get_block_id_by_name`), height/weirdness
   amplification knobs (+ per-biome weirdness floor and weirdness-size envelope scale, clamped to
   [0, 2]), `preferred_continentalness`/`preferred_temperature`/`preferred_humidity` (reference

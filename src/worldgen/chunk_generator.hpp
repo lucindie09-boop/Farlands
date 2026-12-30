@@ -14,6 +14,7 @@
 #include "worldgen/terrain_squish.hpp"
 #include "worldgen/vegetation_config.hpp"
 #include <atomic>
+#include <unordered_map>
 #include <utility>
 #include <cstdio>
 #include <algorithm>
@@ -39,6 +40,13 @@ private:
     FastNoise humidity_noise;      // seed+4000: low-frequency 2D humidity field (~8000-block features)
     FastNoise climate_warp_noise;  // seed+5000: low-frequency 2D displacement for climate sampling
     FastNoise forest_noise;        // seed+11000: ~200-block woods/clearings mask for vegetation
+
+    // Coast-humidity cell memo (climate plan): coast_at_cell costs eight
+    // rough-height probes and every climate node on the 64-block cell
+    // shares the value, so it is computed once per cell per generator.
+    // Generators are thread-confined (thread_local per worker), so the
+    // mutable cache needs no lock; set_params clears it.
+    mutable std::unordered_map<uint64_t, float> coast_cells_;
 
     TerrainParams params;
     BiomeConfig biome_config;
@@ -70,6 +78,11 @@ public:
         // biome is Desert, and the material pass reads the continuous value
         // for its noise-broken sand edge.
         float desert;
+        // The lapse-adjusted climate pair at this column ([0,1]): the biome
+        // rule's cold pair (kSnowTempMax, kTaigaHumidMin) picked from them,
+        // and the material pass reads temperature for its snow rules.
+        float temperature;
+        float humidity;
     };
 
 private:
@@ -236,7 +249,8 @@ private:
     // Column evaluation from the land-shape fields a caller already sampled
     // (lattice-interpolated by generate_chunk, per-call bilinear elsewhere).
     ColumnSample sample_column_from_land(float land_height, float hilliness,
-                                         float mountain, float desert) const;
+                                         float mountain, float desert,
+                                         float temperature, float humidity) const;
     // The biome a column belongs to, and the height that decides it. One
     // rule, read by the generator's own column sample and by the locator's
     // cheap probe, so a search cannot disagree with the terrain it points at.
@@ -245,7 +259,8 @@ private:
         float height;
     };
     ColumnBiome column_biome(float hilliness, float land_height,
-                             float mountain, float desert) const;
+                             float mountain, float desert,
+                             float temperature, float humidity) const;
 
     // -------------------------------------------------------------------------
     // Material pass
@@ -340,6 +355,9 @@ float max_water_h = -1.0f;
     ColumnSample sample_column_debug(int32_t world_x, int32_t world_z) const;
     float sample_weirdness_debug(float x, float z) const;
     float sample_temperature_debug(float x, float z) const;
+    // Temperature with the height lapse applied — what a column actually
+    // feels. sample_temperature_debug is the (x,z) field only.
+    float sample_temperature_at_debug(float x, float z, float height) const;
     float sample_humidity_debug(float x, float z) const;
     float sample_hilliness_debug(float x, float z) const;
     float sample_land_shape_debug(float x, float z) const;

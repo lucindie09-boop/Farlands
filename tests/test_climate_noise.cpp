@@ -38,15 +38,16 @@ TEST_CASE("climate noise: fields are not flat and vary at ~8000-block scale") {
 
     // Step 1000 blocks (input step 0.125 at default scale) so samples sit
     // inside noise lattice cells instead of on lattice nodes (nodes read
-    // exactly 0.0 -> 0.5).
+    // exactly 0.0 -> 0.5). Temperature is a latitude field, so it is swept
+    // along z; humidity is still the warped noise field, swept along x.
     float t_min = 1.0f, t_max = 0.0f, h_min = 1.0f, h_max = 0.0f;
-    for (int32_t d = 0; d <= 32000; d += 1000) {
-        const float t = gen.sample_temperature_debug(static_cast<float>(d), 0.0f);
-        const float h = gen.sample_humidity_debug(0.0f, static_cast<float>(d));
+    for (int32_t d = -16000; d <= 16000; d += 1000) {
+        const float t = gen.sample_temperature_debug(0.0f, static_cast<float>(d));
+        const float h = gen.sample_humidity_debug(static_cast<float>(d), 0.0f);
         t_min = std::min(t_min, t); t_max = std::max(t_max, t);
         h_min = std::min(h_min, h); h_max = std::max(h_max, h);
     }
-    // Four lattice cells (~8000 blocks each) must span real climate range.
+    // The latitude sweep must span real climate range.
     CHECK(t_max - t_min > 0.1f);
     CHECK(h_max - h_min > 0.1f);
 
@@ -131,101 +132,72 @@ TEST_CASE("climate noise: chunk-cached lattice matches the per-call samplers") {
     }
 }
 
-TEST_CASE("climate noise: warp makes biome borders meander, not straight lines") {
+TEST_CASE("climate noise: temperature follows latitude bands, wobbling at the edges") {
     TerrainParams params;
-    ChunkGenerator gen(params);  // default recursive anisotropic warp
+    ChunkGenerator gen(params);
 
-    // Control: same generator with the climate warp disabled, so borders are
-    // bare contours of the smooth 8000-block field.
-    TerrainParams flat = params;
-    flat.climate_warp_amp_x1 = 0.0f;
-    flat.climate_warp_amp_z1 = 0.0f;
-    flat.climate_warp_amp_x2 = 0.0f;
-    flat.climate_warp_amp_z2 = 0.0f;
-    ChunkGenerator gen_flat(flat);
+    // Mild at the origin, hottest 5000 blocks south (+Z), coldest 5000 north.
+    const float t_origin = gen.sample_temperature_debug(0.0f, 0.0f);
+    const float t_south = gen.sample_temperature_debug(0.0f, 5000.0f);
+    const float t_north = gen.sample_temperature_debug(0.0f, -5000.0f);
+    CHECK(t_south > t_origin);
+    CHECK(t_origin > t_north);
+    CHECK(t_south > 0.8f);
+    CHECK(t_north < 0.2f);
 
-    // Land-biome classification only (no ocean/height involvement). Humidity
-    // never changes the label today, so flips are pure temperature crossings.
-    auto land_biome_at = [](const ChunkGenerator& g, int32_t x, int32_t z) {
-        return g.biome_from_climate_debug(
-            g.sample_temperature_debug(static_cast<float>(x), static_cast<float>(z)),
-            g.sample_humidity_debug(static_cast<float>(x), static_cast<float>(z)), 0.5f);
+    // Bands run east to west: at a fixed latitude the value barely moves
+    // along x — only the wobble does.
+    for (const float z : {-8000.0f, -2000.0f, 3000.0f, 7000.0f}) {
+        const float t_west = gen.sample_temperature_debug(-9000.0f, z);
+        const float t_east = gen.sample_temperature_debug(9000.0f, z);
+        CHECK(std::abs(t_east - t_west) < 0.15f);
+    }
+
+    // Height lapse: the same column reads colder with altitude. At
+    // (100, 100) the field sits near 0.5, so a 250-block rise above the
+    // lapse start (sea + 60) drops it by ~(250-60)*0.0012 = 0.228.
+    const float low = gen.sample_temperature_at_debug(100.0f, 100.0f,
+                                                    params.sea_level);
+    const float high = gen.sample_temperature_at_debug(
+        100.0f, 100.0f, params.sea_level + 250.0f);
+    CHECK(low > high);
+    CHECK(low - high > 0.15f);
+}
+
+TEST_CASE("climate noise: biome borders follow the latitude bands") {
+    TerrainParams params;
+    ChunkGenerator gen(params);
+
+    // biome_from_climate is Plains inside the neutral-temperature band and
+    // Hills outside it (the grid rows are humidity-independent), so its
+    // borders are contours of the temperature field: east-west lines whose
+    // z-position wobbles with x. Track the band's south edge — the first
+    // non-Plains z above 0 — along a row of x positions.
+    auto biome = [&](float x, float z) {
+        return gen.biome_from_climate_debug(
+            gen.sample_temperature_debug(x, z),
+            gen.sample_humidity_debug(x, z), 0.5f);
     };
-
-    // Locate a Plains/Hills boundary in the control field that runs almost
-    // straight down the z-axis (the flip stays within a tight x-window over
-    // a long z-range), so the base contour's own drift is negligible and any
-    // meander measured below comes from the warp, not the underlying slope.
-    int32_t start_x = 0, start_z = 0;
-    bool found = false;
-    for (int32_t z = -16000; z <= 16000 && !found; z += 200) {
-        for (int32_t x = -16000; x <= 16000 && !found; x += 200) {
-            bool persists = true;
-            for (int32_t dz = -48; dz <= 48 && persists; dz += 8) {
-                bool flip_near = false;
-                for (int32_t dx = -4; dx <= 4 && !flip_near; ++dx) {
-                    flip_near = land_biome_at(gen_flat, x + dx, z + dz) !=
-                                land_biome_at(gen_flat, x + dx + 1, z + dz);
-                }
-                persists = flip_near;
-            }
-            if (persists) {
-                start_x = x;
-                start_z = z;
-                found = true;
+    std::vector<float> edges;
+    for (float x = -8000.0f; x <= 8000.0f; x += 250.0f) {
+        float edge = -1.0f;
+        for (float z = 4.0f; z <= 1200.0f; z += 4.0f) {
+            if (biome(x, z) != BiomeType::Plains) {
+                edge = z;
+                break;
             }
         }
+        if (edge > 0.0f) edges.push_back(edge);
     }
-    if (!found) return;
-
-    // Track the boundary down the z-axis (nearest flip to the previous
-    // position, so a single border is followed) and record its x-position per
-    // row. Both generators are walked over the same run.
-    auto track = [&](const ChunkGenerator& g, int32_t z0, int32_t z1) -> std::vector<int32_t> {
-        std::vector<int32_t> xs;
-        int32_t center = start_x;
-        for (int32_t z = z0; z <= z1; z += 4) {
-            int32_t bx = std::numeric_limits<int32_t>::max();
-            for (int32_t dx = 0; dx <= 400; ++dx) {
-                if (land_biome_at(g, center + dx, z) != land_biome_at(g, center + dx + 1, z)) {
-                    bx = center + dx;
-                    break;
-                }
-                if (land_biome_at(g, center - dx, z) != land_biome_at(g, center - dx + 1, z)) {
-                    bx = center - dx;
-                    break;
-                }
-            }
-            if (bx == std::numeric_limits<int32_t>::max()) continue;
-            xs.push_back(bx);
-            center = bx;
-        }
-        return xs;
-    };
-
-    const int32_t z0 = start_z - 6000, z1 = start_z + 6000;
-    const std::vector<int32_t> xs_flat = track(gen_flat, z0, z1);
-    const std::vector<int32_t> xs_warped = track(gen, z0, z1);
-    CHECK(xs_flat.size() > 2000);
-    CHECK(xs_warped.size() > 1000);  // local warp races the tracking window sometimes
-
-    // The warp displaces the sample coordinates by up to a few hundred
-    // blocks, so at each row the warped border sits far from the control's,
-    // and that offset varies along the border (the warp deforms it into a
-    // flowing curve instead of merely translating it). A removed or zeroed
-    // warp makes both tracks identical and fails these checks.
-    const size_t n = std::min(xs_flat.size(), xs_warped.size());
-    int64_t sum_abs = 0;
-    int32_t min_off = std::numeric_limits<int32_t>::max();
-    int32_t max_off = std::numeric_limits<int32_t>::min();
-    for (size_t i = 0; i < n; ++i) {
-        const int32_t off = xs_warped[i] - xs_flat[i];
-        sum_abs += std::abs(off);
-        min_off = std::min(min_off, off);
-        max_off = std::max(max_off, off);
+    CHECK(edges.size() > 40);
+    float e_min = edges.front(), e_max = edges.front();
+    for (const float e : edges) {
+        e_min = std::min(e_min, e);
+        e_max = std::max(e_max, e);
     }
-    CHECK(sum_abs / static_cast<int64_t>(n) > 2);    // border moved from the control
-    CHECK(max_off - min_off > 30);                   // and deformed, not just shifted
+    // The wobble moves the edge by hundreds of blocks along its length —
+    // a straight latitude line would give e_max - e_min near zero.
+    CHECK(e_max - e_min > 40.0f);
 }
 
 TEST_CASE("climate grid: temperate band maps to Plains, extremes to Hills") {
@@ -257,9 +229,10 @@ TEST_CASE("climate grid: sample_column routes through hilliness, and Plains/Hill
     ChunkGenerator gen(params);
 
     // For land columns, sample_column's biome must equal the land rule:
-    // Mountains above the mountain-mask threshold, Desert above the climate
-    // mask's 0.5, else Hills above 0.5 hilliness, Plains below; ocean stays
-    // height-decided.
+    // Mountains above the mountain-mask threshold, then the climate plan's
+    // cold pair under temperature 0.09 (Taiga when humidity passes 0.5, else
+    // SnowyPlains), then Desert above the climate mask's 0.5, else Hills
+    // above 0.5 hilliness, Plains below; ocean stays height-decided.
     for (int32_t z = -4000; z <= 4000; z += 250) {
         for (int32_t x = -4000; x <= 4000; x += 250) {
             const auto col = gen.sample_column_debug(x, z);
@@ -271,15 +244,19 @@ TEST_CASE("climate grid: sample_column routes through hilliness, and Plains/Hill
             const BiomeType expected =
                 (col.mountain > 0.4f && col.height > params.sea_level + 200.0f)
                     ? BiomeType::Mountains
-                    : (col.desert > 0.5f
-                           ? BiomeType::Desert
-                           : (col.hilliness > 0.5f ? BiomeType::Hills
-                                                   : BiomeType::Plains));
+                    : (col.temperature < 0.09f
+                           ? (col.humidity > 0.5f ? BiomeType::Taiga
+                                                  : BiomeType::SnowyPlains)
+                           : (col.desert > 0.5f
+                                  ? BiomeType::Desert
+                                  : (col.hilliness > 0.5f ? BiomeType::Hills
+                                                          : BiomeType::Plains)));
             CHECK(col.biome == expected);
         }
     }
 
-    // Plains and Hills both actually occur as land biomes.
+    // Plains and Hills both actually occur as land biomes (in mild climate —
+    // the cold bands are all snow biomes now).
     bool found_plains = false, found_hills = false;
     for (int32_t z = -24000; z <= 24000 && !(found_plains && found_hills); z += 500) {
         for (int32_t x = -24000; x <= 24000 && !(found_plains && found_hills); x += 500) {
@@ -287,7 +264,10 @@ TEST_CASE("climate grid: sample_column routes through hilliness, and Plains/Hill
                 gen.sample_hilliness_debug(static_cast<float>(x), static_cast<float>(z));
             if (!found_plains && hilliness <= 0.5f) {
                 const auto col = gen.sample_column_debug(x, z);
-                if (col.biome != BiomeType::Ocean && col.biome != BiomeType::Mountains &&
+                // The lapse-adjusted temperature is the biome rule's input:
+                // below 0.3 the column is a snow biome, not Plains.
+                if (col.temperature >= 0.09f &&
+                    col.biome != BiomeType::Ocean && col.biome != BiomeType::Mountains &&
                     col.biome != BiomeType::Desert) {
                     CHECK(col.biome == BiomeType::Plains);
                     found_plains = true;
@@ -295,7 +275,8 @@ TEST_CASE("climate grid: sample_column routes through hilliness, and Plains/Hill
             }
             if (!found_hills && hilliness > 0.5f) {
                 const auto col = gen.sample_column_debug(x, z);
-                if (col.biome != BiomeType::Ocean && col.biome != BiomeType::Mountains &&
+                if (col.temperature >= 0.09f &&
+                    col.biome != BiomeType::Ocean && col.biome != BiomeType::Mountains &&
                     col.biome != BiomeType::Desert) {
                     CHECK(col.biome == BiomeType::Hills);
                     found_hills = true;

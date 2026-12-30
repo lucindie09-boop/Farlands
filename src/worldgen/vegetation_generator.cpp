@@ -63,11 +63,18 @@ void VegetationGenerator::generate_vegetation(
 
             // Border fade: lerp the Plains and Hills densities by hilliness
             // across the biome threshold, so tree cover ramps instead of
-            // stepping at the border.
+            // stepping at the border. The climate biomes (taiga, snowy
+            // plains) carry their own density instead — their borders are
+            // climate-driven, not hilliness-driven, so the fade does not
+            // apply to them.
             const float border_t = density_math::clamp01(
                 (col.sample.hilliness - kBorderLo) / (kBorderHi - kBorderLo));
-            const float density = density_math::lerp(
-                plains_veg.tree_density, hills_veg.tree_density, border_t);
+            const bool climate_biome = col.biome == BiomeType::SnowyPlains ||
+                                       col.biome == BiomeType::Taiga;
+            const float density = climate_biome
+                ? veg.tree_density
+                : density_math::lerp(plains_veg.tree_density,
+                                     hills_veg.tree_density, border_t);
             if (density <= 0.0f)
                 continue;
 
@@ -87,12 +94,17 @@ void VegetationGenerator::generate_vegetation(
             if (static_cast<float>(h >> 8) * (1.0f / 16777216.0f) >= p)
                 continue;
 
-            // Trees grow only on grass above sea level: the material pass
-            // caps sand, gravel, snow and stone patches with their own
-            // blocks, and this reads the finished block rather than
-            // re-deriving the rule.
-            if (static_cast<float>(surface_y) <= sea_level ||
-                chunk.get_block(x, surface_y - world_y_start, z) != BlockIDs::GRASS)
+            // Trees grow only on grass above sea level — plus snow in the
+            // climate biomes, whose whole surface is snow-capped. The
+            // material pass caps sand, gravel and stone patches with their
+            // own blocks, and this reads the finished block rather than
+            // re-deriving the rule (snow-capped mountains stay treeless:
+            // their biome is Mountains, not a climate biome).
+            const BlockID surface_block =
+                chunk.get_block(x, surface_y - world_y_start, z);
+            const bool growable = surface_block == BlockIDs::GRASS ||
+                (climate_biome && surface_block == BlockIDs::SNOW);
+            if (static_cast<float>(surface_y) <= sea_level || !growable)
                 continue;
 
             place_tree(chunk, x, z, surface_y, world_y_start, world_y_end,

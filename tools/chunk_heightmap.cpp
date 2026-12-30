@@ -2,7 +2,8 @@
 //
 // Samples ChunkGenerator::sample_column over a square of world columns --
 // the same climate, land-shape, biome and squish path generate_chunk uses --
-// and writes a 16-bit height PGM plus a biome-shaded PPM. This is the
+// and writes a 16-bit height PGM, an 8-bit temperature PGM, a biome-id PGM
+// and a biome-shaded PPM. This is the
 // "what would the world look like" image for the procedural generator; the
 // eroded macro field has its own preview (tools/terrain_preview.cpp).
 //
@@ -35,6 +36,8 @@ namespace {
 struct Column {
     float height;
     float water_level;
+    float temperature;
+    float humidity;
     uint8_t biome;
 };
 
@@ -52,7 +55,14 @@ void sample_band(const WorldGenConfig& cfg, int32_t x0, int32_t z0, int32_t size
         for (int32_t px = 0; px < size; ++px) {
             const ChunkGenerator::ColumnSample s =
                 gen.sample_column_debug(x0 + px * step, wz);
-            row[px] = Column{s.height, s.water_level, static_cast<uint8_t>(s.biome)};
+            row[px] = Column{s.height, s.water_level,
+                             gen.sample_temperature_at_debug(
+                                 static_cast<float>(x0 + px * step),
+                                 static_cast<float>(wz), s.height),
+                             gen.sample_humidity_debug(
+                                 static_cast<float>(x0 + px * step),
+                                 static_cast<float>(wz)),
+                             static_cast<uint8_t>(s.biome)};
         }
     }
 }
@@ -96,6 +106,10 @@ void write_ppm(const std::filesystem::path& path, int32_t w, int32_t h,
             r = static_cast<uint8_t>(90 + 70 * t);
             g = static_cast<uint8_t>(85 + 65 * t);
             b = static_cast<uint8_t>(80 + 60 * t);
+        } else if (c.biome == static_cast<uint8_t>(BiomeType::SnowyPlains)) {
+            r = 225; g = 235; b = 245;
+        } else if (c.biome == static_cast<uint8_t>(BiomeType::Taiga)) {
+            r = 30; g = 80; b = 50;
         } else {
             r = static_cast<uint8_t>(120 + 80 * t);
             g = static_cast<uint8_t>(140 + 60 * t);
@@ -103,6 +117,28 @@ void write_ppm(const std::filesystem::path& path, int32_t w, int32_t h,
         }
         const char px[3] = {static_cast<char>(r), static_cast<char>(g), static_cast<char>(b)};
         f.write(px, 3);
+    }
+}
+
+// 8-bit humidity map (0 = driest, 255 = wettest): coast proximity should
+// read as bright rims around the water.
+void write_humid_pgm(const std::filesystem::path& path, int32_t w, int32_t h,
+                     const std::vector<Column>& cols) {
+    std::ofstream f(path, std::ios::binary);
+    f << "P5\n" << w << " " << h << "\n255\n";
+    for (const Column& c : cols) {
+        f.put(static_cast<char>(std::clamp(c.humidity, 0.0f, 1.0f) * 255.0f + 0.5f));
+    }
+}
+
+// 8-bit temperature map (0 = coldest, 255 = hottest), for checking the
+// latitude bands run east to west.
+void write_temp_pgm(const std::filesystem::path& path, int32_t w, int32_t h,
+                    const std::vector<Column>& cols) {
+    std::ofstream f(path, std::ios::binary);
+    f << "P5\n" << w << " " << h << "\n255\n";
+    for (const Column& c : cols) {
+        f.put(static_cast<char>(std::clamp(c.temperature, 0.0f, 1.0f) * 255.0f + 0.5f));
     }
 }
 
@@ -159,14 +195,17 @@ int main(int argc, char** argv) {
 
     std::filesystem::create_directories(outdir);
     write_pgm16(std::filesystem::path(outdir) / "height.pgm", size, size, cols, hmin, hmax);
+    write_temp_pgm(std::filesystem::path(outdir) / "temp.pgm", size, size, cols);
+    write_humid_pgm(std::filesystem::path(outdir) / "humid.pgm", size, size, cols);
     write_pgm8(std::filesystem::path(outdir) / "biome.pgm", size, size, cols);
     write_ppm(std::filesystem::path(outdir) / "preview.ppm", size, size, cols, hmin, hmax);
 
     std::printf("chunk_heightmap: seed %d, %dx%d px at %d-block stride "
                 "(%d-block span centred on origin), height %.1f..%.1f -> "
-                "%s/height.pgm, %s/biome.pgm, %s/preview.ppm\n",
+                "%s/height.pgm, %s/temp.pgm, %s/humid.pgm, %s/biome.pgm, %s/preview.ppm\n",
                 seed, size, size, step, span,
                 static_cast<double>(hmin), static_cast<double>(hmax),
-                outdir.c_str(), outdir.c_str(), outdir.c_str());
+                outdir.c_str(), outdir.c_str(), outdir.c_str(), outdir.c_str(),
+                outdir.c_str());
     return 0;
 }

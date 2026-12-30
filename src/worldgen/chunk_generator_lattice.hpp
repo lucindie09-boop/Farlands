@@ -45,6 +45,10 @@ public:
     [[nodiscard]] float hilliness(int32_t world_x, int32_t world_z) const;
     [[nodiscard]] float mountain(int32_t world_x, int32_t world_z) const;
     [[nodiscard]] float desert(int32_t world_x, int32_t world_z) const;
+    // The lapse-adjusted climate pair at the same nodes: the biome rule's
+    // cold pair (Taiga/SnowyPlains) reads them alongside desert.
+    [[nodiscard]] float temperature(int32_t world_x, int32_t world_z) const;
+    [[nodiscard]] float humidity(int32_t world_x, int32_t world_z) const;
     [[nodiscard]] float weirdness(int32_t world_x, int32_t world_z) const;
     [[nodiscard]] BiomeAmplification amplification(int32_t world_x, int32_t world_z) const;
 
@@ -77,6 +81,10 @@ private:
     // Hot-and-dry climate mask at the same nodes: the biome rule thresholds
     // it at kDesertBiomeMin and the material pass reads the continuous value.
     float desert_[AMP_NODES][AMP_NODES]{};
+    // The lapse-adjusted climate pair at the same nodes: the biome rule's
+    // cold pair (kSnowTempMax, kTaigaHumidMin) and ColumnSample read them.
+    float temp_[AMP_NODES][AMP_NODES]{};
+    float hum_[AMP_NODES][AMP_NODES]{};
     // Raw weirdness mask at the same nodes: the mask varies over hundreds
     // of blocks, so the chunk's columns and the apron ring bilinear-read it
     // instead of paying one fBm eval per column. Node values come from

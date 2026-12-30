@@ -51,7 +51,9 @@ void ChunkGenerator::compute_apron_surfaces(
             const float hilliness = lattice.hilliness(nwx, nwz);
             const ColumnSample col = sample_column_from_land(land_height, hilliness,
                                                               lattice.mountain(nwx, nwz),
-                                                              lattice.desert(nwx, nwz));
+                                                              lattice.desert(nwx, nwz),
+                                                              lattice.temperature(nwx, nwz),
+                                                              lattice.humidity(nwx, nwz));
             const BiomeAmplification blended = lattice.amplification(nwx, nwz);
             const BiomeAmplification amp = amplification_for(col.biome, blended);
             const float weirdness = amplified_weirdness(

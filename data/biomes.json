@@ -54,6 +54,30 @@
       "preferred_humidity": 0.2,
       "tree_density": 0.0
     },
+    "snowy_plains": {
+      "surface": "snow",
+      "subsurface": "dirt",
+      "near_water_surface": "snow",
+      "near_water_subsurface": "dirt",
+      "weirdness_size_amplification": 1.0,
+      "preferred_continentalness": 0.5,
+      "preferred_temperature": 0.15,
+      "preferred_humidity": 0.5,
+      "tree_density": 0.2,
+      "tree_variants": {"oak": 0.0, "spruce": 1.0}
+    },
+    "taiga": {
+      "surface": "snow",
+      "subsurface": "dirt",
+      "near_water_surface": "snow",
+      "near_water_subsurface": "dirt",
+      "weirdness_size_amplification": 1.0,
+      "preferred_continentalness": 0.5,
+      "preferred_temperature": 0.15,
+      "preferred_humidity": 0.8,
+      "tree_density": 1.0,
+      "tree_variants": {"oak": 0.0, "spruce": 1.0}
+    },
     "ocean": {
       "surface": "sand",
       "subsurface": "sand",

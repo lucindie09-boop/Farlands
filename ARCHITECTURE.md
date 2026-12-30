@@ -1142,7 +1142,7 @@ See [docs/gui-notes.md](docs/gui-notes.md) for the inventory, crafting and viewm
   - `assets/textures/Archive (Unused)/` — Archived/deprecated textures (old versions kept for reference)
 
 ### Testing
-- `tests/` — 155 `.cpp` files (1,373 test cases / 412,583 assertions, declared across 208 of them:
+- `tests/` — 155 `.cpp` files (1,374 test cases / 412,601 assertions, declared across 208 of them:
   `test_main.cpp` is the doctest entry point; `src/world` and `src/mesh` link into the suite through
   `farlands_core`, so ChunkWorld and MeshManager run with no engine),
   auto-discovered via `Glob("tests/*.cpp")`. A split test file keeps the original name for its
@@ -1191,7 +1191,7 @@ See [docs/gui-notes.md](docs/gui-notes.md) for the inventory, crafting and viewm
   region, and on a standard attribute placed after a decl-specifier. Both compile on MSVC and
   are fatal on GCC/clang, which is exactly why the tree is compiled by something other than MSVC
   before it is accepted
-- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (420 files)
+- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (421 files)
   with `bugprone-*`, `concurrency-*` and `performance-*` minus the four documented exceptions
   (`.github/workflows/build.yml`: `bugprone-easily-swappable-parameters`,
   `bugprone-narrowing-conversions`, `clang-analyzer-optin.core.EnumCastOutOfRange`,

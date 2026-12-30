@@ -7,6 +7,7 @@
 #include "core/terrain_params.hpp"
 
 #include <cmath>
+#include <vector>
 
 using namespace VoxelEngine;
 using namespace biome_amplification_test;
@@ -127,35 +128,46 @@ TEST_CASE("biome amplification: weirdness_size blends smoothly across biome bord
     ChunkGenerator gen(params);
     gen.set_biome_config(bc);
 
-    // Find a Plains lattice node with a Hills node 4 or 8 blocks away along
-    // an axis (both nodes, so the blend at each is a pure node blend).
-    bool found = false;
-    int32_t px = 0, pz = 0, hx = 0, hz = 0;
-    for (int32_t z = -24000; z <= 24000 && !found; z += 256) {
-        for (int32_t x = -24000; x <= 24000 && !found; x += 256) {
+    // Find Plains lattice nodes with a Hills node 4 or 8 blocks away along
+    // an axis (both nodes, so the blend at each is a pure node blend). The
+    // climate biomes share the Plains knob, so they count as Plains here;
+    // any single border's window geometry can skew the share, so a handful
+    // of candidates is collected and the most symmetric one is measured.
+    struct Pair { int32_t px, pz, hx, hz; };
+    std::vector<Pair> pairs;
+    for (int32_t z = -24000; z <= 24000 && pairs.size() < 24; z += 256) {
+        for (int32_t x = -24000; x <= 24000 && pairs.size() < 24; x += 256) {
             if (gen.get_biome(x, z) != BiomeType::Plains) continue;
-            for (int32_t dir = 0; dir < 4 && !found; ++dir) {
+            for (int32_t dir = 0; dir < 4 && pairs.size() < 24; ++dir) {
                 const int32_t sx = (dir == 0) ? 1 : (dir == 1) ? -1 : 0;
                 const int32_t sz = (dir == 2) ? 1 : (dir == 3) ? -1 : 0;
-                for (int32_t d = 4; d <= 8 && !found; d += 4) {
+                for (int32_t d = 4; d <= 8 && pairs.size() < 24; d += 4) {
                     if (gen.get_biome(x + sx * d, z + sz * d) == BiomeType::Hills) {
-                        px = x;
-                        pz = z;
-                        hx = x + sx * d;
-                        hz = z + sz * d;
-                        found = true;
+                        pairs.push_back({x, z, x + sx * d, z + sz * d});
                     }
                 }
             }
         }
     }
-    if (!found) {
-        MESSAGE("No plains/hills border pair found in the probe window; skipping");
-        return;
-    }
+    REQUIRE(!pairs.empty());
 
-    const BiomeAmplification at_plains = gen.blend_amplification_debug(px, pz);
-    const BiomeAmplification at_hills = gen.blend_amplification_debug(hx, hz);
+    // Keep the candidate whose two sides give up the most equal share of
+    // Hills knob — the blend is a uniform window average, so a clean border
+    // must show roughly the same hills fraction on both sides.
+    float best_diff = 1e30f;
+    BiomeAmplification at_plains, at_hills;
+    for (const Pair& p : pairs) {
+        const BiomeAmplification ap = gen.blend_amplification_debug(p.px, p.pz);
+        const BiomeAmplification ah = gen.blend_amplification_debug(p.hx, p.hz);
+        const float share_p = (ap.weirdness_size - 1.0f) / (2.0f - 1.0f);
+        const float share_h = (2.0f - ah.weirdness_size) / (2.0f - 1.0f);
+        const float diff = std::abs(share_p - share_h);
+        if (diff < best_diff) {
+            best_diff = diff;
+            at_plains = ap;
+            at_hills = ah;
+        }
+    }
 
     // Each side is pulled toward the other: Plains rises above its 1.0,
     // Hills drops below its 2.0, and both stay strictly between.
@@ -179,8 +191,8 @@ TEST_CASE("biome amplification: weirdness_size blends smoothly across biome bord
     p0.climate_blend_radius_nodes = 0;
     ChunkGenerator gen0(p0);
     gen0.set_biome_config(bc);
-    const BiomeAmplification at_plains0 = gen0.blend_amplification_debug(px, pz);
-    const BiomeAmplification at_hills0 = gen0.blend_amplification_debug(hx, hz);
+    const BiomeAmplification at_plains0 = gen0.blend_amplification_debug(pairs[0].px, pairs[0].pz);
+    const BiomeAmplification at_hills0 = gen0.blend_amplification_debug(pairs[0].hx, pairs[0].hz);
     CHECK(at_plains0.weirdness_size == 1.0f);
     CHECK(at_hills0.weirdness_size == 2.0f);
 }

@@ -43,6 +43,9 @@ float ChunkGenerator::get_terrain_height(int32_t world_x, int32_t world_z) const
 void ChunkGenerator::set_params(const TerrainParams& p) {
     bool seed_changed = (p.seed != params.seed);
     params = p;
+    // The coast memo depends on more than the seed (sea level, warp amps,
+    // base height all feed rough_land_height), so it resets on any change.
+    coast_cells_.clear();
     if (seed_changed) {
         terrain_noise     = FastNoise(p.seed);
         density_noise     = FastNoise(p.seed + 7000);
@@ -97,19 +100,27 @@ float ChunkGenerator::sample_temperature_debug(float x, float z) const {
     return sample_temperature(x, z);
 }
 
+float ChunkGenerator::sample_temperature_at_debug(float x, float z, float height) const {
+    return temperature_at(x, z, height);
+}
+
 float ChunkGenerator::sample_humidity_debug(float x, float z) const {
     return sample_humidity(x, z);
 }
 
 float ChunkGenerator::sample_hilliness_debug(float x, float z) const {
     float land_height = 0.0f, hilliness = 0.0f, mountain = 0.0f, desert = 0.0f;
-    sample_land_shape(x, z, land_height, hilliness, mountain, desert);
+    float temperature = 0.0f, humidity = 0.0f;
+    sample_land_shape(x, z, land_height, hilliness, mountain, desert,
+                      temperature, humidity);
     return hilliness;
 }
 
 float ChunkGenerator::sample_land_shape_debug(float x, float z) const {
     float land_height = 0.0f, hilliness = 0.0f, mountain = 0.0f, desert = 0.0f;
-    sample_land_shape(x, z, land_height, hilliness, mountain, desert);
+    float temperature = 0.0f, humidity = 0.0f;
+    sample_land_shape(x, z, land_height, hilliness, mountain, desert,
+                      temperature, humidity);
     return land_height;
 }
 

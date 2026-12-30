@@ -212,6 +212,20 @@ void ChunkGenerator::materialize_chunk_blocks(
                 }
             }
 
+            // Snow biomes (climate plan): taiga and snowy plains keep a snow
+            // cap at any height — the latitude temperature field, not the
+            // elevation snow line below, decides. Placed before the beach
+            // rule so a cold shoreline stays snowy rather than sandy.
+            if (col.biome == BiomeType::SnowyPlains ||
+                col.biome == BiomeType::Taiga) {
+                skin.top = BlockIDs::SNOW;
+                skin.sub = BlockIDs::DIRT;
+                skin.sub_depth = dirt_depth_for(terrain_noise,
+                                                static_cast<float>(wx),
+                                                static_cast<float>(wz));
+                continue;
+            }
+
             // Beach: within the noise-wobbled 1..beach_top_max band over sea
             // level, sand like the shallows. No near-water requirement —
             // gentle ground just above the sea goes sandy whether or not the

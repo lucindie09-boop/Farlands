@@ -25,7 +25,9 @@ enum class BiomeType : uint8_t {
     Plains = 2,
     Mountains = 3,
     Desert = 4,
-    Count = 5
+    SnowyPlains = 5,
+    Taiga = 6,
+    Count = 7
 };
 
 // Per-biome surface materials (resolved block IDs from block_definitions.json).

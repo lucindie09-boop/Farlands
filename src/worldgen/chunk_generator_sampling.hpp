@@ -12,16 +12,48 @@
 // includes, so this file is not meant to be included anywhere else.
 
     float sample_continentalness(float x, float z) const;
-    // Temperature and humidity share one climate domain warp. The lattice reads
-    // both at every node, and calling the two samplers separately warped the
-    // same point twice - four redundant noise reads a node.
-    void sample_climate_raw(float x, float z, float& out_temperature,
-                            float& out_humidity) const;
+    // The per-node climate pair: temperature is the latitude field minus the
+    // height lapse (no warp — the bands run east to west); humidity is still
+    // the warped noise field pending coast humidity. `height` is the
+    // column's land height: temperature drops with it
+    // (kTempLapseRate per block above sea_level + kTempLapseStart).
+    void sample_climate_raw(float x, float z, float height,
+                            float& out_temperature, float& out_humidity) const;
     void warp_climate_point(float x, float z, float& out_x, float& out_z) const;
+    // The (x,z) temperature field: latitude bands plus wobble, before the
+    // height lapse. sample_temperature_raw clamps it; sample_climate_raw
+    // subtracts the lapse first.
+    float temperature_field(float x, float z) const;
+    // temperature_field minus the height lapse, clamped to [0,1].
+    float temperature_at(float x, float z, float height) const;
     float sample_temperature_raw(float x, float z) const;
     float sample_humidity_raw(float x, float z) const;
     float sample_temperature(float x, float z) const;
     float sample_humidity(float x, float z) const;
+
+    // Coast humidity (climate plan step 2): humidity = kCoastHumidityBase +
+    // kCoastHumidityGain * coast + kCoastHumidityGain * (noise - 0.5), where
+    // coast is the share of eight rough-height probes below sea level,
+    // evaluated on a kCoastCellBlocks grid and bilinearly blended, so
+    // coasts read wetter than inland.
+    static constexpr int32_t kCoastCellBlocks = 64;
+    static constexpr int32_t kCoastProbeNear = 300;
+    static constexpr int32_t kCoastProbeFar = 900;
+    static constexpr float kCoastHumidityBase = 0.35f;
+    static constexpr float kCoastHumidityGain = 0.4f;
+    // The warped humidity noise field alone ([0,1]) — the "plus noise" term.
+    float humidity_noise_field(float x, float z) const;
+    // Rough land height: base elevation plus the ~1000-block detail layer,
+    // hilliness-scaled — the cheap estimate the coast probes read.
+    float rough_land_height(float x, float z) const;
+    // Coast share (0..1) at one grid node: eight probes, four directions at
+    // kCoastProbeNear and kCoastProbeFar blocks.
+    float coast_at_cell(int32_t cell_x, int32_t cell_z) const;
+    // Memoized coast_at_cell — a cell's eight probes are paid once per
+    // generator, not once per climate node.
+    float coast_cell_cached(int32_t cell_x, int32_t cell_z) const;
+    // Bilinear coast field at a world point.
+    float coast_field(float x, float z) const;
 
     // Blend windows are clamped to this half-extent (in nodes). Each node of
     // radius is ~4 blocks of transition on each side of a border (full
@@ -58,14 +90,15 @@
     // how far above sea level the column must sit.
     static constexpr float kMountainBiomeMinMask = 0.4f;
     static constexpr float kMountainBiomeMinHeight = 200.0f;
-    // Desert climate mask: hot = smoothstep(kDesertTempLow, kDesertTempHigh,
-    // temperature), dry = 1 - smoothstep(kDesertHumLow, kDesertHumHigh,
-    // humidity), desert = hot * dry. kDesertBiomeMin is the biome pick; the
-    // material pass reads the continuous mask for its patchy edge.
-    static constexpr float kDesertTempLow = 0.44f;
-    static constexpr float kDesertTempHigh = 0.56f;
-    static constexpr float kDesertHumLow = 0.44f;
-    static constexpr float kDesertHumHigh = 0.56f;
+    // Desert climate mask (climate plan): hot = smoothstep(kDesertTempLow,
+    // kDesertTempHigh, temperature), dry = 1 - smoothstep(kDesertHumLow,
+    // kDesertHumHigh, humidity), desert = hot * dry. kDesertBiomeMin is the
+    // biome pick; the material pass reads the continuous mask for its
+    // patchy edge.
+    static constexpr float kDesertTempLow = 0.65f;
+    static constexpr float kDesertTempHigh = 0.75f;
+    static constexpr float kDesertHumLow = 0.40f;
+    static constexpr float kDesertHumHigh = 0.52f;
     static constexpr float kDesertBiomeMin = 0.5f;
     // Desert calm (plan step 2): inside the mask the mid/small relief lattices
     // drop to a third of their amplitude, the dry-valley dip fades out, and
@@ -73,6 +106,24 @@
     // the same mask). Dunes (step 3) add their height back on top.
     static constexpr float kDesertReliefCalm = 1.0f / 3.0f;
     static constexpr float kDesertShapeCalm = 0.1f;
+    // Snow biomes (climate plan): temperature under kSnowTempMax picks the
+    // cold pair — Taiga where humidity also passes kTaigaHumidMin, SnowyPlains
+    // otherwise. Hard thresholds on the bilinear climate fields, so the
+    // borders follow the same smooth contours as the desert mask.
+    // kSnowTempMax is tuned for the plan's ~10-20%-of-land snow target: the
+    // raw sine band below it covers ~6% of a climate cycle before the
+    // wobble and lapse widen it.
+    static constexpr float kSnowTempMax = 0.09f;
+    static constexpr float kTaigaHumidMin = 0.45f;
+    // Climate plan: temperature is a function of latitude — warm toward +Z
+    // (south), cold toward −Z, one full cycle every kClimateCycleBlocks —
+    // plus a small noise wobble (kClimateWobbleAmp, on the ~8000-block
+    // climate_temp_scale field) so band edges meander, minus a lapse with
+    // height. Z = 0 starts mild; the hottest line is +5000, coldest −5000.
+    static constexpr float kClimateCycleBlocks = 20000.0f;
+    static constexpr float kClimateWobbleAmp = 0.04f;
+    static constexpr float kTempLapseStart = 60.0f;  // blocks above sea level
+    static constexpr float kTempLapseRate = 0.0012f; // per block
     // Dune field (plan step 3): a wind-aligned wave train — a gentle rise
     // into the wind over 3/4 of the wavelength, a steep fall behind — with
     // noise-bent crests, gated by a field noise into dune fields vs flat
@@ -87,14 +138,18 @@
     static constexpr float kDuneWindZ = 0.34f;
     static constexpr float kDuneFieldFreq = 0.0022f;
     static constexpr float kDuneFieldOffset = 4000.0f;
-    // The land biome for a column/node: Mountains inside a mountain region
-    // AND above the height gate, Desert where the hot-and-dry climate mask
-    // is above 0.5, otherwise the hilliness rule. Ocean never appears here —
-    // it is the below-sea override applied after the height is built.
-    // height is the bedrock-clamped land height; sea_level is
-    // params.sea_level; desert is the climate mask sample_land_raw returns.
+    // The land biome for a column/node, in the climate plan's rule order:
+    // Mountains inside a mountain region AND above the height gate, then the
+    // cold pair (Taiga when humid enough, SnowyPlains otherwise) under
+    // kSnowTempMax, then Desert where the hot-and-dry climate mask is above
+    // 0.5, otherwise the hilliness rule. Ocean never appears here — it is
+    // the below-sea override applied after the height is built. height is
+    // the bedrock-clamped land height; sea_level is params.sea_level;
+    // desert is the climate mask sample_land_raw returns; temperature and
+    // humidity are the lapse-adjusted climate pair it sampled.
     static BiomeType land_biome_at(float hilliness, float mountain, float height,
-                                   float sea_level, float desert);
+                                   float sea_level, float desert,
+                                   float temperature, float humidity);
     // The macro land warp, shared by the land shape and the hilliness field
     // so both read the same displaced domain.
     void warp_land_point(float x, float z, float& out_x, float& out_z) const;
@@ -104,15 +159,18 @@
     // Per-lattice-node land evaluation: one warp feeds the hilliness field
     // and the base+relief height stack, returned together so callers that
     // need both never pay the warp twice. out_mountain is the mountain
-    // region mask (0 = normal land, 1 = core) and out_desert the hot-and-dry
-    // climate mask the same node produced; the desert calm corrections and
+    // region mask (0 = normal land, 1 = core), out_desert the hot-and-dry
+    // climate mask and out_temperature/out_humidity the lapse-adjusted
+    // climate pair the same node produced; the desert calm corrections and
     // the dune field ride on top of the height stack before it returns.
     void sample_land_raw(float x, float z, float& out_height, float& out_hilliness,
-                         float& out_mountain, float& out_desert) const;
-    // 4-block-lattice bilinear read of all four land channels; bit-identical
+                         float& out_mountain, float& out_desert,
+                         float& out_temperature, float& out_humidity) const;
+    // 4-block-lattice bilinear read of all six land channels; bit-identical
     // to the chunk-cached lattice path.
     void sample_land_shape(float x, float z, float& out_height, float& out_hilliness,
-                           float& out_mountain, float& out_desert) const;
+                           float& out_mountain, float& out_desert,
+                           float& out_temperature, float& out_humidity) const;
     float sample_small_relief(float x, float z) const;
     float sample_mid_relief(float x, float z) const;
     // Unmasked dune height (0..kDuneHeight) at an already-warped land point;

@@ -129,9 +129,9 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     const float valley_dip = 20.0f * valley * lerp(0.5f, 1.0f, out_hilliness);
     out_height -= valley_dip;
 
-    // Desert mask: hot AND dry climate at this world point, per the climate
-    // plan — the latitude temperature field against the coast-blended
-    // humidity. Both biome-facing fields stay lapse-free: a biome is a
+    // Desert mask: hot AND dry climate at a warped point near this column,
+    // per the climate plan — the latitude temperature field against the
+    // coast-blended humidity. Both biome-facing fields stay lapse-free: a biome is a
     // region, so hills and dunes inside it must not locally cool below a
     // threshold and punch exclaves out of it (the lapse-adjusted pair
     // remains available through sample_climate_raw for height-aware
@@ -143,9 +143,25 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     const float humidity = sample_humidity_raw(x, z);
     out_temperature = field_temperature;
     out_humidity = humidity;
+    // The mask's climate reads are warped (kDesertWarp*): two noise octaves
+    // displace the sample point ~150 blocks at 400-block scale plus ~25 at
+    // 60, so the desert border meanders instead of tracing the raw climate
+    // contour. x and z get independent noise reads (offset phases) so the
+    // displacement is a 2D meander, not a 1D slide.
+    const float jx =
+        climate_warp_noise.noise_2d(x * kDesertWarpFreq1, z * kDesertWarpFreq1) * kDesertWarpAmp1
+        + climate_warp_noise.noise_2d((x + 5000.0f) * kDesertWarpFreq2,
+                                      (z + 5000.0f) * kDesertWarpFreq2) * kDesertWarpAmp2;
+    const float jz =
+        climate_warp_noise.noise_2d((x - 5000.0f) * kDesertWarpFreq1,
+                                    (z - 5000.0f) * kDesertWarpFreq1) * kDesertWarpAmp1
+        + climate_warp_noise.noise_2d((x - 3000.0f) * kDesertWarpFreq2,
+                                      (z - 3000.0f) * kDesertWarpFreq2) * kDesertWarpAmp2;
+    const float wx = x + jx, wz = z + jz;
     const float hot = smoothstep(kDesertTempLow, kDesertTempHigh,
-                                 field_temperature);
-    const float dry = 1.0f - smoothstep(kDesertHumLow, kDesertHumHigh, humidity);
+                                 sample_temperature_raw(wx, wz));
+    const float dry = 1.0f - smoothstep(kDesertHumLow, kDesertHumHigh,
+                                        sample_humidity_raw(wx, wz));
     float desert = hot * dry;
     desert *= 1.0f - smoothstep(0.0f, kMountainBiomeMinMask, m);
     desert *= smoothstep(0.0f, 40.0f, out_height - params.sea_level);

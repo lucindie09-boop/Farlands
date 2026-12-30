@@ -99,13 +99,22 @@
     // Desert climate mask (climate plan): hot = smoothstep(kDesertTempLow,
     // kDesertTempHigh, temperature), dry = 1 - smoothstep(kDesertHumLow,
     // kDesertHumHigh, humidity), desert = hot * dry. kDesertBiomeMin is the
-    // biome pick; the material pass reads the continuous mask for its
-    // patchy edge.
+    // biome pick; the material pass reads the continuous mask for its edge.
     static constexpr float kDesertTempLow = 0.73f;
     static constexpr float kDesertTempHigh = 0.83f;
     static constexpr float kDesertHumLow = 0.40f;
     static constexpr float kDesertHumHigh = 0.52f;
     static constexpr float kDesertBiomeMin = 0.5f;
+    // Desert border warp: the mask's climate reads are taken at a displaced
+    // point — two noise octaves, ~kDesertWarpAmp1 blocks at the ~400-block
+    // scale plus ~kDesertWarpAmp2 at the ~60-block scale — so the biome
+    // border meanders organically instead of tracing the raw climate
+    // contour. Only the mask is warped; out_temperature/out_humidity (the
+    // snow/taiga/hilliness inputs) stay on the true point.
+    static constexpr float kDesertWarpAmp1 = 150.0f;
+    static constexpr float kDesertWarpFreq1 = 0.0025f;  // ~400-block features
+    static constexpr float kDesertWarpAmp2 = 25.0f;
+    static constexpr float kDesertWarpFreq2 = 0.0167f; // ~60-block features
     // Desert calm (plan step 2): inside the mask the mid/small relief lattices
     // drop to a third of their amplitude, the dry-valley dip fades out, and
     // the 3D shape envelope's strength drops to a tenth (shape_envelope reads

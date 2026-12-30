@@ -47,6 +47,7 @@ private:
     // Generators are thread-confined (thread_local per worker), so the
     // mutable cache needs no lock; set_params clears it.
     mutable std::unordered_map<uint64_t, float> coast_cells_;
+    mutable std::unordered_map<uint64_t, float> high_cells_;
 
     TerrainParams params;
     BiomeConfig biome_config;

@@ -181,7 +181,7 @@ TEST_CASE("climate noise: biome borders follow the latitude bands") {
     std::vector<float> edges;
     for (float x = -8000.0f; x <= 8000.0f; x += 250.0f) {
         float edge = -1.0f;
-        for (float z = 4.0f; z <= 1200.0f; z += 4.0f) {
+        for (float z = 4.0f; z <= 2400.0f; z += 4.0f) {
             if (biome(x, z) != BiomeType::Plains) {
                 edge = z;
                 break;

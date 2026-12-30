@@ -188,6 +188,12 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     max_n = std::max(max_n, mountain_n_at(wx + kProbeD, wz - kProbeD));
     max_n = std::max(max_n, mountain_n_at(wx - kProbeD, wz - kProbeD));
     desert *= 1.0f - smoothstep(0.15f, 0.25f, max_n);
+    // Keep clear of anything tall enough to carry snow, mountain or not.
+    // Skipped where there is no desert to remove.
+    if (desert > 0.0f) {
+        desert *= 1.0f - smoothstep(kDesertHighLow, kDesertHighHigh,
+                                    high_ground_field(wx, wz));
+    }
     out_desert = desert;
 
     // Desert calm, applied as corrections now that the mask is final (every

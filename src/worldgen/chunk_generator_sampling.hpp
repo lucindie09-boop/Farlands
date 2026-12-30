@@ -46,6 +46,13 @@
     // Rough land height: base elevation plus the ~1000-block detail layer,
     // hilliness-scaled — the cheap estimate the coast probes read.
     float rough_land_height(float x, float z) const;
+    // Highest rough height (above sea, mountain lift included) within
+    // ~300 blocks, cached on the coast grid and blended between nodes.
+    float high_ground_cell(int32_t cell_x, int32_t cell_z) const;
+    float high_ground_field(float x, float z) const;
+    // Desert fades out as nearby ground climbs toward the snow line.
+    static constexpr float kDesertHighLow = 150.0f;
+    static constexpr float kDesertHighHigh = 190.0f;
     // Coast share (0..1) at one grid node: eight probes, four directions at
     // kCoastProbeNear and kCoastProbeFar blocks.
     float coast_at_cell(int32_t cell_x, int32_t cell_z) const;
@@ -137,8 +144,8 @@
     // north-south, plus a small noise wobble (kClimateWobbleAmp, on the
     // ~8000-block climate_temp_scale field) so band edges wiggle along the
     // band, minus a lapse with height. Z = 0 starts mild; the hottest line
-    // is +5000, coldest −5000.
-    static constexpr float kClimateCycleBlocks = 20000.0f;
+    // is +7500, coldest −7500.
+    static constexpr float kClimateCycleBlocks = 30000.0f;
     static constexpr float kClimateWobbleAmp = 0.04f;
     static constexpr float kClimateLatWarpAmp1 = 1000.0f; // ~2500-block features
     static constexpr float kClimateLatWarpFreq1 = 0.0004f;

@@ -243,13 +243,10 @@ void ChunkGenerator::materialize_chunk_blocks(
             // contour. The line can only sit within ±snow_line_var of its
             // centre, so a surface clearly below it is grass-bound and one
             // clearly above is snow without either paying the noise read.
-            // Warmer columns need more height before they snow.
-            const float warm_lift =
-                std::max(0.0f, col.sample.temperature - 0.5f) * 600.0f;
-            const float snow_base =
-                sea_level + params.snow_line_above_sea + warm_lift;
-            const float snow_lo = snow_base - params.snow_line_var;
-            const float snow_hi = snow_base + params.snow_line_var;
+            const float snow_lo = sea_level + params.snow_line_above_sea -
+                                  params.snow_line_var;
+            const float snow_hi = sea_level + params.snow_line_above_sea +
+                                  params.snow_line_var;
             bool snowy = false;
             if (static_cast<float>(sy) > snow_hi) {
                 snowy = true;
@@ -258,7 +255,7 @@ void ChunkGenerator::materialize_chunk_blocks(
                                                       static_cast<float>(wx),
                                                       static_cast<float>(wz),
                                                       0.02f, 113.0f, 991.0f);
-                const float snow_line = snow_base +
+                const float snow_line = sea_level + params.snow_line_above_sea +
                     (n_snow - 0.5f) * 2.0f * params.snow_line_var;
                 snowy = static_cast<float>(sy) > snow_line;
             }

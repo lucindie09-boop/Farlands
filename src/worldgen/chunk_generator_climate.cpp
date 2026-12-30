@@ -109,6 +109,50 @@ float ChunkGenerator::rough_land_height(float x, float z) const {
     return base + detail * lerp(0.25f, 1.0f, hilliness_at(sx, sz));
 }
 
+float ChunkGenerator::high_ground_cell(int32_t cell_x, int32_t cell_z) const {
+    const uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(cell_x)) << 32)
+                       | static_cast<uint32_t>(cell_z);
+    const auto it = high_cells_.find(key);
+    if (it != high_cells_.end()) {
+        return it->second;
+    }
+    const float cx = static_cast<float>(cell_x) * kCoastCellBlocks;
+    const float cz = static_cast<float>(cell_z) * kCoastCellBlocks;
+    const auto height_at = [&](float x, float z) {
+        const float n = terrain_noise.noise_2d((x + 31000.0f) * 0.0003f,
+                                               (z - 27000.0f) * 0.0003f);
+        // rough height leaves mountains out; add their lift and roughness.
+        return rough_land_height(x, z) - params.sea_level
+             + 160.0f * smoothstep(0.15f, 0.55f, n);
+    };
+    static constexpr float kDirs[8][2] = {
+        {1.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 1.0f}, {0.0f, -1.0f},
+        {0.707f, 0.707f}, {-0.707f, 0.707f}, {0.707f, -0.707f}, {-0.707f, -0.707f},
+    };
+    float highest = height_at(cx, cz);
+    for (const float radius : {150.0f, 300.0f}) {
+        for (const auto& d : kDirs) {
+            highest = std::max(highest, height_at(cx + d[0] * radius, cz + d[1] * radius));
+        }
+    }
+    if (high_cells_.size() >= 8192) {
+        high_cells_.clear();
+    }
+    high_cells_.emplace(key, highest);
+    return highest;
+}
+
+float ChunkGenerator::high_ground_field(float x, float z) const {
+    constexpr int32_t SPACING = kCoastCellBlocks;
+    const int32_t cix = lattice_base(static_cast<int32_t>(std::floor(x)), SPACING);
+    const int32_t ciz = lattice_base(static_cast<int32_t>(std::floor(z)), SPACING);
+    const float fx = (x - static_cast<float>(cix)) / static_cast<float>(SPACING);
+    const float fz = (z - static_cast<float>(ciz)) / static_cast<float>(SPACING);
+    const int32_t ix = cix / SPACING, iz = ciz / SPACING;
+    return lerp(lerp(high_ground_cell(ix, iz), high_ground_cell(ix + 1, iz), fx),
+                lerp(high_ground_cell(ix, iz + 1), high_ground_cell(ix + 1, iz + 1), fx), fz);
+}
+
 // Coast share at one 64-block grid node: the fraction of eight probes —
 // four directions at kCoastProbeNear and kCoastProbeFar blocks — whose
 // rough height sits below sea level.

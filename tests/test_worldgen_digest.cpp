@@ -34,7 +34,7 @@ using BlockCounts = std::array<uint32_t, BlockRegistry::MAX_BLOCK_TYPES>;
 // Set from the first deliberate run; see the failure message. Do not regenerate
 // this value to make a red test green without deciding whether the cache key's
 // terrain-data version must change.
-constexpr uint64_t kExpectedWorldgenDigest = 12185601600437344556ULL;
+constexpr uint64_t kExpectedWorldgenDigest = 13091045627665587696ULL;
 
 struct SpillRecord {
     int32_t x = 0;

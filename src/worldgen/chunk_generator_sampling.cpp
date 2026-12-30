@@ -131,12 +131,18 @@ BiomeType ChunkGenerator::land_biome_for_hilliness(float hilliness) {
 // Mountains needs the mask AND the elevation: mask > kMountainBiomeMinMask
 // keeps tall regular hills out (they sit outside every mountain region),
 // height > sea_level + kMountainBiomeMinHeight drops the valleys and low
-// pockets inside a region that would otherwise read as plains.
+// pockets inside a region that would otherwise read as plains. Desert sits
+// between: the climate mask already fades to zero inside mountain regions
+// and near sea level, so a bare > 0.5 read is enough here.
 BiomeType ChunkGenerator::land_biome_at(float hilliness, float mountain,
-                                        float height, float sea_level) {
+                                        float height, float sea_level,
+                                        float desert) {
     if (mountain > kMountainBiomeMinMask &&
         height > sea_level + kMountainBiomeMinHeight) {
         return BiomeType::Mountains;
+    }
+    if (desert > kDesertBiomeMin) {
+        return BiomeType::Desert;
     }
     return land_biome_for_hilliness(hilliness);
 }
@@ -178,7 +184,8 @@ float ChunkGenerator::hilliness_at(float sx, float sz) const {
 // land without creating a step.
 void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
                                      float& out_hilliness,
-                                     float& out_mountain) const {
+                                     float& out_mountain,
+                                     float& out_desert) const {
     float sx = 0.0f, sz = 0.0f;
     warp_land_point(x, z, sx, sz);
     out_hilliness = hilliness_at(sx, sz);
@@ -219,14 +226,30 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
                                            (sz + 3000.0f) * 0.0025f);
     const float valley = 1.0f - smoothstep(0.0f, 0.12f, std::abs(n));
     out_height -= 20.0f * valley * lerp(0.5f, 1.0f, out_hilliness);
+
+    // Desert mask: hot AND dry climate at this world point (the climate
+    // fields carry their own domain warp, so the mask meanders with them).
+    // It is forced to zero toward mountain regions and near sea level, so
+    // neither dunes nor sand ever run into a coast or a range. Carried out
+    // like the mountain mask: the biome pick thresholds it at 0.5 and the
+    // material pass reads the continuous value for its patchy edge.
+    float temperature = 0.0f, humidity = 0.0f;
+    sample_climate_raw(x, z, temperature, humidity);
+    const float hot = smoothstep(kDesertTempLow, kDesertTempHigh, temperature);
+    const float dry = 1.0f - smoothstep(kDesertHumLow, kDesertHumHigh, humidity);
+    float desert = hot * dry;
+    desert *= 1.0f - smoothstep(0.0f, kMountainBiomeMinMask, m);
+    desert *= smoothstep(0.0f, 40.0f, out_height - params.sea_level);
+    out_desert = desert;
 }
 
-// All three land channels on the 4-block lattice (same idiom as the climate
+// All four land channels on the 4-block lattice (same idiom as the climate
 // fields), so the chunk-cached lattice path and the per-call path are
 // bit-identical.
 void ChunkGenerator::sample_land_shape(float x, float z, float& out_height,
                                        float& out_hilliness,
-                                       float& out_mountain) const {
+                                       float& out_mountain,
+                                       float& out_desert) const {
     constexpr int32_t SPACING = 4;
     const int32_t cix = lattice_base(static_cast<int32_t>(std::floor(x)), SPACING);
     const int32_t ciz = lattice_base(static_cast<int32_t>(std::floor(z)), SPACING);
@@ -237,13 +260,15 @@ void ChunkGenerator::sample_land_shape(float x, float z, float& out_height,
     float h00 = 0.0f, h10 = 0.0f, h01 = 0.0f, h11 = 0.0f;
     float i00 = 0.0f, i10 = 0.0f, i01 = 0.0f, i11 = 0.0f;
     float m00 = 0.0f, m10 = 0.0f, m01 = 0.0f, m11 = 0.0f;
-    sample_land_raw(x0, z0, h00, i00, m00);
-    sample_land_raw(x1, z0, h10, i10, m10);
-    sample_land_raw(x0, z1, h01, i01, m01);
-    sample_land_raw(x1, z1, h11, i11, m11);
+    float d00 = 0.0f, d10 = 0.0f, d01 = 0.0f, d11 = 0.0f;
+    sample_land_raw(x0, z0, h00, i00, m00, d00);
+    sample_land_raw(x1, z0, h10, i10, m10, d10);
+    sample_land_raw(x0, z1, h01, i01, m01, d01);
+    sample_land_raw(x1, z1, h11, i11, m11, d11);
     out_height = lerp(lerp(h00, h10, fx), lerp(h01, h11, fx), fz);
     out_hilliness = lerp(lerp(i00, i10, fx), lerp(i01, i11, fx), fz);
     out_mountain = lerp(lerp(m00, m10, fx), lerp(m01, m11, fx), fz);
+    out_desert = lerp(lerp(d00, d10, fx), lerp(d01, d11, fx), fz);
 }
 
 // 150-block-scale relief: coarse lattice + bilinear lerp, world-anchored
@@ -334,10 +359,10 @@ float ChunkGenerator::sample_weirdness(float x, float z) const {
 // never appears here — it is the below-sea override applied after the
 // height is built.
 BiomeType ChunkGenerator::biome_at_node_raw(int32_t nx, int32_t nz) const {
-    float height = 0.0f, hilliness = 0.0f, mountain = 0.0f;
+    float height = 0.0f, hilliness = 0.0f, mountain = 0.0f, desert = 0.0f;
     sample_land_raw(static_cast<float>(nx), static_cast<float>(nz),
-                    height, hilliness, mountain);
-    return land_biome_at(hilliness, mountain, height, params.sea_level);
+                    height, hilliness, mountain, desert);
+    return land_biome_at(hilliness, mountain, height, params.sea_level, desert);
 }
 
 // Blended knobs at a single lattice node (single-point path).
@@ -430,9 +455,9 @@ float ChunkGenerator::amplified_weirdness(float raw_mask, float hilliness) const
 // the column height IS the (bedrock-floored, squish-mapped) land height now
 // that no per-biome height amplification remains.
 float ChunkGenerator::quick_height_estimate(int32_t world_x, int32_t world_z) const {
-    float land_height = 0.0f, hilliness = 0.0f, mountain = 0.0f;
+    float land_height = 0.0f, hilliness = 0.0f, mountain = 0.0f, desert = 0.0f;
     sample_land_shape(static_cast<float>(world_x), static_cast<float>(world_z),
-                      land_height, hilliness, mountain);
+                      land_height, hilliness, mountain, desert);
     const float height = std::max(static_cast<float>(params.bedrock_height) + 1.0f,
                                   land_height);
     // Routed through the squish map so this estimate keeps tracking the

@@ -30,6 +30,9 @@ struct ColumnSkin {
 //                                               depth, then stone
 //   underwater deeper          -> gravel over stone
 //   a neighbour >= 4 lower     -> stone over stone (steep ground)
+//   desert climate mask        -> sand, 3-5 deep, then stone; the mask's
+//                                  edge is noise-broken so sand and grass
+//                                  mix in patches
 //   <= 1-3 above sea            -> sand like the shallows (no water needed:
 //                                  low inland flats go sandy too)
 //   above the snow line        -> snow over dirt
@@ -42,6 +45,11 @@ constexpr int32_t kMinSubDepth = 2;
 constexpr int32_t kSubDepthNoiseSpan = 4;  // 2 + noise*4 -> depths 2..5
 constexpr int32_t kSteepDrop = 4;
 constexpr int32_t kPatchDrop = 3;
+// Desert: the whole biome core (mask >= kDesertBiomeMin) is sand; below the
+// mask's floor nothing is. Between them a ~40-block position noise slides
+// the sand/grass line so the two mix in patches instead of drawing the
+// climate contour.
+constexpr float kDesertSandFloor = 0.25f;
 
 // Sentinels for neighbour surfaces the padded band cannot resolve live in
 // chunk_generator.hpp (SURFACE_ABOVE_BAND / SURFACE_BELOW_BAND); the grid
@@ -73,6 +81,13 @@ int32_t underwater_sand_depth_for(const FastNoise& noise, float wx, float wz) {
     return kUnderwaterSandDepth - kUnderwaterSandDepthVar +
            std::min(2 * kUnderwaterSandDepthVar,
                     static_cast<int32_t>(n * (2 * kUnderwaterSandDepthVar + 1)));
+}
+
+// The desert's sand band: 3-5 blocks under the surface, same position-noise
+// wander as the grass band's dirt depth.
+int32_t desert_sand_depth_for(const FastNoise& noise, float wx, float wz) {
+    const float n = material_noise01(noise, wx, wz, 0.04f, -733.0f, 311.0f);
+    return 3 + std::min(2, static_cast<int32_t>(n * 3.0f));
 }
 
 } // namespace
@@ -174,6 +189,28 @@ void ChunkGenerator::materialize_chunk_blocks(
                 }
             }
             if (steep) continue;
+
+            // Desert: the climate mask's core is all sand; toward its edge a
+            // position noise slides the threshold so sand and grass mix in
+            // patches. Columns clearly below the floor skip the noise read.
+            const float desert = col.sample.desert;
+            if (desert > kDesertSandFloor) {
+                const float n_edge =
+                    desert >= kDesertBiomeMin
+                        ? 1.0f
+                        : material_noise01(terrain_noise,
+                                           static_cast<float>(wx),
+                                           static_cast<float>(wz),
+                                           0.025f, 887.0f, -419.0f);
+                if (desert > kDesertBiomeMin - (kDesertBiomeMin - kDesertSandFloor) * n_edge) {
+                    skin.top = BlockIDs::SAND;
+                    skin.sub = BlockIDs::SAND;
+                    skin.sub_depth = desert_sand_depth_for(
+                        terrain_noise, static_cast<float>(wx),
+                        static_cast<float>(wz));
+                    continue;
+                }
+            }
 
             // Beach: within the noise-wobbled 1..beach_top_max band over sea
             // level, sand like the shallows. No near-water requirement —

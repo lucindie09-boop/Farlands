@@ -43,6 +43,17 @@
       "tree_density": 1.0,
       "tree_variants": {"oak": 1.0, "spruce": 0.0}
     },
+    "desert": {
+      "surface": "sand",
+      "subsurface": "sand",
+      "near_water_surface": "sand",
+      "near_water_subsurface": "sand",
+      "weirdness_size_amplification": 1.0,
+      "preferred_continentalness": 0.5,
+      "preferred_temperature": 0.8,
+      "preferred_humidity": 0.2,
+      "tree_density": 0.0
+    },
     "ocean": {
       "surface": "sand",
       "subsurface": "sand",

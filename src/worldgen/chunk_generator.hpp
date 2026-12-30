@@ -65,6 +65,11 @@ public:
         // The mountain region mask at this column ([0,1]): above
         // kMountainBiomeMin the biome is Mountains regardless of hilliness.
         float mountain;
+        // The hot-and-dry climate mask at this column ([0,1], faded to zero
+        // in mountain regions and near sea level): above kDesertBiomeMin the
+        // biome is Desert, and the material pass reads the continuous value
+        // for its noise-broken sand edge.
+        float desert;
     };
 
 private:
@@ -228,7 +233,7 @@ private:
     // Column evaluation from the land-shape fields a caller already sampled
     // (lattice-interpolated by generate_chunk, per-call bilinear elsewhere).
     ColumnSample sample_column_from_land(float land_height, float hilliness,
-                                         float mountain) const;
+                                         float mountain, float desert) const;
     // The biome a column belongs to, and the height that decides it. One
     // rule, read by the generator's own column sample and by the locator's
     // cheap probe, so a search cannot disagree with the terrain it points at.
@@ -237,7 +242,7 @@ private:
         float height;
     };
     ColumnBiome column_biome(float hilliness, float land_height,
-                             float mountain) const;
+                             float mountain, float desert) const;
 
     // -------------------------------------------------------------------------
     // Material pass

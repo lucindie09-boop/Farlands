@@ -66,9 +66,10 @@ ChunkGenerator::ShapedColumn ChunkGenerator::sample_shaped_column(
         int32_t world_x, int32_t world_z, const BiomeAmplification& blended) const {
     const float x = static_cast<float>(world_x);
     const float z = static_cast<float>(world_z);
-    float land_height = 0.0f, hilliness = 0.0f, mountain = 0.0f;
-    sample_land_shape(x, z, land_height, hilliness, mountain);
-    const ColumnSample column = sample_column_from_land(land_height, hilliness, mountain);
+    float land_height = 0.0f, hilliness = 0.0f, mountain = 0.0f, desert = 0.0f;
+    sample_land_shape(x, z, land_height, hilliness, mountain, desert);
+    const ColumnSample column = sample_column_from_land(land_height, hilliness, mountain,
+                                                        desert);
     const BiomeAmplification amp = amplification_for(column.biome, blended);
     const float weirdness = amplified_weirdness(sample_weirdness(x, z), hilliness);
     const ShapeEnvelope env = shape_envelope(weirdness, amp.weirdness_size);

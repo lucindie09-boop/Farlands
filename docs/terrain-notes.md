@@ -164,7 +164,7 @@ column, plus its mesh — costs more per chunk.
 ## The data files
 
 - **`data/biomes.json`** → `BiomeConfig` (`src/worldgen/biome_config.hpp`): keyed by biome name,
-  hosts the `BiomeType` enum (Ocean/Hills/Plains), per-biome surface/subsurface + near-water
+  hosts the `BiomeType` enum (Ocean/Hills/Plains/Mountains/Desert), per-biome surface/subsurface + near-water
   block names (resolved via `BlockRegistry::get_block_id_by_name`), height/weirdness
   amplification knobs (+ per-biome weirdness floor and weirdness-size envelope scale, clamped to
   [0, 2]), `preferred_continentalness`/`preferred_temperature`/`preferred_humidity` (reference

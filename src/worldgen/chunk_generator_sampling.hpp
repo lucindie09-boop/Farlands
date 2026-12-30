@@ -58,13 +58,24 @@
     // how far above sea level the column must sit.
     static constexpr float kMountainBiomeMinMask = 0.4f;
     static constexpr float kMountainBiomeMinHeight = 200.0f;
+    // Desert climate mask: hot = smoothstep(kDesertTempLow, kDesertTempHigh,
+    // temperature), dry = 1 - smoothstep(kDesertHumLow, kDesertHumHigh,
+    // humidity), desert = hot * dry. The wider bands put ~9-12% of land above
+    // the biome threshold on the test seeds. kDesertBiomeMin is the biome
+    // pick; the material pass reads the continuous mask for its patchy edge.
+    static constexpr float kDesertTempLow = 0.50f;
+    static constexpr float kDesertTempHigh = 0.62f;
+    static constexpr float kDesertHumLow = 0.38f;
+    static constexpr float kDesertHumHigh = 0.50f;
+    static constexpr float kDesertBiomeMin = 0.5f;
     // The land biome for a column/node: Mountains inside a mountain region
-    // AND above the height gate, otherwise the hilliness rule. Ocean never
-    // appears here — it is the below-sea override applied after the height
-    // is built. height is the bedrock-clamped land height; sea_level is
-    // params.sea_level.
+    // AND above the height gate, Desert where the hot-and-dry climate mask
+    // is above 0.5, otherwise the hilliness rule. Ocean never appears here —
+    // it is the below-sea override applied after the height is built.
+    // height is the bedrock-clamped land height; sea_level is
+    // params.sea_level; desert is the climate mask sample_land_raw returns.
     static BiomeType land_biome_at(float hilliness, float mountain, float height,
-                                   float sea_level);
+                                   float sea_level, float desert);
     // The macro land warp, shared by the land shape and the hilliness field
     // so both read the same displaced domain.
     void warp_land_point(float x, float z, float& out_x, float& out_z) const;
@@ -74,13 +85,14 @@
     // Per-lattice-node land evaluation: one warp feeds the hilliness field
     // and the base+relief height stack, returned together so callers that
     // need both never pay the warp twice. out_mountain is the mountain
-    // region mask (0 = normal land, 1 = core) the same node produced.
+    // region mask (0 = normal land, 1 = core) and out_desert the hot-and-dry
+    // climate mask the same node produced.
     void sample_land_raw(float x, float z, float& out_height, float& out_hilliness,
-                         float& out_mountain) const;
-    // 4-block-lattice bilinear read of all three land channels; bit-identical
+                         float& out_mountain, float& out_desert) const;
+    // 4-block-lattice bilinear read of all four land channels; bit-identical
     // to the chunk-cached lattice path.
     void sample_land_shape(float x, float z, float& out_height, float& out_hilliness,
-                           float& out_mountain) const;
+                           float& out_mountain, float& out_desert) const;
     float sample_small_relief(float x, float z) const;
     float sample_mid_relief(float x, float z) const;
     // Weirdness mask node value: the raw fBm gate at a lattice node (world

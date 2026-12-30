@@ -84,6 +84,7 @@ const char* biome_name(BiomeType b) {
         case BiomeType::Hills:     return "hills";
         case BiomeType::Plains:    return "plains";
         case BiomeType::Mountains: return "mountains";
+        case BiomeType::Desert:    return "desert";
         default:                return "unknown";
     }
 }
@@ -119,6 +120,8 @@ void BiomeConfig::reset_defaults() {
         {BlockIDs::GRASS, BlockIDs::DIRT, BlockIDs::MUD, BlockIDs::DIRT};
     surfaces[static_cast<size_t>(BiomeType::Mountains)] =
         {BlockIDs::GRASS, BlockIDs::DIRT, BlockIDs::MUD, BlockIDs::DIRT};
+    surfaces[static_cast<size_t>(BiomeType::Desert)] =
+        {BlockIDs::SAND, BlockIDs::SAND, BlockIDs::SAND, BlockIDs::SAND};
 
     for (auto& v : vegetation) {
         v = BiomeVegetation{};

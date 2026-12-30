@@ -24,7 +24,8 @@ enum class BiomeType : uint8_t {
     Hills = 1,
     Plains = 2,
     Mountains = 3,
-    Count = 4
+    Desert = 4,
+    Count = 5
 };
 
 // Per-biome surface materials (resolved block IDs from block_definitions.json).

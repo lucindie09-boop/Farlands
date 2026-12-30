@@ -165,17 +165,29 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     float desert = hot * dry;
     desert *= 1.0f - smoothstep(0.0f, kMountainBiomeMinMask, m);
     desert *= smoothstep(0.0f, 40.0f, out_height - params.sea_level);
-    // Mountain proximity, earlier than the mountain mask itself: the same
-    // raw mountain noise the mask smoothsteps (mountains begin at n = 0.15),
-    // faded across n in [-0.1, 0.1] so desert dies out before ranges start.
-    // Read at the desert-warped point like the mask's climate reads; the
-    // ~3300-block feature scale makes the skipped land warp (~74 blocks)
-    // invisible. World coords stand in for sample coords here — same
-    // ~0.02-phase offset, same invisibility.
-    const float mountain_n =
-        terrain_noise.noise_2d((wx + 31000.0f) * 0.0003f,
-                               (wz - 27000.0f) * 0.0003f);
-    desert *= 1.0f - smoothstep(-0.1f, 0.1f, mountain_n);
+    // Mountain proximity as a distance check: the same raw mountain noise
+    // the mask smoothsteps (mountains begin at n = 0.15), read at the
+    // warped desert point and at eight points ~300 blocks around it — the
+    // highest wins, so desert dies out a full probe radius before any
+    // mountain noise reaches the range threshold. World coords stand in
+    // for the land-warped sample coords (~0.02 phase at this feature
+    // scale, invisible).
+    const auto mountain_n_at = [&](float px, float pz) {
+        return terrain_noise.noise_2d((px + 31000.0f) * 0.0003f,
+                                      (pz - 27000.0f) * 0.0003f);
+    };
+    constexpr float kProbe = 300.0f;
+    constexpr float kProbeD = 212.0f;  // 300 / sqrt(2), the diagonals
+    float max_n = mountain_n_at(wx, wz);
+    max_n = std::max(max_n, mountain_n_at(wx + kProbe, wz));
+    max_n = std::max(max_n, mountain_n_at(wx - kProbe, wz));
+    max_n = std::max(max_n, mountain_n_at(wx, wz + kProbe));
+    max_n = std::max(max_n, mountain_n_at(wx, wz - kProbe));
+    max_n = std::max(max_n, mountain_n_at(wx + kProbeD, wz + kProbeD));
+    max_n = std::max(max_n, mountain_n_at(wx - kProbeD, wz + kProbeD));
+    max_n = std::max(max_n, mountain_n_at(wx + kProbeD, wz - kProbeD));
+    max_n = std::max(max_n, mountain_n_at(wx - kProbeD, wz - kProbeD));
+    desert *= 1.0f - smoothstep(0.15f, 0.25f, max_n);
     out_desert = desert;
 
     // Desert calm, applied as corrections now that the mask is final (every

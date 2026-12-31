@@ -103,8 +103,8 @@
     // kDesertTempHigh, temperature), arid = hot — temperature alone decides
     // desert. kDesertBiomeMin is the biome pick; the material pass reads the
     // continuous mask for its edge.
-    static constexpr float kDesertTempLow = 0.65f;
-    static constexpr float kDesertTempHigh = 0.75f;
+    static constexpr float kDesertTempLow = 0.73f;
+    static constexpr float kDesertTempHigh = 0.83f;
     static constexpr float kDesertBiomeMin = 0.5f;
     // Desert border warp: the mask's climate reads are taken at a displaced
     // point — two noise octaves, ~kDesertWarpAmp1 blocks at the ~400-block

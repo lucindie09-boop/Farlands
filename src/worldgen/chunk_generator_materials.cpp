@@ -35,7 +35,8 @@ struct ColumnSkin {
 //                                  grass/stone patches
 //   every biome               -> its biomes.json surface/subsurface; sand
 //                                  keeps the 3-5 band, the rest 2-5 dirt;
-//                                  AridPeaks turn to stone ~150 over sea
+//                                  AridPeaks turn to stone ~270 over sea
+//                                  (wobbling line), snow above ~320
 constexpr int32_t kUnderwaterSandDepth = 6;
 constexpr int32_t kUnderwaterSandDepthVar = 2;  // depth wanders 4..8
 constexpr int32_t kMinSubDepth = 2;
@@ -289,6 +290,12 @@ void ChunkGenerator::materialize_chunk_blocks(
                     skin.top = BlockIDs::STONE;
                     skin.sub = BlockIDs::STONE;
                 }
+                const float peak_snow = sea_level + 320.0f +
+                    (broad - 0.5f) * 60.0f;
+                if (static_cast<float>(sy) > peak_snow) {
+                    skin.top = BlockIDs::SNOW;
+                    skin.sub = BlockIDs::STONE;
+                }
             }
 
             // Sand biomes keep the shallower 3-5 block band; everything
@@ -363,19 +370,19 @@ void ChunkGenerator::materialize_chunk_blocks(
                 }
 
                 // Solid: the surface voxel gets the skin's top block, the dirt
-                // band under it the subsurface block, everything else —
-                // overhangs, cave ceilings, deep ground — plain stone, or
-                // banded sandstone within 32 blocks of the surface on arid
-                // ground.
+                // band under it the subsurface block, everything else plain
+                // stone.
                 BlockID block;
                 if (wy == sy) {
                     block = skin.top;
                 } else if (wy < sy && sy - wy <= skin.sub_depth) {
                     block = skin.sub;
                 } else {
-                    block = (arid_ground && wy < sy && sy - wy <= 32)
-                        ? sandstone_band(wy, band_wobble)
-                        : BlockIDs::STONE;
+                    block = BlockIDs::STONE;
+                }
+                if (arid_ground && block == BlockIDs::STONE &&
+                    wy <= sy && sy - wy <= 32) {
+                    block = sandstone_band(wy, band_wobble);
                 }
                 dense(x, ly, z) = block;
             }

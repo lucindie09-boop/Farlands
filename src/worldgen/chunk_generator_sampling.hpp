@@ -100,13 +100,11 @@
     static constexpr float kMountainBiomeMinHeight = 180.0f;
     static constexpr float kDesertMountainFadeMin = 0.4f;
     // Desert climate mask (climate plan): hot = smoothstep(kDesertTempLow,
-    // kDesertTempHigh, temperature), dry = 1 - smoothstep(kDesertHumLow,
-    // kDesertHumHigh, humidity), desert = hot * dry. kDesertBiomeMin is the
-    // biome pick; the material pass reads the continuous mask for its edge.
+    // kDesertTempHigh, temperature), arid = hot — temperature alone decides
+    // desert. kDesertBiomeMin is the biome pick; the material pass reads the
+    // continuous mask for its edge.
     static constexpr float kDesertTempLow = 0.65f;
     static constexpr float kDesertTempHigh = 0.75f;
-    static constexpr float kDesertHumLow = 0.40f;
-    static constexpr float kDesertHumHigh = 0.52f;
     static constexpr float kDesertBiomeMin = 0.5f;
     // Desert border warp: the mask's climate reads are taken at a displaced
     // point — two noise octaves, ~kDesertWarpAmp1 blocks at the ~400-block
@@ -171,7 +169,7 @@
     // the hilliness rule. Ocean never appears here — it is the below-sea
     // override applied after the height is built. height is the
     // bedrock-clamped land height; sea_level is params.sea_level; arid is
-    // the unfaded hot-and-dry mask (desert before its mountain/sea fades);
+    // the unfaded hot mask (desert before its mountain/sea fades);
     // temperature and humidity are the lapse-adjusted climate pair it
     // sampled.
     static BiomeType land_biome_at(float hilliness, float mountain, float height,
@@ -186,7 +184,7 @@
     // Per-lattice-node land evaluation: one warp feeds the hilliness field
     // and the base+relief height stack, returned together so callers that
     // need both never pay the warp twice. out_mountain is the mountain
-    // region mask (0 = normal land, 1 = core), out_desert the hot-and-dry
+    // region mask (0 = normal land, 1 = core), out_desert the hot
     // climate mask faded for terrain shaping (calm, dunes, shape envelope)
     // and out_arid the same mask before those fades — the biome pick reads
     // it so desert climate is not carved out by mountain proximity — and

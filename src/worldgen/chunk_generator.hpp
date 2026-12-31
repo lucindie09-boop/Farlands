@@ -73,7 +73,7 @@ public:
         // The mountain region mask at this column ([0,1]): above
         // kMountainBiomeMin the biome is Mountains regardless of hilliness.
         float mountain;
-        // The hot-and-dry climate mask at this column ([0,1], faded to zero
+        // The hot climate mask at this column ([0,1], faded to zero
         // in mountain regions and near sea level): it shapes the terrain
         // (desert calm, dunes, shape envelope) but no longer picks the
         // biome — `arid` does.

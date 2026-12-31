@@ -45,7 +45,7 @@ public:
     [[nodiscard]] float hilliness(int32_t world_x, int32_t world_z) const;
     [[nodiscard]] float mountain(int32_t world_x, int32_t world_z) const;
     [[nodiscard]] float desert(int32_t world_x, int32_t world_z) const;
-    // The unfaded hot-and-dry mask at the same nodes: the biome pick
+    // The unfaded hot mask at the same nodes: the biome pick
     // thresholds it (Desert, AridPeaks) where desert would be carved out by
     // the mountain/sea fades.
     [[nodiscard]] float arid(int32_t world_x, int32_t world_z) const;

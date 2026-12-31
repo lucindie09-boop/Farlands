@@ -20,9 +20,9 @@ BiomeType ChunkGenerator::land_biome_for_hilliness(float hilliness) {
 // height > sea_level + kMountainBiomeMinHeight drops the valleys and low
 // pockets inside a region that would otherwise read as plains. Mountain
 // columns then split by climate: SnowyPeaks where the cold pair's
-// temperature applies, AridPeaks where the unfaded arid mask is hot and
-// dry, Mountains otherwise. Desert sits between: arid is the raw hot*dry
-// mask with no mountain or sea fades, so desert climate is not carved out
+// temperature applies, AridPeaks where the unfaded arid mask is hot,
+// Mountains otherwise. Desert sits between: arid is the raw hot mask
+// with no mountain or sea fades, so desert climate is not carved out
 // by range proximity — a bare > kDesertBiomeMin read is enough here.
 BiomeType ChunkGenerator::land_biome_at(float hilliness, float mountain,
                                         float height, float sea_level,
@@ -140,13 +140,13 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     const float valley_dip = 20.0f * valley * lerp(0.5f, 1.0f, out_hilliness);
     out_height -= valley_dip;
 
-    // Desert mask: hot AND dry climate at a warped point near this column,
-    // per the climate plan — the latitude temperature field against the
-    // coast-blended humidity. Both biome-facing fields stay lapse-free: a biome is a
+    // Desert mask: hot climate at a warped point near this column,
+    // per the climate plan — the latitude temperature field alone (humidity
+    // no longer gates it). Both biome-facing fields stay lapse-free: a biome is a
     // region, so hills and dunes inside it must not locally cool below a
     // threshold and punch exclaves out of it (the lapse-adjusted pair
     // remains available through sample_climate_raw for height-aware
-    // callers). The raw product is kept as `arid` for the biome pick; the
+    // callers). The raw mask is kept as `arid` for the biome pick; the
     // faded copy below — forced to zero toward mountain regions and near
     // sea level — is what shapes the terrain, so neither dunes nor sand
     // ever run into a coast or a range while desert climate still reaches
@@ -174,9 +174,7 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     const float wx = x + jx, wz = z + jz;
     const float hot = smoothstep(kDesertTempLow, kDesertTempHigh,
                                  sample_temperature_raw(wx, wz));
-    const float dry = 1.0f - smoothstep(kDesertHumLow, kDesertHumHigh,
-                                        sample_humidity_raw(wx, wz));
-    const float arid = hot * dry;
+    const float arid = hot;
     out_arid = arid;
     float desert = arid;
     desert *= 1.0f - smoothstep(0.0f, kDesertMountainFadeMin, m);

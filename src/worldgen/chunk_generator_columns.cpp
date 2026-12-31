@@ -252,7 +252,7 @@ ChunkGenerator::ColumnBiome ChunkGenerator::column_biome(float hilliness,
     const float height = std::max(static_cast<float>(params.bedrock_height) + 1.0f, land_height);
     // The biome is picked AFTER the height is built: Mountains inside a
     // mountain region AND above the height gate, then the climate rules —
-    // the cold pair under kSnowTempMax, Desert on the hot-and-dry mask —
+    // the cold pair under kSnowTempMax, Desert on the hot mask —
     // and hilliness above 0.5 makes the column Hills (it chose how much of
     // the relief survived), anything lower is Plains. It only selects
     // blocks and trees — the height itself is already final.

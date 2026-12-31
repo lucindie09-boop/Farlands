@@ -64,16 +64,19 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
         for (int32_t z = 0; z < CHUNK_DEPTH; z++) {
             int32_t wx = world_x_start + x;
             int32_t wz = world_z_start + z;
-            const float land_height = lattice.land_shape(wx, wz);
-            const float hilliness = lattice.hilliness(wx, wz);
+            // One fused lattice read for the whole column: the same nodes
+            // and lerps as the individual accessors, one node_for instead
+            // of nine calls.
+            ChunkGeneratorLattice::ColumnChannels ch;
+            lattice.column_fields(wx, wz, ch);
+            const float land_height = ch.land_height;
+            const float hilliness = ch.hilliness;
             ColumnSample col = sample_column_from_land(land_height, hilliness,
-                                                        lattice.mountain(wx, wz),
-                                                        lattice.desert(wx, wz),
-                                                        lattice.arid(wx, wz),
-                                                        lattice.temperature(wx, wz),
-                                                        lattice.humidity(wx, wz));
+                                                        ch.mountain, ch.desert,
+                                                        ch.arid, ch.temperature,
+                                                        ch.humidity);
             const BiomeAmplification blended = blend_enabled
-                ? lattice.amplification(wx, wz)
+                ? ch.amplification
                 : BiomeAmplification{};
             columns[x][z].sample       = col;
             columns[x][z].height       = static_cast<int32_t>(std::round(col.height));
@@ -83,7 +86,7 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
                 : -1;
             const BiomeAmplification col_amp = amplification_for(col.biome, blended);
             columns[x][z].weirdness    = amplified_weirdness(
-                lattice.weirdness(wx, wz), hilliness);
+                ch.weirdness, hilliness);
             columns[x][z].weirdness_size = std::max(col_amp.weirdness_size, 0.0f);
             min_height = std::min(min_height, col.height);
             max_height = std::max(max_height, col.height);

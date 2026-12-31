@@ -42,10 +42,34 @@ float ChunkGenerator::get_terrain_height(int32_t world_x, int32_t world_z) const
 // -------------------------------------------------------------------------
 void ChunkGenerator::set_params(const TerrainParams& p) {
     bool seed_changed = (p.seed != params.seed);
+    // The coast memo depends on the seed (terrain_noise), sea level, base
+    // height and the land-warp amplitudes — everything rough_land_height
+    // reads. Anything else (material tuning, climate scales, squish) leaves
+    // it valid, so only clear when one of those moves.
+    const CoastMemoKey key{p.seed, p.sea_level, p.height_base_y,
+                           p.macro_warp_amp_x1, p.macro_warp_amp_z1,
+                           p.macro_warp_amp_x2, p.macro_warp_amp_z2};
+    const bool coast_changed =
+        key.seed != coast_memo_key_.seed ||
+        key.sea_level != coast_memo_key_.sea_level ||
+        key.height_base_y != coast_memo_key_.height_base_y ||
+        key.warp_x1 != coast_memo_key_.warp_x1 ||
+        key.warp_z1 != coast_memo_key_.warp_z1 ||
+        key.warp_x2 != coast_memo_key_.warp_x2 ||
+        key.warp_z2 != coast_memo_key_.warp_z2;
     params = p;
-    // The coast memo depends on more than the seed (sea level, warp amps,
-    // base height all feed rough_land_height), so it resets on any change.
-    coast_cells_.clear();
+    coast_memo_key_ = key;
+    if (coast_changed) {
+        coast_cells_.clear();
+        coast_blur_cells_.clear();
+    }
+    // The land-node memo covers every field the sampler reads, so it keys
+    // on the whole params fingerprint rather than a hand-kept subset.
+    const uint64_t fingerprint = p.fingerprint();
+    if (fingerprint != land_memo_fingerprint_) {
+        land_node_cache_.clear();
+        land_memo_fingerprint_ = fingerprint;
+    }
     if (seed_changed) {
         terrain_noise     = FastNoise(p.seed);
         density_noise     = FastNoise(p.seed + 7000);

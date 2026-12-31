@@ -9,6 +9,8 @@
 
 #include "worldgen/chunk_generator.hpp"
 
+#include <cstring>
+
 namespace VoxelEngine {
 
 BiomeType ChunkGenerator::land_biome_for_hilliness(float hilliness) {
@@ -91,6 +93,36 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
                                      float& out_desert, float& out_arid,
                                      float& out_temperature,
                                      float& out_humidity) const {
+    // Node memo: every caller samples on world-aligned 4-block nodes, and
+    // adjacent chunks re-ask for most of the same ones. The key is the two
+    // coordinates' float bits, so any input — node or not — caches exactly.
+    uint32_t bx = 0, bz = 0;
+    std::memcpy(&bx, &x, sizeof(bx));
+    std::memcpy(&bz, &z, sizeof(bz));
+    const uint64_t key = (static_cast<uint64_t>(bx) << 32) | bz;
+    if (const LandNodeSample* hit = land_node_cache_.find(key)) {
+        out_height = hit->height;       out_hilliness = hit->hilliness;
+        out_mountain = hit->mountain;   out_desert = hit->desert;
+        out_arid = hit->arid;           out_temperature = hit->temperature;
+        out_humidity = hit->humidity;
+        return;
+    }
+    LandNodeSample v;
+    sample_land_raw_compute(x, z, v.height, v.hilliness, v.mountain, v.desert,
+                            v.arid, v.temperature, v.humidity);
+    land_node_cache_.emplace(key, v);
+    out_height = v.height;       out_hilliness = v.hilliness;
+    out_mountain = v.mountain;   out_desert = v.desert;
+    out_arid = v.arid;           out_temperature = v.temperature;
+    out_humidity = v.humidity;
+}
+
+void ChunkGenerator::sample_land_raw_compute(float x, float z, float& out_height,
+                                     float& out_hilliness,
+                                     float& out_mountain,
+                                     float& out_desert, float& out_arid,
+                                     float& out_temperature,
+                                     float& out_humidity) const {
     float sx = 0.0f, sz = 0.0f;
     warp_land_point(x, z, sx, sz);
     out_hilliness = hilliness_at(sx, sz);
@@ -161,11 +193,16 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     // carved along a noise zero-crossing, both scaled by how far below the
     // snow threshold this column's temperature sits.
     const float cold = 1.0f - smoothstep(0.17f, 0.22f, field_temperature);
-    out_height += 0.5f * small_relief * hill_factor * cold;
-    const float tn = terrain_noise.noise_2d((sx + 17000.0f) * 0.0009f,
-                                            (sz - 13000.0f) * 0.0009f);
-    const float trough = 1.0f - smoothstep(0.05f, 0.16f, std::abs(tn));
-    out_height -= 35.0f * trough * cold;
+    // cold saturates to exactly 0.0f above the band, and both terms below
+    // are then exact +/-0.0 adds — skipping them (and the tn read) is
+    // bit-identical while saving a noise eval on every warm node.
+    if (cold != 0.0f) {
+        out_height += 0.5f * small_relief * hill_factor * cold;
+        const float tn = terrain_noise.noise_2d((sx + 17000.0f) * 0.0009f,
+                                                (sz - 13000.0f) * 0.0009f);
+        const float trough = 1.0f - smoothstep(0.05f, 0.16f, std::abs(tn));
+        out_height -= 35.0f * trough * cold;
+    }
     // The mask's climate reads are warped (kDesertWarp*): two noise octaves
     // displace the sample point ~150 blocks at 400-block scale plus ~25 at
     // 60, so the desert border meanders instead of tracing the raw climate

@@ -148,13 +148,27 @@ float ChunkGenerator::coast_cell_cached(int32_t cell_x, int32_t cell_z) const {
 // 3x3 box blur over the raw coast cells — see the declaration for why the
 // unblurred eighth-steps punch biome-scale holes in the humidity field.
 float ChunkGenerator::coast_cell_blurred(int32_t cell_x, int32_t cell_z) const {
+    const uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(cell_x)) << 32)
+                       | static_cast<uint32_t>(cell_z);
+    const auto it = coast_blur_cells_.find(key);
+    if (it != coast_blur_cells_.end()) {
+        return it->second;
+    }
     float sum = 0.0f;
     for (int32_t dz = -1; dz <= 1; ++dz) {
         for (int32_t dx = -1; dx <= 1; ++dx) {
             sum += coast_cell_cached(cell_x + dx, cell_z + dz);
         }
     }
-    return sum * (1.0f / 9.0f);
+    const float v = sum * (1.0f / 9.0f);
+    // Same cap idiom as coast_cells_: cell values are deterministic, so a
+    // clear only costs recompute — and it keeps the blur memo from
+    // outliving the raw memo's own bound.
+    if (coast_blur_cells_.size() >= 8192) {
+        coast_blur_cells_.clear();
+    }
+    coast_blur_cells_.emplace(key, v);
+    return v;
 }
 
 // Bilinear coast field on the 64-block grid, same lattice idiom as the

@@ -447,7 +447,7 @@ Full notes: [docs/fluids-notes.md](fluids-notes.md).
 Full notes: [docs/mob-behavior.md](mob-behavior.md).
 
 ## Testing & CI
-- 1,374 test cases / 412,648 assertions, written with `CHECK`/`CHECK_FALSE` by convention:
+- 1,374 test cases / 412,651 assertions, written with `CHECK`/`CHECK_FALSE` by convention:
   the build keeps exceptions on, so `REQUIRE` and the `INFO`/`CAPTURE` forms also work.
 - Move work off the frame before making it cheaper, and prove the move with a total:
   the phases must add up to the frame.

@@ -133,6 +133,12 @@ struct TerrainParams {
     // It takes text rather than a path so the caller owns file access and this
     // stays engine-free, the same split BiomeConfig::load_from_text uses.
     bool load_from_text(const char* text, std::size_t length) noexcept;
+
+    // FNV-1a over every field's bits: a cheap "did anything change" for the
+    // generator's world-node memo, which must invalidate on ANY parameter
+    // move rather than on a hand-kept list that a new field could slip past.
+    // Over-invalidation only costs recompute, never stale terrain.
+    [[nodiscard]] uint64_t fingerprint() const noexcept;
 };
 
 } // namespace VoxelEngine

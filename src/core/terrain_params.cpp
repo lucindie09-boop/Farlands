@@ -3,6 +3,8 @@
 #include "schematic/minimal_json.hpp"
 
 #include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <string>
 
 namespace VoxelEngine {
@@ -75,6 +77,68 @@ bool TerrainParams::load_from_text(const char* text, std::size_t length) noexcep
     (void)length;
     return false;
 #endif
+}
+
+namespace {
+
+inline void fp_mix(uint64_t& h, uint64_t v) noexcept {
+    for (int i = 0; i < 8; ++i) {
+        h ^= static_cast<uint8_t>(v & 0xFFu);
+        h *= 1099511628211ULL;
+        v >>= 8;
+    }
+}
+
+inline void fp_float(uint64_t& h, float f) noexcept {
+    uint32_t bits = 0;
+    std::memcpy(&bits, &f, sizeof(bits));
+    fp_mix(h, bits);
+}
+
+} // namespace
+
+uint64_t TerrainParams::fingerprint() const noexcept {
+    uint64_t h = 1469598103934665603ULL;
+    fp_mix(h, static_cast<uint32_t>(seed));
+    fp_float(h, sea_level);
+    fp_mix(h, static_cast<uint32_t>(bedrock_height));
+    fp_mix(h, static_cast<uint32_t>(subsurface_cover_depth));
+    fp_float(h, snow_line_above_sea);
+    fp_float(h, snow_line_var);
+    fp_float(h, beach_top_max);
+    fp_float(h, climate_temp_scale);
+    fp_float(h, climate_humidity_scale);
+    fp_float(h, climate_temp_base_scale);
+    fp_float(h, climate_humidity_base_scale);
+    fp_float(h, climate_warp_amp_x1);
+    fp_float(h, climate_warp_amp_z1);
+    fp_float(h, climate_warp_amp_x2);
+    fp_float(h, climate_warp_amp_z2);
+    fp_mix(h, static_cast<uint32_t>(climate_blend_radius_nodes));
+    fp_float(h, height_base_y);
+    fp_float(h, macro_warp_amp_x1);
+    fp_float(h, macro_warp_amp_z1);
+    fp_float(h, macro_warp_amp_x2);
+    fp_float(h, macro_warp_amp_z2);
+    fp_float(h, shape_warp_amp_x);
+    fp_float(h, shape_warp_amp_z);
+    fp_float(h, mid_lattice_spacing);
+    fp_float(h, mid_frequency);
+    fp_float(h, mid_amplitude);
+    fp_float(h, small_lattice_spacing);
+    fp_float(h, small_frequency);
+    fp_float(h, small_amplitude);
+    fp_float(h, shape_strength_min);
+    fp_float(h, shape_strength_max);
+    fp_float(h, weirdness_scale);
+    fp_float(h, weirdness_low);
+    fp_float(h, weirdness_high);
+    fp_float(h, biome_size);
+    fp_mix(h, squish_enabled ? 1u : 0u);
+    fp_mix(h, static_cast<uint32_t>(squish_slice));
+    fp_mix(h, static_cast<uint32_t>(squish_span));
+    fp_float(h, squish_softness);
+    return h;
 }
 
 } // namespace VoxelEngine

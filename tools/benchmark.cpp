@@ -1,10 +1,12 @@
 #include "worldgen/chunk_generator.hpp"
+#include "worldgen/generation_slice_profile.hpp"
 #include "mesh/mesh_builder.hpp"
 #include "lighting/block_light_region.hpp"
 #include "core/chunk_data.hpp"
 #include "core/block_types.hpp"
 #include "world/sweep_band.hpp"
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdint>
@@ -26,6 +28,15 @@ static BenchResult bench_generation(int n) {
     for (int i = 0; i < 50; i++)
         gen.generate_chunk(chunk, i * 10, 0, i * 10);
 
+    // Snapshot the slice counters so the warmup above does not pollute the
+    // per-chunk report (the worker path counts chunks; this direct loop does
+    // not, so divide by n ourselves).
+    uint64_t slice_base[static_cast<size_t>(VoxelEngine::GenSlice::Count)] = {};
+    for (size_t i = 0; i < static_cast<size_t>(VoxelEngine::GenSlice::Count); ++i) {
+        slice_base[i] = VoxelEngine::gen_slice_ns(static_cast<VoxelEngine::GenSlice>(i))
+                            .load(std::memory_order_relaxed);
+    }
+
     VoxelEngine::PerformanceTimer perf;
     for (int i = 0; i < n; i++) {
         VoxelEngine::ScopedTimer timer(perf, VoxelEngine::TimerID::GenerateChunk);
@@ -36,6 +47,17 @@ static BenchResult bench_generation(int n) {
     printf("  generate_chunk: avg=%.3f ms  min=%.3f ms  max=%.3f ms  (n=%d)\n",
            avg, perf.get_min(VoxelEngine::TimerID::GenerateChunk),
            perf.get_max(VoxelEngine::TimerID::GenerateChunk), n);
+    if (VoxelEngine::GenerationPathProfile::enabled()) {
+        const char* names[] = {"columns", "density", "materials", "vegetation",
+                              "edit", "lock", "apply", "disk", "light", "solid"};
+        printf("  slices/chunk:");
+        for (size_t i = 0; i < static_cast<size_t>(VoxelEngine::GenSlice::Count); ++i) {
+            const uint64_t ns = VoxelEngine::gen_slice_ns(static_cast<VoxelEngine::GenSlice>(i))
+                                    .load(std::memory_order_relaxed) - slice_base[i];
+            printf(" %s=%.2f", names[i], static_cast<double>(ns) / n / 1.0e6);
+        }
+        printf("\n");
+    }
     return {"generate_chunk_avg_ms", avg, "ms"};
 }
 

@@ -23,6 +23,9 @@ namespace VoxelEngine {
 
 struct ChunkGeneratorLattice::Node ChunkGeneratorLattice::node_for(int32_t world_x,
                                                                   int32_t world_z) const {
+    if (world_x == node_wx_ && world_z == node_wz_) {
+        return node_cache_;
+    }
     // Floor division, not truncation: apron reads (the steepness check's
     // density ring) land left of the chunk origin, where `/` would round the
     // wrong way.
@@ -35,6 +38,9 @@ struct ChunkGeneratorLattice::Node ChunkGeneratorLattice::node_for(int32_t world
     node.iz = iz;
     node.fx = static_cast<float>(dx - ix * SPACING) / static_cast<float>(SPACING);
     node.fz = static_cast<float>(dz - iz * SPACING) / static_cast<float>(SPACING);
+    node_wx_ = world_x;
+    node_wz_ = world_z;
+    node_cache_ = node;
     return node;
 }
 
@@ -246,6 +252,38 @@ void ChunkGeneratorLattice::build_amplification(const ChunkGenerator& gen, int32
             amp_[i][j].weirdness_size = static_cast<float>(ss * inv_window);
         }
     }
+}
+
+void ChunkGeneratorLattice::column_fields(int32_t world_x, int32_t world_z,
+                                          ColumnChannels& out) const {
+    const Node n = node_for(world_x, world_z);
+    // Every channel lerps the same four corners with the same node offsets
+    // and lerp order as its accessor above — copy them verbatim or the
+    // digest test will disagree.
+    const int32_t i0 = n.ix + 1;
+    const int32_t j0 = n.iz + 1;
+    const auto bilerp = [&](const auto& grid) {
+        const float v00 = grid[i0][j0],     v10 = grid[i0 + 1][j0];
+        const float v01 = grid[i0][j0 + 1], v11 = grid[i0 + 1][j0 + 1];
+        return ChunkGenerator::lerp(ChunkGenerator::lerp(v00, v10, n.fx),
+                                    ChunkGenerator::lerp(v01, v11, n.fx), n.fz);
+    };
+    out.land_height = bilerp(land_);
+    out.hilliness = bilerp(hill_);
+    out.mountain = bilerp(mount_);
+    out.desert = bilerp(desert_);
+    out.arid = bilerp(arid_);
+    out.temperature = bilerp(temp_);
+    out.humidity = bilerp(hum_);
+    out.weirdness = bilerp(weird_);
+    const BiomeAmplification& a00 = amp_[i0][j0];
+    const BiomeAmplification& a10 = amp_[i0 + 1][j0];
+    const BiomeAmplification& a01 = amp_[i0][j0 + 1];
+    const BiomeAmplification& a11 = amp_[i0 + 1][j0 + 1];
+    out.amplification.weirdness_size =
+        ChunkGenerator::lerp(ChunkGenerator::lerp(a00.weirdness_size, a10.weirdness_size, n.fx),
+                             ChunkGenerator::lerp(a01.weirdness_size, a11.weirdness_size, n.fx),
+                             n.fz);
 }
 
 } // namespace VoxelEngine

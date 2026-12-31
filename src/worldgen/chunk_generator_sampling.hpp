@@ -11,6 +11,53 @@
 // declared earlier in the class or by the headers chunk_generator.hpp
 // includes, so this file is not meant to be included anywhere else.
 
+    // Included inside the class body, so these members sit in the private
+    // section between the math helpers and the public sampling API.
+
+    // Coast-humidity cell memo (climate plan): coast_at_cell costs eight
+    // rough-height probes and every climate node on the 64-block cell
+    // shares the value, so it is computed once per cell per generator.
+    // Generators are thread-confined (thread_local per worker), so the
+    // mutable cache needs no lock; set_params clears it, but only when one
+    // of the inputs coast_at_cell actually reads changes (seed, sea level,
+    // base height, land-warp amplitudes) — set_params runs per chunk job,
+    // so an unconditional clear would never let the memo survive.
+    mutable std::unordered_map<uint64_t, float> coast_cells_;
+    // The inputs the memo was filled under; compared in set_params.
+    struct CoastMemoKey {
+        int32_t seed;
+        float sea_level;
+        float height_base_y;
+        float warp_x1, warp_z1, warp_x2, warp_z2;
+    } coast_memo_key_{};
+
+    // Blurred-coast memo: coast_cell_blurred averages nine coast_cells_
+    // entries, and every climate node asks for the same handful of cells —
+    // caching the mean turns ~36 map finds per node into ~4. Same inputs
+    // and invalidation as coast_cells_, so it clears with it.
+    mutable std::unordered_map<uint64_t, float> coast_blur_cells_;
+
+    // Land-shape node memo: every sample_land_raw call lands on a
+    // world-aligned 4-block node, and neighbouring chunks re-ask for most
+    // of the same nodes (the amplification bio-grid ring overlaps ~2/3
+    // between adjacent chunks at the shipped blend radius). Keyed on the
+    // two coordinates' float bits — exact for any input, node or not.
+    // Generators are thread-confined, so the mutable cache needs no lock;
+    // set_params clears it when TerrainParams::fingerprint moves, which
+    // covers every field the sampler can read.
+    struct LandNodeSample {
+        float height;
+        float hilliness;
+        float mountain;
+        float desert;
+        float arid;
+        float temperature;
+        float humidity;
+    };
+    static constexpr size_t kLandNodeCacheCap = 16384;
+    mutable NodeCacheT<LandNodeSample> land_node_cache_{kLandNodeCacheCap};
+    uint64_t land_memo_fingerprint_ = 0;
+
     float sample_continentalness(float x, float z) const;
     // The per-node climate pair: temperature is the latitude field minus the
     // height lapse (no warp — the bands run east to west); humidity is still
@@ -193,6 +240,13 @@
     void sample_land_raw(float x, float z, float& out_height, float& out_hilliness,
                          float& out_mountain, float& out_desert, float& out_arid,
                          float& out_temperature, float& out_humidity) const;
+    // The uncached body of sample_land_raw: the node memo in the wrapper
+    // above is what every caller actually pays once per world node.
+    void sample_land_raw_compute(float x, float z, float& out_height,
+                                 float& out_hilliness, float& out_mountain,
+                                 float& out_desert, float& out_arid,
+                                 float& out_temperature,
+                                 float& out_humidity) const;
     // 4-block-lattice bilinear read of all seven land channels; bit-identical
     // to the chunk-cached lattice path.
     void sample_land_shape(float x, float z, float& out_height, float& out_hilliness,

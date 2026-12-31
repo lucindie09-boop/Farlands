@@ -56,6 +56,24 @@ public:
     [[nodiscard]] float weirdness(int32_t world_x, int32_t world_z) const;
     [[nodiscard]] BiomeAmplification amplification(int32_t world_x, int32_t world_z) const;
 
+    // The whole per-column read generate_chunk's inner loop makes, in one
+    // call: one node_for plus every channel's bilerp, instead of nine
+    // separate accessor calls. Each channel keeps its accessor's exact
+    // node offsets and lerp order, so the values are bit-identical — the
+    // worldgen digest generates through this path and would catch drift.
+    struct ColumnChannels {
+        float land_height = 0.0f;
+        float hilliness = 0.0f;
+        float mountain = 0.0f;
+        float desert = 0.0f;
+        float arid = 0.0f;
+        float temperature = 0.0f;
+        float humidity = 0.0f;
+        float weirdness = 0.0f;
+        BiomeAmplification amplification{};
+    };
+    void column_fields(int32_t world_x, int32_t world_z, ColumnChannels& out) const;
+
     // Raw nodes, for the callers that bound a cell from its four corners rather
     // than reading a point (the height-range estimate). land_node takes chunk
     // node indices 0..NODES-1; the stored grids have one apron node of margin.
@@ -66,6 +84,11 @@ public:
 
 private:
     // The lattice cell a world column falls in, with the fractions across it.
+    // Callers read a whole column's channels back-to-back at the same
+    // (world_x, world_z), so the last cell is memoized: eight of nine
+    // accessor calls per column skip the floor divisions entirely. The
+    // lattice is a per-chunk stack object, so the mutable slot needs no
+    // lock and cannot leak across chunks.
     struct Node {
         int32_t ix = 0;
         int32_t iz = 0;
@@ -98,6 +121,10 @@ private:
     // sample_weirdness bilinear uses, so the paths agree bit-for-bit.
     float weird_[AMP_NODES][AMP_NODES]{};
     BiomeAmplification amp_[AMP_NODES][AMP_NODES]{};
+
+    mutable int32_t node_wx_ = INT32_MIN;
+    mutable int32_t node_wz_ = INT32_MIN;
+    mutable Node node_cache_{};
 };
 
 } // namespace VoxelEngine

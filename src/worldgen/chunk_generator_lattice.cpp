@@ -72,6 +72,14 @@ float ChunkGeneratorLattice::desert(int32_t world_x, int32_t world_z) const {
                                 ChunkGenerator::lerp(v01, v11, n.fx), n.fz);
 }
 
+float ChunkGeneratorLattice::arid(int32_t world_x, int32_t world_z) const {
+    const Node n = node_for(world_x, world_z);
+    const float v00 = arid_[n.ix + 1][n.iz + 1],     v10 = arid_[n.ix + 2][n.iz + 1];
+    const float v01 = arid_[n.ix + 1][n.iz + 2], v11 = arid_[n.ix + 2][n.iz + 2];
+    return ChunkGenerator::lerp(ChunkGenerator::lerp(v00, v10, n.fx),
+                                ChunkGenerator::lerp(v01, v11, n.fx), n.fz);
+}
+
 float ChunkGeneratorLattice::temperature(int32_t world_x, int32_t world_z) const {
     const Node n = node_for(world_x, world_z);
     const float v00 = temp_[n.ix + 1][n.iz + 1],     v10 = temp_[n.ix + 2][n.iz + 1];
@@ -122,8 +130,10 @@ void ChunkGeneratorLattice::build_land_shape(const ChunkGenerator& gen, int32_t 
         for (int32_t j = 0; j < AMP_NODES; ++j) {
             const float x = static_cast<float>(origin_x_ + (i - 1) * SPACING);
             const float z = static_cast<float>(origin_z_ + (j - 1) * SPACING);
+            float arid = 0.0f;
             gen.sample_land_raw(x, z, land_[i][j], hill_[i][j], mount_[i][j],
-                                desert_[i][j], temp_[i][j], hum_[i][j]);
+                                desert_[i][j], arid, temp_[i][j], hum_[i][j]);
+            arid_[i][j] = arid;
             weird_[i][j] = gen.sample_weirdness_node(x, z);
         }
     }
@@ -181,7 +191,7 @@ void ChunkGeneratorLattice::build_amplification(const ChunkGenerator& gen, int32
                 bio_grid[i][j] = ChunkGenerator::land_biome_at(
                     hill_[nxi + 1][nzj + 1], mount_[nxi + 1][nzj + 1],
                     land_[nxi + 1][nzj + 1], gen.params.sea_level,
-                    desert_[nxi + 1][nzj + 1],
+                    arid_[nxi + 1][nzj + 1],
                     temp_[nxi + 1][nzj + 1], hum_[nxi + 1][nzj + 1]);
             } else {
                 bio_grid[i][j] = gen.biome_at_node_raw(wx, wz);

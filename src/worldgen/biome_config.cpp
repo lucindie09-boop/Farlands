@@ -87,6 +87,8 @@ const char* biome_name(BiomeType b) {
         case BiomeType::Desert:    return "desert";
         case BiomeType::SnowyPlains: return "snowy_plains";
         case BiomeType::Taiga:     return "taiga";
+        case BiomeType::AridPeaks: return "arid_peaks";
+        case BiomeType::SnowyPeaks: return "snowy_peaks";
         default:                return "unknown";
     }
 }
@@ -128,6 +130,10 @@ void BiomeConfig::reset_defaults() {
         {BlockIDs::SNOW, BlockIDs::DIRT, BlockIDs::SNOW, BlockIDs::DIRT};
     surfaces[static_cast<size_t>(BiomeType::Taiga)] =
         {BlockIDs::SNOW, BlockIDs::DIRT, BlockIDs::SNOW, BlockIDs::DIRT};
+    surfaces[static_cast<size_t>(BiomeType::AridPeaks)] =
+        {BlockIDs::SAND, BlockIDs::SAND, BlockIDs::SAND, BlockIDs::SAND};
+    surfaces[static_cast<size_t>(BiomeType::SnowyPeaks)] =
+        {BlockIDs::SNOW, BlockIDs::DIRT, BlockIDs::SNOW, BlockIDs::DIRT};
 
     for (auto& v : vegetation) {
         v = BiomeVegetation{};
@@ -140,6 +146,8 @@ void BiomeConfig::reset_defaults() {
     vegetation[static_cast<size_t>(BiomeType::SnowyPlains)].tree_variants = {0.0f, 1.0f};
     vegetation[static_cast<size_t>(BiomeType::Taiga)].tree_density  = 1.0f;
     vegetation[static_cast<size_t>(BiomeType::Taiga)].tree_variants = {0.0f, 1.0f};
+    vegetation[static_cast<size_t>(BiomeType::SnowyPeaks)].tree_density  = 0.2f;
+    vegetation[static_cast<size_t>(BiomeType::SnowyPeaks)].tree_variants = {0.0f, 1.0f};
 
     for (auto& a : amplification) {
         a = BiomeAmplification{};  // weirdness_size 1.0 = neutral

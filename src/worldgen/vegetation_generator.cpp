@@ -64,13 +64,15 @@ void VegetationGenerator::generate_vegetation(
             // Border fade: lerp the Plains and Hills densities by hilliness
             // across the biome threshold, so tree cover ramps instead of
             // stepping at the border. The climate biomes (taiga, snowy
-            // plains) carry their own density instead — their borders are
-            // climate-driven, not hilliness-driven, so the fade does not
-            // apply to them.
+            // plains, the snow/arid peaks) carry their own density instead —
+            // their borders are climate-driven, not hilliness-driven, so the
+            // fade does not apply to them.
             const float border_t = density_math::clamp01(
                 (col.sample.hilliness - kBorderLo) / (kBorderHi - kBorderLo));
             const bool climate_biome = col.biome == BiomeType::SnowyPlains ||
-                                       col.biome == BiomeType::Taiga;
+                                       col.biome == BiomeType::Taiga ||
+                                       col.biome == BiomeType::SnowyPeaks ||
+                                       col.biome == BiomeType::AridPeaks;
             const float density = climate_biome
                 ? veg.tree_density
                 : density_math::lerp(plains_veg.tree_density,

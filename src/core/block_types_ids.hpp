@@ -62,6 +62,8 @@ namespace BlockIDs {
     // they sit at the end of it.
     constexpr BlockID SURFACE_LAVA   = 141;
     constexpr BlockID SURFACE_ACID   = 142;
+    constexpr BlockID SANDSTONE      = 183;
+    constexpr BlockID RED_SANDSTONE  = 184;
 }
 
 } // namespace VoxelEngine

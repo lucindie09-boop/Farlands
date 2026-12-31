@@ -118,6 +118,10 @@ void write_ppm(const std::filesystem::path& path, int32_t w, int32_t h,
             r = 225; g = 235; b = 245;
         } else if (c.biome == static_cast<uint8_t>(BiomeType::Taiga)) {
             r = 30; g = 80; b = 50;
+        } else if (c.biome == static_cast<uint8_t>(BiomeType::SnowyPeaks)) {
+            r = 245; g = 248; b = 252;
+        } else if (c.biome == static_cast<uint8_t>(BiomeType::AridPeaks)) {
+            r = 200; g = 175; b = 105;
         } else if (c.biome == static_cast<uint8_t>(BiomeType::Desert)) {
             r = 215; g = 185; b = 115;
         } else {

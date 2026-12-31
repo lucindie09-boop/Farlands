@@ -74,10 +74,14 @@ public:
         // kMountainBiomeMin the biome is Mountains regardless of hilliness.
         float mountain;
         // The hot-and-dry climate mask at this column ([0,1], faded to zero
-        // in mountain regions and near sea level): above kDesertBiomeMin the
-        // biome is Desert, and the material pass reads the continuous value
-        // for its noise-broken sand edge.
+        // in mountain regions and near sea level): it shapes the terrain
+        // (desert calm, dunes, shape envelope) but no longer picks the
+        // biome — `arid` does.
         float desert;
+        // The same mask before the mountain/sea fades ([0,1]): the biome
+        // pick thresholds it at kDesertBiomeMin, so desert climate reaches
+        // into mountain regions (as AridPeaks) instead of being carved out.
+        float arid;
         // The lapse-adjusted climate pair at this column ([0,1]): the biome
         // rule's cold pair (kSnowTempMax, kTaigaHumidMin) picked from them,
         // and the material pass reads temperature for its snow rules.
@@ -250,6 +254,7 @@ private:
     // (lattice-interpolated by generate_chunk, per-call bilinear elsewhere).
     ColumnSample sample_column_from_land(float land_height, float hilliness,
                                          float mountain, float desert,
+                                         float arid,
                                          float temperature, float humidity) const;
     // The biome a column belongs to, and the height that decides it. One
     // rule, read by the generator's own column sample and by the locator's
@@ -259,7 +264,7 @@ private:
         float height;
     };
     ColumnBiome column_biome(float hilliness, float land_height,
-                             float mountain, float desert,
+                             float mountain, float arid,
                              float temperature, float humidity) const;
 
     // -------------------------------------------------------------------------

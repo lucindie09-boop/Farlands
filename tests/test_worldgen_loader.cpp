@@ -81,7 +81,7 @@ uint64_t digest(const VoxelEngine::VegetationConfig& c) {
 }
 
 // What a rejected load leaves behind, measured rather than assumed.
-constexpr uint64_t kBiomesDefaults = 18399525833264383845ULL;
+constexpr uint64_t kBiomesDefaults = 18302455007518022246ULL;
 constexpr uint64_t kVegetationDefaults = 14062750761250855446ULL;
 
 struct Case {
@@ -101,7 +101,7 @@ const Case kCases[] = {
      " \"biomes\": {\"hills\": {\"surface\": \"stone\","
      " \"tree_density\": 0.5, \"tree_variants\": {\"oak\": 0.25, \"spruce\": 0.75},"
      " \"weirdness_size_amplification\": 1.5}}}\n",
-     true, 16639784909775310521ULL, true, 12844075162609361002ULL},
+     true, 18318759239533515858ULL, true, 12844075162609361002ULL},
     {"bad_json", "{\"tree_trunk_height\": 7, \"hills\": {\"chunk_chance_pct\":}}\n",
      false, kBiomesDefaults, false, kVegetationDefaults},
     {"truncated", "{\"tree_trunk_height\": 7\n",
@@ -120,7 +120,7 @@ const Case kCases[] = {
      true, kBiomesDefaults, true, kVegetationDefaults},
     {"unknown_biome_name", "{\"biomes\": {\"tundra\": {\"surface\": \"stone\"},"
      " \"plains\": {\"surface\": \"sand\"}}}\n",
-     true, 3912846591867354784ULL, true, kVegetationDefaults},
+     true, 5948143262418192703ULL, true, kVegetationDefaults},
     // Godot kept the last entry; a duplicate key rejects the file (divergence kept).
     {"duplicate_name", "{\"biomes\": {\"hills\": {\"surface\": \"stone\"},"
      " \"hills\": {\"surface\": \"sand\"}}}\n",
@@ -131,7 +131,7 @@ const Case kCases[] = {
      " \"spacing_radius\": -4}, \"tree_trunk_height\": 999,"
      " \"biomes\": {\"hills\": {\"weirdness_size_amplification\": 99.0,"
      " \"tree_variants\": {\"oak\": 1, \"spruce\": 1, \"birch\": 1}}}}\n",
-     true, 6040843194321127269ULL, true, 7343422383208318300ULL},
+     true, 6951746603240544870ULL, true, 7343422383208318300ULL},
     {"biome_not_object", "{\"biomes\": {\"hills\": 5}}\n",
      true, kBiomesDefaults, true, kVegetationDefaults},
     {"tree_variants_not_object", "{\"biomes\": {\"hills\": {\"tree_variants\": [1, 2]}}}\n",

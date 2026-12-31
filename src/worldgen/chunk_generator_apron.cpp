@@ -52,6 +52,7 @@ void ChunkGenerator::compute_apron_surfaces(
             const ColumnSample col = sample_column_from_land(land_height, hilliness,
                                                               lattice.mountain(nwx, nwz),
                                                               lattice.desert(nwx, nwz),
+                                                              lattice.arid(nwx, nwz),
                                                               lattice.temperature(nwx, nwz),
                                                               lattice.humidity(nwx, nwz));
             const BiomeAmplification blended = lattice.amplification(nwx, nwz);

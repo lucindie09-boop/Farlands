@@ -110,16 +110,18 @@ float ChunkGenerator::sample_humidity_debug(float x, float z) const {
 
 float ChunkGenerator::sample_hilliness_debug(float x, float z) const {
     float land_height = 0.0f, hilliness = 0.0f, mountain = 0.0f, desert = 0.0f;
+    float arid = 0.0f;
     float temperature = 0.0f, humidity = 0.0f;
-    sample_land_shape(x, z, land_height, hilliness, mountain, desert,
+    sample_land_shape(x, z, land_height, hilliness, mountain, desert, arid,
                       temperature, humidity);
     return hilliness;
 }
 
 float ChunkGenerator::sample_land_shape_debug(float x, float z) const {
     float land_height = 0.0f, hilliness = 0.0f, mountain = 0.0f, desert = 0.0f;
+    float arid = 0.0f;
     float temperature = 0.0f, humidity = 0.0f;
-    sample_land_shape(x, z, land_height, hilliness, mountain, desert,
+    sample_land_shape(x, z, land_height, hilliness, mountain, desert, arid,
                       temperature, humidity);
     return land_height;
 }

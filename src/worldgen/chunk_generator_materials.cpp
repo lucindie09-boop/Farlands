@@ -30,24 +30,18 @@ struct ColumnSkin {
 //                                               depth, then stone
 //   underwater deeper          -> gravel over stone
 //   a neighbour >= 4 lower     -> stone over stone (steep ground)
-//   desert climate mask        -> sand, 3-5 deep, then stone; sand exactly
-//                                  on the biome contour, no edge mixing
-//   <= 1-3 above sea            -> sand like the shallows (no water needed:
-//                                  low inland flats go sandy too)
-//   above the snow line        -> snow over dirt
-//   otherwise                  -> grass over 2-5 dirt, then stone
-// A drop of exactly 3 within the same radius mixes grass and stone in
-// patches instead of one or the other.
+//   grass-surface biomes only: <= 1-3 above sea -> sand beach, above the
+//                                  snow line -> snow; exactly-3 drops mix
+//                                  grass/stone patches
+//   every biome               -> its biomes.json surface/subsurface; sand
+//                                  keeps the 3-5 band, the rest 2-5 dirt;
+//                                  AridPeaks turn to stone ~150 over sea
 constexpr int32_t kUnderwaterSandDepth = 6;
 constexpr int32_t kUnderwaterSandDepthVar = 2;  // depth wanders 4..8
 constexpr int32_t kMinSubDepth = 2;
 constexpr int32_t kSubDepthNoiseSpan = 4;  // 2 + noise*4 -> depths 2..5
 constexpr int32_t kSteepDrop = 4;
 constexpr int32_t kPatchDrop = 3;
-// Desert: sand exactly where the biome rule puts the Desert biome (the
-// mask's kDesertBiomeMin contour) — no noise-broken edge, so the sand
-// border is the same smooth climate contour the biome map draws and no
-// sand/grass exclaves line it.
 
 // Sentinels for neighbour surfaces the padded band cannot resolve live in
 // chunk_generator.hpp (SURFACE_ABOVE_BAND / SURFACE_BELOW_BAND); the grid
@@ -86,6 +80,15 @@ int32_t underwater_sand_depth_for(const FastNoise& noise, float wx, float wz) {
 int32_t desert_sand_depth_for(const FastNoise& noise, float wx, float wz) {
     const float n = material_noise01(noise, wx, wz, 0.04f, -733.0f, 311.0f);
     return 3 + std::min(2, static_cast<int32_t>(n * 3.0f));
+}
+
+// Arid-ground banding: red layers at fixed heights in an 11-block cycle,
+// the cycle itself shifted by `wobble` (0..1) so the bands tilt gently
+// instead of stacking flat.
+BlockID sandstone_band(int32_t y, float wobble) {
+    const int32_t layer = (y + static_cast<int32_t>(wobble * 6.0f)) % 11;
+    return (layer == 2 || layer == 3 || layer == 7)
+        ? BlockIDs::RED_SANDSTONE : BlockIDs::SANDSTONE;
 }
 
 } // namespace
@@ -188,102 +191,113 @@ void ChunkGenerator::materialize_chunk_blocks(
             }
             if (steep) continue;
 
-            // Desert: sand exactly on the biome contour — the same mask
-            // threshold land_biome_at uses, so the material border and the
-            // biome border can never disagree.
-            const float desert = col.sample.desert;
-            if (desert > kDesertBiomeMin) {
-                skin.top = BlockIDs::SAND;
-                skin.sub = BlockIDs::SAND;
-                skin.sub_depth = desert_sand_depth_for(
-                    terrain_noise, static_cast<float>(wx),
-                    static_cast<float>(wz));
-                continue;
-            }
-
-            // Snow biomes (climate plan): taiga and snowy plains keep a snow
-            // cap at any height — the latitude temperature field, not the
-            // elevation snow line below, decides. Placed before the beach
-            // rule so a cold shoreline stays snowy rather than sandy.
-            if (col.biome == BiomeType::SnowyPlains ||
-                col.biome == BiomeType::Taiga) {
-                skin.top = BlockIDs::SNOW;
-                skin.sub = BlockIDs::DIRT;
-                skin.sub_depth = dirt_depth_for(terrain_noise,
-                                                static_cast<float>(wx),
-                                                static_cast<float>(wz));
-                continue;
-            }
-
-            // Beach: within the noise-wobbled 1..beach_top_max band over sea
-            // level, sand like the shallows. No near-water requirement —
-            // gentle ground just above the sea goes sandy whether or not the
-            // water is beside it, so low inland flats beach too. The band can
-            // never top out above beach_limit, so higher ground skips the
-            // noise read entirely.
+            // The biome's own surface/subsurface (data/biomes.json through
+            // biome_config) — the placement rules below only ever override
+            // it. The near_water_* fields are deliberately not read.
+            const BiomeSurface& surf =
+                biome_config.surfaces[static_cast<size_t>(col.biome)];
+            const bool grass_surface = surf.surface == BlockIDs::GRASS;
             const float above_sea = static_cast<float>(sy) - sea_level;
-            const float beach_limit = std::max(1.0f, params.beach_top_max);
-            if (above_sea >= 0.0f && above_sea <= beach_limit) {
-                const float n = material_noise01(terrain_noise,
-                                                 static_cast<float>(wx),
-                                                 static_cast<float>(wz),
-                                                 0.03f, -911.0f, 577.0f);
-                const float beach_top = 1.0f + n * (beach_limit - 1.0f);
-                if (above_sea <= beach_top) {
-                    skin.top = BlockIDs::SAND;
-                    skin.sub = BlockIDs::SAND;
-                    skin.sub_depth = dirt_depth_for(terrain_noise,
-                                                  static_cast<float>(wx),
-                                                  static_cast<float>(wz));
+
+            // Beach and the elevation snow line are grass-biome rules: a
+            // biome with its own surface (desert sand, snow caps) keeps it
+            // to the waterline and up every peak.
+            if (grass_surface) {
+                // Beach: within the noise-wobbled 1..beach_top_max band over
+                // sea level, sand like the shallows. No near-water
+                // requirement — gentle ground just above the sea goes sandy
+                // whether or not the water is beside it, so low inland flats
+                // beach too. The band can never top out above beach_limit,
+                // so higher ground skips the noise read entirely.
+                const float beach_limit = std::max(1.0f, params.beach_top_max);
+                if (above_sea >= 0.0f && above_sea <= beach_limit) {
+                    const float n = material_noise01(terrain_noise,
+                                                     static_cast<float>(wx),
+                                                     static_cast<float>(wz),
+                                                     0.03f, -911.0f, 577.0f);
+                    const float beach_top = 1.0f + n * (beach_limit - 1.0f);
+                    if (above_sea <= beach_top) {
+                        skin.top = BlockIDs::SAND;
+                        skin.sub = BlockIDs::SAND;
+                        skin.sub_depth = dirt_depth_for(
+                            terrain_noise, static_cast<float>(wx),
+                            static_cast<float>(wz));
+                        continue;
+                    }
+                }
+
+                // Snow line: a broad noise offset keeps the line from
+                // reading as a contour. The line can only sit within
+                // ±snow_line_var of its centre, so a surface clearly below
+                // it is grass-bound and one clearly above is snow without
+                // either paying the noise read. Warmer columns need more
+                // height before they snow.
+                const float warm_lift =
+                    std::max(0.0f, col.sample.temperature - 0.5f) * 600.0f;
+                const float snow_base =
+                    sea_level + params.snow_line_above_sea + warm_lift;
+                const float snow_lo = snow_base - params.snow_line_var;
+                const float snow_hi = snow_base + params.snow_line_var;
+                bool snowy = false;
+                if (static_cast<float>(sy) > snow_hi) {
+                    snowy = true;
+                } else if (static_cast<float>(sy) > snow_lo) {
+                    const float n_snow = material_noise01(
+                        terrain_noise, static_cast<float>(wx),
+                        static_cast<float>(wz), 0.02f, 113.0f, 991.0f);
+                    const float snow_line = snow_base +
+                        (n_snow - 0.5f) * 2.0f * params.snow_line_var;
+                    snowy = static_cast<float>(sy) > snow_line;
+                }
+                if (snowy) {
+                    skin.top = BlockIDs::SNOW;
+                    skin.sub = BlockIDs::DIRT;
+                    skin.sub_depth = dirt_depth_for(
+                        terrain_noise, static_cast<float>(wx),
+                        static_cast<float>(wz));
                     continue;
                 }
             }
 
-            // Snow line: a broad noise offset keeps the line from reading as a
-            // contour. The line can only sit within ±snow_line_var of its
-            // centre, so a surface clearly below it is grass-bound and one
-            // clearly above is snow without either paying the noise read.
-            // Warmer columns need more height before they snow.
-            const float warm_lift =
-                std::max(0.0f, col.sample.temperature - 0.5f) * 600.0f;
-            const float snow_base =
-                sea_level + params.snow_line_above_sea + warm_lift;
-            const float snow_lo = snow_base - params.snow_line_var;
-            const float snow_hi = snow_base + params.snow_line_var;
-            bool snowy = false;
-            if (static_cast<float>(sy) > snow_hi) {
-                snowy = true;
-            } else if (static_cast<float>(sy) > snow_lo) {
-                const float n_snow = material_noise01(terrain_noise,
-                                                      static_cast<float>(wx),
-                                                      static_cast<float>(wz),
-                                                      0.02f, 113.0f, 991.0f);
-                const float snow_line = snow_base +
-                    (n_snow - 0.5f) * 2.0f * params.snow_line_var;
-                snowy = static_cast<float>(sy) > snow_line;
-            }
-            if (snowy) {
-                skin.top = BlockIDs::SNOW;
-                skin.sub = BlockIDs::DIRT;
-                skin.sub_depth = dirt_depth_for(terrain_noise,
-                                                static_cast<float>(wx),
-                                                static_cast<float>(wz));
-                continue;
-            }
-
-            // Grass, with exactly-2-drop columns patch-mixed to stone.
-            if (patch) {
+            // Grass/stone patches stay grass-only: exactly-2-drop columns
+            // mix to stone on a position noise. Other biomes keep their
+            // surface everywhere the steepness test passed.
+            if (grass_surface && patch) {
                 const float n_patch = material_noise01(terrain_noise,
                                                        static_cast<float>(wx),
                                                        static_cast<float>(wz),
                                                        0.06f, 53.0f, 29.0f);
                 if (n_patch < 0.5f) continue;
             }
-            skin.top = BlockIDs::GRASS;
-            skin.sub = BlockIDs::DIRT;
-            skin.sub_depth = dirt_depth_for(terrain_noise,
-                                            static_cast<float>(wx),
-                                            static_cast<float>(wz));
+
+            skin.top = surf.surface;
+            skin.sub = surf.subsurface;
+
+            // AridPeaks: a wobbling stone line ~270 over sea level — sand
+            // climbs the slopes in tongues and stone only takes the upper
+            // parts.
+            if (col.biome == BiomeType::AridPeaks) {
+                const float broad = material_noise01(terrain_noise,
+                    static_cast<float>(wx), static_cast<float>(wz),
+                    0.008f, 311.0f, -127.0f);
+                const float fine = material_noise01(terrain_noise,
+                    static_cast<float>(wx), static_cast<float>(wz),
+                    0.06f, 53.0f, 29.0f);
+                const float stone_line = sea_level + 270.0f +
+                    (broad - 0.5f) * 100.0f + (fine - 0.5f) * 30.0f;
+                if (static_cast<float>(sy) > stone_line) {
+                    skin.top = BlockIDs::STONE;
+                    skin.sub = BlockIDs::STONE;
+                }
+            }
+
+            // Sand biomes keep the shallower 3-5 block band; everything
+            // else gets the 2-5 dirt depth.
+            skin.sub_depth = (surf.surface == BlockIDs::SAND)
+                ? desert_sand_depth_for(terrain_noise, static_cast<float>(wx),
+                                        static_cast<float>(wz))
+                : dirt_depth_for(terrain_noise, static_cast<float>(wx),
+                                  static_cast<float>(wz));
         }
     }
 
@@ -301,6 +315,17 @@ void ChunkGenerator::materialize_chunk_blocks(
             const int32_t water_top = col.water_level >= 0
                 ? col.water_level
                 : (sy >= 0 && static_cast<float>(sy) < sea_level ? sea_level_i : -1);
+
+            // Arid desert columns swap near-surface stone for banded
+            // sandstone; the broad wobble tilts the layers gently. Read off
+            // the unfaded mask so peaks and dune fields band alike.
+            const bool arid_ground = col.sample.arid > kDesertBiomeMin;
+            const float band_wobble = arid_ground
+                ? material_noise01(terrain_noise,
+                                   static_cast<float>(world_x_start + x),
+                                   static_cast<float>(world_z_start + z),
+                                   0.01f, 733.0f, -211.0f)
+                : 0.0f;
 
             // Bedrock occupies world y in [0, bed)
             const int32_t bedrock_overlap_start = std::max(0, world_y_start);
@@ -339,14 +364,18 @@ void ChunkGenerator::materialize_chunk_blocks(
 
                 // Solid: the surface voxel gets the skin's top block, the dirt
                 // band under it the subsurface block, everything else —
-                // overhangs, cave ceilings, deep ground — plain stone.
+                // overhangs, cave ceilings, deep ground — plain stone, or
+                // banded sandstone within 32 blocks of the surface on arid
+                // ground.
                 BlockID block;
                 if (wy == sy) {
                     block = skin.top;
                 } else if (wy < sy && sy - wy <= skin.sub_depth) {
                     block = skin.sub;
                 } else {
-                    block = BlockIDs::STONE;
+                    block = (arid_ground && wy < sy && sy - wy <= 32)
+                        ? sandstone_band(wy, band_wobble)
+                        : BlockIDs::STONE;
                 }
                 dense(x, ly, z) = block;
             }

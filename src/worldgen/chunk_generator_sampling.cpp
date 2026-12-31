@@ -18,15 +18,24 @@ BiomeType ChunkGenerator::land_biome_for_hilliness(float hilliness) {
 // Mountains needs the mask AND the elevation: mask > kMountainBiomeMinMask
 // keeps tall regular hills out (they sit outside every mountain region),
 // height > sea_level + kMountainBiomeMinHeight drops the valleys and low
-// pockets inside a region that would otherwise read as plains. Desert sits
-// between: the climate mask already fades to zero inside mountain regions
-// and near sea level, so a bare > 0.5 read is enough here.
+// pockets inside a region that would otherwise read as plains. Mountain
+// columns then split by climate: SnowyPeaks where the cold pair's
+// temperature applies, AridPeaks where the unfaded arid mask is hot and
+// dry, Mountains otherwise. Desert sits between: arid is the raw hot*dry
+// mask with no mountain or sea fades, so desert climate is not carved out
+// by range proximity — a bare > kDesertBiomeMin read is enough here.
 BiomeType ChunkGenerator::land_biome_at(float hilliness, float mountain,
                                         float height, float sea_level,
-                                        float desert, float temperature,
+                                        float arid, float temperature,
                                         float humidity) {
     if (mountain > kMountainBiomeMinMask &&
         height > sea_level + kMountainBiomeMinHeight) {
+        if (temperature < kSnowTempMax) {
+            return BiomeType::SnowyPeaks;
+        }
+        if (arid > kDesertBiomeMin) {
+            return BiomeType::AridPeaks;
+        }
         return BiomeType::Mountains;
     }
     // Climate plan: the cold pair comes before desert — under kSnowTempMax
@@ -35,7 +44,7 @@ BiomeType ChunkGenerator::land_biome_at(float hilliness, float mountain,
         return humidity > kTaigaHumidMin ? BiomeType::Taiga
                                          : BiomeType::SnowyPlains;
     }
-    if (desert > kDesertBiomeMin) {
+    if (arid > kDesertBiomeMin) {
         return BiomeType::Desert;
     }
     return land_biome_for_hilliness(hilliness);
@@ -79,7 +88,7 @@ float ChunkGenerator::hilliness_at(float sx, float sz) const {
 void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
                                      float& out_hilliness,
                                      float& out_mountain,
-                                     float& out_desert,
+                                     float& out_desert, float& out_arid,
                                      float& out_temperature,
                                      float& out_humidity) const {
     float sx = 0.0f, sz = 0.0f;
@@ -137,10 +146,13 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     // region, so hills and dunes inside it must not locally cool below a
     // threshold and punch exclaves out of it (the lapse-adjusted pair
     // remains available through sample_climate_raw for height-aware
-    // callers). Forced to zero toward mountain regions and near sea level,
-    // so neither dunes nor sand ever run into a coast or a range. Carried
-    // out like the mountain mask: the biome pick thresholds it at 0.5 and
-    // the material pass reads the continuous value for its edge.
+    // callers). The raw product is kept as `arid` for the biome pick; the
+    // faded copy below — forced to zero toward mountain regions and near
+    // sea level — is what shapes the terrain, so neither dunes nor sand
+    // ever run into a coast or a range while desert climate still reaches
+    // the peaks. Carried out like the mountain mask: the biome pick
+    // thresholds arid at 0.5 and the material pass reads the continuous
+    // desert value for its edge.
     const float field_temperature = sample_temperature_raw(x, z);
     const float humidity = sample_humidity_raw(x, z);
     out_temperature = field_temperature;
@@ -164,7 +176,9 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
                                  sample_temperature_raw(wx, wz));
     const float dry = 1.0f - smoothstep(kDesertHumLow, kDesertHumHigh,
                                         sample_humidity_raw(wx, wz));
-    float desert = hot * dry;
+    const float arid = hot * dry;
+    out_arid = arid;
+    float desert = arid;
     desert *= 1.0f - smoothstep(0.0f, kDesertMountainFadeMin, m);
     desert *= smoothstep(0.0f, 40.0f, out_height - params.sea_level);
     out_desert = desert;
@@ -191,7 +205,7 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
 void ChunkGenerator::sample_land_shape(float x, float z, float& out_height,
                                        float& out_hilliness,
                                        float& out_mountain,
-                                       float& out_desert,
+                                       float& out_desert, float& out_arid,
                                        float& out_temperature,
                                        float& out_humidity) const {
     constexpr int32_t SPACING = 4;
@@ -205,16 +219,18 @@ void ChunkGenerator::sample_land_shape(float x, float z, float& out_height,
     float i00 = 0.0f, i10 = 0.0f, i01 = 0.0f, i11 = 0.0f;
     float m00 = 0.0f, m10 = 0.0f, m01 = 0.0f, m11 = 0.0f;
     float d00 = 0.0f, d10 = 0.0f, d01 = 0.0f, d11 = 0.0f;
+    float a00 = 0.0f, a10 = 0.0f, a01 = 0.0f, a11 = 0.0f;
     float t00 = 0.0f, t10 = 0.0f, t01 = 0.0f, t11 = 0.0f;
     float u00 = 0.0f, u10 = 0.0f, u01 = 0.0f, u11 = 0.0f;
-    sample_land_raw(x0, z0, h00, i00, m00, d00, t00, u00);
-    sample_land_raw(x1, z0, h10, i10, m10, d10, t10, u10);
-    sample_land_raw(x0, z1, h01, i01, m01, d01, t01, u01);
-    sample_land_raw(x1, z1, h11, i11, m11, d11, t11, u11);
+    sample_land_raw(x0, z0, h00, i00, m00, d00, a00, t00, u00);
+    sample_land_raw(x1, z0, h10, i10, m10, d10, a10, t10, u10);
+    sample_land_raw(x0, z1, h01, i01, m01, d01, a01, t01, u01);
+    sample_land_raw(x1, z1, h11, i11, m11, d11, a11, t11, u11);
     out_height = lerp(lerp(h00, h10, fx), lerp(h01, h11, fx), fz);
     out_hilliness = lerp(lerp(i00, i10, fx), lerp(i01, i11, fx), fz);
     out_mountain = lerp(lerp(m00, m10, fx), lerp(m01, m11, fx), fz);
     out_desert = lerp(lerp(d00, d10, fx), lerp(d01, d11, fx), fz);
+    out_arid = lerp(lerp(a00, a10, fx), lerp(a01, a11, fx), fz);
     out_temperature = lerp(lerp(t00, t10, fx), lerp(t01, t11, fx), fz);
     out_humidity = lerp(lerp(u00, u10, fx), lerp(u01, u11, fx), fz);
 }
@@ -308,11 +324,12 @@ float ChunkGenerator::sample_weirdness(float x, float z) const {
 // height is built.
 BiomeType ChunkGenerator::biome_at_node_raw(int32_t nx, int32_t nz) const {
     float height = 0.0f, hilliness = 0.0f, mountain = 0.0f, desert = 0.0f;
+    float arid = 0.0f;
     float temperature = 0.0f, humidity = 0.0f;
     sample_land_raw(static_cast<float>(nx), static_cast<float>(nz),
-                    height, hilliness, mountain, desert,
+                    height, hilliness, mountain, desert, arid,
                     temperature, humidity);
-    return land_biome_at(hilliness, mountain, height, params.sea_level, desert,
+    return land_biome_at(hilliness, mountain, height, params.sea_level, arid,
                          temperature, humidity);
 }
 
@@ -412,9 +429,10 @@ float ChunkGenerator::amplified_weirdness(float raw_mask, float hilliness) const
 // that no per-biome height amplification remains.
 float ChunkGenerator::quick_height_estimate(int32_t world_x, int32_t world_z) const {
     float land_height = 0.0f, hilliness = 0.0f, mountain = 0.0f, desert = 0.0f;
+    float arid = 0.0f;
     float temperature = 0.0f, humidity = 0.0f;
     sample_land_shape(static_cast<float>(world_x), static_cast<float>(world_z),
-                      land_height, hilliness, mountain, desert,
+                      land_height, hilliness, mountain, desert, arid,
                       temperature, humidity);
     const float height = std::max(static_cast<float>(params.bedrock_height) + 1.0f,
                                   land_height);

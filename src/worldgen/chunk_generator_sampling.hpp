@@ -131,7 +131,7 @@
     // kSnowTempMax is tuned for the plan's ~10-20%-of-land snow target
     // against the lapse-free field: biome temperature no longer dips with
     // height, so the threshold sits well above the raw sine minimum.
-    static constexpr float kSnowTempMax = 0.28f;
+    static constexpr float kSnowTempMax = 0.22f;
     static constexpr float kTaigaHumidMin = 0.45f;
     // Climate plan: temperature is a function of latitude — warm toward +Z
     // (south), cold toward −Z, one full cycle every kClimateCycleBlocks —
@@ -164,16 +164,18 @@
     static constexpr float kDuneFieldFreq = 0.0022f;
     static constexpr float kDuneFieldOffset = 4000.0f;
     // The land biome for a column/node, in the climate plan's rule order:
-    // Mountains inside a mountain region AND above the height gate, then the
-    // cold pair (Taiga when humid enough, SnowyPlains otherwise) under
-    // kSnowTempMax, then Desert where the hot-and-dry climate mask is above
-    // 0.5, otherwise the hilliness rule. Ocean never appears here — it is
-    // the below-sea override applied after the height is built. height is
-    // the bedrock-clamped land height; sea_level is params.sea_level;
-    // desert is the climate mask sample_land_raw returns; temperature and
-    // humidity are the lapse-adjusted climate pair it sampled.
+    // Mountains inside a mountain region AND above the height gate — split
+    // into SnowyPeaks (cold), AridPeaks (arid) or Mountains — then the cold
+    // pair (Taiga when humid enough, SnowyPlains otherwise) under
+    // kSnowTempMax, then Desert where the arid mask is above 0.5, otherwise
+    // the hilliness rule. Ocean never appears here — it is the below-sea
+    // override applied after the height is built. height is the
+    // bedrock-clamped land height; sea_level is params.sea_level; arid is
+    // the unfaded hot-and-dry mask (desert before its mountain/sea fades);
+    // temperature and humidity are the lapse-adjusted climate pair it
+    // sampled.
     static BiomeType land_biome_at(float hilliness, float mountain, float height,
-                                   float sea_level, float desert,
+                                   float sea_level, float arid,
                                    float temperature, float humidity);
     // The macro land warp, shared by the land shape and the hilliness field
     // so both read the same displaced domain.
@@ -185,16 +187,18 @@
     // and the base+relief height stack, returned together so callers that
     // need both never pay the warp twice. out_mountain is the mountain
     // region mask (0 = normal land, 1 = core), out_desert the hot-and-dry
-    // climate mask and out_temperature/out_humidity the lapse-adjusted
-    // climate pair the same node produced; the desert calm corrections and
-    // the dune field ride on top of the height stack before it returns.
+    // climate mask faded for terrain shaping (calm, dunes, shape envelope)
+    // and out_arid the same mask before those fades — the biome pick reads
+    // it so desert climate is not carved out by mountain proximity — and
+    // out_temperature/out_humidity the lapse-adjusted climate pair the same
+    // node produced.
     void sample_land_raw(float x, float z, float& out_height, float& out_hilliness,
-                         float& out_mountain, float& out_desert,
+                         float& out_mountain, float& out_desert, float& out_arid,
                          float& out_temperature, float& out_humidity) const;
-    // 4-block-lattice bilinear read of all six land channels; bit-identical
+    // 4-block-lattice bilinear read of all seven land channels; bit-identical
     // to the chunk-cached lattice path.
     void sample_land_shape(float x, float z, float& out_height, float& out_hilliness,
-                           float& out_mountain, float& out_desert,
+                           float& out_mountain, float& out_desert, float& out_arid,
                            float& out_temperature, float& out_humidity) const;
     float sample_small_relief(float x, float z) const;
     float sample_mid_relief(float x, float z) const;

@@ -202,29 +202,31 @@ bool ChunkGenerator::find_nearest_biome(BiomeType target, int32_t center_x, int3
 
 BiomeType ChunkGenerator::classify_biome(int32_t world_x, int32_t world_z) const {
     float land_height = 0.0f, hilliness = 0.0f, mountain = 0.0f, desert = 0.0f;
+    float arid = 0.0f;
     float temperature = 0.0f, humidity = 0.0f;
     sample_land_shape(static_cast<float>(world_x), static_cast<float>(world_z),
-                      land_height, hilliness, mountain, desert,
+                      land_height, hilliness, mountain, desert, arid,
                       temperature, humidity);
-    return column_biome(hilliness, land_height, mountain, desert,
+    return column_biome(hilliness, land_height, mountain, arid,
                         temperature, humidity).biome;
 }
 
 ChunkGenerator::ColumnSample ChunkGenerator::sample_column(int32_t world_x, int32_t world_z) const {
     float land_height = 0.0f, hilliness = 0.0f, mountain = 0.0f, desert = 0.0f;
+    float arid = 0.0f;
     float temperature = 0.0f, humidity = 0.0f;
     sample_land_shape(static_cast<float>(world_x), static_cast<float>(world_z),
-                      land_height, hilliness, mountain, desert,
+                      land_height, hilliness, mountain, desert, arid,
                       temperature, humidity);
-    return sample_column_from_land(land_height, hilliness, mountain, desert,
+    return sample_column_from_land(land_height, hilliness, mountain, desert, arid,
                                    temperature, humidity);
 }
 
 ChunkGenerator::ColumnSample ChunkGenerator::sample_column_from_land(
         float land_height, float hilliness, float mountain, float desert,
-        float temperature, float humidity) const {
+        float arid, float temperature, float humidity) const {
     const float saved_land_height = land_height;
-    const ColumnBiome column = column_biome(hilliness, land_height, mountain, desert,
+    const ColumnBiome column = column_biome(hilliness, land_height, mountain, arid,
                                             temperature, humidity);
     const bool ocean = column.biome == BiomeType::Ocean;
     // Water tops out at the sea level the terrain was generated against. In a
@@ -236,14 +238,14 @@ ChunkGenerator::ColumnSample ChunkGenerator::sample_column_from_land(
     // The one place the macro height becomes the terrain's height: the squish,
     // identity when the toggle is off.
     return ColumnSample{column.biome, squish::height(params, column.height), water_level, false,
-                        saved_land_height, hilliness, mountain, desert,
+                        saved_land_height, hilliness, mountain, desert, arid,
                         temperature, humidity};
 }
 
 ChunkGenerator::ColumnBiome ChunkGenerator::column_biome(float hilliness,
                                                          float land_height,
                                                          float mountain,
-                                                         float desert,
+                                                         float arid,
                                                          float temperature,
                                                          float humidity) const {
     // The bedrock floor clamp stays in raw space, as before.
@@ -255,7 +257,7 @@ ChunkGenerator::ColumnBiome ChunkGenerator::column_biome(float hilliness,
     // the relief survived), anything lower is Plains. It only selects
     // blocks and trees — the height itself is already final.
     const BiomeType land_biome = land_biome_at(hilliness, mountain, height,
-                                               params.sea_level, desert,
+                                               params.sea_level, arid,
                                                temperature, humidity);
 
     // Oceans are the last step in the generation scheme: any column whose

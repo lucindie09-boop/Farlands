@@ -25,7 +25,7 @@ Two rules apply to all of them:
 written by the current build carry a name→id dictionary (`src/core/save_names.hpp`),
 so they survive entries being reordered; saves in the older positional layouts
 still decode by position, so **append new blocks, never insert one** — an insert
-shifts every later id and corrupts those. 183 entries today, against
+shifts every later id and corrupts those. 185 entries today, against
 `MAX_BLOCK_TYPES` = 256 (`src/core/block_types.hpp`). Read by
 `src/core/block_types_load.cpp` (`parse_block_entry` and its per-group helpers),
 with the cross-block references resolved in `src/core/block_types_families.cpp`.
@@ -260,7 +260,7 @@ Read by `src/worldgen/biome_config.cpp`.
 |---|---|---|
 | `underwater_surface` | string | The block used for a surface that ended up under water |
 | `climate.temp_cold_max` / `temp_hot_min` / `hum_dry_max` / `hum_humid_min` | number | Thresholds of the legacy 3×3 temperature×humidity grid, kept for the debug biome lookup — generation selects land biomes from hilliness instead |
-| `biomes.<name>` | object | One entry per biome; `<name>` is the enum's name (`plains`, `hills`, `mountains`, `desert`, `ocean`) |
+| `biomes.<name>` | object | One entry per biome; `<name>` is the enum's name (`plains`, `hills`, `mountains`, `desert`, `snowy_plains`, `taiga`, `arid_peaks`, `snowy_peaks`, `ocean`) |
 
 Each biome object:
 

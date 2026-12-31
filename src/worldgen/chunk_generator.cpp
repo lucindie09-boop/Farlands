@@ -69,6 +69,7 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
             ColumnSample col = sample_column_from_land(land_height, hilliness,
                                                         lattice.mountain(wx, wz),
                                                         lattice.desert(wx, wz),
+                                                        lattice.arid(wx, wz),
                                                         lattice.temperature(wx, wz),
                                                         lattice.humidity(wx, wz));
             const BiomeAmplification blended = blend_enabled

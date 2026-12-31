@@ -136,7 +136,7 @@ Digest digest_file(const char* path) {
 // Recorded from a run on the pre-conversion code (2026-12-07), so the JSON cluster
 // may be converted and proven to change no data. If a number moves, the conversion
 // is wrong, not the baseline.
-constexpr uint64_t kExpectedBlockDefinitionsDigest = 0xd60cd8765a3f1dfbull;  // 183 entries
+constexpr uint64_t kExpectedBlockDefinitionsDigest = 0x3ea0cb80baf2c4a7ull;  // 185 entries
 constexpr uint64_t kExpectedBlockShapesDigest = 0x73842771fc07cd44ull;       // 18 entries
 
 void check_one(const char* path, const char* name, uint64_t expected) {

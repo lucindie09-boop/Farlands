@@ -45,6 +45,10 @@ public:
     [[nodiscard]] float hilliness(int32_t world_x, int32_t world_z) const;
     [[nodiscard]] float mountain(int32_t world_x, int32_t world_z) const;
     [[nodiscard]] float desert(int32_t world_x, int32_t world_z) const;
+    // The unfaded hot-and-dry mask at the same nodes: the biome pick
+    // thresholds it (Desert, AridPeaks) where desert would be carved out by
+    // the mountain/sea fades.
+    [[nodiscard]] float arid(int32_t world_x, int32_t world_z) const;
     // The lapse-adjusted climate pair at the same nodes: the biome rule's
     // cold pair (Taiga/SnowyPlains) reads them alongside desert.
     [[nodiscard]] float temperature(int32_t world_x, int32_t world_z) const;
@@ -78,9 +82,11 @@ private:
     // Mountain region mask at the same nodes: the biome rule reads it
     // (Mountains above kMountainBiomeMin) alongside hilliness.
     float mount_[AMP_NODES][AMP_NODES]{};
-    // Hot-and-dry climate mask at the same nodes: the biome rule thresholds
-    // it at kDesertBiomeMin and the material pass reads the continuous value.
+    // Hot-and-dry climate mask at the same nodes: the faded copy shapes the
+    // terrain (desert calm, dunes, shape envelope) while the biome pick
+    // thresholds the unfaded arid_ grid.
     float desert_[AMP_NODES][AMP_NODES]{};
+    float arid_[AMP_NODES][AMP_NODES]{};
     // The lapse-adjusted climate pair at the same nodes: the biome rule's
     // cold pair (kSnowTempMax, kTaigaHumidMin) and ColumnSample read them.
     float temp_[AMP_NODES][AMP_NODES]{};

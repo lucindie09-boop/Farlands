@@ -353,6 +353,9 @@ void publish_paste_writes(ChunkWorld& world, MeshManager& meshes, LightPropagato
     for (const std::array<int32_t, 3>& pos : write.light_touched) {
         light.propagate_block_light_region(pos[0], pos[1], pos[2]);
     }
+    for (const auto& pos : write.touched) {
+        light.queue_sky_seams_around(pos[0], pos[1], pos[2]);
+    }
     // Each sky batch's mask is relative to the chunk its own call was centred on.
     for (const std::array<int32_t, 4>& base : write.sky_batch_bases) {
         for (int32_t dz = -1; dz <= 1; ++dz)

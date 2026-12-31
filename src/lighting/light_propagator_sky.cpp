@@ -47,6 +47,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <vector>
 
 namespace VoxelEngine {
@@ -273,6 +274,94 @@ uint32_t LightPropagator::sky_light_recompute_columns_locked(int32_t cx, int32_t
         sky_propagate_add_locked(sky_add_buffer, cx, cy, cz, &modified);
     }
     return modified;
+}
+
+void LightPropagator::queue_sky_seam(int32_t cx, int32_t cy, int32_t cz) {
+    std::lock_guard<std::mutex> guard(sky_seams_mutex_);
+    sky_seams_.insert({cy, cx, cz});
+}
+
+void LightPropagator::queue_sky_seams_around(int32_t cx, int32_t cy, int32_t cz) {
+    std::lock_guard<std::mutex> guard(sky_seams_mutex_);
+    for (int32_t dy = -1; dy <= 1; ++dy)
+        for (int32_t dx = -1; dx <= 1; ++dx)
+            for (int32_t dz = -1; dz <= 1; ++dz)
+                sky_seams_.insert({cy + dy, cx + dx, cz + dz});
+}
+
+size_t LightPropagator::pending_sky_seams() const {
+    std::lock_guard<std::mutex> guard(sky_seams_mutex_);
+    return sky_seams_.size();
+}
+
+size_t LightPropagator::drain_sky_seams(size_t max_rescans, size_t max_checks) {
+    if (chunk_map == nullptr) return 0;
+    const BlockRegistry& registry = BlockRegistry::get_instance();
+    std::vector<uint32_t> columns;
+    size_t rescans = 0;
+    for (size_t check = 0; check < max_checks && rescans < max_rescans; ++check) {
+        int32_t cx = 0, cy = 0, cz = 0;
+        {
+            std::lock_guard<std::mutex> guard(sky_seams_mutex_);
+            if (sky_seams_.empty()) break;
+            const auto it = std::prev(sky_seams_.end());
+            cy = (*it)[0];
+            cx = (*it)[1];
+            cz = (*it)[2];
+            sky_seams_.erase(it);
+        }
+
+        columns.clear();
+        {
+            const uint64_t keys[2] = {chunk_map->get_chunk_key(cx, cy, cz),
+                                      chunk_map->get_chunk_key(cx, cy - 1, cz)};
+            auto lock = chunk_map->lock_keys(keys, 2);
+            const ChunkData* above = chunk_map->get_chunk_data_fast(cx, cy, cz);
+            const ChunkData* below = chunk_map->get_chunk_data_fast(cx, cy - 1, cz);
+            if (above == nullptr || below == nullptr) continue;
+            for (int32_t x = 0; x < CHUNK_WIDTH; ++x) {
+                for (int32_t z = 0; z < CHUNK_DEPTH; ++z) {
+                    if (above->get_sky_light_unsafe(x, 0, z) == below->sky_seed(x, z)) continue;
+                    // An opaque top block scans to zero whatever the seed is.
+                    const BlockID top = below->get_block_unsafe(x, CHUNK_HEIGHT - 1, z);
+                    if (HasProperty(registry.get_block(top).properties, BlockProperty::Opaque)) continue;
+                    columns.push_back((static_cast<uint32_t>(x) << 16) | static_cast<uint32_t>(z));
+                }
+            }
+        }
+        if (columns.empty()) continue;
+
+        const int32_t by = cy - 1;
+        uint32_t modified = 0;
+        {
+            uint64_t keys[27];
+            int idx = 0;
+            for (int dz = -1; dz <= 1; ++dz)
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx)
+                        keys[idx++] = chunk_map->get_chunk_key(cx + dx, by + dy, cz + dz);
+            auto lock = chunk_map->lock_keys_exclusive(keys);
+            modified = sky_light_recompute_columns_locked(cx, by, cz, columns);
+        }
+        ++rescans;
+
+        // The rescanned chunk can cast onto the next one down, and its walks can
+        // have written any neighbour's bottom row.
+        queue_sky_seams_around(cx, by, cz);
+
+        // The returned mask covers only the cells that got brighter. A shadow
+        // darkens the rescanned chunk and can reach its faces, so mark those too.
+        modified |= sky_slot_bit(0, 0, 0) | sky_slot_bit(-1, 0, 0) | sky_slot_bit(1, 0, 0) |
+                    sky_slot_bit(0, -1, 0) | sky_slot_bit(0, 0, -1) | sky_slot_bit(0, 0, 1);
+        if (remesh_target != nullptr) {
+            for (int32_t dz = -1; dz <= 1; ++dz)
+                for (int32_t dy = -1; dy <= 1; ++dy)
+                    for (int32_t dx = -1; dx <= 1; ++dx)
+                        if ((modified & sky_slot_bit(dx, dy, dz)) != 0)
+                            remesh_target->mark_chunk_dirty_for_light(cx + dx, by + dy, cz + dz);
+        }
+    }
+    return rescans;
 }
 
 }  // namespace VoxelEngine

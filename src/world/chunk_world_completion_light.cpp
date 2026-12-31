@@ -25,6 +25,15 @@ void ChunkWorld::drain_completed_light_results(CompletionDrainState& drain) {
         // Bound the drain: unpolled results wait for the next frame.
         while (chunk_scheduler.poll_completed_light_propagation(completed)) {
             if (completed.epoch != drain.epoch) continue;
+            if (light_propagator != nullptr) {
+                for (int32_t dz = -1; dz <= 1; ++dz)
+                    for (int32_t dy = -1; dy <= 1; ++dy)
+                        for (int32_t dx = -1; dx <= 1; ++dx)
+                            if ((completed.modified_mask & BlockLightRegion::slot_bit(dx, dy, dz)) != 0) {
+                                light_propagator->queue_sky_seam(completed.chunk_x + dx, completed.chunk_y + dy,
+                                                                 completed.chunk_z + dz);
+                            }
+            }
             if (mesh_manager) {
                 // Only the chunks the worker's pass actually WROTE (a 27-bit
                 // 3x3x3, see BlockLightRegion::slot_bit). The batched form

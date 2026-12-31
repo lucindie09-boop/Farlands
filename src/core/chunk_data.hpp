@@ -4,6 +4,7 @@
 #include "core/chunk_coords.hpp"
 #include "core/light_packing.hpp"
 #include "core/palette_storage.hpp"
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <cstring>
@@ -51,6 +52,9 @@ private:
     // pass reads it to skip its own sweep, which is what keeps a plain or an ocean
     // from paying for this feature at all.
     bool has_sky_shade_ = false;
+    // The sky level each column was last scanned from (the chunk above's bottom
+    // cell, or 15). A difference from that cell now means the column is stale.
+    std::array<uint8_t, CHUNK_WIDTH * CHUNK_DEPTH> sky_seed_{};
 
     [[nodiscard]] static inline bool is_emissive_block(BlockID id) noexcept {
         return HasProperty(BlockRegistry::get_instance().get_block_fast(id).properties, BlockProperty::Emissive);
@@ -272,6 +276,9 @@ public:
                                     std::vector<SkyColumnChange>* changes = nullptr);
 
     [[nodiscard]] bool has_sky_shade() const noexcept { return has_sky_shade_; }
+    [[nodiscard]] uint8_t sky_seed(int32_t x, int32_t z) const noexcept {
+        return sky_seed_[static_cast<size_t>(x * CHUNK_DEPTH + z)];
+    }
 
     // Bulk load from dense array
     void set_data(const BlockID* data, uint32_t count);

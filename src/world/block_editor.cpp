@@ -90,6 +90,7 @@ void BlockEditor::place_block(int32_t world_x, int32_t world_y, int32_t world_z,
         // a shaft, and breaking one lets the light back in.
         if (old_opaque != new_opaque || old_type.light_opacity != new_type.light_opacity) {
             light_propagator->sky_light_recompute_column_locked(chunk_x, chunk_y, chunk_z, local_x, local_z);
+            light_propagator->queue_sky_seams_around(chunk_x, chunk_y, chunk_z);
         }
 
         light_propagator->update_block_light_incremental_locked(

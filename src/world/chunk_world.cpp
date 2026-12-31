@@ -2,6 +2,7 @@
 
 #include "world/chunk_world_completion_internal.hpp"
 #include "world/chunk_world_install_budget.hpp"
+#include "lighting/light_propagator.hpp"
 
 namespace VoxelEngine {
 
@@ -13,6 +14,12 @@ int32_t ChunkWorld::process_completed_chunks(uint64_t epoch, double budget_ms, i
     // Hand finished cache regions to the pool before the empty fast path: a
     // fill's last region would otherwise sit in RAM until the next install.
     terrain_cache.tick(thread_pool);
+
+    // Sky seams: once per frame, a fixed small amount, never part of the budget
+    // loop below.
+    if (light_propagator != nullptr) {
+        light_propagator->drain_sky_seams(2, 64);
+    }
 
     // Fast path: skip the loop entirely if nothing is pending and the scheduler is empty.
     if (pending_chunk_lighting.empty() && pending_chunk_dirty_mesh.empty() && pending_chunk_installs.empty() &&

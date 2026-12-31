@@ -142,6 +142,9 @@ if (mesh_manager) {
 
 if (light_propagator) {
 light_propagator->try_fixup_chunk(key, completed.chunk_x, completed.chunk_y, completed.chunk_z);
+// Either side of the new chunk may have scanned before the other existed.
+light_propagator->queue_sky_seam(completed.chunk_x, completed.chunk_y, completed.chunk_z);
+light_propagator->queue_sky_seam(completed.chunk_x, completed.chunk_y + 1, completed.chunk_z);
 }
 
     const int32_t dx = completed.chunk_x - player_cx;

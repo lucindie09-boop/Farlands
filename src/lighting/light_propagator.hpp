@@ -4,6 +4,8 @@
 #include "lighting/light_remesh_target.hpp"
 #include "core/chunk_map.hpp"
 #include "core/block_types.hpp"
+#include <array>
+#include <set>
 #include <vector>
 #include <unordered_set>
 #include <mutex>
@@ -97,7 +99,23 @@ public:
     uint32_t scatter_sky_light_region_locked(int32_t cx, int32_t cy, int32_t cz,
                                              ChunkData* const region[3][3][3]);
 
+    // --- Sky seams ----------------------------------------------------------------
+    // Call when chunk (cx, cy, cz)'s bottom row may have changed. Cheap: it only
+    // records the chunk. The drain compares that row with the seeds the chunk
+    // below scanned from and rescans only the columns that differ.
+    void queue_sky_seam(int32_t cx, int32_t cy, int32_t cz);
+    // The same for the whole 3x3x3 an edit can have written to.
+    void queue_sky_seams_around(int32_t cx, int32_t cy, int32_t cz);
+    // Once per frame. Stops after `max_rescans` chunks that needed work, or
+    // `max_checks` comparisons, whichever comes first. Returns rescans done.
+    size_t drain_sky_seams(size_t max_rescans, size_t max_checks);
+    size_t pending_sky_seams() const;
+
 private:
+    // Stored as {cy, cx, cz} so the highest chunk is drained first.
+    mutable std::mutex sky_seams_mutex_;
+    std::set<std::array<int32_t, 3>> sky_seams_;
+
     // `modified_out`, when given, receives a 27-bit mask of the chunks the pass
     // actually wrote light to (see BlockLightRegion::slot_bit). The public wrapper
     // uses it so a region pass marks only the chunks whose light changed.

@@ -394,6 +394,29 @@ TEST_CASE("sky: a batch of columns in one pass matches the per-column path") {
     CHECK(mismatches == 0);
 }
 
+TEST_CASE("sky: a platform's shadow reaches the chunks below it") {
+    SkyFixture f;
+    std::vector<uint32_t> columns;
+    {
+        auto lock = f.band(0, 1, 0);
+        ChunkData* c = f.map.get_chunk_data_fast(0, 1, 0);
+        for (int32_t z = 8; z <= 15; ++z) {
+            for (int32_t x = 8; x <= 15; ++x) {
+                c->set_block(x, 20, z, BlockIDs::STONE);
+                columns.push_back((static_cast<uint32_t>(x) << 16) | static_cast<uint32_t>(z));
+            }
+        }
+        f.propagator.sky_light_recompute_columns_locked(0, 1, 0, columns);
+    }
+    f.propagator.queue_sky_seams_around(0, 1, 0);
+    CHECK(f.propagator.drain_sky_seams(64, 1024) > 0);
+    // It has to settle, not requeue itself forever.
+    CHECK(f.propagator.pending_sky_seams() == 0);
+    CHECK(f.sky(0, 0, 0, 11, CHUNK_HEIGHT - 1, 11) < 15);
+    CHECK(f.sky(0, -1, 0, 11, CHUNK_HEIGHT - 1, 11) < 15);
+    CHECK(f.sky(0, -1, 0, 4, CHUNK_HEIGHT - 1, 4) == 15);
+}
+
 TEST_CASE("sky: the shade flag follows the scans, not the walk") {
     SkyFixture f;
     CHECK_FALSE(f.chunk_of(0, 0, 0)->has_sky_shade());

@@ -16,7 +16,8 @@ ChunkData::ChunkData(const ChunkData& other)
       block_count(other.block_count),
       emissive_count(other.emissive_count),
       liquid_cells(other.liquid_cells),
-      has_sky_shade_(other.has_sky_shade_) {
+      has_sky_shade_(other.has_sky_shade_),
+      sky_seed_(other.sky_seed_) {
     std::memcpy(section_block_count, other.section_block_count, sizeof(section_block_count));
 }
 
@@ -29,6 +30,7 @@ ChunkData& ChunkData::operator=(const ChunkData& other) {
         emissive_count = other.emissive_count;
         liquid_cells   = other.liquid_cells;
         has_sky_shade_ = other.has_sky_shade_;
+        sky_seed_ = other.sky_seed_;
         std::memcpy(section_block_count, other.section_block_count, sizeof(section_block_count));
     }
     return *this;
@@ -41,7 +43,8 @@ ChunkData::ChunkData(ChunkData&& other) noexcept
       block_count(other.block_count),
       emissive_count(other.emissive_count),
       liquid_cells(other.liquid_cells),
-      has_sky_shade_(other.has_sky_shade_) {
+      has_sky_shade_(other.has_sky_shade_),
+      sky_seed_(other.sky_seed_) {
     std::memcpy(section_block_count, other.section_block_count, sizeof(section_block_count));
     other.is_empty = true;
     other.is_fully_solid = false;
@@ -61,6 +64,7 @@ ChunkData& ChunkData::operator=(ChunkData&& other) noexcept {
         emissive_count = other.emissive_count;
         liquid_cells   = other.liquid_cells;
         has_sky_shade_ = other.has_sky_shade_;
+        sky_seed_ = other.sky_seed_;
         std::memcpy(section_block_count, other.section_block_count, sizeof(section_block_count));
         other.is_empty = true;
         other.is_fully_solid = false;
@@ -184,6 +188,7 @@ bool ChunkData::light_state_equals(const std::vector<uint8_t>& prior) const {
 
 void ChunkData::clear_sky_light() noexcept {
     has_sky_shade_ = false;
+    sky_seed_.fill(15);
     for (auto& s : storage->light_secs) {
         if (s.is_uniform()) {
             s.palette[0] = s.uniform_val() & 0xFFF0;
@@ -200,12 +205,14 @@ void ChunkData::clear_sky_light() noexcept {
 void ChunkData::clear_light() noexcept {
     storage->fill_light_uniform(0);
     has_sky_shade_ = false;
+    sky_seed_.fill(15);
 }
 
 void ChunkData::clear() noexcept {
     storage->fill_blocks_uniform(BlockIDs::AIR);
     storage->fill_light_uniform(0);
     has_sky_shade_ = false;
+    sky_seed_.fill(15);
     is_empty       = true;
     is_fully_solid = false;
     block_count    = 0;
@@ -290,6 +297,7 @@ void ChunkData::set_block_sections(const PalSection* sections) {
     is_empty = (block_count == 0);
     storage->fill_light_uniform(0);
     has_sky_shade_ = false;
+    sky_seed_.fill(15);
     compute_fully_solid();
 }
 
@@ -307,6 +315,7 @@ void ChunkData::propagate_sky_light(const ChunkData* chunk_above) {
     // This scan is the authority on every cell of this chunk, so the shade flag it
     // feeds is recomputed rather than accumulated.
     has_sky_shade_ = false;
+    sky_seed_.fill(15);
     // An all-air chunk under open sky is 15 in every cell, and the scan below
     // would decode 32,768 blocks to learn they are air and write 15 to 32,768
     // cells. 7,620 of the fill's 20,230 chunks are exactly this case. A chunk
@@ -331,6 +340,7 @@ void ChunkData::propagate_sky_light(const ChunkData* chunk_above) {
     for (int32_t x = 0; x < CHUNK_WIDTH; ++x) {
         for (int32_t z = 0; z < CHUNK_DEPTH; ++z) {
             uint8_t current_sky_light = chunk_above ? chunk_above->get_sky_light(x, 0, z) : 15;
+            sky_seed_[static_cast<size_t>(x * CHUNK_DEPTH + z)] = current_sky_light;
             for (int32_t y = CHUNK_HEIGHT - 1; y >= 0; --y) {
                 const BlockID block_id = get_block_unsafe(x, y, z);
                 if (block_id != BlockIDs::AIR) {
@@ -356,6 +366,7 @@ void ChunkData::propagate_sky_light_column(int32_t x, int32_t z, const ChunkData
                                            std::vector<SkyColumnChange>* changes) {
     const BlockRegistry& registry = BlockRegistry::get_instance();
     uint8_t current_sky_light = chunk_above ? chunk_above->get_sky_light(x, 0, z) : 15;
+    sky_seed_[static_cast<size_t>(x * CHUNK_DEPTH + z)] = current_sky_light;
     for (int32_t y = CHUNK_HEIGHT - 1; y >= 0; --y) {
         const BlockID block_id = get_block_unsafe(x, y, z);
         if (block_id != BlockIDs::AIR) {

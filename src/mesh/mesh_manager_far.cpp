@@ -30,7 +30,17 @@ bool MeshManager::should_use_far_region_for_chunk(int32_t cx, int32_t cy, int32_
     const int32_t dz = std::abs(cz - last_player_chunk_z);
     // 2D like the rest of the LOD ladder: height alone must not push a
     // chunk into (or out of) the far-merge region.
-    return std::max(dx, dz) > lod0_region_min_distance_;
+    //
+    // The merge distance is floored at the full-detail tier's own edge:
+    // lod0_region_min_distance_ was tuned (12) while lod_distance defaulted
+    // to 6, where the clause never fired because no full-detail chunk
+    // reached it. Raise lod_distance past it and full-detail chunks in the
+    // (lod0_min, lod_distance + 1] ring silently rendered through the
+    // coarse region mesh -- LOD territory inside the LOD distance. Chunks
+    // past lod_distance + 1 are already reduced-detail and eligible above,
+    // so the floor changes nothing for them.
+    return std::max(dx, dz) >
+           std::max(lod0_region_min_distance_, lod_distance + 1);
 }
 
 void MeshManager::maybe_auto_far_merge_tuning() {
@@ -51,6 +61,37 @@ void MeshManager::maybe_auto_far_merge_tuning() {
         far_region_size_xz_ = kAutoRegionSizeXZ;
         lod0_region_min_distance_ = kAutoLod0Distance;
     }
+}
+
+int32_t MeshManager::active_far_region_draws() const {
+    int32_t draws = 0;
+    for (const auto& entry : far_regions) {
+        if (entry.second.active && entry.second.instance().is_valid()) {
+            ++draws;
+        }
+    }
+    return draws;
+}
+
+int32_t MeshManager::far_region_source_total() const {
+    int32_t sources = 0;
+    for (const auto& entry : far_regions) {
+        sources += static_cast<int32_t>(entry.second.far_sources.size());
+    }
+    return sources;
+}
+
+int32_t MeshManager::visible_chunk_instance_count() {
+    if (!chunk_map) {
+        return 0;
+    }
+    int32_t visible = 0;
+    chunk_map->for_each([&](uint64_t, const std::unique_ptr<ChunkRenderData>& render_data) {
+        if (render_data && render_data->instance_visible && render_data->instance().is_valid()) {
+            ++visible;
+        }
+    });
+    return visible;
 }
 
 uint64_t MeshManager::get_far_region_key(int32_t cx, int32_t cy, int32_t cz) const {

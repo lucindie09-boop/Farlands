@@ -54,6 +54,24 @@ struct StreamTotals {
     double elapsed_ms = 0.0;
 };
 
+// What is still draining behind `settled`, for /genstats. Expensive to compute
+// (it walks the chunk map and the far-region table), so it is a separate call
+// the chat command makes on demand -- totals() runs every frame and must stay
+// O(1). `pending_mesh_reasons` is the MeshManager::PendingMeshReason bitmask.
+struct StreamBacklog {
+    int32_t pending_installs = 0;
+    int32_t pending_lighting = 0;
+    int32_t pending_dirty_mesh = 0;
+    int32_t mesh_queue = 0;
+    int32_t immediate_mesh_queue = 0;
+    int32_t pending_mesh_reasons = 0;
+    int32_t far_regions = 0;
+    int32_t completed_far_regions = 0;
+    int32_t active_far_regions = 0;
+    int32_t far_region_sources = 0;
+    int32_t visible_chunk_instances = 0;
+};
+
 class WorldSession {
 public:
     WorldSession();
@@ -90,6 +108,9 @@ public:
     [[nodiscard]] bool busy();
 
     [[nodiscard]] StreamTotals totals();
+    // On-demand only: walks the chunk map and far-region table. Never call it
+    // per frame -- see StreamBacklog.
+    [[nodiscard]] StreamBacklog backlog();
 
     // -- the pieces a driver reads state from ---------------------------------
     [[nodiscard]] BlockEditor& block_editor();

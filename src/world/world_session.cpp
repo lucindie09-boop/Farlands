@@ -272,6 +272,24 @@ StreamTotals WorldSession::totals() {
     return out;
 }
 
+StreamBacklog WorldSession::backlog() {
+    StreamBacklog out;
+    if (!impl_) return out;
+    Impl& s = *impl_;
+    out.pending_installs = static_cast<int32_t>(s.world.pending_install_count());
+    out.pending_lighting = static_cast<int32_t>(s.world.pending_lighting_count());
+    out.pending_dirty_mesh = static_cast<int32_t>(s.world.pending_dirty_stage_count());
+    out.mesh_queue = static_cast<int32_t>(s.mesh.size());
+    out.immediate_mesh_queue = static_cast<int32_t>(s.mesh.immediate_queue_size());
+    out.pending_mesh_reasons = static_cast<int32_t>(s.mesh.pending_mesh_reasons());
+    out.far_regions = static_cast<int32_t>(s.mesh.far_region_count());
+    out.completed_far_regions = s.mesh.completed_far_region_meshes_pending();
+    out.active_far_regions = s.mesh.active_far_region_draws();
+    out.far_region_sources = s.mesh.far_region_source_total();
+    out.visible_chunk_instances = s.mesh.visible_chunk_instance_count();
+    return out;
+}
+
 bool WorldSession::set_render_distance(int32_t chunks) {
     if (!impl_ || chunks <= 0) {
         return false;

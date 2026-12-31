@@ -188,6 +188,7 @@ public:
     // Main-thread completion-drain depths: what is waiting for its light stage,
     // what a worker light pass has finished, and what is waiting to be marked
     // dirty. Read on the main thread only.
+    [[nodiscard]] size_t pending_install_count() const { return pending_chunk_installs.size(); }
     [[nodiscard]] size_t pending_lighting_count() const { return pending_chunk_lighting.size(); }
     [[nodiscard]] size_t pending_dirty_stage_count() const { return pending_chunk_dirty_mesh.size(); }
 

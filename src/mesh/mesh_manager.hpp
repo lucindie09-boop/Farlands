@@ -138,6 +138,16 @@ public:
     // still alive, so a worker can never wake up against a dead device.
     void shutdown_region_uploads();
     size_t size() const { return mesh_queue.size(); }
+    size_t immediate_queue_size() const { return mesh_queue.immediate_size(); }
+    size_t far_region_count() const { return far_regions.size(); }
+    int32_t completed_far_region_meshes_pending() const {
+        return completed_far_region_mesh_count.load();
+    }
+    // /genstats diagnostics: regions actually drawing, surviving far-source
+    // membership, and chunk instances still flagged visible. Main thread only.
+    int32_t active_far_region_draws() const;
+    int32_t far_region_source_total() const;
+    int32_t visible_chunk_instance_count();
     size_t visible_pending_chunk_mesh_count() const { return mesh_queue.visible_pending_count(); }
     PendingLodSplit visible_pending_lod_split() const {
         return mesh_queue.visible_pending_split(lod_distance, far_lod_distance);

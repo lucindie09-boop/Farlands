@@ -211,10 +211,16 @@ void WorldUpdater::update_unload(int32_t active_render_distance, int32_t pcx, in
                 int32_t dz = cz - pcz;
                 int32_t horiz_dist2 = dx * dx + dz * dz;
                 if (horiz_dist2 > unload_hrd2) {
-                    // Beyond render distance: unload now, non-visible first
+                    // Beyond render distance: unload now, non-visible first.
+                    // Visible chunks get a bounded grace (kMaxUnloadDeferrals
+                    // frames) so a turn does not pop them instantly, but they
+                    // still unload -- an unbounded deferral kept every chunk
+                    // the camera covered rendered forever.
                     if (frustum_active && frustum.is_chunk_visible(cx, cy, cz)) {
-                        // Visible beyond render distance: defer if budget available
-                        if (unloads_this_frame < budgets.unloads_per_frame / 2) {
+                        uint8_t& defers = unload_defer_counts_[key];
+                        if (defers < kMaxUnloadDeferrals &&
+                            unloads_this_frame < budgets.unloads_per_frame / 2) {
+                            ++defers;
                             visible_deferred.push_back(key);
                             continue;
                         }
@@ -256,6 +262,7 @@ void WorldUpdater::try_unload(uint64_t key) {
         unload_queue.push_back(key);
     } else {
         unload_pending.erase(key);
+        unload_defer_counts_.erase(key);
         // The column is no longer complete, and skipping it would leave exactly
         // the hole the sweep exists to fill, so it has to become walkable again.
         int32_t cx = 0, cy = 0, cz = 0;
@@ -267,6 +274,10 @@ void WorldUpdater::try_unload(uint64_t key) {
 void WorldUpdater::queue_unload(uint64_t key) {
     if (unload_pending.insert(key).second) {
         unload_queue.push_back(key);
+        // A fresh pending episode starts the frustum grace over: every path
+        // that resolves a key erases it from unload_pending first, so this
+        // also clears counts left by an earlier out-of-range stint.
+        unload_defer_counts_.erase(key);
     }
 }
 
@@ -329,6 +340,7 @@ void WorldUpdater::clear() {
     sweep_band_budget_ms = 2.0;
     unload_queue.clear();
     unload_pending.clear();
+    unload_defer_counts_.clear();
     invalidate_height_cache();
     generation_cursor        = SweepCursor{};
     generation_pass_complete = false;

@@ -76,6 +76,8 @@ public:
     [[nodiscard]] bool busy();
 
     [[nodiscard]] VoxelEngine::StreamTotals totals();
+    // On-demand queue depths for /genstats; walks the chunk map, so never per frame.
+    [[nodiscard]] VoxelEngine::StreamBacklog backlog();
     // The world's collision resolver, for the player body: the engine's resolver
     // over the same `ChunkMap` the streamer fills, so a body collides with exactly
     // the world this run is drawing and nothing else.

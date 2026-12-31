@@ -70,6 +70,10 @@ VoxelEngine::StreamTotals StreamedWorld::totals() {
     return out;
 }
 
+VoxelEngine::StreamBacklog StreamedWorld::backlog() {
+    return session_ ? session_->backlog() : VoxelEngine::StreamBacklog{};
+}
+
 VoxelEngine::CollisionResolver& StreamedWorld::collision_resolver() {
     return session_->collision_resolver();
 }

@@ -203,6 +203,7 @@ void install_chat(Hud& hud, const ChatWorld& world) {
     session.hooks.genstats = [world]() -> std::string {
         if (world.world == nullptr) return "Not available in this run.";
         const VoxelEngine::StreamTotals totals = world.world->totals();
+        const VoxelEngine::StreamBacklog backlog = world.world->backlog();
         char line[256];
         std::snprintf(line, sizeof(line),
                       "%d chunks resident, %d surfaces, fill %.0f ms over %d chunks, %s; %.0f "
@@ -210,7 +211,18 @@ void install_chat(Hud& hud, const ChatWorld& world) {
                       totals.resident_chunks, totals.surfaces, totals.fill_ms,
                       totals.fill_chunks, totals.settled ? "settled" : "still filling",
                       totals.elapsed_ms);
-        return line;
+        char queues[320];
+        std::snprintf(queues, sizeof(queues),
+                      "queues: installs %d, lighting %d, dirty-stage %d | mesh %d (+%d "
+                      "immediate), reasons 0x%x | far regions %d (+%d done)\n"
+                      "far draws %d, far sources %d, visible chunk instances %d",
+                      backlog.pending_installs, backlog.pending_lighting,
+                      backlog.pending_dirty_mesh, backlog.mesh_queue,
+                      backlog.immediate_mesh_queue, backlog.pending_mesh_reasons,
+                      backlog.far_regions, backlog.completed_far_regions,
+                      backlog.active_far_regions, backlog.far_region_sources,
+                      backlog.visible_chunk_instances);
+        return std::string(line) + "\n" + queues;
     };
     session.hooks.genstats_reset = []() -> std::string {
         return "V1's timings are cumulative for the whole run, so there is nothing to reset.";

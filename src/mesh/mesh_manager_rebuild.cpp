@@ -225,25 +225,20 @@ void MeshManager::rebuild_rendering_server_mesh(int32_t chunk_x, int32_t chunk_y
             // rebuild on the next pass instead of waiting out the debounce.
             mark_far_region_dirty_for_chunk(chunk_x, chunk_y, chunk_z, render_data->far_mesh_cache);
         }
+        // Every built chunk joins its tier's set unconditionally, like the
+        // far tier below: the tier rule is 2D Chebyshev (height is ignored),
+        // so a distance gate here can only disagree with it -- a mid- or
+        // full-detail chunk built while the player was far above or below it
+        // (|dy| past the gate) escaped every sweep and kept its stale detail
+        // when the player came back. That was the "LOD chunk inside the LOD
+        // distance" bug after flying.
         if (lod_distance > 0 && last_player_chunk_x != INT32_MIN) {
-            int32_t dx = chunk_x - last_player_chunk_x;
-            int32_t dy = chunk_y - last_player_chunk_y;
-            int32_t dz = chunk_z - last_player_chunk_z;
-            int32_t dist = std::max({std::abs(dx), std::abs(dy), std::abs(dz)});
-            if (dist <= lod_distance + 2) {
-                active_full_detail_chunks_.insert(key);
-            }
+            active_full_detail_chunks_.insert(key);
         }
     } else if (detail == lod_detail_level) {
         active_full_detail_chunks_.erase(key);
         if (far_lod_distance > 0 && last_player_chunk_x != INT32_MIN) {
-            int32_t dx = chunk_x - last_player_chunk_x;
-            int32_t dy = chunk_y - last_player_chunk_y;
-            int32_t dz = chunk_z - last_player_chunk_z;
-            int32_t dist = std::max({std::abs(dx), std::abs(dy), std::abs(dz)});
-            if (dist <= far_lod_distance + 2) {
-                active_mid_detail_chunks_.insert(key);
-            }
+            active_mid_detail_chunks_.insert(key);
         }
     } else {
         active_full_detail_chunks_.erase(key);

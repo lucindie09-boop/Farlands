@@ -292,6 +292,14 @@ private:
     int32_t current_render_distance = 64;
     std::vector<uint64_t> unload_queue;
     std::unordered_set<uint64_t> unload_pending;
+    // Frames each queued chunk has spent deferred for being in the frustum.
+    // The deferral is a grace period, not an exemption: without a bound a
+    // chunk the camera keeps covering would be pushed back every frame and
+    // never unload, which is exactly the "chunks outside render distance
+    // stay rendered" leak. Erased when the pending episode resolves (see
+    // queue_unload) so a chunk that re-enters range starts fresh.
+    std::unordered_map<uint64_t, uint8_t> unload_defer_counts_;
+    static constexpr uint8_t kMaxUnloadDeferrals = 45;  // ~0.75 s at 60 fps
     int32_t last_player_chunk_x = INT32_MIN;
     int32_t last_player_chunk_y = INT32_MIN;
     int32_t last_player_chunk_z = INT32_MIN;

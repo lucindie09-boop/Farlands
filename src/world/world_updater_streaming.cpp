@@ -362,7 +362,11 @@ void WorldUpdater::rebuild_sweep_columns(int32_t horizontal_rd, int32_t pcx, int
     generation_stats.candidate_offsets = 0;
     // A move only has to read the entering rim; a full rebuild has the disc.
     sweep_band_budget_ms = can_carry ? 0.6 : 2.0;
-    unload_queue.clear();
+    // unload_queue is deliberately NOT cleared here: every entry is
+    // re-validated against the unload radius when it pops, and unload_pending
+    // dedups the scan's re-adds. Clearing the queue while pending kept the
+    // keys meant queue_unload's insert() failed forever after -- chunks past
+    // the unload radius were never re-queued and stayed rendered.
 
     // The disc and its order are `world/stream_ring.hpp`'s rule -- the same function the
     // headless parity run asks -- so the columns this list offers, and the order it offers

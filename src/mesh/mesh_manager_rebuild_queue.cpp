@@ -52,6 +52,32 @@ void MeshManager::requeue_deferred_lookups() {
     deferred_lookup_chunks_.clear();
 }
 
+void MeshManager::rescan_distance_deferred_chunks() {
+    if (distance_deferred_chunks_.empty() || !chunk_map || mesh_render_distance <= 0 ||
+        last_player_chunk_x == INT32_MIN) {
+        return;
+    }
+    const int64_t rd_sq = static_cast<int64_t>(mesh_render_distance) * mesh_render_distance;
+    for (auto it = distance_deferred_chunks_.begin(); it != distance_deferred_chunks_.end();) {
+        int32_t cx, cy, cz;
+        ChunkMap::decode_chunk_key(*it, cx, cy, cz);
+        ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);
+        // Unloaded, or already rebuilt through another dirty path.
+        if (render_data == nullptr || !render_data->is_mesh_dirty) {
+            it = distance_deferred_chunks_.erase(it);
+            continue;
+        }
+        const int64_t dx = static_cast<int64_t>(cx) - last_player_chunk_x;
+        const int64_t dz = static_cast<int64_t>(cz) - last_player_chunk_z;
+        if (dx * dx + dz * dz <= rd_sq) {
+            queue_dirty_chunk(cx, cy, cz);
+            it = distance_deferred_chunks_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
 void MeshManager::drain_in_flight_waiters() {
     if (in_flight_waiters_.empty() || !chunk_map) {
         return;

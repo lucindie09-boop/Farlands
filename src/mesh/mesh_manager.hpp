@@ -128,6 +128,9 @@ public:
     // Chunks parked because a build was already in flight when they popped;
     // requeued once each when the pending count reaches zero. Main-thread only.
     void drain_in_flight_waiters();
+    // Requeues distance_deferred_chunks_ entries the player has come back
+    // within render distance of. Main-thread only, called from reprioritize.
+    void rescan_distance_deferred_chunks();
     // Puts last frame's lock-deferred rebuilds back on the dirty queue. Called
     // at the top of process_queue; see deferred_lookup_chunks_.
     void requeue_deferred_lookups();
@@ -385,6 +388,11 @@ private:
     // Pop found pending_mesh_builds > 0: the chunk waits here, off the queues,
     // until the build lands. See mesh_manager_rebuild.cpp's in-flight check.
     std::unordered_set<uint64_t> in_flight_waiters_;
+    // Pops rejected for sitting beyond the render distance: the queue entry
+    // was consumed but is_mesh_dirty stayed set, and every recovery path skips
+    // already-dirty chunks -- without the reprioritize rescan the chunk stays
+    // resident, collidable and invisible until an edit re-dirties it.
+    std::unordered_set<uint64_t> distance_deferred_chunks_;
     size_t far_visibility_cursor_ = 0;
     bool far_visibility_pending_ = false;
     std::unordered_set<uint64_t> active_full_detail_chunks_;

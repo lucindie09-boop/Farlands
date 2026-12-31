@@ -63,6 +63,7 @@ void MeshManager::reprioritize(int32_t player_cx, int32_t player_cy, int32_t pla
     last_player_chunk_y = player_cy;
     last_player_chunk_z = player_cz;
     mesh_queue.reprioritize(player_cx, player_cy, player_cz, frustum);
+    rescan_distance_deferred_chunks();
 
     if (lod_distance <= 0 || !chunk_map) {
         request_far_region_visibility_refresh();
@@ -260,6 +261,11 @@ void MeshManager::process_queue(int32_t max_immediate, int32_t max_rebuilds, dou
                 const int64_t dz = static_cast<int64_t>(cz) - pcz;
                 // Horizontal-only: no vertical render distance.
                 if (dx * dx + dz * dz > mesh_rd_sq) {
+                    // The entry is consumed but is_mesh_dirty stays set, and
+                    // every recovery path skips already-dirty chunks, so the
+                    // key parks here until reprioritize sees the player back
+                    // in range. Without it the chunk stays invisible forever.
+                    distance_deferred_chunks_.insert(chunk_map->get_chunk_key(cx, cy, cz));
                     return false;
                 }
             }

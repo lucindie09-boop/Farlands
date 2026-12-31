@@ -40,6 +40,7 @@ void MeshManager::clear() {
     active_full_detail_chunks_.clear();
     active_mid_detail_chunks_.clear();
     active_far_detail_chunks_.clear();
+    distance_deferred_chunks_.clear();
     far_visibility_keys_.clear();
     far_visibility_cursor_ = 0;
     far_visibility_pending_ = false;

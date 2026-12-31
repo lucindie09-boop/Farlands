@@ -27,6 +27,7 @@
 // does not have to grow a second include line for the one call.
 #include "src/client/ui/vk_panel_blur.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -69,11 +70,22 @@ public:
         // The direction itself, for the one line that says where the source was.
         float sun_direction[3] = {0.0f, 1.0f, 0.0f};
         // The projection the scene pass drew with, for a pass that reads the depth: the anime
-        // turns a depth sample into a distance with it. The defaults are the camera's own
-        // (`src/client/render/vk_camera.cpp`: near 0.1; `Camera::far_plane`: 4000 blocks), so a caller
-        // that does not set them still gets an ink line that matches the frame.
+        // turns a depth sample into a distance with it, and the god rays unproject it to a
+        // world point. The defaults are the camera's own (`src/client/render/vk_camera.cpp`:
+        // near 0.1; `Camera::far_plane`: 4000 blocks), so a caller that does not set them
+        // still gets an ink line that matches the frame.
         float near_plane = 0.1f;
         float far_plane = 4000.0f;
+        // The same projection as 16 floats for the god rays' world-space march, and the
+        // camera position the rays start from. Both are the frame's own values; a caller
+        // that leaves them zero gets a march that cannot unproject and contributes nothing.
+        float view_projection[16] = {};
+        float camera_position[3] = {};
+        // The heightfield square the god rays march against (`vk_heightfield.hpp`): origin
+        // and coverage in blocks. Zero coverage reads as "no data", which the shader treats
+        // as fully lit.
+        float heightfield_origin[2] = {};
+        float heightfield_coverage = 0.0f;
     };
 
     // `shader_dir` holds every pass's SPIR-V, compiled from src/client/render/shaders. False with
@@ -96,6 +108,11 @@ public:
     // `ray_samples` takes; it buys taps, not brightness.
     void set_godrays(bool on);
     void set_godrays_quality(int percent);
+    // The world-space god rays' two textures (`vk_heightfield.hpp`): the column
+    // heightfield and the sun-shadow horizon. Called each frame before `run`
+    // with the heightfield's current views; until it is, the god-rays pass is
+    // skipped rather than marched against a blank.
+    void set_heightfield(VkImageView height, VkImageView horizon);
 
     // Screen Blur's two numbers, in the registry's own keys: `blur_amount` is the reach (0 leaves
     // the frame untouched, 1 is two and a half times the reference offset) and `blur_radius` the
@@ -131,6 +148,11 @@ public:
 
     [[nodiscard]] const std::vector<std::string>& pass_ids() const { return pass_ids_; }
     [[nodiscard]] bool active() const { return !passes_.empty(); }
+    // Whether a pass by this shader id is in the chain this frame -- the caller's
+    // cheap check before paying for the work only that pass reads.
+    [[nodiscard]] bool has_pass(const std::string& shader) const {
+        return std::find(pass_ids_.begin(), pass_ids_.end(), shader) != pass_ids_.end();
+    }
 
 private:
     // Builds `passes_` from `base_ids_` plus the god rays when they are on. `set_effects` stores
@@ -220,6 +242,10 @@ private:
     bool effects_started_ = false;
     bool godrays_on_ = false;
     int godrays_quality_ = 25;
+    // The heightfield views the god-rays pass binds at 4 and 5; null until a
+    // heightfield is set, which is also what keeps the pass from recording.
+    VkImageView heightfield_view_ = VK_NULL_HANDLE;
+    VkImageView horizon_view_ = VK_NULL_HANDLE;
     // Screen Blur's own pair: `data/shaders.json`'s `blur` defaults until a screen holds the
     // pass at its own numbers (0.6 and 1.4, the panel's pair).
     float blur_amount_ = 0.2f;

@@ -219,7 +219,7 @@ void GameSession::setup_frame() {
     frame_passes.aim = &aim;
     frame_passes.camera = &camera;
     frame_passes.edit = &edit_input;
-    frame_passes.post = &resources->post;
+    frame_passes.post = &resources->post; frame_passes.heightfield = &resources->heightfield;
     detail::attach_hand(frame_passes, *resources, *context);
 
     // The first frames are the upload, not frames: skip two before measuring.

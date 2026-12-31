@@ -1,65 +1,92 @@
 #version 450
-// God rays: for every pixel, a straight march toward the sun's screen position, sampling the
-// frame and decaying as it goes. Bright sky near the sun is smeared outward behind whatever
-// occludes it.
+// God rays, world-space edition: the three-good-godrays march. For every pixel
+// the scene depth unprojects to a world point; the segment from the camera to
+// that point is marched in world space, and each sample asks the heightfield
+// whether the sun reaches it. Rays toward the sun cross long sunlit corridors
+// and pick up glow; rays into terrain shadows stay dark, so the shafts appear
+// where the view grazes a shadow's edge.
 //
-// p[0] is (sun u, sun v, taps, visibility);
-// `uv` and `visibility` are the driver's, which fades the source behind the camera and at the
-// horizon before the pass ever runs. The march is bounded and rejects off-frame taps, so a
-// sun just outside the frame cannot repeat an edge texel down every ray.
+// p[0..3] is the frame's view-projection (16 floats, column-major);
+// p[4] is (camera x, y, z, sun visibility); p[5] is the sun direction xyz;
+// p[6] is (heightfield origin x, origin z, coverage blocks, 0);
+// p[7] is (max march metres, tap count, density, exposure).
 //
-// The numbers are the shader's own defaults: density 0.85, decay 0.975, weight 0.85,
-// exposure 0.55, threshold 0.18, max ray length 0.5, source radius 0.7.
+// The heightfield and horizon textures are bindings 4 and 5 in post.glslinc:
+// the first is the highest opaque block per 4x4 cell (-1000 where no chunk
+// data covers it), the second the sun-shadow height per 8x8 cell -- the
+// highest y a column can sit at and still be shadowed, so a sample is lit
+// when its y clears both.
 
 #include "post.glslinc"
 
-const float kDensity = 0.85;
-const float kDecay = 0.975;
-const float kWeight = 0.85;
-const float kExposure = 0.55;
-const float kThreshold = 0.18;
-const float kMaxRayLength = 0.5;
-const float kSourceRadius = 0.7;
-const int kMaxTaps = 96;
+const float kNoGround = -1000.0;
+const float kDecayRate = 0.004;   // per metre, ~170 m e-folding
+const float kAttenPower = 1.0;
 
-float luminance(vec3 c) {
-    return dot(c, vec3(0.299, 0.587, 0.114));
+float lit_at(vec3 q, vec2 origin, float coverage) {
+    const vec2 huv = (q.xz - origin) / coverage;
+    if (huv.x < 0.0 || huv.x > 1.0 || huv.y < 0.0 || huv.y > 1.0) {
+        return 1.0;  // outside the heightfield: no data, fail lit
+    }
+    const float ground = texture(heightfield_texture, huv).r;
+    const float shadow = texture(horizon_texture, huv).r;
+    return (q.y > ground && q.y > shadow) ? 1.0 : 0.0;
 }
 
 void main() {
     const vec3 base_colour = texture(scene_texture, uv).rgb;
-    const float visibility = params.p[0].w;
-    const vec2 light_uv = params.p[0].xy;
-    vec3 accum = vec3(0.0);
-
-    const int taps = clamp(int(params.p[0].z), 4, kMaxTaps);
-    const vec2 to_light = light_uv - uv;
-    const float light_dist = length(to_light);
-    // Screen uvs are normalised per axis; the mask around the light is measured in screen
-    // heights so it stays round on any window shape.
-    const vec2 aspect = vec2(params.screen.w / params.screen.z, 1.0);
-    const vec2 pixel = uv * params.screen.xy;
-    const float jitter = fract(sin(dot(pixel, vec2(12.9898, 78.233))) * 43758.5453);
-
-    if (visibility > 0.02 && light_dist > 0.0001) {
-        const vec2 direction = to_light / light_dist;
-        const float march_length = min(light_dist * kDensity, kMaxRayLength);
-        const float step_length = march_length / float(taps);
-        float illumination_decay = 1.0;
-        for (int i = 0; i < taps; ++i) {
-            const vec2 sample_uv = uv + direction * (step_length * (float(i) + jitter));
-            // step(edge, x) is 1 when x >= edge, so a tap off the frame contributes nothing.
-            const float inside = step(0.0, sample_uv.x) * step(sample_uv.x, 1.0)
-                               * step(0.0, sample_uv.y) * step(sample_uv.y, 1.0);
-            const float source = 1.0 - smoothstep(kSourceRadius * 0.35, kSourceRadius,
-                                                  length((sample_uv - light_uv) * aspect));
-            const vec3 samp = texture(scene_texture, sample_uv).rgb;
-            const float bright = max(luminance(samp) - kThreshold, 0.0) / (1.0 - kThreshold);
-            accum += samp * bright * source * inside * illumination_decay * kWeight;
-            illumination_decay *= kDecay;
-        }
-        accum *= kExposure / float(taps);
-        accum *= visibility;
+    const float visibility = params.p[4].w;
+    if (visibility <= 0.02) {
+        out_colour = vec4(base_colour, 1.0);
+        return;
     }
-    out_colour = vec4(base_colour + accum, 1.0);
+
+    const mat4 inv_vp = inverse(mat4(params.p[0], params.p[1], params.p[2], params.p[3]));
+    const vec3 campos = params.p[4].xyz;
+    const vec3 sundir = params.p[5].xyz;
+    const vec2 origin = params.p[6].xy;
+    const float coverage = max(params.p[6].z, 1.0);
+    const float max_march = max(params.p[7].x, 1.0);
+    const int taps = clamp(int(params.p[7].y + 0.5), 4, 160);
+    const float density = params.p[7].z;
+    const float exposure = params.p[7].w;
+
+    const float depth = texture(scene_depth, uv).r;
+    vec4 world = inv_vp * vec4(uv.x * 2.0 - 1.0, uv.y * 2.0 - 1.0, depth, 1.0);
+    if (abs(world.w) < 1.0e-6) {
+        out_colour = vec4(base_colour, 1.0);
+        return;
+    }
+    world /= world.w;
+    const vec3 to_point = world.xyz - campos;
+    const float ray_length = length(to_point);
+    if (ray_length < 0.5) {
+        out_colour = vec4(base_colour, 1.0);
+        return;
+    }
+    const vec3 dir = to_point / ray_length;
+    const float march = min(ray_length, max_march);
+    const float step_len = march / float(taps);
+
+    float accum = 0.0;
+    float norm = 0.0;
+    int lit_run = 0;
+    for (int i = 0; i < taps; ++i) {
+        const float t = step_len * (float(i) + 0.5);
+        const vec3 q = campos + dir * t;
+        const float lit = lit_at(q, origin, coverage);
+        lit_run = lit > 0.5 ? lit_run + 1 : 0;
+        const float w = exp(-t * kDecayRate);
+        accum += lit * w;
+        norm += w;
+        // Once the corridor is this lit the remaining taps cannot change the
+        // picture: the all-sky pixels exit after a handful of samples.
+        if (i > 16 && lit_run >= 12 && norm > 1.0e-4 && accum > 0.97 * norm) {
+            break;
+        }
+    }
+    // Lit path length, not fraction: longer sightlines through open air glow
+    // more, which is what puts the shafts toward the sun.
+    const float glow = (accum / max(norm, 1.0e-4)) * march * density * exposure * visibility;
+    out_colour = vec4(base_colour + vec3(1.0, 0.93, 0.78) * min(glow, 2.5), 1.0);
 }

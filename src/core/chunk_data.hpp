@@ -55,6 +55,11 @@ private:
     // The sky level each column was last scanned from (the chunk above's bottom
     // cell, or 15). A difference from that cell now means the column is stale.
     std::array<uint8_t, CHUNK_WIDTH * CHUNK_DEPTH> sky_seed_{};
+    // Bumped on every write that changes the block contents. Derived-data caches
+    // (the god-ray heightfield) compare it to tell a changed chunk from a stable
+    // one without diffing blocks. Copies keep the value: identical blocks mean
+    // identical derived data.
+    uint32_t edit_revision_ = 0;
 
     [[nodiscard]] static inline bool is_emissive_block(BlockID id) noexcept {
         return HasProperty(BlockRegistry::get_instance().get_block_fast(id).properties, BlockProperty::Emissive);
@@ -137,6 +142,7 @@ public:
         if (x < 0 || x >= CHUNK_WIDTH || y < 0 || y >= CHUNK_HEIGHT || z < 0 || z >= CHUNK_DEPTH) return;
         const BlockID old = storage->get_block(x, y, z);
         if (old == block_id) return;
+        ++edit_revision_;
         storage->set_block(x, y, z, block_id);
         if (is_emissive_block(old) && emissive_count > 0) --emissive_count;
         if (is_emissive_block(block_id)) ++emissive_count;
@@ -171,6 +177,7 @@ public:
     [[nodiscard]] uint32_t get_block_count() const noexcept { return block_count; }
     [[nodiscard]] uint32_t get_emissive_count() const noexcept { return emissive_count; }
     [[nodiscard]] uint32_t liquid_count() const noexcept { return liquid_cells; }
+    [[nodiscard]] uint32_t edit_revision() const noexcept { return edit_revision_; }
 
     // Light Access (all go through paletted light sections)
 

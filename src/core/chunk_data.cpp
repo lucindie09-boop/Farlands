@@ -209,6 +209,7 @@ void ChunkData::clear_light() noexcept {
 }
 
 void ChunkData::clear() noexcept {
+    ++edit_revision_;
     storage->fill_blocks_uniform(BlockIDs::AIR);
     storage->fill_light_uniform(0);
     has_sky_shade_ = false;
@@ -222,6 +223,7 @@ void ChunkData::clear() noexcept {
 }
 
 void ChunkData::fill_blocks(BlockID block_id) noexcept {
+    ++edit_revision_;
     storage->fill_blocks_uniform(block_id);
 
     if (block_id == BlockIDs::AIR) {
@@ -272,6 +274,7 @@ void ChunkData::set_data(const BlockID* data, uint32_t /*count*/) {
 }
 
 void ChunkData::set_block_sections(const PalSection* sections) {
+    ++edit_revision_;
     for (int i = 0; i < PaletteStorage::NUM_SECTIONS; ++i) {
         storage->block_secs[i] = sections[i];
     }

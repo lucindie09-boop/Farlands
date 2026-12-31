@@ -40,8 +40,11 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
     for (size_t i = 0; i < passes_.size(); ++i) {
         const Pass& pass = passes_[i];
         // The shader's own cutoff: below this visibility the march contributes nothing and
-        // the pass would copy its input, so it is not recorded at all.
-        if (pass.shader == "godrays" && frame.sun_visibility <= 0.02f) {
+        // the pass would copy its input, so it is not recorded at all. The world-space
+        // march also needs the heightfield's views; until they are set the pass stays
+        // off rather than drawing against blank textures.
+        if (pass.shader == "godrays" &&
+            (frame.sun_visibility <= 0.02f || heightfield_view_ == VK_NULL_HANDLE)) {
             continue;
         }
         VkPipeline pipeline = pipeline_for(pass.shader, target_pass_);
@@ -56,28 +59,50 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
         params.time[0] = frame.seconds;
         params.time[1] = static_cast<float>(frame_index_);
         if (pass.shader == "godrays") {
-            params.p[0][0] = frame.sun_uv[0];
-            params.p[0][1] = frame.sun_uv[1];
-            // Faint sources march coarsely, but only while faint: past ~0.3 the
-            // rays are clearly on screen and a changing tap count would shimmer.
-            const float tap_scale =
-                frame.sun_visibility >= 0.3f ? 1.0f
-                                             : std::max(0.1f, frame.sun_visibility / 0.3f);
-            params.p[0][2] = static_cast<float>(std::max(
-                4, static_cast<int>(VoxelEngine::ray_samples(height, godrays_quality_, 0) *
-                                    tap_scale)));
-            params.p[0][3] = frame.sun_visibility;
+            // p[0..3]: the frame's view-projection, so the march can turn each
+            // pixel's depth into a world point. p[4]: camera position + the sun's
+            // visibility. p[5]: sun direction. p[6]: heightfield origin and
+            // coverage. p[7]: march tuning -- distance cap, taps, density,
+            // exposure.
+            for (int c = 0; c < 4; ++c) {
+                params.p[c][0] = frame.view_projection[c * 4 + 0];
+                params.p[c][1] = frame.view_projection[c * 4 + 1];
+                params.p[c][2] = frame.view_projection[c * 4 + 2];
+                params.p[c][3] = frame.view_projection[c * 4 + 3];
+            }
+            params.p[4][0] = frame.camera_position[0];
+            params.p[4][1] = frame.camera_position[1];
+            params.p[4][2] = frame.camera_position[2];
+            params.p[4][3] = frame.sun_visibility;
+            params.p[5][0] = frame.sun_direction[0];
+            params.p[5][1] = frame.sun_direction[1];
+            params.p[5][2] = frame.sun_direction[2];
+            params.p[6][0] = frame.heightfield_origin[0];
+            params.p[6][1] = frame.heightfield_origin[1];
+            params.p[6][2] = frame.heightfield_coverage;
+            // March up to ~700 m toward the far plane but never past it; tap
+            // count scales with quality like the old screen-space march did.
+            params.p[7][0] = 700.0f;
+            // The screen-space march needed ~16 taps across the frame; the
+            // world-space one steps ~12 m at most, so the same quality number
+            // buys four times the taps, floored at a usable march. Density and
+            // exposure are tuned so a fully-lit 700 m sightline adds ~0.25,
+            // not a blown-out frame.
+            params.p[7][1] = static_cast<float>(std::clamp(
+                VoxelEngine::ray_samples(height, godrays_quality_, 0) * 4, 24, 160));
+            params.p[7][2] = 0.0020f;
+            params.p[7][3] = 0.50f;
             if (!godrays_reported_) {
                 godrays_reported_ = true;
-                std::printf("[v1] godrays: sun at %.3f,%.3f, visibility %.2f, direction "
-                            "%.2f,%.2f,%.2f, %d taps\n",
+                std::printf("[v1] godrays: world-space march, sun at %.3f,%.3f, "
+                            "visibility %.2f, direction %.2f,%.2f,%.2f, %d taps\n",
                             static_cast<double>(frame.sun_uv[0]),
                             static_cast<double>(frame.sun_uv[1]),
                             static_cast<double>(frame.sun_visibility),
                             static_cast<double>(frame.sun_direction[0]),
                             static_cast<double>(frame.sun_direction[1]),
                             static_cast<double>(frame.sun_direction[2]),
-                            static_cast<int>(params.p[0][2]));
+                            static_cast<int>(params.p[7][1]));
                 std::fflush(stdout);
             }
         }
@@ -97,16 +122,24 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
         const VkSampler pass_sampler =
             post_pass_nearest(pass.shader) ? sampler_nearest_ : sampler_;
         const bool has_depth = context_->scene_depth_view() != VK_NULL_HANDLE;
-        const VkDescriptorImageInfo image_info[3] = {
+        const VkImageView hf_view = heightfield_view_ != VK_NULL_HANDLE ? heightfield_view_
+                                                                       : blank_view_;
+        const VkImageView hz_view = horizon_view_ != VK_NULL_HANDLE ? horizon_view_
+                                                                    : blank_view_;
+        const VkDescriptorImageInfo image_info[5] = {
             {pass_sampler, source, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
             {pass_sampler, history, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
             {pass_sampler, has_depth ? context_->scene_depth_view() : blank_view_,
              has_depth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
                        : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            // The heightfield pair is R32F data with no filtering need at texel
+            // resolution; nearest keeps it inside the guaranteed format set.
+            {sampler_nearest_, hf_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {sampler_nearest_, hz_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
         };
         VkDescriptorBufferInfo buffer_info{params_buffer_[slot][i], 0, sizeof(PostParams)};
-        VkWriteDescriptorSet writes[4]{};
-        for (int32_t w = 0; w < 4; ++w) {
+        VkWriteDescriptorSet writes[6]{};
+        for (int32_t w = 0; w < 6; ++w) {
             writes[w].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             writes[w].dstSet = pass_set_[slot][i];
             writes[w].dstBinding = static_cast<uint32_t>(w);
@@ -116,10 +149,12 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
                 writes[w].pBufferInfo = &buffer_info;
             } else {
                 writes[w].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-                writes[w].pImageInfo = &image_info[w == 0 ? 0 : w - 1];
+                // Binding -> image_info: 0 scene, 2 history, 3 depth, 4 height, 5 horizon.
+                writes[w].pImageInfo =
+                    &image_info[w == 0 ? 0 : w == 2 ? 1 : w == 3 ? 2 : w == 4 ? 3 : 4];
             }
         }
-        vkUpdateDescriptorSets(device, 4, writes, 0, nullptr);
+        vkUpdateDescriptorSets(device, 6, writes, 0, nullptr);
 
         VkClearValue clear{};
         clear.color.float32[3] = 1.0f;
@@ -209,14 +244,16 @@ void PostChain::composite(VkCommandBuffer cmd, VkExtent2D extent, VkImageView so
     if (pipeline == VK_NULL_HANDLE || composite_set_[slot] == VK_NULL_HANDLE) {
         return;
     }
-    const VkDescriptorImageInfo image_info[3] = {
+    const VkDescriptorImageInfo image_info[5] = {
         {sampler_, source, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        {sampler_, blank_view_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        {sampler_, blank_view_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
         {sampler_, blank_view_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
         {sampler_, blank_view_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
     };
     VkDescriptorBufferInfo buffer_info{params_buffer_[slot][0], 0, sizeof(PostParams)};
-    VkWriteDescriptorSet writes[4]{};
-    for (int32_t w = 0; w < 4; ++w) {
+    VkWriteDescriptorSet writes[6]{};
+    for (int32_t w = 0; w < 6; ++w) {
         writes[w].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[w].dstSet = composite_set_[slot];
         writes[w].dstBinding = static_cast<uint32_t>(w);
@@ -226,10 +263,11 @@ void PostChain::composite(VkCommandBuffer cmd, VkExtent2D extent, VkImageView so
             writes[w].pBufferInfo = &buffer_info;
         } else {
             writes[w].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-            writes[w].pImageInfo = &image_info[w == 0 ? 0 : w - 1];
+            writes[w].pImageInfo =
+                &image_info[w == 0 ? 0 : w == 2 ? 1 : w == 3 ? 2 : w == 4 ? 3 : 4];
         }
     }
-    vkUpdateDescriptorSets(context_->device(), 4, writes, 0, nullptr);
+    vkUpdateDescriptorSets(context_->device(), 6, writes, 0, nullptr);
 
     VkViewport viewport{};
     viewport.width = static_cast<float>(extent.width);

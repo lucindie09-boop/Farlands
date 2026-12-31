@@ -8,6 +8,7 @@
 
 #include "src/client/app/vk_break_chips.hpp"
 #include "src/client/render/vk_environment.hpp"
+#include "src/client/render/vk_heightfield.hpp"
 #include "src/client/render/vk_hiz.hpp"
 #include "src/client/render/vk_indirect.hpp"
 #include "src/client/base/vk_options.hpp"
@@ -48,6 +49,9 @@ struct SceneResources {
     SkyPass sky;
     // The post chain: every pass between the world and the swapchain image.
     PostChain post;
+    // The god rays' world-space heightfield and sun horizon (vk_heightfield.hpp).
+    // Optional like hiz: a create failure leaves the pass skipped, not the run failed.
+    Heightfield heightfield;
     // The first-person hand, the break chips and the third-person body.
     Viewmodel viewmodel;
     BreakChips chips;

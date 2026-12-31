@@ -56,6 +56,11 @@ void PostChain::set_godrays_quality(int percent) {
     godrays_reported_ = false;
 }
 
+void PostChain::set_heightfield(VkImageView height, VkImageView horizon) {
+    heightfield_view_ = height;
+    horizon_view_ = horizon;
+}
+
 void PostChain::rebuild() {
     passes_.clear();
     pass_ids_.clear();

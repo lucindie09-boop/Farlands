@@ -37,11 +37,37 @@ vec3 apply_fog(vec3 lit_color, vec3 world_position, vec3 world_normal, vec3 view
             float x = clamp(dist / fog_range, 0.0, 1.0);
             fog_amount = x;
             dist_factor = smoothstep(fog_begin, fog_end, fog_distance);
-        } else {
+        } else if (fog_mode == 3) {
             float x = clamp(dist / fog_range, 0.0, 1.0);
             fog_amount = x * sqrt(x);
             fog_amount *= fog_density * 1.5;
             dist_factor = smoothstep(fog_begin, fog_end, fog_distance);
+        } else if (fog_mode == 4) {
+            // Sky fog, modelled on the border fog: the world dissolves into the
+            // sky's own colour -- the horizon colour at the rim, the zenith
+            // colour overhead, warm toward a low sun -- over the last stretch of
+            // the view on an ease-in curve, so the fade stays invisible until it
+            // is nearly on top of you. The distance is the border fog's own:
+            // horizontal reach or vertical drop, whichever is larger.
+            const vec3 delta = world_position - env.camera.xyz;
+            const float border_dist = max(length(delta.xz), abs(delta.y));
+            const float t =
+                clamp((border_dist / fog_end - 0.55) / 0.45, 0.0, 1.0);
+            fog_amount = t * t * t;
+            dist_factor = smoothstep(fog_end * 0.55, fog_end, border_dist);
+
+            const vec3 dir = normalize(view_direction);
+            const float up = clamp(dir.y, 0.0, 1.0);
+            vec3 gradient = mix(env.fog_color.rgb, env.zenith_color.rgb, up);
+            const float sun_dot = max(dot(dir, sun_dir_norm), 0.0);
+            const float rim = 1.0 - clamp(abs(dir.y) * 3.0, 0.0, 1.0);
+            const float low_sun = 1.0 - clamp(abs(env.daylight.y) * 3.0, 0.0, 1.0);
+            const float warm = pow(sun_dot, 6.0) * rim * low_sun;
+            vec3 warm_color = mix(env.night_horizon_color.rgb, env.day_horizon_color.rgb,
+                                  env.daylight.x);
+            warm_color *= mix(vec3(1.0), env.sun_warmth.rgb, 0.6);
+            gradient = mix(gradient, warm_color, warm * env.sky_warmth.w);
+            final_fog_color = aces_tonemap(gradient);
         }
         fog_amount = clamp(fog_amount, 0.0, 1.0);
 

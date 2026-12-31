@@ -132,8 +132,10 @@ procedurally generated liquid textures, and the shader-effect stack end to end.
   hashes match and not only the helper arrays.
 - **Emissive texture support**: Second `Texture2DArray` for per-face glow maps
 - **Soft curved AO**: Non-linear power-curve smoothing to eliminate diagonal triangulation seams
-- **Fog system**: 4 fog modes (Disabled, Edge, Linear, Exponential) with fog color matching sky
-  color throughout day/night cycle
+- **Fog system**: 5 fog modes (Disabled, Edge, Linear, Exponential, Sky) with fog color
+  matching sky color throughout day/night cycle; Sky is exponential falloff with a
+  view-direction fog colour (horizon at the rim, zenith overhead, warm toward a low sun)
+  and extra haze below sea level
 - **God rays**: Toggleable screen-space crepuscular rays with dynamic sample count and twilight
   optimization. The radial march is capped in screen space and only the sky around the light
   seeds it, so a light away from the crosshair no longer makes every ray longer and brighter (the

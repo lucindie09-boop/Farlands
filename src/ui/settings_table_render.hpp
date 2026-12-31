@@ -21,16 +21,16 @@
 namespace farlands::ui::table {
 
 // The Atmosphere section. One row: the fog mode, cycled through
-// Off, Edge, Linear, Exponential by its button, and stored as that index.
+// Off, Edge, Linear, Exponential, Sky by its button, and stored as that index.
 //
-// The four names are the button's own text, so the row
+// The five names are the button's own text, so the row
 // prints `Fog Mode: Exponential` rather than its index.
-inline constexpr const char* kFogModeNames[] = {"Off", "Edge", "Linear", "Exponential"};
+inline constexpr const char* kFogModeNames[] = {"Off", "Edge", "Linear", "Exponential", "Sky"};
 
 inline constexpr Row kRenderAtmosphereRows[] = {
-    // Cycled through Off, Edge, Linear, Exponential by its button and stored as that
+    // Cycled through Off, Edge, Linear, Exponential, Sky by its button and stored as that
     // index. The stored default is 3, Exponential.
-    {"fog_mode", "Fog Mode", RowKind::kChoice, 0.0, 3.0, 1.0, 4, 3, 0.0, false,
+    {"fog_mode", "Fog Mode", RowKind::kChoice, 0.0, 4.0, 1.0, 5, 3, 0.0, false,
      farlands::Color{1.0f, 1.0f, 1.0f, 1.0f}, {}, kFogModeNames},
 };
 

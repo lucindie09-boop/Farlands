@@ -1,7 +1,7 @@
 // The Render page's apply hooks. See vk_apply.hpp.
 //
 //   fog_mode           -> the environment's `daylight.z`, the index the fog shader branches on
-//                         (Off, Edge, Linear, Exponential).
+//                         (Off, Edge, Linear, Exponential, Sky).
 //   textures_enabled   -> the environment's `effects.w`; off draws the generator's checker.
 //   msaa_3d            -> the scene target's sample count. The row indexes its enum as 0..3
 //                         (Off, 2x, 4x, 8x), mapped to 1, 2, 4 and 8 and clamped by the

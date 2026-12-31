@@ -139,9 +139,15 @@ void main() {
     if (env.zenith_color.w > 0.001) {
         float range = max(env.horizon_color.w - env.fog_color.w, 1.0);
         float x = clamp((fog_distance - env.fog_color.w) / range, 0.0, 1.0);
-        fog_amount = int(env.daylight.z + 0.5) == 3 ? clamp(x * sqrt(x) * env.zenith_color.w * 1.5,
-                                                          0.0, 1.0)
-                                                    : x;
+        const int fog_mode = int(env.daylight.z + 0.5);
+        fog_amount = fog_mode == 3
+                         ? clamp(x * sqrt(x) * env.zenith_color.w * 1.5, 0.0, 1.0)
+                         : fog_mode == 4
+                               ? pow(clamp((fog_distance / env.horizon_color.w - 0.55) /
+                                               0.45,
+                                           0.0, 1.0),
+                                     3.0)
+                               : x;
     }
     out_color = vec4(final_color, mix(alpha, 1.0, fog_amount));
 }

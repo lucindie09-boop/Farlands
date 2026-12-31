@@ -6,7 +6,7 @@
 // Drawn: the layer decode, the alpha cutout, the AO curve, the face-direction shade,
 // the sky-light tint (which is `mix(1, warmth, intensity) * intensity * colour`),
 // `max(block_light, sky_light)`, the AO tint, the darkness floor, and -- from
-// `--env` on -- the whole FOG chain: the four modes, the height fog below sea
+// `--env` on -- the whole FOG chain: the five modes, the height fog below sea
 // level, the horizon term, the turbidity haze, the sun's forward scatter, the
 // aerial perspective, the desaturation and the colour grade.
 //

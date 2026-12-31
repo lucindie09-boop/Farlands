@@ -161,8 +161,8 @@ public:
                 : VoxelEngine::render::kMinRenderDistanceBlocks;
     }
 
-    // Fog mode (0=Off, 1=Edge, 2=Linear, 3=Exponential) and texture switch.
-    void set_fog_mode(int32_t mode) { fog_mode_ = std::clamp(mode, 0, 3); }
+    // Fog mode (0=Off, 1=Edge, 2=Linear, 3=Exponential, 4=Sky) and texture switch.
+    void set_fog_mode(int32_t mode) { fog_mode_ = std::clamp(mode, 0, 4); }
     [[nodiscard]] int32_t fog_mode() const { return fog_mode_; }
     void set_textures_enabled(bool enabled) { textures_enabled_ = enabled; }
     [[nodiscard]] bool textures_enabled() const { return textures_enabled_; }

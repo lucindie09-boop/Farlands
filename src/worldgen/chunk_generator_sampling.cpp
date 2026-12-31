@@ -157,6 +157,15 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     const float humidity = sample_humidity_raw(x, z);
     out_temperature = field_temperature;
     out_humidity = humidity;
+    // Cold-country texture: extra small-scale jaggedness and trough lines
+    // carved along a noise zero-crossing, both scaled by how far below the
+    // snow threshold this column's temperature sits.
+    const float cold = 1.0f - smoothstep(0.17f, 0.22f, field_temperature);
+    out_height += 0.5f * small_relief * hill_factor * cold;
+    const float tn = terrain_noise.noise_2d((sx + 17000.0f) * 0.0009f,
+                                            (sz - 13000.0f) * 0.0009f);
+    const float trough = 1.0f - smoothstep(0.05f, 0.16f, std::abs(tn));
+    out_height -= 35.0f * trough * cold;
     // The mask's climate reads are warped (kDesertWarp*): two noise octaves
     // displace the sample point ~150 blocks at 400-block scale plus ~25 at
     // 60, so the desert border meanders instead of tracing the raw climate

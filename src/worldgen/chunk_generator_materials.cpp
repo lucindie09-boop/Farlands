@@ -287,6 +287,12 @@ void ChunkGenerator::materialize_chunk_blocks(
             skin.top = surf.surface;
             skin.sub = surf.subsurface;
 
+            // Cold shores: snow on top of the sand, matching the land beside them.
+            if (col.biome == BiomeType::Ocean &&
+                col.sample.temperature < kSnowTempMax) {
+                skin.top = BlockIDs::SNOW;
+            }
+
             // AridPeaks: a wobbling stone line ~270 over sea level — sand
             // climbs the slopes in tongues and stone only takes the upper
             // parts.

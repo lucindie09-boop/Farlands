@@ -92,8 +92,9 @@ procedurally generated liquid textures, and the shader-effect stack end to end.
   occlude each other while the colour draw writes no depth. The shader discards back
   faces from the outward normals, so the inside of each volume is not drawn. Its alpha is not flat,
   though: `clouds.frag` fades the deck with horizontal distance into the tile's last stretch
-  (blending its colour toward the sky's horizon colour as it goes) and thins it within a
-  body's depth of the camera.
+  (blending its colour toward the sky's horizon colour as it goes), thins it within a
+  body's depth of the camera, and fades the slab's upper part while the eye sits below
+  the layer, returning as it climbs through.
   The layer is native since the port: `CloudLayer` lives in
   `src/godot_bindings/cloud_layer.cpp`, `cloud_layer_generation.cpp` and `cloud_layer_mesh.cpp`,
   and `Main.tscn` carries `type="CloudLayer"`. Generation still runs on one thread, but the

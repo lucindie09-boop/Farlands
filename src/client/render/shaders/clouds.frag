@@ -42,7 +42,16 @@ void main() {
     // looking up through it does not white out.
     const float close = 1.0 - smoothstep(0.0, 64.0, length(v_world - eye));
 
-    const float alpha = pc.params.a * (1.0 - far_fade) * (1.0 - 0.7 * close);
+    // Story-mode top fade: the slab's upper part fades as the camera sits below
+    // the layer and returns as it climbs through the band, so from the ground
+    // the deck reads as its underside and from above as a full slab. The fade
+    // ramps smoothly over the top half of the slab (thickness is
+    // kCloudThickness, 4.0), like their per-vertex gate interpolating.
+    const float climb = clamp((pc.origin.y + 8.0 - eye.y) / 12.0, 0.0, 1.0);
+    const float top = smoothstep(pc.origin.y + 2.0, pc.origin.y + 4.0, v_world.y);
+
+    const float alpha = pc.params.a * (1.0 - far_fade) * (1.0 - 0.7 * close) *
+                        (1.0 - top * climb * climb);
     // Skip fragments too faint to see: the depth prepass runs this same shader,
     // so the discard keeps invisible fragments from planting depth as well.
     if (alpha < 0.01) {

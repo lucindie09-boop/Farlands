@@ -120,8 +120,8 @@
     // drop to a third of their amplitude, the dry-valley dip fades out, and
     // the 3D shape envelope's strength drops to a tenth (shape_envelope reads
     // the same mask). Dunes (step 3) add their height back on top.
-    static constexpr float kDesertReliefCalm = 1.0f / 3.0f;
-    static constexpr float kDesertShapeCalm = 0.1f;
+    static constexpr float kDesertReliefCalm = 0.75f;
+    static constexpr float kDesertShapeCalm = 0.4f;
     // Snow biomes (climate plan): temperature under kSnowTempMax picks the
     // cold pair — Taiga where humidity also passes kTaigaHumidMin, SnowyPlains
     // otherwise. Hard thresholds on the bilinear climate fields, so the

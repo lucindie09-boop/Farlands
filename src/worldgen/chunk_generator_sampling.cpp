@@ -183,12 +183,13 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
 
     // Desert calm, applied as corrections now that the mask is final (every
     // height term above is additive, so this is exact): the mid/small relief
-    // lattices drop to a third and the valley dip fades out inside the mask.
+    // lattices calm toward kDesertReliefCalm and the valley dip fades out
+    // halfway inside the mask.
     // The 3D-shaping share of the calm lives in shape_envelope, which reads
     // this same out_desert per column.
     const float relief_calm = lerp(1.0f, kDesertReliefCalm, out_desert);
     out_height += (relief_calm - 1.0f) * (mid_relief + small_relief) * hill_factor;
-    out_height += valley_dip * out_desert;
+    out_height += valley_dip * out_desert * 0.5f;
 
     // Dunes: the wind-aligned wave train added back on top of the calmed
     // relief, scaled by the mask so crests die out before the sand does.

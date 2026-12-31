@@ -290,6 +290,11 @@ private:
                                   int32_t world_z_start,
                                   int32_t top_wy, float sea_level) const;
 
+    // Whether the water surface at a column freezes: full ice below
+    // kSnowTempMax, a noise-broken edge above it (body in
+    // chunk_generator_materials.cpp).
+    bool water_freezes(int32_t wx, int32_t wz, float temperature) const;
+
     // The per-column density fill shared by generate_chunk and
     // compute_apron_surfaces — one implementation so an apron column's
     // density is bit-identical to the same column inside its own chunk.

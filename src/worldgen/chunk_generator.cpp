@@ -124,8 +124,13 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
                     // rather than merging with it — the flowing simulation is the
                     // bucket's, not the world's. Giving both blocks the same
                     // texture, shape and height is why the body can be one id.
+                    // The top voxel freezes where the column's climate is cold
+                    // enough (water_freezes); the body stays liquid.
+                    const bool ice = wy == water_top && water_freezes(
+                        world_x_start + x, world_z_start + z,
+                        columns[x][z].sample.temperature);
                     above_terrain_buffer[static_cast<size_t>(x) + static_cast<size_t>(ly) * CHUNK_WIDTH + static_cast<size_t>(z) * CHUNK_WIDTH * CHUNK_HEIGHT] =
-                        BlockIDs::SURFACE_WATER;
+                        ice ? BlockIDs::ICE : BlockIDs::SURFACE_WATER;
                 }
             }
         }

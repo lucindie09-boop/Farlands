@@ -94,6 +94,14 @@ BlockID sandstone_band(int32_t y, float wobble) {
 
 } // namespace
 
+bool ChunkGenerator::water_freezes(int32_t wx, int32_t wz,
+                                   float temperature) const {
+    if (temperature >= kSnowTempMax) return false;
+    const float n = material_noise01(terrain_noise, static_cast<float>(wx),
+        static_cast<float>(wz), 0.02f, 421.0f, -563.0f);
+    return temperature < kSnowTempMax - n * 0.03f;  // broken edge
+}
+
 void ChunkGenerator::materialize_chunk_blocks(
     BlockID* dense_buffer,
     const ChunkColumn (&columns)[CHUNK_WIDTH][CHUNK_DEPTH],
@@ -362,7 +370,11 @@ void ChunkGenerator::materialize_chunk_blocks(
                         ? std::min(sy, col.height)
                         : col.height;
                     if (wy > ref_surface && wy <= water_top) {
-                        dense(x, ly, z) = BlockIDs::SURFACE_WATER;
+                        const bool ice = wy == water_top && water_freezes(
+                            world_x_start + x, world_z_start + z,
+                            col.sample.temperature);
+                        dense(x, ly, z) = ice ? BlockIDs::ICE
+                                              : BlockIDs::SURFACE_WATER;
                     } else {
                         dense(x, ly, z) = BlockIDs::AIR;
                     }

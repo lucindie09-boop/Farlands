@@ -269,10 +269,10 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
                               box_count);
     }
     // The clouds go on after every depth-writing surface -- the cloud layers' order, at
-    // render priority 2 and up. The shell tests and writes depth, so its own faces
-    // occlude each other (a wall behind the top sheet loses) and a hill in front hides
-    // the deck; drawing it before the terrain instead let the terrain paint over
-    // clouds that were nearer than it.
+    // render priority 2 and up. A depth prepass lets each layer's own faces occlude
+    // each other (a wall behind the top sheet loses) while the colour draw writes no
+    // depth; drawing it before the terrain instead let the terrain paint over clouds
+    // that were nearer than it.
     if (p.clouds != nullptr) {
         p.clouds->draw(p.cmd, p.view_projection, p.camera->x, p.camera->y, p.camera->z,
                        p.seconds);

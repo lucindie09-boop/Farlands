@@ -100,6 +100,9 @@ private:
     std::string shader_dir_;
     detail::ScenePassStamp stamp_{};
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
+    // Depth only: each layer lays down its nearest faces with this before pipeline_ colours
+    // them, so a cloud's far faces never blend through its near ones.
+    VkPipeline depth_pipeline_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
     // The masks' geometry: one host-visible vertex buffer and one index buffer per
     // layer, built once. The volumes are never edited, so they do not need

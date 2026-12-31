@@ -18,6 +18,9 @@ layout(location = 1) in vec3 in_normal;
 layout(location = 2) in float in_shade;
 layout(location = 3) in float in_wall;
 
+// The depth pass and the colour pass must land on the same depth.
+invariant gl_Position;
+
 layout(location = 0) out vec3 v_world;
 layout(location = 1) out vec3 v_normal;
 layout(location = 2) out float v_shade;

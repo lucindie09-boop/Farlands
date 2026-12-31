@@ -43,8 +43,8 @@ void main() {
     const float close = 1.0 - smoothstep(0.0, 64.0, length(v_world - eye));
 
     const float alpha = pc.params.a * (1.0 - far_fade) * (1.0 - 0.7 * close);
-    // The shell writes depth, so a fragment too faint to see must not write it
-    // either -- the faded rim would otherwise occlude what is behind it.
+    // Skip fragments too faint to see: the depth prepass runs this same shader,
+    // so the discard keeps invisible fragments from planting depth as well.
     if (alpha < 0.01) {
         discard;
     }

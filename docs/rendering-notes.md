@@ -88,9 +88,9 @@ procedurally generated liquid textures, and the shader-effect stack end to end.
   every mask and extruded wall moves together instead of sliding with the player. The cloud
   materials use render priorities 2, 3 and 4, after the transparent liquids (priority 1, which
   write depth), so a liquid in front hides the cloud and one behind is seen through it. The
-  layers are unshaded and fog-disabled, and write depth so the shell's own faces occlude
-  each other; the shader discards back faces from the outward normals, so the inside of
-  each volume is not drawn. Its alpha is not flat,
+  layers are unshaded and fog-disabled; a depth prepass lets each layer's own faces
+  occlude each other while the colour draw writes no depth. The shader discards back
+  faces from the outward normals, so the inside of each volume is not drawn. Its alpha is not flat,
   though: `clouds.frag` fades the deck with horizontal distance into the tile's last stretch
   (blending its colour toward the sky's horizon colour as it goes) and thins it within a
   body's depth of the camera.

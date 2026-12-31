@@ -7,6 +7,7 @@
 #include "src/client/render/vk_context.hpp"
 #include "src/client/render/vk_environment.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -183,7 +184,9 @@ void CloudPass::sync_scene_pass(VkRenderPass pass, uint64_t generation) {
     // Only the pipeline names a pass; the mask, its buffers and the layout do not, so they are
     // left exactly as they are.
     vkDestroyPipeline(context_->device(), pipeline_, nullptr);
+    vkDestroyPipeline(context_->device(), depth_pipeline_, nullptr);
     pipeline_ = VK_NULL_HANDLE;
+    depth_pipeline_ = VK_NULL_HANDLE;
     if (build_pipeline(pass)) {
         detail::report_scene_pass_rebuild("clouds");
     }
@@ -245,11 +248,9 @@ bool CloudPass::build_pipeline(VkRenderPass pass) {
     // The scene pass's count. The sheet's rim is a long thin edge, which is the shape MSAA is
     // for; blending with the pass's coverage keeps its alpha reading the same.
     multisample.rasterizationSamples = context_->sample_count_flag();
-    // The shell tests and writes depth: the nearer face of the volume wins per
-    // pixel, so a wall behind the top sheet no longer blends through it. The
-    // fragment shader discards near-invisible fragments first, so the faded rim
-    // does not write depth either. The pass draws after every depth-writing
-    // surface and before only the depth-off hand, so nothing else is occluded.
+    // Two pipelines share this state: a depth-only one that writes each layer's nearest
+    // depth, then the colour one, which tests against it without writing. Both run the same
+    // shaders, so their discards and depths match.
     VkPipelineDepthStencilStateCreateInfo depth{};
     depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
     depth.depthTestEnable = VK_TRUE;
@@ -289,9 +290,16 @@ bool CloudPass::build_pipeline(VkRenderPass pass) {
     info.pDynamicState = &dynamic;
     info.layout = layout_;
     info.renderPass = pass;
-    const VkResult result =
-        vkCreateGraphicsPipelines(device, context_->pipeline_cache(), 1, &info, nullptr,
-                                  &pipeline_);
+    blend_attachment.colorWriteMask = 0;
+    VkResult result = vkCreateGraphicsPipelines(device, context_->pipeline_cache(), 1, &info,
+                                                nullptr, &depth_pipeline_);
+    if (result == VK_SUCCESS) {
+        blend_attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT
+                                        | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+        depth.depthWriteEnable = VK_FALSE;
+        result = vkCreateGraphicsPipelines(device, context_->pipeline_cache(), 1, &info,
+                                           nullptr, &pipeline_);
+    }
     vkDestroyShaderModule(device, vert, nullptr);
     vkDestroyShaderModule(device, frag, nullptr);
     if (result != VK_SUCCESS) {
@@ -315,7 +323,8 @@ void CloudPass::update_environment(const FrameEnvironment& environment) {
 
 void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float eye_x, float eye_y,
                      float eye_z, float seconds) {
-    if (pipeline_ == VK_NULL_HANDLE || cloud_layers_ <= 0) {
+    if (pipeline_ == VK_NULL_HANDLE || depth_pipeline_ == VK_NULL_HANDLE ||
+        cloud_layers_ <= 0) {
         return;
     }
     // The colour rule: the night colour lerped toward the day colour by
@@ -376,11 +385,23 @@ void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float
     push.sky[2] = horizon_color_[2];
 
     VkDeviceSize offset = 0;
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     // Every layer is the same shell at its own height: the game draws a stack of them
     // and the Lighting page's count and spacing decide how many and how far apart.
     // Each has its own mask, mesh and opacity (kOpacity * kOpacityScale[index]).
-    for (int32_t layer = 0; layer < cloud_layers_; ++layer) {
+    // Farthest layer from the eye first, so a nearer layer blends over the ones behind it
+    // and its depth never rejects them.
+    int32_t order[CloudLayerDetail::kLayerCount];
+    for (int32_t i = 0; i < cloud_layers_; ++i) {
+        order[i] = i;
+    }
+    const auto distance = [&](int32_t layer) {
+        return std::fabs(kCloudHeight + cloud_layer_spacing_ * static_cast<float>(layer) +
+                         kCloudThickness * 0.5f - eye_y);
+    };
+    std::sort(order, order + cloud_layers_,
+              [&](int32_t a, int32_t b) { return distance(a) > distance(b); });
+    for (int32_t i = 0; i < cloud_layers_; ++i) {
+        const int32_t layer = order[i];
         const LayerBuffers& buffers = layers_[layer];
         if (buffers.index_count == 0) {
             continue;
@@ -393,6 +414,9 @@ void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float
         vkCmdPushConstants(cmd, layout_,
                            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            static_cast<uint32_t>(sizeof(push)), &push);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, depth_pipeline_);
+        vkCmdDrawIndexed(cmd, buffers.index_count, 1, 0, 0, 0);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
         vkCmdDrawIndexed(cmd, buffers.index_count, 1, 0, 0, 0);
     }
 }
@@ -405,6 +429,10 @@ void CloudPass::destroy() {
     if (pipeline_ != VK_NULL_HANDLE) {
         vkDestroyPipeline(device, pipeline_, nullptr);
         pipeline_ = VK_NULL_HANDLE;
+    }
+    if (depth_pipeline_ != VK_NULL_HANDLE) {
+        vkDestroyPipeline(device, depth_pipeline_, nullptr);
+        depth_pipeline_ = VK_NULL_HANDLE;
     }
     if (layout_ != VK_NULL_HANDLE) {
         vkDestroyPipelineLayout(device, layout_, nullptr);

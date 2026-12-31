@@ -252,6 +252,7 @@ void ChunkData::fill_blocks(BlockID block_id) noexcept {
 }
 
 void ChunkData::set_data(const BlockID* data, uint32_t /*count*/) {
+    ++edit_revision_;
     storage->build_from_dense(data);
 
     block_count    = 0;

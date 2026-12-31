@@ -332,19 +332,14 @@ void sun_screen_source(const FramePasses& p, float uv[2], float* visibility) {
     const float clip_x = m[0] * sun[0] + m[4] * sun[1] + m[8] * sun[2];
     const float clip_y = m[1] * sun[0] + m[5] * sun[1] + m[9] * sun[2];
     const float clip_w = m[3] * sun[0] + m[7] * sun[1] + m[11] * sun[2];
-    if (clip_w <= 0.0f) {
-        return;  // behind the camera: the rays would march away from the frame
+    // The march is in world space, so the sun needs neither to be on screen nor in front:
+    // only its height gates the effect. Where the glow shows is the shader's phase term.
+    if (clip_w > 0.0f) {
+        uv[0] = 0.5f + 0.5f * clip_x / clip_w;
+        uv[1] = 0.5f + 0.5f * clip_y / clip_w;
     }
-    uv[0] = 0.5f + 0.5f * clip_x / clip_w;
-    uv[1] = 0.5f + 0.5f * clip_y / clip_w;
-
-    float forward[3];
-    camera_forward(*p.camera, forward);
-    const double facing = static_cast<double>(forward[0] * sun[0] + forward[1] * sun[1] +
-                                              forward[2] * sun[2]);
-    const double showing = VoxelEngine::ray_visibility(facing, sun[1], true) *
-                           VoxelEngine::ray_edge_fade(uv[0]) * VoxelEngine::ray_edge_fade(uv[1]);
-    *visibility = static_cast<float>(showing);
+    *visibility = static_cast<float>(VoxelEngine::ray_smoothstep(
+        -VoxelEngine::kRayHorizonFade, VoxelEngine::kRayHorizonFade, sun[1]));
 }
 
 void draw_full_frame(Context& context, const FramePasses& p, const FrameTarget& frame,

@@ -21,7 +21,9 @@
 
 const float kNoGround = -1000.0;
 const float kDecayRate = 0.004;   // per metre, ~170 m e-folding
-const float kAttenPower = 1.0;
+const float kScatterG = 0.6;      // forward scattering: higher hugs the sun tighter
+const float kStrength = 0.6;
+const float kMaxGlow = 0.8;
 
 float lit_at(vec3 q, vec2 origin, float coverage) {
     const vec2 huv = (q.xz - origin) / coverage;
@@ -68,25 +70,21 @@ void main() {
     const float march = min(ray_length, max_march);
     const float step_len = march / float(taps);
 
-    float accum = 0.0;
-    float norm = 0.0;
-    int lit_run = 0;
+    // Per-pixel start offset, so the step size shows as fine grain instead of bands.
+    const float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+
+    // Sunlit metres along the sightline, not the lit fraction: a shadowed stretch then
+    // takes glow away in proportion to its length.
+    float lit_metres = 0.0;
     for (int i = 0; i < taps; ++i) {
-        const float t = step_len * (float(i) + 0.5);
-        const vec3 q = campos + dir * t;
-        const float lit = lit_at(q, origin, coverage);
-        lit_run = lit > 0.5 ? lit_run + 1 : 0;
-        const float w = exp(-t * kDecayRate);
-        accum += lit * w;
-        norm += w;
-        // Once the corridor is this lit the remaining taps cannot change the
-        // picture: the all-sky pixels exit after a handful of samples.
-        if (i > 16 && lit_run >= 12 && norm > 1.0e-4 && accum > 0.97 * norm) {
-            break;
-        }
+        const float t = step_len * (float(i) + jitter);
+        lit_metres += lit_at(campos + dir * t, origin, coverage) * exp(-t * kDecayRate) * step_len;
     }
-    // Lit path length, not fraction: longer sightlines through open air glow
-    // more, which is what puts the shafts toward the sun.
-    const float glow = (accum / max(norm, 1.0e-4)) * march * density * exposure * visibility;
-    out_colour = vec4(base_colour + vec3(1.0, 0.93, 0.78) * min(glow, 2.5), 1.0);
+    // Henyey-Greenstein shape: bright toward the sun, faint away from it. Without it
+    // every open sightline gets the same wash and no shafts can be seen.
+    const float g = kScatterG;
+    const float cos_sun = dot(dir, normalize(sundir));
+    const float phase = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cos_sun, 1.5);
+    const float glow = lit_metres * phase * kStrength * density * exposure * visibility;
+    out_colour = vec4(base_colour + vec3(1.0, 0.93, 0.78) * min(glow, kMaxGlow), 1.0);
 }

@@ -47,6 +47,17 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
             (frame.sun_visibility <= 0.02f || heightfield_view_ == VK_NULL_HANDLE)) {
             continue;
         }
+        // No sampleable depth (MSAA on) means nothing to march to: say so, do not
+        // draw a pass that would only copy its input.
+        if (pass.shader == "godrays" && context_->scene_depth_view() == VK_NULL_HANDLE) {
+            if (!godrays_reported_) {
+                godrays_reported_ = true;
+                std::printf("[v1] godrays: off, the scene depth cannot be sampled "
+                            "(set MSAA 3D to Off)\n");
+                std::fflush(stdout);
+            }
+            continue;
+        }
         VkPipeline pipeline = pipeline_for(pass.shader, target_pass_);
         if (pipeline == VK_NULL_HANDLE) {
             continue;

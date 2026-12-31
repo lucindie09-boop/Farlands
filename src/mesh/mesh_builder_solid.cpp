@@ -313,6 +313,13 @@ BlockID MeshBuilder::solid_at(int32_t y, int32_t zi, int32_t xi) const {
 
 bool MeshBuilder::should_cull_aabb_face(const float self_min[3], const float self_max[3],
                                          FaceDirection dir, const BlockType& neighbor_type) const {
+    // A liquid capped by a body renders flush to the cell top
+    // (mesh_fluid::corner_height pins the surface there), so a floor face
+    // against it is interior geometry — cull it like an opaque contact.
+    if (dir == FaceDirection::Bottom &&
+        HasProperty(neighbor_type.properties, BlockProperty::Liquid)) {
+        return true;
+    }
     // A transparent neighbour never covers a face, however full its box is: you see
     // the far face THROUGH it. Without this, a block that is only full-height but
     // drawn with transparency hides the faces of everything it touches — a column
@@ -377,6 +384,17 @@ bool MeshBuilder::should_cull_against_neighbor(const ChunkData& /*chunk*/, Block
     }
     const BlockType& neighbor_type = registry.get_block(neighbor);
     const BlockType& current_type = registry.get_block(current);
+    // A body sitting on a liquid caps it flush to the cell top
+    // (mesh_fluid::corner_height pins the surface there), so this floor
+    // face is interior — the same contact as opaque-against-opaque. The
+    // blocks_fluid check keeps non-solid decorations from claiming a cap
+    // they do not provide.
+    if (direction == FaceDirection::Bottom &&
+        HasProperty(neighbor_type.properties, BlockProperty::Liquid) &&
+        !HasProperty(current_type.properties, BlockProperty::Liquid) &&
+        current_type.blocks_fluid()) {
+        return true;
+    }
     if (HasProperty(neighbor_type.properties, BlockProperty::Transparent)) {
         if (current != neighbor) {
             const bool both_liquid =

@@ -70,13 +70,14 @@ TEST_CASE("fluid surface: the cell above pins a corner to full height") {
     CHECK(near(mesh_fluid::corner_height(w, FluidKind::Water, 12, 0, 10), 1.0f));
     CHECK(near(mesh_fluid::corner_height(w, FluidKind::Water, 10, 0, 10), kRimHeight));
 
-    // A different substance above is not a column: stone over water contributes
-    // nothing at all, so the corner is measured as if the stone were not there.
+    // A body above pins the corner to full height: the capped liquid fills to
+    // the cap's floor, so the surface sits flush at the cell's top plane
+    // rather than leaving an air gap under the block.
     MapWorld roofed;
     roofed.registry = &reg;
     roofed.put(10, 0, 10, BlockIDs::WATER);
     roofed.put(10, 1, 10, BlockIDs::STONE);
-    CHECK(near(mesh_fluid::corner_height(roofed, FluidKind::Water, 10, 0, 10), kRimHeight));
+    CHECK(near(mesh_fluid::corner_height(roofed, FluidKind::Water, 10, 0, 10), 1.0f));
 }
 
 TEST_CASE("fluid surface: a corner buried in rock has no gap to measure") {

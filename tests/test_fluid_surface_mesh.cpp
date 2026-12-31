@@ -156,13 +156,18 @@ TEST_CASE("a liquid surface below the cell top keeps its face under a block") {
     MeshBuilder mb;
     mb.build_mesh(chunk);
 
-    // A source's surface sits at 8/9: the band between it and the cell top is
-    // open air, so the block's floor above does not cover the surface and the
-    // top face must draw. Only a full-height (falling) column reaches 1.0 and
-    // culls against a block above.
+    // A body above caps the cell: corner_height pins the surface to the cell's
+    // top plane, so the top face draws flush at full height — every vertex of
+    // the top quad sits exactly on the boundary at y = 16 (the stone's floor
+    // face is culled as interior — see should_cull_aabb_face).
     CHECK(count_water_tops(mb, 1) == 1);
     CHECK(mb.get_water_vertices().size() == 16 + 4);  // four sides + the top
-    CHECK(has_height(water_surface_heights(mb), kRimHeight));
+    for (const CachedQuad& q : mb.get_quads()) {
+        if (!q.water || q.direction != FaceDirection::Top) continue;
+        for (const Vertex& v : q.verts) {
+            CHECK(static_cast<float>(v.y) / 256.0f == 16.0f);
+        }
+    }
 }
 
 TEST_CASE("a column of water draws full-height sides") {

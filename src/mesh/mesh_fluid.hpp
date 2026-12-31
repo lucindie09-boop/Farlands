@@ -22,8 +22,11 @@
 //
 //   For each of the four cells sharing a corner, in the corner's plane:
 //     * if the cell ABOVE it holds the same substance, the corner is pinned to
-//       FULL height. Checked first, and it is what makes a falling column a
-//       column instead of a stack of shallow tiles;
+//       FULL height — or ANY body at all: a capped liquid fills to the cap's
+//       floor, so the surface sits flush at the cell's top plane instead of
+//       leaving an air gap under the block. Checked first, and it is what
+//       makes a falling column a column instead of a stack of shallow tiles
+//       and frozen water read as a full block under the ice;
 //     * otherwise a same-substance cell contributes its own surface height (and
 //       ten times that when it is full strength, so one source outweighs the
 //       cells around it and the join between two levels lands near the weaker
@@ -111,8 +114,9 @@ template <typename Lookup>
     for (int j = 0; j < 4; ++j) {
         const int32_t cx = x - (j & 1);
         const int32_t cz = z - ((j >> 1) & 1);
-        if (lookup(cx, y + 1, cz).family == family) {
-            return 1.0f;  // a column: the same substance stands on this cell
+        const CellInfo above = lookup(cx, y + 1, cz);
+        if (above.family == family || above.holds_body) {
+            return 1.0f;  // a column, or a capped cell: surface meets the cap's floor
         }
         const CellInfo here = lookup(cx, y, cz);
         if (here.family == family) {

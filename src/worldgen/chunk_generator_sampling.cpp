@@ -87,12 +87,14 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     out_hilliness = hilliness_at(sx, sz);
 
     // Base: 12000-block elevation around height_base_y, damped to 70%
-    // around sea level (this stands in for the old per-biome height
-    // multipliers, which hilliness now drives directly).
-    const float base = params.sea_level +
-        (params.height_base_y +
-         terrain_noise.noise_2d(sx * 0.0000833f, sz * 0.0000833f) * 500.0f -
-         params.sea_level) * 0.7f;
+    // around sea level, then softened so the rise levels off around 150
+    // blocks up (this stands in for the old per-biome height multipliers,
+    // which hilliness now drives directly).
+    float rise = (params.height_base_y +
+        terrain_noise.noise_2d(sx * 0.0000833f, sz * 0.0000833f) * 500.0f -
+        params.sea_level) * 0.7f;
+    if (rise > 90.0f) rise = 90.0f + 60.0f * std::tanh((rise - 90.0f) / 60.0f);
+    const float base = params.sea_level + rise;
 
     // Relief: ~1000-block detail plus ridged flow, both warped, plus the
     // mid (~500-block) and small (~150-block) relief lattices. The two
@@ -114,7 +116,7 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
                                (sz - 27000.0f) * 0.0003f));
     m *= smoothstep(0.0f, 40.0f, out_height - params.sea_level);
     out_mountain = m;
-    out_height += 100.0f * m;
+    out_height += 160.0f * m;
     // Roughen: the same relief term again, scaled by the mountain mask, so
     // the core's bumps roughly double instead of rising as a smooth dome.
     out_height += relief * hill_factor * m;
@@ -163,37 +165,8 @@ void ChunkGenerator::sample_land_raw(float x, float z, float& out_height,
     const float dry = 1.0f - smoothstep(kDesertHumLow, kDesertHumHigh,
                                         sample_humidity_raw(wx, wz));
     float desert = hot * dry;
-    desert *= 1.0f - smoothstep(0.0f, kMountainBiomeMinMask, m);
+    desert *= 1.0f - smoothstep(0.0f, kDesertMountainFadeMin, m);
     desert *= smoothstep(0.0f, 40.0f, out_height - params.sea_level);
-    // Mountain proximity as a distance check: the same raw mountain noise
-    // the mask smoothsteps (mountains begin at n = 0.15), read at the
-    // warped desert point and at eight points ~300 blocks around it — the
-    // highest wins, so desert dies out a full probe radius before any
-    // mountain noise reaches the range threshold. World coords stand in
-    // for the land-warped sample coords (~0.02 phase at this feature
-    // scale, invisible).
-    const auto mountain_n_at = [&](float px, float pz) {
-        return terrain_noise.noise_2d((px + 31000.0f) * 0.0003f,
-                                      (pz - 27000.0f) * 0.0003f);
-    };
-    constexpr float kProbe = 300.0f;
-    constexpr float kProbeD = 212.0f;  // 300 / sqrt(2), the diagonals
-    float max_n = mountain_n_at(wx, wz);
-    max_n = std::max(max_n, mountain_n_at(wx + kProbe, wz));
-    max_n = std::max(max_n, mountain_n_at(wx - kProbe, wz));
-    max_n = std::max(max_n, mountain_n_at(wx, wz + kProbe));
-    max_n = std::max(max_n, mountain_n_at(wx, wz - kProbe));
-    max_n = std::max(max_n, mountain_n_at(wx + kProbeD, wz + kProbeD));
-    max_n = std::max(max_n, mountain_n_at(wx - kProbeD, wz + kProbeD));
-    max_n = std::max(max_n, mountain_n_at(wx + kProbeD, wz - kProbeD));
-    max_n = std::max(max_n, mountain_n_at(wx - kProbeD, wz - kProbeD));
-    desert *= 1.0f - smoothstep(0.15f, 0.25f, max_n);
-    // Keep clear of anything tall enough to carry snow, mountain or not.
-    // Skipped where there is no desert to remove.
-    if (desert > 0.0f) {
-        desert *= 1.0f - smoothstep(kDesertHighLow, kDesertHighHigh,
-                                    high_ground_field(wx, wz));
-    }
     out_desert = desert;
 
     // Desert calm, applied as corrections now that the mask is final (every

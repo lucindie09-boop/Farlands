@@ -46,13 +46,6 @@
     // Rough land height: base elevation plus the ~1000-block detail layer,
     // hilliness-scaled — the cheap estimate the coast probes read.
     float rough_land_height(float x, float z) const;
-    // Highest rough height (above sea, mountain lift included) within
-    // ~300 blocks, cached on the coast grid and blended between nodes.
-    float high_ground_cell(int32_t cell_x, int32_t cell_z) const;
-    float high_ground_field(float x, float z) const;
-    // Desert fades out as nearby ground climbs toward the snow line.
-    static constexpr float kDesertHighLow = 150.0f;
-    static constexpr float kDesertHighHigh = 190.0f;
     // Coast share (0..1) at one grid node: eight probes, four directions at
     // kCoastProbeNear and kCoastProbeFar blocks.
     float coast_at_cell(int32_t cell_x, int32_t cell_z) const;
@@ -100,15 +93,18 @@
     // (they read as plains), while height alone would call tall regular
     // hills mountains. kMountainBiomeMinMask is the low skirt floor — the
     // height gate does the real separating — and kMountainBiomeMinHeight is
-    // how far above sea level the column must sit.
-    static constexpr float kMountainBiomeMinMask = 0.4f;
-    static constexpr float kMountainBiomeMinHeight = 200.0f;
+    // how far above sea level the column must sit. The desert mask fade has
+    // its own copy of the old 0.4 floor (kDesertMountainFadeMin) so the
+    // biome gate can sit lower without touching it.
+    static constexpr float kMountainBiomeMinMask = 0.15f;
+    static constexpr float kMountainBiomeMinHeight = 180.0f;
+    static constexpr float kDesertMountainFadeMin = 0.4f;
     // Desert climate mask (climate plan): hot = smoothstep(kDesertTempLow,
     // kDesertTempHigh, temperature), dry = 1 - smoothstep(kDesertHumLow,
     // kDesertHumHigh, humidity), desert = hot * dry. kDesertBiomeMin is the
     // biome pick; the material pass reads the continuous mask for its edge.
-    static constexpr float kDesertTempLow = 0.73f;
-    static constexpr float kDesertTempHigh = 0.83f;
+    static constexpr float kDesertTempLow = 0.65f;
+    static constexpr float kDesertTempHigh = 0.75f;
     static constexpr float kDesertHumLow = 0.40f;
     static constexpr float kDesertHumHigh = 0.52f;
     static constexpr float kDesertBiomeMin = 0.5f;

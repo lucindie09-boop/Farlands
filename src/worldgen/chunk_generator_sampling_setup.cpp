@@ -46,7 +46,6 @@ void ChunkGenerator::set_params(const TerrainParams& p) {
     // The coast memo depends on more than the seed (sea level, warp amps,
     // base height all feed rough_land_height), so it resets on any change.
     coast_cells_.clear();
-    high_cells_.clear();
     if (seed_changed) {
         terrain_noise     = FastNoise(p.seed);
         density_noise     = FastNoise(p.seed + 7000);

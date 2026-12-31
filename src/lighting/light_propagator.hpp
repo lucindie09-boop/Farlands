@@ -6,7 +6,6 @@
 #include "core/block_types.hpp"
 #include <vector>
 #include <unordered_set>
-#include <unordered_map>
 #include <mutex>
 
 namespace VoxelEngine {
@@ -98,50 +97,12 @@ public:
     uint32_t scatter_sky_light_region_locked(int32_t cx, int32_t cy, int32_t cz,
                                              ChunkData* const region[3][3][3]);
 
-    // --- Sky seed cascade ---------------------------------------------------------
-    // A chunk's column scan seeds from the chunk ABOVE's bottom row, so when that
-    // bottom row changes -- an edit, a paste, a walk writing a bottom cell, or a
-    // chunk installing late over an already-resident one -- every column below is
-    // stale and the walks cannot fix it (they are banded and level-budgeted; a
-    // seed change is neither). The passes above record the affected columns here;
-    // the drain re-scans them chunk by chunk, downward, and each level's own
-    // bottom-row changes enqueue the next.
-    //
-    // Called once per chunk install: if the chunk below is resident and this
-    // chunk's bottom row is darker than open sky, the below chunk's columns that
-    // can see it are queued for rescan.
-    void note_chunk_installed(int32_t cx, int32_t cy, int32_t cz);
-
-    // Re-scans queued below-chunk columns, at most `max_chunks` chunk entries per
-    // call, marking the meshes of whatever the rescans and their walks changed.
-    // Returns how many chunk entries were processed. Safe to call every frame.
-    size_t drain_sky_cascade(size_t max_chunks);
-
-    // Entries waiting in the cascade queue (chunk-granular, not column-granular).
-    size_t pending_sky_cascade_size() const;
-
 private:
     // `modified_out`, when given, receives a 27-bit mask of the chunks the pass
     // actually wrote light to (see BlockLightRegion::slot_bit). The public wrapper
     // uses it so a region pass marks only the chunks whose light changed.
     void propagate_block_light_region_locked(int32_t cx, int32_t cy, int32_t cz,
                                             uint32_t* modified_out = nullptr);
-
-    // One below-chunk's worth of stale columns, keyed by the below chunk's key.
-    // `columns` packs (x << 16) | z, the same packing the paste path uses.
-    struct SkyCascadeEntry {
-        int32_t cx = 0;
-        int32_t cy = 0;
-        int32_t cz = 0;
-        std::unordered_set<uint32_t> columns;
-    };
-    // Records that column `column` (packed (x << 16) | z) of chunk (cx, cy, cz)
-    // needs a rescan because the bottom row of the chunk above it changed.
-    // Called from the column scans and from both sky walks wherever they write
-    // a y==0 cell.
-    void note_sky_seed_column(int32_t cx, int32_t cy, int32_t cz, uint32_t column);
-    void note_sky_seed_columns(int32_t bx, int32_t by, int32_t bz,
-                               const std::vector<uint32_t>& columns);
 
     ChunkMap* chunk_map = nullptr;
     LightRemeshTarget* remesh_target = nullptr;
@@ -150,13 +111,6 @@ private:
     // Fast-path mirror of the set above; an over-count costs the mutex, never a
     // missed fixup, so a prune elsewhere may leave it high.
     std::atomic<size_t> pending_light_removal_count_{0};
-
-    // The sky-seed cascade queue: below-chunk key -> the columns of that chunk
-    // whose scan seed (the above chunk's bottom row) changed. The mutex is a
-    // leaf -- note_* takes it while shard locks are held, and the drain releases
-    // it before taking any shard lock, so neither side can deadlock the other.
-    mutable std::mutex pending_sky_cascade_mutex_;
-    std::unordered_map<uint64_t, SkyCascadeEntry> pending_sky_cascade_;
 
     // Thread-local buffers for light propagation queues (avoid repeated allocation)
     static thread_local std::vector<LightNode> add_queue_buffer;

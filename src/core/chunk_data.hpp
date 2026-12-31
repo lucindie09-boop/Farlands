@@ -268,12 +268,8 @@ public:
     void propagate_sky_light(const ChunkData* chunk_above = nullptr);
     // When `changes` is given it receives one entry per cell of this column whose
     // level moved, with the value it held before the rescan overwrote it.
-    // `bottom_changed`, when given, is set if the column's y==0 cell moved: that
-    // cell is the seed the chunk BELOW this one scans from, so a change there
-    // means the below chunk's whole column is stale.
     void propagate_sky_light_column(int32_t x, int32_t z, const ChunkData* chunk_above = nullptr,
-                                    std::vector<SkyColumnChange>* changes = nullptr,
-                                    bool* bottom_changed = nullptr);
+                                    std::vector<SkyColumnChange>* changes = nullptr);
 
     [[nodiscard]] bool has_sky_shade() const noexcept { return has_sky_shade_; }
 

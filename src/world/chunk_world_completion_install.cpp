@@ -142,10 +142,6 @@ if (mesh_manager) {
 
 if (light_propagator) {
 light_propagator->try_fixup_chunk(key, completed.chunk_x, completed.chunk_y, completed.chunk_z);
-// A chunk arriving after the one below it already scanned leaves that chunk's
-// columns seeded from open sky; if this chunk's bottom row is dark, the columns
-// under it are queued for a downward rescan.
-light_propagator->note_chunk_installed(completed.chunk_x, completed.chunk_y, completed.chunk_z);
 }
 
     const int32_t dx = completed.chunk_x - player_cx;

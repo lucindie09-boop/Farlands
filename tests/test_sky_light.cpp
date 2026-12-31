@@ -394,6 +394,46 @@ TEST_CASE("sky: a batch of columns in one pass matches the per-column path") {
     CHECK(mismatches == 0);
 }
 
+TEST_CASE("sky: a platform's shadow reaches the chunks below it") {
+    // The user's report: land two chunks down, an 8x8 platform two up. The lower
+    // chunks scanned while the platform did not exist, so their columns seeded
+    // from open sky. Placing the platform re-scans only its own chunk's columns
+    // and settles within one chunk either side -- nothing tells the chunks below
+    // that the seed arriving from above just went dark.
+    SkyFixture f;
+    const int32_t y = 20;
+    {
+        auto lock = f.band(0, 1, 0);
+        ChunkData* c = f.map.get_chunk_data_fast(0, 1, 0);
+        for (int32_t z = 8; z <= 15; ++z)
+            for (int32_t x = 8; x <= 15; ++x)
+                c->set_block(x, y, z, BlockIDs::STONE);
+    }
+    // What the paste path does for the touched columns: one batched recompute
+    // (rescan + sideways settle), which is also what records the cascade.
+    {
+        auto lock = f.band(0, 1, 0);
+        std::vector<uint32_t> columns;
+        for (int32_t z = 8; z <= 15; ++z)
+            for (int32_t x = 8; x <= 15; ++x)
+                columns.push_back((static_cast<uint32_t>(x) << 16) | static_cast<uint32_t>(z));
+        f.propagator.sky_light_recompute_columns_locked(0, 1, 0, columns);
+    }
+    // The frame drain the world runs: rescan the below chunk's stale columns,
+    // which queues the level after it in turn.
+    CHECK(f.propagator.drain_sky_cascade(16) > 0);
+    CHECK(f.propagator.pending_sky_cascade_size() == 0);
+
+    // Inside the platform's own chunk the shade is there.
+    CHECK(f.sky(0, 1, 0, 11, y - 1, 11) < 15);
+    // And the cascade carried it down: two chunks below, the column under the
+    // platform is dimmed by the sideways settle rather than full sky.
+    CHECK(f.sky(0, -1, 0, 11, CHUNK_HEIGHT - 1, 11) < 15);
+    CHECK(f.sky(0, 0, 0, 11, CHUNK_HEIGHT - 1, 11) < 15);
+    // Columns outside the footprint keep full sky at every level.
+    CHECK(f.sky(0, -1, 0, 4, CHUNK_HEIGHT - 1, 4) == 15);
+}
+
 TEST_CASE("sky: the shade flag follows the scans, not the walk") {
     SkyFixture f;
     CHECK_FALSE(f.chunk_of(0, 0, 0)->has_sky_shade());

@@ -2,6 +2,7 @@
 
 #include "world/chunk_world_completion_internal.hpp"
 #include "world/chunk_world_install_budget.hpp"
+#include "lighting/light_propagator.hpp"
 
 namespace VoxelEngine {
 
@@ -16,7 +17,8 @@ int32_t ChunkWorld::process_completed_chunks(uint64_t epoch, double budget_ms, i
 
     // Fast path: skip the loop entirely if nothing is pending and the scheduler is empty.
     if (pending_chunk_lighting.empty() && pending_chunk_dirty_mesh.empty() && pending_chunk_installs.empty() &&
-        chunk_scheduler.completed_chunk_count() == 0) {
+        chunk_scheduler.completed_chunk_count() == 0 &&
+        (light_propagator == nullptr || light_propagator->pending_sky_cascade_size() == 0)) {
         return 0;
     }
 
@@ -40,9 +42,19 @@ int32_t ChunkWorld::process_completed_chunks(uint64_t epoch, double budget_ms, i
 
         // Poll completed light propagations (fire-and-forget worker results)
         drain_completed_light_results(drain);
+        // Sky-seed cascade: chunks whose column scans seeded from a bottom row
+        // that has since changed. A couple of chunk entries per iteration keeps
+        // it interleaved with the other stages under the same frame budget.
+        if (light_propagator != nullptr) {
+            light_propagator->drain_sky_cascade(2);
+        }
         if (stage_pending_light(drain)) continue;
         if (stage_pending_dirty(drain)) continue;
-        if (!stage_pending_install(drain)) break;
+        if (stage_pending_install(drain)) continue;
+        // The cascade queue lives on the propagator, not in the stage deques, so
+        // an empty stage set is not an empty drain while entries remain.
+        if (light_propagator != nullptr && light_propagator->pending_sky_cascade_size() != 0) continue;
+        break;
     }
 
     drain_cross_boundary_and_prune(player_cx, player_cy, player_cz, render_distance);

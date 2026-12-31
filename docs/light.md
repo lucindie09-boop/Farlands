@@ -50,6 +50,21 @@ mouth fades instead of stopping. 0 is left for volumes no open column can reach.
 | A chunk becoming resident | `scatter_sky_light_region_locked`, from the install worker, sharing the band and the completion mask with the block-light pass | nothing at all when no chunk in the band has shade -- the worker is not fired and no band is taken. Otherwise a border sweep, plus a walk over the shade |
 | A chunk whose neighbour just arrived | the same pass, driven from either side of the border | as above |
 | A paste | `sky_light_recompute_columns_locked` -- every column the paste re-scans goes in as one batch, so a pasted roof's volume is walked once, not once per column | one walk per touched chunk, and the mask it returns dirties the neighbours' meshes |
+| A chunk's bottom row changed | the **sky-seed cascade** (`pending_sky_cascade_` on the propagator, drained by `drain_sky_cascade` from the completion loop) | one column rescan per affected (x, z), per chunk level, until the bottom row stops changing |
+
+The cascade exists because the column scan is the only thing that writes a
+chunk's *vertical* light, and it seeds from the chunk above's bottom row -- a
+value that can change long after the chunk below scanned: an edit or paste darkens
+it, a walk writes a bottom cell, or a chunk simply installs after its below
+neighbour already generated against open sky. None of the sideways walks can carry
+that signal (they are banded to one chunk and budgeted to 15 levels), so without
+the cascade a shadow died at the chunk boundary below its source. Every place a
+bottom-row cell can move records the affected columns -- the column rescan's
+`bottom_changed` out-param, both sky walks on any `y == 0` write, and
+`note_chunk_installed` for the late-arrival case -- and the drain re-runs
+`sky_light_recompute_columns_locked` on the chunk below, whose own bottom changes
+queue the level after it. Columns topped by an opaque block are skipped: they
+scan to all-zero whatever the seed was.
 
 Three properties make it affordable, and each one is load-bearing:
 

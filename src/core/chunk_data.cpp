@@ -353,7 +353,8 @@ void ChunkData::propagate_sky_light(const ChunkData* chunk_above) {
 }
 
 void ChunkData::propagate_sky_light_column(int32_t x, int32_t z, const ChunkData* chunk_above,
-                                           std::vector<SkyColumnChange>* changes) {
+                                           std::vector<SkyColumnChange>* changes,
+                                           bool* bottom_changed) {
     const BlockRegistry& registry = BlockRegistry::get_instance();
     uint8_t current_sky_light = chunk_above ? chunk_above->get_sky_light(x, 0, z) : 15;
     for (int32_t y = CHUNK_HEIGHT - 1; y >= 0; --y) {
@@ -368,11 +369,16 @@ void ChunkData::propagate_sky_light_column(int32_t x, int32_t z, const ChunkData
         } else if (current_sky_light < 15) {
             has_sky_shade_ = true;
         }
-        if (changes != nullptr) {
-            const uint8_t old_level = get_sky_light_unsafe(x, y, z);
-            if (old_level != current_sky_light) {
-                changes->push_back({static_cast<int16_t>(y), old_level, current_sky_light});
-            }
+        const bool want_old = changes != nullptr || (bottom_changed != nullptr && y == 0);
+        uint8_t old_level = 0;
+        if (want_old) {
+            old_level = get_sky_light_unsafe(x, y, z);
+        }
+        if (changes != nullptr && old_level != current_sky_light) {
+            changes->push_back({static_cast<int16_t>(y), old_level, current_sky_light});
+        }
+        if (bottom_changed != nullptr && y == 0) {
+            *bottom_changed = old_level != current_sky_light;
         }
         set_sky_light_unsafe(x, y, z, current_sky_light);
     }

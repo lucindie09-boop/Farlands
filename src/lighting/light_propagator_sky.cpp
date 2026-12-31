@@ -134,6 +134,13 @@ void LightPropagator::sky_propagate_add_locked(std::vector<SkyNode>& queue,
                 if (modified_out != nullptr) {
                     *modified_out |= sky_slot_bit(dcx, dcy, dcz);
                 }
+                // A write on a chunk's bottom row changes the seed the chunk
+                // BELOW scans from; the cascade drain re-scans those columns.
+                if (ny == 0) {
+                    note_sky_seed_column(ncx, ncy - 1, ncz,
+                                         (static_cast<uint32_t>(nx) << 16) |
+                                             static_cast<uint32_t>(nz));
+                }
                 queue.push_back({ncx, ncy, ncz, nx, ny, nz, acquired});
             }
         }
@@ -196,6 +203,11 @@ void LightPropagator::sky_propagate_remove_locked(std::vector<SkyNode>& remove_q
             }
 
             dst->set_sky_light_unsafe(nx, ny, nz, 0);
+            if (ny == 0) {
+                note_sky_seed_column(ncx, ncy - 1, ncz,
+                                     (static_cast<uint32_t>(nx) << 16) |
+                                         static_cast<uint32_t>(nz));
+            }
             // Carry the cell's old level: it is what tells the next step what this
             // chain could have produced further out. Each cell is cleared at most
             // once (it is zero afterwards and zero is skipped), so a region with
@@ -246,7 +258,14 @@ uint32_t LightPropagator::sky_light_recompute_columns_locked(int32_t cx, int32_t
         const int32_t x = static_cast<int32_t>(column >> 16);
         const int32_t z = static_cast<int32_t>(column & 0xFFFFu);
         changes.clear();
-        chunk->propagate_sky_light_column(x, z, above, &changes);
+        bool bottom_changed = false;
+        chunk->propagate_sky_light_column(x, z, above, &changes, &bottom_changed);
+        if (bottom_changed) {
+            // This chunk's bottom cell moved, so the chunk below's column (x, z)
+            // is scanning from a stale seed. The drain re-scans it -- and that
+            // rescan's own bottom changes queue the level after it.
+            note_sky_seed_column(cx, cy - 1, cz, column);
+        }
         for (const SkyColumnChange& change : changes) {
             const int16_t ly = change.y;
             if (change.old_level > change.new_level) {
@@ -273,6 +292,155 @@ uint32_t LightPropagator::sky_light_recompute_columns_locked(int32_t cx, int32_t
         sky_propagate_add_locked(sky_add_buffer, cx, cy, cz, &modified);
     }
     return modified;
+}
+
+// ---------------------------------------------------------------------------
+// The sky-seed cascade: downward column rescans queued by seed changes.
+// ---------------------------------------------------------------------------
+
+void LightPropagator::note_sky_seed_column(int32_t cx, int32_t cy, int32_t cz, uint32_t column) {
+    if (chunk_map == nullptr) return;
+    const uint64_t key = chunk_map->get_chunk_key(cx, cy, cz);
+    std::lock_guard<std::mutex> guard(pending_sky_cascade_mutex_);
+    SkyCascadeEntry& entry = pending_sky_cascade_[key];
+    entry.cx = cx;
+    entry.cy = cy;
+    entry.cz = cz;
+    entry.columns.insert(column);
+}
+
+void LightPropagator::note_sky_seed_columns(int32_t bx, int32_t by, int32_t bz,
+                                            const std::vector<uint32_t>& columns) {
+    if (columns.empty() || chunk_map == nullptr) return;
+    const uint64_t key = chunk_map->get_chunk_key(bx, by, bz);
+    std::lock_guard<std::mutex> guard(pending_sky_cascade_mutex_);
+    SkyCascadeEntry& entry = pending_sky_cascade_[key];
+    entry.cx = bx;
+    entry.cy = by;
+    entry.cz = bz;
+    entry.columns.insert(columns.begin(), columns.end());
+}
+
+size_t LightPropagator::pending_sky_cascade_size() const {
+    std::lock_guard<std::mutex> guard(pending_sky_cascade_mutex_);
+    return pending_sky_cascade_.size();
+}
+
+void LightPropagator::note_chunk_installed(int32_t cx, int32_t cy, int32_t cz) {
+    if (chunk_map == nullptr) return;
+    const uint64_t keys[2] = {chunk_map->get_chunk_key(cx, cy, cz),
+                              chunk_map->get_chunk_key(cx, cy - 1, cz)};
+    // Shared: this only reads the arriving chunk's bottom row and the below
+    // chunk's top row. Both shards are held for the whole scan so a light worker
+    // cannot rewrite either row halfway through.
+    auto lock = chunk_map->lock_keys(keys, 2);
+    ChunkData* above = chunk_map->get_chunk_data_fast(cx, cy, cz);
+    ChunkData* below = chunk_map->get_chunk_data_fast(cx, cy - 1, cz);
+    if (above == nullptr || below == nullptr) return;
+
+    const BlockRegistry& registry = BlockRegistry::get_instance();
+    std::vector<uint32_t> columns;
+    for (int32_t z = 0; z < CHUNK_DEPTH; ++z) {
+        for (int32_t x = 0; x < CHUNK_WIDTH; ++x) {
+            // A bottom cell at full sky seeds the below column exactly like a
+            // missing chunk does, so there is nothing to fix up. Darker means the
+            // below chunk may have scanned before this chunk existed.
+            if (above->get_sky_light_unsafe(x, 0, z) >= 15) continue;
+            // A column whose top block is opaque scans to all-zero whatever the
+            // seed was; rescanning it can only rewrite the same zeros.
+            const BlockID top = below->get_block_unsafe(x, CHUNK_HEIGHT - 1, z);
+            if (HasProperty(registry.get_block(top).properties, BlockProperty::Opaque)) {
+                continue;
+            }
+            columns.push_back((static_cast<uint32_t>(x) << 16) |
+                              static_cast<uint32_t>(z));
+        }
+    }
+    if (!columns.empty()) {
+        note_sky_seed_columns(cx, cy - 1, cz, columns);
+    }
+}
+
+size_t LightPropagator::drain_sky_cascade(size_t max_chunks) {
+    const BlockRegistry& registry = BlockRegistry::get_instance();
+    size_t processed = 0;
+    while (processed < max_chunks && chunk_map != nullptr) {
+        SkyCascadeEntry work;
+        {
+            std::lock_guard<std::mutex> guard(pending_sky_cascade_mutex_);
+            if (pending_sky_cascade_.empty()) break;
+            auto it = pending_sky_cascade_.begin();
+            work.cx = it->second.cx;
+            work.cy = it->second.cy;
+            work.cz = it->second.cz;
+            work.columns = std::move(it->second.columns);
+            pending_sky_cascade_.erase(it);
+        }
+
+        // Cheap residency probe before paying for a 27-shard band; an unloaded
+        // below chunk needs nothing -- when it generates, its own scan reads the
+        // above chunk that is resident by then, and if not, that chunk's install
+        // queues this one through note_chunk_installed.
+        if (chunk_map->get_chunk_data(work.cx, work.cy, work.cz) == nullptr) {
+            ++processed;
+            continue;
+        }
+
+        uint32_t modified = 0;
+        {
+            uint64_t keys[27];
+            int idx = 0;
+            for (int dz = -1; dz <= 1; ++dz)
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx)
+                        keys[idx++] = chunk_map->get_chunk_key(work.cx + dx, work.cy + dy, work.cz + dz);
+            auto lock = chunk_map->lock_keys_exclusive(keys);
+
+            ChunkData* below = chunk_map->get_chunk_data_fast(work.cx, work.cy, work.cz);
+            if (below == nullptr) {
+                ++processed;
+                continue;
+            }
+
+            // Same skip the install trigger applies: a column topped by opaque
+            // scans to all-zero whatever the seed, so the rescan would only
+            // rewrite zeros.
+            std::vector<uint32_t> columns;
+            columns.reserve(work.columns.size());
+            for (const uint32_t column : work.columns) {
+                const int32_t x = static_cast<int32_t>(column >> 16);
+                const int32_t z = static_cast<int32_t>(column & 0xFFFFu);
+                const BlockID top = below->get_block_unsafe(x, CHUNK_HEIGHT - 1, z);
+                if (HasProperty(registry.get_block(top).properties, BlockProperty::Opaque)) {
+                    continue;
+                }
+                columns.push_back(column);
+            }
+            if (columns.empty()) {
+                ++processed;
+                continue;
+            }
+
+            modified = sky_light_recompute_columns_locked(work.cx, work.cy, work.cz, columns);
+        }
+        // The band is released before marking: mark_chunk_dirty_for_light takes
+        // its own shared shard locks, and re-acquiring one this thread already
+        // holds exclusively deadlocks.
+        if (remesh_target != nullptr && modified != 0) {
+            for (int32_t dz = -1; dz <= 1; ++dz) {
+                for (int32_t dy = -1; dy <= 1; ++dy) {
+                    for (int32_t dx = -1; dx <= 1; ++dx) {
+                        if ((modified & sky_slot_bit(dx, dy, dz)) != 0) {
+                            remesh_target->mark_chunk_dirty_for_light(
+                                work.cx + dx, work.cy + dy, work.cz + dz);
+                        }
+                    }
+                }
+            }
+        }
+        ++processed;
+    }
+    return processed;
 }
 
 }  // namespace VoxelEngine

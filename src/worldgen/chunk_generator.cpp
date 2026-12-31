@@ -128,7 +128,8 @@ void ChunkGenerator::generate_chunk(ChunkData& chunk, int32_t chunk_x, int32_t c
                     // enough (water_freezes); the body stays liquid.
                     const bool ice = wy == water_top && water_freezes(
                         world_x_start + x, world_z_start + z,
-                        columns[x][z].sample.temperature);
+                        columns[x][z].sample.temperature,
+                        water_top - columns[x][z].height);
                     above_terrain_buffer[static_cast<size_t>(x) + static_cast<size_t>(ly) * CHUNK_WIDTH + static_cast<size_t>(z) * CHUNK_WIDTH * CHUNK_HEIGHT] =
                         ice ? BlockIDs::ICE : BlockIDs::SURFACE_WATER;
                 }

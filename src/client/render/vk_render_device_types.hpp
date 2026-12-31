@@ -121,6 +121,9 @@ struct DrawableSlot {
     // to a valid mesh. Cleared lazily on the same transitions; the walk skips
     // cleared entries until flush compacts the list.
     bool hot = false;
+    // Has an entry in `cull_order_`, hot or tombstoned. A slot shown again before
+    // compaction reuses that entry; appending another would draw it twice.
+    bool listed = false;
 };
 
 // The walk's per-hot-drawable record, parallel to `cull_order_`: the world AABB

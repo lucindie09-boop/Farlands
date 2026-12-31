@@ -186,7 +186,11 @@ void VulkanRenderDevice::flush() {
         !cull_order_.empty()) {
         cull_order_.erase(
             std::remove_if(cull_order_.begin(), cull_order_.end(),
-                           [this](uint32_t i) { return !drawables_[i].hot; }),
+                           [this](uint32_t i) {
+                               DrawableSlot& slot = drawables_[i];
+                               if (!slot.hot) slot.listed = false;
+                               return !slot.hot;
+                           }),
             cull_order_.end());
         cull_tombstones_ = 0;
     }

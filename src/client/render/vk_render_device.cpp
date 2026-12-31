@@ -147,7 +147,10 @@ void VulkanRenderDevice::refresh_hot(uint32_t index) {
     }
     slot.hot = hot;
     cull_hot_dirty_ = true;  // cull_order_ changed: the parallel CullHot array must rebuild
-    if (hot) {
+    if (hot && slot.listed) {
+        --cull_tombstones_;  // revive the entry already there
+    } else if (hot) {
+        slot.listed = true;
         cull_order_.push_back(index);
     } else {
         ++cull_tombstones_;

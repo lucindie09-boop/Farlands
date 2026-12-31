@@ -36,7 +36,7 @@ struct ColumnSkin {
 //   every biome               -> its biomes.json surface/subsurface; sand
 //                                  keeps the 3-5 band, the rest 2-5 dirt;
 //                                  AridPeaks turn to stone ~270 over sea
-//                                  (wobbling line), snow above ~320
+//                                  (wobbling line), snow above ~360
 constexpr int32_t kUnderwaterSandDepth = 6;
 constexpr int32_t kUnderwaterSandDepthVar = 2;  // depth wanders 4..8
 constexpr int32_t kMinSubDepth = 2;
@@ -290,7 +290,7 @@ void ChunkGenerator::materialize_chunk_blocks(
                     skin.top = BlockIDs::STONE;
                     skin.sub = BlockIDs::STONE;
                 }
-                const float peak_snow = sea_level + 320.0f +
+                const float peak_snow = sea_level + 360.0f +
                     (broad - 0.5f) * 60.0f;
                 if (static_cast<float>(sy) > peak_snow) {
                     skin.top = BlockIDs::SNOW;

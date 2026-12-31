@@ -114,6 +114,9 @@ private:
     double last_seconds_ = -1.0;
     // The colour blend the pass was last drawn with.
     float sun_elevation_ = 1.0f;
+    // The sky's horizon colour, which the fragment shader's distance fade blends
+    // the deck into; the defaults match FrameEnvironment's.
+    float horizon_color_[3] = {0.7f, 0.8f, 0.95f};
     farlands::Color day_color_{1.0f, 1.0f, 1.0f, 1.0f};
     farlands::Color night_color_{0.0f, 0.0f, 0.0f, 1.0f};
     int32_t cloud_layers_ = 3;

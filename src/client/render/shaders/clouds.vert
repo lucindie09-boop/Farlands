@@ -10,6 +10,7 @@ layout(push_constant) uniform Push {
     vec4 origin;    // xyz tile origin (y = layer height), w = half size
     vec4 params;    // xyz cloud colour, w opacity
     vec4 motion;    // x the wind offset in blocks, yzw the eye
+    vec4 sky;       // rgb horizon colour
 } pc;
 
 layout(location = 0) in vec3 in_position;

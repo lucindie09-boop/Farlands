@@ -156,11 +156,12 @@ bool CloudPass::create(Context& context, const char* shader_dir) {
     std::fflush(stdout);
 
     // 64 (matrix) + 16 (origin and half size) + 16 (colour and opacity) + 16 (wind and
-    // the eye). The mask is geometry now, so the pass has no descriptor set.
+    // the eye) + 16 (horizon colour). The mask is geometry now, so
+    // the pass has no descriptor set.
     VkPushConstantRange push{};
     push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     push.offset = 0;
-    push.size = 112;
+    push.size = 128;
     VkPipelineLayoutCreateInfo layout_info{};
     layout_info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     layout_info.pushConstantRangeCount = 1;
@@ -244,12 +245,15 @@ bool CloudPass::build_pipeline(VkRenderPass pass) {
     // The scene pass's count. The sheet's rim is a long thin edge, which is the shape MSAA is
     // for; blending with the pass's coverage keeps its alpha reading the same.
     multisample.rasterizationSamples = context_->sample_count_flag();
-    // The cloud material is `depth_draw_never`: the shell is tested against the
-    // world already drawn but writes nothing, so a mountain behind it still wins.
+    // The shell tests and writes depth: the nearer face of the volume wins per
+    // pixel, so a wall behind the top sheet no longer blends through it. The
+    // fragment shader discards near-invisible fragments first, so the faded rim
+    // does not write depth either. The pass draws after every depth-writing
+    // surface and before only the depth-off hand, so nothing else is occluded.
     VkPipelineDepthStencilStateCreateInfo depth{};
     depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
     depth.depthTestEnable = VK_TRUE;
-    depth.depthWriteEnable = VK_FALSE;
+    depth.depthWriteEnable = VK_TRUE;
     depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
     VkPipelineColorBlendAttachmentState blend_attachment{};
     blend_attachment.blendEnable = VK_TRUE;
@@ -303,6 +307,10 @@ void CloudPass::update_environment(const FrameEnvironment& environment) {
     // daylight.y is the cycle's sun elevation -- 1.0 while the cycle is disabled,
     // which matches the fallback in `update_cloud_color`.
     sun_elevation_ = environment.daylight[1];
+    // The sky's horizon colour is what the distance fade blends the deck into.
+    horizon_color_[0] = environment.horizon_color[0];
+    horizon_color_[1] = environment.horizon_color[1];
+    horizon_color_[2] = environment.horizon_color[2];
 }
 
 void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float eye_x, float eye_y,
@@ -326,6 +334,7 @@ void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float
         float origin[4];   // xyz tile origin (y = layer height), w half size
         float params[4];   // xyz colour (night black to day white), w opacity
         float motion[4];   // x the wind offset in blocks, yzw the eye
+        float sky[4];      // rgb horizon colour
     } push{};
     std::memcpy(push.view_projection, view_projection, sizeof(push.view_projection));
     // `place_cloud_tile`: snap the tile grid around the player -- round,
@@ -362,6 +371,9 @@ void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float
     push.motion[1] = eye_x;
     push.motion[2] = eye_y;
     push.motion[3] = eye_z;
+    push.sky[0] = horizon_color_[0];
+    push.sky[1] = horizon_color_[1];
+    push.sky[2] = horizon_color_[2];
 
     VkDeviceSize offset = 0;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);

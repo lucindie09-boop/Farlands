@@ -14,6 +14,7 @@ layout(push_constant) uniform Push {
     vec4 origin;
     vec4 params;
     vec4 motion;    // x the wind offset, yzw the eye
+    vec4 sky;       // rgb horizon colour
 } pc;
 
 layout(location = 0) in vec3 v_world;
@@ -29,5 +30,24 @@ void main() {
     if (dot(normalize(v_normal), normalize(pc.motion.yzw - v_world)) < 0.0) {
         discard;
     }
-    out_color = vec4(pc.params.rgb * v_shade, pc.params.a);
+    const vec3 eye = pc.motion.yzw;
+    const float tile_half = pc.origin.w;
+
+    // Distance fade: the deck dissolves into the sky over the last stretch of
+    // the tile, and its colour slides toward the horizon colour as it goes.
+    const float reach = length(v_world.xz - eye.xz);
+    const float far_fade = smoothstep(tile_half * 0.65, tile_half * 0.98, reach);
+
+    // Nearby transparency: within a body's depth of a cloud the deck thins, so
+    // looking up through it does not white out.
+    const float close = 1.0 - smoothstep(0.0, 64.0, length(v_world - eye));
+
+    const float alpha = pc.params.a * (1.0 - far_fade) * (1.0 - 0.7 * close);
+    // The shell writes depth, so a fragment too faint to see must not write it
+    // either -- the faded rim would otherwise occlude what is behind it.
+    if (alpha < 0.01) {
+        discard;
+    }
+    const vec3 color = mix(pc.params.rgb * v_shade, pc.sky.rgb, far_fade * 0.85);
+    out_color = vec4(color, alpha);
 }

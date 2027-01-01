@@ -67,6 +67,10 @@ public:
         // it shows (0 behind the camera or at a horizon fade). The driver computes both.
         float sun_uv[2] = {0.5f, 0.5f};
         float sun_visibility = 0.0f;
+        // The screen-space smear's own gate on top of `sun_visibility`: the sun's facing,
+        // height ramp and on-screen fades, because that pass marches toward `sun_uv` and a
+        // source it cannot see would smear from the frame's edge.
+        float sun_smear_visibility = 0.0f;
         // The direction itself, for the one line that says where the source was.
         float sun_direction[3] = {0.0f, 1.0f, 0.0f};
         // The projection the scene pass drew with, for a pass that reads the depth: the anime
@@ -105,6 +109,11 @@ public:
     // `ray_samples` takes; it buys taps, not brightness.
     void set_godrays(bool on);
     void set_godrays_quality(int percent);
+    // Which god-ray shader the pass runs: 0 is the sun shadow-map march (`godrays`),
+    // 1 is the older screen-space smear toward the sun's projected position
+    // (`godrays_blur`), which needs no shadow map and no depth and so also runs
+    // with MSAA on.
+    void set_godrays_style(int style);
     // The Sky page's Sun Haze row: a pass of its own, with no shadow map.
     void set_sun_haze(bool on);
     // The sun's shadow map, set each frame before `run`; null skips the god rays.
@@ -239,6 +248,7 @@ private:
     bool godrays_on_ = false;
     bool haze_on_ = false;
     int godrays_quality_ = 25;
+    int godrays_style_ = 0;
     // The sun's shadow map the god-rays pass binds at 4; null until a frame sets
     // it, which is also what keeps the pass from recording.
     VkImageView shadow_view_ = VK_NULL_HANDLE;

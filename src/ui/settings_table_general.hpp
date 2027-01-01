@@ -55,9 +55,15 @@ inline constexpr Section kGeneralSections[] = {
 // so they are two sections here: a row's address is its section's prefix and its own key,
 // and a section that claimed one prefix for a row stored under the other would write the
 // wrong address.
+// The god rays' three modes, as the row names them: off, the sun shadow-map march, and the
+// older screen-space smear toward the sun's projected position.
+inline constexpr const char* kGodRayModeNames[] = {"Off", "Shadow Shafts", "Radial Blur"};
+
 inline constexpr Row kSkyRows[] = {
-    // The god rays' visibility, the page's On/Off row.
-    {"godrays", "God Rays", RowKind::kToggle, 0.0, 1.0, 0.0, 0, 0, 0.0, true},
+    // The god rays' mode, cycled by its button and stored as the index: Off, the shadow-map
+    // march, or the screen-space smear. The stored default is 1, Shadow Shafts.
+    {"godrays", "God Rays", RowKind::kChoice, 0.0, 2.0, 1.0, 3, 1, 0.0, false,
+     farlands::Color{1.0f, 1.0f, 1.0f, 1.0f}, {}, kGodRayModeNames},
     // The god rays' quality, in percent, 25 at a step, clamped to 200.
     {"godrays_quality", "God Ray Quality", RowKind::kSlider, 25.0, 200.0, 25.0, 0, 0, 100.0},
     // The cheap sun-tinted haze, with no shadow map behind it.

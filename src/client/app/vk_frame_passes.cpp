@@ -315,10 +315,12 @@ void draw_hud_passes(const FramePasses& p) {
     p.hud->draw(p.cmd, p.textures->descriptor_set());
 }
 
-void sun_screen_source(const FramePasses& p, float uv[2], float* visibility) {
+void sun_screen_source(const FramePasses& p, float uv[2], float* visibility,
+                       float* smear_visibility) {
     uv[0] = 0.5f;
     uv[1] = 0.5f;
     *visibility = 0.0f;
+    *smear_visibility = 0.0f;
     if (p.environment == nullptr || p.camera == nullptr || p.view_projection == nullptr) {
         return;
     }
@@ -334,12 +336,24 @@ void sun_screen_source(const FramePasses& p, float uv[2], float* visibility) {
     const float clip_w = m[3] * sun[0] + m[7] * sun[1] + m[11] * sun[2];
     // The march is in world space, so the sun needs neither to be on screen nor in front:
     // only its height gates the effect. Where the glow shows is the shader's phase term.
-    if (clip_w > 0.0f) {
-        uv[0] = 0.5f + 0.5f * clip_x / clip_w;
-        uv[1] = 0.5f + 0.5f * clip_y / clip_w;
-    }
     *visibility = static_cast<float>(VoxelEngine::ray_smoothstep(
         -VoxelEngine::kRayHorizonFade, VoxelEngine::kRayHorizonFade, sun[1]));
+    // The smear marches toward the sun's screen position, so it needs the whole old gate:
+    // behind the camera there is no position to march to, and off-frame the taps would
+    // smear from the frame's edge -- which reads as rays from a second, invisible sun.
+    if (clip_w <= 0.0f) {
+        return;
+    }
+    uv[0] = 0.5f + 0.5f * clip_x / clip_w;
+    uv[1] = 0.5f + 0.5f * clip_y / clip_w;
+
+    float forward[3];
+    camera_forward(*p.camera, forward);
+    const double facing = static_cast<double>(forward[0] * sun[0] + forward[1] * sun[1] +
+                                              forward[2] * sun[2]);
+    const double showing = VoxelEngine::ray_visibility(facing, sun[1], true) *
+                           VoxelEngine::ray_edge_fade(uv[0]) * VoxelEngine::ray_edge_fade(uv[1]);
+    *smear_visibility = static_cast<float>(showing);
 }
 
 void draw_full_frame(Context& context, const FramePasses& p, const FrameTarget& frame,
@@ -370,7 +384,8 @@ void draw_full_frame(Context& context, const FramePasses& p, const FrameTarget& 
         // The depth the post passes unproject is the one this frame's camera wrote:
         // the far field's presenter can have raised the plane above the default.
         post_frame.far_plane = p.camera->far_plane;
-        sun_screen_source(p, post_frame.sun_uv, &post_frame.sun_visibility);
+        sun_screen_source(p, post_frame.sun_uv, &post_frame.sun_visibility,
+                          &post_frame.sun_smear_visibility);
         if (p.sun_direction != nullptr) {
             for (int32_t i = 0; i < 3; ++i) post_frame.sun_direction[i] = p.sun_direction[i];
         }

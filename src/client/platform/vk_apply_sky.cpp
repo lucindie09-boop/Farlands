@@ -1,8 +1,10 @@
 // The Sky page's apply hooks. See vk_apply.hpp.
 //
-//   godrays          -> the god-ray pass's switch. The pass is `GodRaysOverlay`, a
-//                       node of its own rather than a `data/shaders.json` entry, so the chain
-//                       adds and removes it by name (`PostChain::set_godrays`).
+//   godrays          -> the god-ray pass's mode, one row for all three states: the index is
+//                       Off, Shadow Shafts (the sun shadow-map march) or Radial Blur (the
+//                       older screen-space smear). The pass is `GodRaysOverlay`, a node of its
+//                       own rather than a `data/shaders.json` entry, so the chain adds and
+//                       removes it by name (`PostChain::set_godrays`, `set_godrays_style`).
 //   godrays_quality  -> the same pass's tap count. The row is a percent (25..200) and
 //                       `ui/godrays_math.hpp`'s `ray_samples` turns it into taps for the frame's
 //                       own height, so a smaller window gets more taps and the march stays
@@ -26,8 +28,13 @@ namespace {
 
 bool apply_godrays(const farlands::ui::Value& value, const MenuKnobs& knobs) {
     if (knobs.post == nullptr) return false;
-    knobs.post->set_godrays(value.flag);
-    std::printf("[v1] settings: god rays %s\n", value.flag ? "on" : "off");
+    // The row is a choice: 0 Off, 1 Shadow Shafts, 2 Radial Blur. A choice row's value is
+    // `.choice`, not `.number` (see apply_fog_mode).
+    const int mode = value.choice;
+    knobs.post->set_godrays(mode != 0);
+    knobs.post->set_godrays_style(mode == 2 ? 1 : 0);
+    std::printf("[v1] settings: god rays %s\n",
+                mode == 0 ? "off" : mode == 1 ? "shadow shafts" : "radial blur");
     std::fflush(stdout);
     return true;
 }

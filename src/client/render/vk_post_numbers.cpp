@@ -61,7 +61,7 @@ void PostChain::default_params(const std::string& id, PostParams& params) {
         params.p[1][0] = 0.55f;  // outline
         params.p[1][1] = 1.0f;   // outline width, in pixels
         params.p[1][2] = 1.15f;  // colour punch
-    } else if (id == "godrays") {
+    } else if (id == "godrays" || id == "godrays_blur") {
         params.p[0][0] = 0.5f;   // sun u, from the frame
         params.p[0][1] = 0.5f;   // sun v
         params.p[0][2] = 32.0f;  // taps

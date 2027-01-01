@@ -1,6 +1,7 @@
 #include "src/client/render/vk_post.hpp"
 
 #include "src/client/render/vk_context.hpp"
+#include "ui/godrays_math.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -39,12 +40,18 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
     for (size_t i = 0; i < passes_.size(); ++i) {
         const Pass& pass = passes_[i];
         const bool godrays = pass.shader == "godrays";
+        const bool godrays_blur = pass.shader == "godrays_blur";
         const bool haze = pass.shader == "haze";
         // The shader's own cutoff: below this visibility the march contributes nothing and
         // the pass would copy its input, so it is not recorded at all. The march
         // also needs the sun's shadow map; until it is set the pass stays
         // off rather than drawing against a blank.
-        if ((godrays || haze) && frame.sun_visibility <= 0.02f) {
+        // The smear's own cutoff is stricter than the march's: it needs the sun's screen
+        // position, so behind the camera or off-frame it contributes nothing.
+        if (godrays_blur && frame.sun_smear_visibility <= 0.02f) {
+            continue;
+        }
+        if ((godrays || godrays_blur || haze) && frame.sun_visibility <= 0.02f) {
             continue;
         }
         if (godrays && shadow_view_ == VK_NULL_HANDLE) {
@@ -98,6 +105,34 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
                             static_cast<double>(frame.sun_direction[0]),
                             static_cast<double>(frame.sun_direction[1]),
                             static_cast<double>(frame.sun_direction[2]));
+                std::fflush(stdout);
+            }
+        } else if (godrays_blur) {
+            // The smear's own params: the sun's screen position, the tap count the
+            // quality row buys, and the visibility the frame computed. It reads no
+            // depth and no shadow map, so MSAA does not gate it.
+            params.p[0][0] = frame.sun_uv[0];
+            params.p[0][1] = frame.sun_uv[1];
+            // Faint sources march coarsely, but only while faint: past ~0.3 the
+            // rays are clearly on screen and a changing tap count would shimmer.
+            const float smear_visibility = frame.sun_smear_visibility;
+            // Faint sources march coarsely, but only while faint: past ~0.3 the
+            // rays are clearly on screen and a changing tap count would shimmer.
+            const float tap_scale =
+                smear_visibility >= 0.3f ? 1.0f
+                                          : std::max(0.1f, smear_visibility / 0.3f);
+            params.p[0][2] = static_cast<float>(std::max(
+                4, static_cast<int>(VoxelEngine::ray_samples(height, godrays_quality_, 0) *
+                                    tap_scale)));
+            params.p[0][3] = smear_visibility;
+            if (!godrays_reported_) {
+                godrays_reported_ = true;
+                std::printf("[v1] godrays: screen-space smear, sun at %.3f,%.3f, "
+                            "visibility %.2f, %d taps\n",
+                            static_cast<double>(frame.sun_uv[0]),
+                            static_cast<double>(frame.sun_uv[1]),
+                            static_cast<double>(smear_visibility),
+                            static_cast<int>(params.p[0][2]));
                 std::fflush(stdout);
             }
         }

@@ -63,6 +63,13 @@ void PostChain::set_godrays_quality(int percent) {
     godrays_reported_ = false;
 }
 
+void PostChain::set_godrays_style(int style) {
+    godrays_style_ = std::clamp(style, 0, 1);
+    // A different shader is a different pass: the list has to be rebuilt for it.
+    godrays_reported_ = false;
+    rebuild();
+}
+
 void PostChain::rebuild() {
     passes_.clear();
     pass_ids_.clear();
@@ -135,13 +142,16 @@ void PostChain::rebuild() {
         pass_ids_.push_back("haze");
     }
     // The god rays' driver is not a registry entry, so a run may ask for it by
-    // name and get the pass anyway.
+    // name and get the pass anyway. Which shader it gets is the Sky page's style
+    // row: the shadow-map march or the older screen-space smear.
     if ((godrays_on_ || requested("godrays")) &&
-        std::find(pass_ids_.begin(), pass_ids_.end(), "godrays") == pass_ids_.end()) {
-        Pass pass{"godrays", {}, false};
-        default_params("godrays", pass.params);
+        std::find(pass_ids_.begin(), pass_ids_.end(), "godrays") == pass_ids_.end() &&
+        std::find(pass_ids_.begin(), pass_ids_.end(), "godrays_blur") == pass_ids_.end()) {
+        const std::string shader = godrays_style_ == 1 ? "godrays_blur" : "godrays";
+        Pass pass{shader, {}, false};
+        default_params(shader, pass.params);
         passes_.push_back(pass);
-        pass_ids_.push_back("godrays");
+        pass_ids_.push_back(shader);
     }
     if (passes_.size() > static_cast<size_t>(kMaxPasses)) {
         std::fprintf(stderr, "post: %zu passes is more than the %d the chain holds\n",

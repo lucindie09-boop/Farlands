@@ -211,10 +211,16 @@ void SunShadow::destroy() {
 
 void SunShadow::record(VkCommandBuffer cmd, VulkanRenderDevice& device, const float camera[3],
                        const float sun[3], float rows[12]) {
+    // The map follows the sun in steps, not every frame. Turning it a hair each frame
+    // redraws every shadow edge against a slightly turned texel grid, and the shafts
+    // bounce. Between steps the map is the same as with the day cycle frozen.
+    // A quarter degree is about 0.8 seconds of the default twenty-minute day.
+    // The cycle's sun orbits in the x-y plane (DayNightCycle::get_sun_direction).
+    constexpr double kSunStep = 0.25 * 3.14159265358979323846 / 180.0;
+    const double angle =
+        std::round(std::atan2(double(sun[1]), double(sun[0])) / kSunStep) * kSunStep;
     // The sun looks down -sun. x and y span the map.
-    const double length = std::sqrt(double(sun[0]) * sun[0] + double(sun[1]) * sun[1]
-                                    + double(sun[2]) * sun[2]);
-    const double z[3] = {-sun[0] / length, -sun[1] / length, -sun[2] / length};
+    const double z[3] = {-std::cos(angle), -std::sin(angle), 0.0};
     const double up[3] = {std::fabs(z[2]) < 0.99 ? 0.0 : 1.0, 0.0,
                           std::fabs(z[2]) < 0.99 ? 1.0 : 0.0};
     double x[3] = {up[1] * z[2] - up[2] * z[1], up[2] * z[0] - up[0] * z[2],

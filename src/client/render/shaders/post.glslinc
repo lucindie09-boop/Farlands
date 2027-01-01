@@ -15,11 +15,9 @@ layout(set = 0, binding = 2) uniform sampler2D previous_texture;
 // The scene pass's depth, in DEPTH_STENCIL_READ_ONLY_OPTIMAL. A pass that does not name it is
 // unaffected; the chain binds a 1x1 constant image when the scene has no sampleable depth.
 layout(set = 0, binding = 3) uniform sampler2D scene_depth;
-// The god rays' world-space data: the column heightfield and the sun-shadow
-// horizon (`vk_heightfield.hpp`). A pass that does not name them is unaffected;
-// the chain binds the same 1x1 stand-in it uses for depth.
-layout(set = 0, binding = 4) uniform sampler2D heightfield_texture;
-layout(set = 0, binding = 5) uniform sampler2D horizon_texture;
+// The god rays' sun shadow map (`vk_sun_shadow.hpp`). A pass that does not name it is
+// unaffected; the chain binds its 1x1 stand-in when there is none.
+layout(set = 0, binding = 4) uniform sampler2D sun_shadow_texture;
 
 layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 out_colour;

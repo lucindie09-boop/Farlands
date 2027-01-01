@@ -14,7 +14,7 @@
 #include "src/client/player/vk_edit.hpp"
 #include "src/client/render/vk_environment.hpp"
 #include "src/client/render/vk_far_hole_pass.hpp"
-#include "src/client/render/vk_heightfield.hpp"
+#include "src/client/render/vk_sun_shadow.hpp"
 #include "src/client/app/vk_hud.hpp"
 #include "engine/item_drops.hpp"
 #include "src/client/mobs/vk_mobs.hpp"
@@ -375,22 +375,21 @@ void draw_full_frame(Context& context, const FramePasses& p, const FrameTarget& 
             for (int32_t i = 0; i < 3; ++i) post_frame.sun_direction[i] = p.sun_direction[i];
         }
         // The world-space march's inputs: the projection that unprojects depth, the eye the
-        // rays start from, and -- only while the god-rays pass is actually in the chain --
-        // the heightfield's upkeep and its views.
+        // rays start from, and the shadow map's matrix rows -- filled by the sun shadow
+        // pass's own record below.
         for (int32_t i = 0; i < 16; ++i) post_frame.view_projection[i] = p.view_projection[i];
         post_frame.camera_position[0] = p.camera->x;
         post_frame.camera_position[1] = p.camera->y;
         post_frame.camera_position[2] = p.camera->z;
-        if (p.heightfield != nullptr && p.post->has_pass("godrays")) {
-            float sun_fallback[3] = {0.0f, 1.0f, 0.0f};
-            p.heightfield->update(p.world, p.camera->x, p.camera->y, p.camera->z,
-                                  p.sun_direction != nullptr ? p.sun_direction : sun_fallback,
-                                  frame.cmd);
-            p.post->set_heightfield(p.heightfield->height_view(),
-                                    p.heightfield->horizon_view());
-            post_frame.heightfield_origin[0] = static_cast<float>(p.heightfield->origin_x());
-            post_frame.heightfield_origin[1] = static_cast<float>(p.heightfield->origin_z());
-            post_frame.heightfield_coverage = static_cast<float>(Heightfield::kCoverage);
+        if (p.sun_shadow != nullptr && p.sun_shadow->view() != VK_NULL_HANDLE
+            && p.device != nullptr && p.sun_direction != nullptr
+            && post_frame.sun_visibility > 0.02f && p.post->has_pass("godrays")
+            && context.scene_depth_view() != VK_NULL_HANDLE) {
+            p.sun_shadow->record(frame.cmd, *p.device, post_frame.camera_position,
+                                 p.sun_direction, post_frame.light_rows);
+            p.post->set_shadow_map(p.sun_shadow->view());
+        } else {
+            p.post->set_shadow_map(VK_NULL_HANDLE);
         }
         source = p.post->run(frame.cmd, post_frame);
     }

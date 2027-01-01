@@ -198,6 +198,12 @@ public:
     // bulk (the V1 driver's region pass) should call it itself at the end of that loop, or
     // the transfer's cost is counted in the first frame instead of in the upload stage it
     // belongs to.
+    // Draws every visible drawable's opaque surfaces for the sun's shadow map, inside the
+    // caller's render pass with its pipeline bound. `params` is the shadow pass's own
+    // parameter block, so the camera's draws are untouched.
+    void draw_shadow(VkCommandBuffer cmd, VkPipelineLayout layout, IndirectParams& params,
+                     const float light_matrix[16]);
+
     bool flush_uploads();
     // Blocks until every submitted batch has landed. The frame path never calls it: it
     // exists for a caller whose own clock is meant to include the transfer (the region

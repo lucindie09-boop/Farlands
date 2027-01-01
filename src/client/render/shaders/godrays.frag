@@ -1,90 +1,67 @@
 #version 450
-// God rays, world-space edition: the three-good-godrays march. For every pixel
-// the scene depth unprojects to a world point; the segment from the camera to
-// that point is marched in world space, and each sample asks the heightfield
-// whether the sun reaches it. Rays toward the sun cross long sunlit corridors
-// and pick up glow; rays into terrain shadows stay dark, so the shafts appear
-// where the view grazes a shadow's edge.
+// God rays, ported from three-good-godrays (github.com/Ameobea/three-good-godrays,
+// Copyright 2022 Casey Primozic, adapted from github.com/n8python/goodGodRays; zlib
+// licence). This is an altered version: Vulkan GLSL, a box-clipped orthographic sun
+// map, and no separate blur or upsample pass.
 //
-// p[0..3] is the frame's view-projection (16 floats, column-major);
-// p[4] is (camera x, y, z, sun visibility); p[5] is the sun direction xyz;
-// p[6] is (heightfield origin x, origin z, coverage blocks, 0);
-// p[7] is (max march metres, tap count, density, exposure).
+// Each pixel's sightline is marched through the sun's shadow map. Lit samples add up,
+// the sum becomes an amount capped at kMaxDensity, and the picture is blended toward
+// the light colour by that amount. Shafts are the difference between sightlines that
+// cross shadow and those that do not.
 //
-// The heightfield and horizon textures are bindings 4 and 5 in post.glslinc:
-// the first is the highest opaque block per 4x4 cell (-1000 where no chunk
-// data covers it), the second the sun-shadow height per 8x8 cell -- the
-// highest y a column can sit at and still be shadowed, so a sample is lit
-// when its y clears both.
+// p[0..3] view-projection; p[4] camera xyz, sun visibility;
+// p[5..7] the three rows of the world-to-sun-clip matrix.
 
 #include "post.glslinc"
 
-const float kNoGround = -1000.0;
-const float kDecayRate = 0.004;   // per metre, ~170 m e-folding
-const float kScatterG = 0.6;      // forward scattering: higher hugs the sun tighter
-const float kStrength = 0.6;
-const float kMaxGlow = 0.8;
+const float kDensity = 1.0 / 128.0;
+const float kMaxDensity = 0.5;
+const float kAttenuation = 2.0;
+const int kSteps = 60;
+const float kBias = 0.0005;
+const vec3 kColour = vec3(1.0, 0.93, 0.78);
 
-float lit_at(vec3 q, vec2 origin, float coverage) {
-    const vec2 huv = (q.xz - origin) / coverage;
-    if (huv.x < 0.0 || huv.x > 1.0 || huv.y < 0.0 || huv.y > 1.0) {
-        return 1.0;  // outside the heightfield: no data, fail lit
-    }
-    const float ground = texture(heightfield_texture, huv).r;
-    const float shadow = texture(horizon_texture, huv).r;
-    return (q.y > ground && q.y > shadow) ? 1.0 : 0.0;
+vec3 to_sun(vec4 v) {
+    return vec3(dot(params.p[5], v), dot(params.p[6], v), dot(params.p[7], v));
 }
 
 void main() {
-    const vec3 base_colour = texture(scene_texture, uv).rgb;
+    const vec3 base = texture(scene_texture, uv).rgb;
     const float visibility = params.p[4].w;
-    if (visibility <= 0.02) {
-        out_colour = vec4(base_colour, 1.0);
-        return;
-    }
-
     const mat4 inv_vp = inverse(mat4(params.p[0], params.p[1], params.p[2], params.p[3]));
-    const vec3 campos = params.p[4].xyz;
-    const vec3 sundir = params.p[5].xyz;
-    const vec2 origin = params.p[6].xy;
-    const float coverage = max(params.p[6].z, 1.0);
-    const float max_march = max(params.p[7].x, 1.0);
-    const int taps = clamp(int(params.p[7].y + 0.5), 4, 160);
-    const float density = params.p[7].z;
-    const float exposure = params.p[7].w;
-
     const float depth = texture(scene_depth, uv).r;
-    vec4 world = inv_vp * vec4(uv.x * 2.0 - 1.0, uv.y * 2.0 - 1.0, depth, 1.0);
-    if (abs(world.w) < 1.0e-6) {
-        out_colour = vec4(base_colour, 1.0);
-        return;
-    }
+    vec4 world = inv_vp * vec4(uv * 2.0 - 1.0, depth, 1.0);
     world /= world.w;
-    const vec3 to_point = world.xyz - campos;
-    const float ray_length = length(to_point);
-    if (ray_length < 0.5) {
-        out_colour = vec4(base_colour, 1.0);
+    const vec3 eye = params.p[4].xyz;
+    const float distance_to_point = length(world.xyz - eye);
+    const vec3 dir = (world.xyz - eye) / max(distance_to_point, 1.0e-4);
+
+    // Keep the march inside the box the shadow map covers (slab test in sun space).
+    const vec3 o = to_sun(vec4(eye, 1.0));
+    vec3 d = to_sun(vec4(dir, 0.0));
+    d = mix(d, vec3(1.0e-9), lessThan(abs(d), vec3(1.0e-9)));
+    const vec3 t0 = (vec3(-1.0, -1.0, 0.0) - o) / d;
+    const vec3 t1 = (vec3(1.0, 1.0, 1.0) - o) / d;
+    const vec3 near_t = min(t0, t1);
+    const vec3 far_t = max(t0, t1);
+    const float t_in = max(max(near_t.x, near_t.y), max(near_t.z, 0.0));
+    const float t_out = min(min(far_t.x, far_t.y), min(far_t.z, distance_to_point));
+    if (t_out <= t_in) {
+        out_colour = vec4(base, 1.0);
         return;
     }
-    const vec3 dir = to_point / ray_length;
-    const float march = min(ray_length, max_march);
-    const float step_len = march / float(taps);
 
-    // Per-pixel start offset, so the step size shows as fine grain instead of bands.
-    const float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-
-    // Sunlit metres along the sightline, not the lit fraction: a shadowed stretch then
-    // takes glow away in proportion to its length.
-    float lit_metres = 0.0;
-    for (int i = 0; i < taps; ++i) {
-        const float t = step_len * (float(i) + jitter);
-        lit_metres += lit_at(campos + dir * t, origin, coverage) * exp(-t * kDecayRate) * step_len;
+    const float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    const float length_in = t_out - t_in;
+    float sum = 0.0;
+    for (int i = 0; i < kSteps; ++i) {
+        const float t = t_in + length_in * (float(i) + noise) / float(kSteps);
+        const vec3 s = o + d * t;
+        if (s.z - kBias <= textureLod(sun_shadow_texture, s.xy * 0.5 + 0.5, 0.0).r) {
+            sum += pow(max(1.0 - s.z, 0.0), kAttenuation);
+        }
     }
-    // Henyey-Greenstein shape: bright toward the sun, faint away from it. Without it
-    // every open sightline gets the same wash and no shafts can be seen.
-    const float g = kScatterG;
-    const float cos_sun = dot(dir, normalize(sundir));
-    const float phase = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cos_sun, 1.5);
-    const float glow = lit_metres * phase * kStrength * density * exposure * visibility;
-    out_colour = vec4(base_colour + vec3(1.0, 0.93, 0.78) * min(glow, kMaxGlow), 1.0);
+    const float illum = sum / float(kSteps) * length_in * kDensity;
+    const float amount = min(1.0 - exp(-illum), kMaxDensity) * visibility;
+    out_colour = vec4(mix(base, kColour, amount), 1.0);
 }

@@ -81,11 +81,8 @@ public:
         // that leaves them zero gets a march that cannot unproject and contributes nothing.
         float view_projection[16] = {};
         float camera_position[3] = {};
-        // The heightfield square the god rays march against (`vk_heightfield.hpp`): origin
-        // and coverage in blocks. Zero coverage reads as "no data", which the shader treats
-        // as fully lit.
-        float heightfield_origin[2] = {};
-        float heightfield_coverage = 0.0f;
+        // The three rows of the world-to-sun-clip matrix the shadow map was drawn with.
+        float light_rows[12] = {};
     };
 
     // `shader_dir` holds every pass's SPIR-V, compiled from src/client/render/shaders. False with
@@ -108,11 +105,8 @@ public:
     // `ray_samples` takes; it buys taps, not brightness.
     void set_godrays(bool on);
     void set_godrays_quality(int percent);
-    // The world-space god rays' two textures (`vk_heightfield.hpp`): the column
-    // heightfield and the sun-shadow horizon. Called each frame before `run`
-    // with the heightfield's current views; until it is, the god-rays pass is
-    // skipped rather than marched against a blank.
-    void set_heightfield(VkImageView height, VkImageView horizon);
+    // The sun's shadow map, set each frame before `run`; null skips the god rays.
+    void set_shadow_map(VkImageView view) { shadow_view_ = view; }
 
     // Screen Blur's two numbers, in the registry's own keys: `blur_amount` is the reach (0 leaves
     // the frame untouched, 1 is two and a half times the reference offset) and `blur_radius` the
@@ -242,10 +236,9 @@ private:
     bool effects_started_ = false;
     bool godrays_on_ = false;
     int godrays_quality_ = 25;
-    // The heightfield views the god-rays pass binds at 4 and 5; null until a
-    // heightfield is set, which is also what keeps the pass from recording.
-    VkImageView heightfield_view_ = VK_NULL_HANDLE;
-    VkImageView horizon_view_ = VK_NULL_HANDLE;
+    // The sun's shadow map the god-rays pass binds at 4; null until a frame sets
+    // it, which is also what keeps the pass from recording.
+    VkImageView shadow_view_ = VK_NULL_HANDLE;
     // Screen Blur's own pair: `data/shaders.json`'s `blur` defaults until a screen holds the
     // pass at its own numbers (0.6 and 1.4, the panel's pair).
     float blur_amount_ = 0.2f;

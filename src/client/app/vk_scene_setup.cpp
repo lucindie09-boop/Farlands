@@ -192,13 +192,10 @@ int SceneResources::create(Context& context, const char* shader_dir) {
         context.destroy();
         return 5;
     }
-    // The god rays' heightfield is optional the way Hi-Z is: a device that
-    // cannot give it its two small R32F images leaves the pass skipped rather
-    // than failing the run.
-    if (!heightfield.create(context, post_why)) {
-        std::fprintf(stderr,
-                     "vulkan_v1: heightfield unavailable, god rays stay off: %s\n",
-                     post_why.c_str());
+    // Optional the way Hi-Z is: without it the god-rays pass is skipped.
+    if (!sun_shadow.create(context, textures.descriptor_set_layout(),
+                           environment.descriptor_set_layout(), shader_dir, post_why)) {
+        std::fprintf(stderr, "vulkan_v1: god rays unavailable: %s\n", post_why.c_str());
     }
     // Hi-Z occlusion is the run's one optional pass: a device that cannot
     // give it what it needs leaves every drawable drawn rather than failing
@@ -211,7 +208,7 @@ int SceneResources::create(Context& context, const char* shader_dir) {
 }
 
 void SceneResources::destroy() {
-    heightfield.destroy();
+    sun_shadow.destroy();
     hiz.destroy();
     skins.destroy();
     viewmodel.destroy();

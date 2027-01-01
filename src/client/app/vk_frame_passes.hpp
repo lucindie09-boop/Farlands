@@ -45,6 +45,7 @@ class EnvironmentBuffer;
 class Overlay;
 class SkinPass;
 class SkyPass;
+class SunShadow;
 class TextureArray;
 class VulkanRenderDevice;
 
@@ -59,7 +60,6 @@ using VoxelEngine::ItemDrop;
 
 class BreakChips;
 class CloudPass;
-class Heightfield;
 class Hud;
 class ThirdPersonBody;
 class Viewmodel;
@@ -106,9 +106,9 @@ struct FramePasses {
     int32_t max_air = 300;
     // The post chain, when the run has one: the driver fills it in and every frame walks it.
     PostChain* post = nullptr;
-    // The god rays' world-space heightfield (`vk_heightfield.hpp`): updated and bound only
-    // on frames whose post chain actually runs the god-rays pass.
-    Heightfield* heightfield = nullptr;
+    // The god rays' sun shadow map (`vk_sun_shadow.hpp`): drawn only on frames whose post
+    // chain runs the god-rays pass.
+    SunShadow* sun_shadow = nullptr;
     // The hand, the chips and the body. The hand draws last, in the scene pass, so terrain
     // never hides it; the chips and the body are world-space marks.
     Viewmodel* viewmodel = nullptr;

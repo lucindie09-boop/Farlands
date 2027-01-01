@@ -501,6 +501,10 @@ if(FARLANDS_BUILD_CLIENT)
              "${CMAKE_SOURCE_DIR}/src/client/render/shaders/*.vert"
              "${CMAKE_SOURCE_DIR}/src/client/render/shaders/*.frag"
              "${CMAKE_SOURCE_DIR}/src/client/render/shaders/*.comp")
+        # Every shader's DEPENDS names the includes too: a .glslinc edit must
+        # rebuild the SPIR-V that pulled it in, not leave stale binaries behind.
+        file(GLOB _shader_includes CONFIGURE_DEPENDS
+             "${CMAKE_SOURCE_DIR}/src/client/render/shaders/*.glslinc")
         set(_shader_outputs "")
         foreach(_shader ${_shader_sources})
             get_filename_component(_sname "${_shader}" NAME)
@@ -510,7 +514,7 @@ if(FARLANDS_BUILD_CLIENT)
                 COMMAND "${GLSLC_EXECUTABLE}" -O --target-env=vulkan1.1
                         -I "${CMAKE_SOURCE_DIR}/src/client/render/shaders"
                         -o "${_spv}" "${_shader}"
-                DEPENDS "${_shader}"
+                DEPENDS "${_shader}" ${_shader_includes}
                 VERBATIM)
             list(APPEND _shader_outputs "${_spv}")
         endforeach()
@@ -522,6 +526,7 @@ if(FARLANDS_BUILD_CLIENT)
                         -I "${CMAKE_SOURCE_DIR}/src/client/render/shaders"
                         -o "${_msaa_spv}" "${CMAKE_SOURCE_DIR}/src/client/render/shaders/hiz_depth.comp"
                 DEPENDS "${CMAKE_SOURCE_DIR}/src/client/render/shaders/hiz_depth.comp"
+                        ${_shader_includes}
                 VERBATIM)
             list(APPEND _shader_outputs "${_msaa_spv}")
         endif()

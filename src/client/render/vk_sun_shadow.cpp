@@ -227,9 +227,19 @@ void SunShadow::record(VkCommandBuffer cmd, VulkanRenderDevice& device, const fl
         return axis[0] * camera[0] + axis[1] * camera[1] + axis[2] * camera[2];
     };
     // Move the map in whole texels, so shadow edges do not crawl as the camera walks.
+    // Count them from a point near the camera, not the world origin: the axes turn with
+    // the sun, and a grid pivoting thousands of blocks away slides under the terrain
+    // every frame, which makes the shadow edges bounce.
     const double texel = 2.0 * kRadius / kSize;
-    const double cx = std::floor(along(x) / texel) * texel;
-    const double cy = std::floor(along(y) / texel) * texel;
+    constexpr double kAnchorStep = 64.0;
+    double anchor[3];
+    for (int i = 0; i < 3; ++i) anchor[i] = std::floor(camera[i] / kAnchorStep) * kAnchorStep;
+    const auto snapped = [&](const double axis[3]) {
+        const double base = axis[0] * anchor[0] + axis[1] * anchor[1] + axis[2] * anchor[2];
+        return base + std::floor((along(axis) - base) / texel) * texel;
+    };
+    const double cx = snapped(x);
+    const double cy = snapped(y);
     const double cz = along(z);
     for (int i = 0; i < 3; ++i) {
         rows[i] = static_cast<float>(x[i] / kRadius);

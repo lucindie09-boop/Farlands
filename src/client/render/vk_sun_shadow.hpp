@@ -19,7 +19,7 @@ class VulkanRenderDevice;
 class SunShadow {
 public:
     static constexpr uint32_t kSize = 2048;
-    static constexpr float kRadius = 192.0f;  // blocks from the camera to the map's edge
+    static constexpr float kRadius = 64.0f;   // blocks from the camera to the map's edge
     static constexpr float kDepth = 768.0f;   // blocks covered along the sun's direction
 
     bool create(Context& context, VkDescriptorSetLayout textures,

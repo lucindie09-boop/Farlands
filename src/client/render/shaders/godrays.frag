@@ -23,6 +23,15 @@ const int kSteps = 60;
 const float kBias = 0.0005;
 const vec3 kColour = vec3(1.0, 0.93, 0.78);
 
+// The share of the four nearest texels that leave this point lit, weighted by distance, so
+// a shadow edge fades across a texel instead of jumping from one to the next.
+float lit_at(vec3 s) {
+    const vec2 at = s.xy * 0.5 + 0.5;
+    const vec2 f = fract(at * vec2(textureSize(sun_shadow_texture, 0)) - 0.5);
+    const vec4 l = step(vec4(s.z - kBias), textureGather(sun_shadow_texture, at));
+    return mix(mix(l.w, l.z, f.x), mix(l.x, l.y, f.x), f.y);
+}
+
 vec3 to_sun(vec4 v) {
     return vec3(dot(params.p[5], v), dot(params.p[6], v), dot(params.p[7], v));
 }
@@ -59,9 +68,7 @@ void main() {
     for (int i = 0; i < kSteps; ++i) {
         const float t = t_in + length_in * (float(i) + noise) / float(kSteps);
         const vec3 s = o + d * t;
-        if (s.z - kBias <= textureLod(sun_shadow_texture, s.xy * 0.5 + 0.5, 0.0).r) {
-            lit += 1.0;
-        }
+        lit += lit_at(s);
     }
     lit /= float(kSteps);
 

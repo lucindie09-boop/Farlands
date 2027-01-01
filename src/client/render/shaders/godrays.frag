@@ -4,19 +4,20 @@
 // licence). This is an altered version: Vulkan GLSL, a box-clipped orthographic sun
 // map, and no separate blur or upsample pass.
 //
-// Each pixel's sightline is marched through the sun's shadow map. Lit samples add up,
-// the sum becomes an amount capped at kMaxDensity, and the picture is blended toward
-// the light colour by that amount. Shafts are the difference between sightlines that
-// cross shadow and those that do not.
+// Each pixel's sightline is marched through the sun's shadow map over a short range, and
+// the lit fraction is raised to a power, so a small stretch of shadow shows as a dark
+// shaft in a glow that gathers around the sun. Open air away from the sun gets little.
 //
 // p[0..3] view-projection; p[4] camera xyz, sun visibility;
 // p[5..7] the three rows of the world-to-sun-clip matrix.
 
 #include "post.glslinc"
 
-const float kDensity = 1.0 / 128.0;
-const float kMaxDensity = 0.5;
-const float kAttenuation = 2.0;
+const float kMarch = 96.0;      // blocks marched; shorter makes each shadow count for more
+const float kContrast = 4.0;    // higher gives darker shafts
+const float kStrength = 0.45;   // brightness looking straight at the sun
+const float kAmbient = 0.08;    // share of that left when looking away from it
+const float kFocus = 4.0;       // higher pulls the glow in tighter around the sun
 const int kSteps = 60;
 const float kBias = 0.0005;
 const vec3 kColour = vec3(1.0, 0.93, 0.78);
@@ -45,7 +46,7 @@ void main() {
     const vec3 near_t = min(t0, t1);
     const vec3 far_t = max(t0, t1);
     const float t_in = max(max(near_t.x, near_t.y), max(near_t.z, 0.0));
-    const float t_out = min(min(far_t.x, far_t.y), min(far_t.z, distance_to_point));
+    const float t_out = min(min(far_t.x, far_t.y), min(far_t.z, min(distance_to_point, kMarch)));
     if (t_out <= t_in) {
         out_colour = vec4(base, 1.0);
         return;
@@ -53,15 +54,21 @@ void main() {
 
     const float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     const float length_in = t_out - t_in;
-    float sum = 0.0;
+    float lit = 0.0;
     for (int i = 0; i < kSteps; ++i) {
         const float t = t_in + length_in * (float(i) + noise) / float(kSteps);
         const vec3 s = o + d * t;
         if (s.z - kBias <= textureLod(sun_shadow_texture, s.xy * 0.5 + 0.5, 0.0).r) {
-            sum += pow(max(1.0 - s.z, 0.0), kAttenuation);
+            lit += 1.0;
         }
     }
-    const float illum = sum / float(kSteps) * length_in * kDensity;
-    const float amount = min(1.0 - exp(-illum), kMaxDensity) * visibility;
-    out_colour = vec4(mix(base, kColour, amount), 1.0);
+    lit /= float(kSteps);
+
+    // The matrix's z row points away from the sun.
+    const vec3 sun = -normalize(params.p[7].xyz);
+    const float phase = mix(kAmbient, 1.0, pow(max(dot(dir, sun), 0.0), kFocus));
+    const float amount = kStrength * phase * pow(lit, kContrast)
+                         * clamp(length_in / kMarch, 0.0, 1.0) * visibility;
+    // Screen blend: adds light without flattening what is already bright.
+    out_colour = vec4(base + kColour * amount * (1.0 - base), 1.0);
 }

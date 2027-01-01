@@ -13,11 +13,12 @@
 
 #include "post.glslinc"
 
-const float kMarch = 96.0;      // blocks marched; shorter makes each shadow count for more
-const float kContrast = 4.0;    // higher gives darker shafts
-const float kStrength = 0.45;   // brightness looking straight at the sun
-const float kAmbient = 0.08;    // share of that left when looking away from it
-const float kFocus = 4.0;       // higher pulls the glow in tighter around the sun
+const float kMarch = 48.0;      // blocks marched; shorter makes each shadow count for more
+const float kContrast = 12.0;   // higher gives darker shafts
+const float kStrength = 0.65;   // brightness looking straight at the sun
+const float kShade = 0.35;      // how far a shaft darkens the picture behind it
+const float kAmbient = 0.15;    // share of the effect left when looking away from the sun
+const float kFocus = 2.0;       // higher pulls it in tighter around the sun
 const int kSteps = 60;
 const float kBias = 0.0005;
 const vec3 kColour = vec3(1.0, 0.93, 0.78);
@@ -67,8 +68,10 @@ void main() {
     // The matrix's z row points away from the sun.
     const vec3 sun = -normalize(params.p[7].xyz);
     const float phase = mix(kAmbient, 1.0, pow(max(dot(dir, sun), 0.0), kFocus));
-    const float amount = kStrength * phase * pow(lit, kContrast)
-                         * clamp(length_in / kMarch, 0.0, 1.0) * visibility;
-    // Screen blend: adds light without flattening what is already bright.
-    out_colour = vec4(base + kColour * amount * (1.0 - base), 1.0);
+    const float reach = clamp(length_in / kMarch, 0.0, 1.0) * phase * visibility;
+    const float shaft = pow(lit, kContrast);
+    // Darken what is shadowed, then screen the light on: a bright sky has little room
+    // to get brighter, so most of the contrast has to come from the dark side.
+    const vec3 shaded = base * (1.0 - kShade * (1.0 - shaft) * reach);
+    out_colour = vec4(shaded + kColour * kStrength * shaft * reach * (1.0 - shaded), 1.0);
 }

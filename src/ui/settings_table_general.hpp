@@ -60,6 +60,8 @@ inline constexpr Row kSkyRows[] = {
     {"godrays", "God Rays", RowKind::kToggle, 0.0, 1.0, 0.0, 0, 0, 0.0, true},
     // The god rays' quality, in percent, 25 at a step, clamped to 200.
     {"godrays_quality", "God Ray Quality", RowKind::kSlider, 25.0, 200.0, 25.0, 0, 0, 100.0},
+    // The cheap sun-tinted haze, with no shadow map behind it.
+    {"sun_haze", "Sun Haze", RowKind::kToggle, 0.0, 1.0, 0.0, 0, 0, 0.0, false},
 };
 
 // The same page's eight lighting rows, stored under `[lighting]`: the split is the cfg

@@ -105,6 +105,8 @@ public:
     // `ray_samples` takes; it buys taps, not brightness.
     void set_godrays(bool on);
     void set_godrays_quality(int percent);
+    // The Sky page's Sun Haze row: a pass of its own, with no shadow map.
+    void set_sun_haze(bool on);
     // The sun's shadow map, set each frame before `run`; null skips the god rays.
     void set_shadow_map(VkImageView view) { shadow_view_ = view; }
 
@@ -235,6 +237,7 @@ private:
     std::vector<std::string> base_ids_;
     bool effects_started_ = false;
     bool godrays_on_ = false;
+    bool haze_on_ = false;
     int godrays_quality_ = 25;
     // The sun's shadow map the god-rays pass binds at 4; null until a frame sets
     // it, which is also what keeps the pass from recording.

@@ -98,7 +98,7 @@ single-player only, three event sounds, and one save.
 
 ### Make it yours
 
-- Settings for render quality, fog, god rays, lighting, crosshair, block outline and
+- Settings for render quality, fog, god rays, sun haze, lighting, crosshair, block outline and
   per-action controls, with shareable codes for the crosshair and outline.
 - A Skin Maker with paint tools, a 3D preview and a saved gallery.
 - A Block Maker that paints a 16x16 block texture and previews it on a cube.

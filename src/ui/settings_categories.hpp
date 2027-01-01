@@ -19,7 +19,7 @@
 //
 //   General, Block Outline, Crosshair, Sky, Render, Advanced Rendering
 //
-// `Sky` is one area in the game and holds ten rows split across `[render]` and `[lighting]`,
+// `Sky` is one area in the game and holds eleven rows split across `[render]` and `[lighting]`,
 // so it is one heading over two
 // sections here. The sixth area, "Advanced Rendering"
 // (ground light, ambient occlusion,

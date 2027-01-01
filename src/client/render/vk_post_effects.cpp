@@ -25,6 +25,7 @@ void PostChain::set_effects(const std::vector<std::string>& ids) {
     if (!effects_started_) {
         effects_started_ = true;
         godrays_on_ = std::find(ids.begin(), ids.end(), "godrays") != ids.end();
+        haze_on_ = std::find(ids.begin(), ids.end(), "haze") != ids.end();
     }
     rebuild();
 }
@@ -42,11 +43,17 @@ void PostChain::set_effect_on(const std::string& id, bool on) {
     // The god rays' pass is added and removed by the Sky rows, but a run that names them here is
     // the same request: the flag follows the list so the two cannot disagree.
     if (id == "godrays") godrays_on_ = on;
+    if (id == "haze") haze_on_ = on;
     rebuild();
 }
 
 void PostChain::set_godrays(bool on) {
     godrays_on_ = on;
+    rebuild();
+}
+
+void PostChain::set_sun_haze(bool on) {
+    haze_on_ = on;
     rebuild();
 }
 
@@ -59,7 +66,7 @@ void PostChain::set_godrays_quality(int percent) {
 void PostChain::rebuild() {
     passes_.clear();
     pass_ids_.clear();
-    if (base_ids_.empty() && !godrays_on_) {
+    if (base_ids_.empty() && !godrays_on_ && !haze_on_) {
         std::printf("[v1] post: no effect, the picture goes straight to the window\n");
         std::fflush(stdout);
         return;
@@ -121,6 +128,11 @@ void PostChain::rebuild() {
         apply_overrides(effect.id, pass.params);
         passes_.push_back(pass);
         pass_ids_.push_back(effect.id);
+    }
+    // Like the god rays below, the haze is not a registry entry.
+    if (haze_on_ || requested("haze")) {
+        passes_.push_back(Pass{"haze", {}, false});
+        pass_ids_.push_back("haze");
     }
     // The god rays' driver is not a registry entry, so a run may ask for it by
     // name and get the pass anyway.

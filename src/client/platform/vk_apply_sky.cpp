@@ -7,6 +7,7 @@
 //                       `ui/godrays_math.hpp`'s `ray_samples` turns it into taps for the frame's
 //                       own height, so a smaller window gets more taps and the march stays
 //                       smooth. The number buys smoothness, not brightness.
+//   sun_haze         -> the haze pass's switch (`PostChain::set_sun_haze`).
 //
 // The rest of the page's rows -- the sky and cloud colours, the two cloud numbers -- are in
 // vk_apply_lighting.cpp, which is where the environment and the cloud pass live.
@@ -40,9 +41,18 @@ bool apply_godrays_quality(const farlands::ui::Value& value, const MenuKnobs& kn
     return true;
 }
 
+bool apply_sun_haze(const farlands::ui::Value& value, const MenuKnobs& knobs) {
+    if (knobs.post == nullptr) return false;
+    knobs.post->set_sun_haze(value.flag);
+    std::printf("[v1] settings: sun haze %s\n", value.flag ? "on" : "off");
+    std::fflush(stdout);
+    return true;
+}
+
 const ApplyHook kHooks[] = {
     {"godrays", apply_godrays},
     {"godrays_quality", apply_godrays_quality},
+    {"sun_haze", apply_sun_haze},
 };
 
 } // namespace

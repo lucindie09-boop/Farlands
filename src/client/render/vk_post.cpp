@@ -38,21 +38,25 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
 
     for (size_t i = 0; i < passes_.size(); ++i) {
         const Pass& pass = passes_[i];
+        const bool godrays = pass.shader == "godrays";
+        const bool haze = pass.shader == "haze";
         // The shader's own cutoff: below this visibility the march contributes nothing and
         // the pass would copy its input, so it is not recorded at all. The march
         // also needs the sun's shadow map; until it is set the pass stays
         // off rather than drawing against a blank.
-        if (pass.shader == "godrays" &&
-            (frame.sun_visibility <= 0.02f || shadow_view_ == VK_NULL_HANDLE)) {
+        if ((godrays || haze) && frame.sun_visibility <= 0.02f) {
+            continue;
+        }
+        if (godrays && shadow_view_ == VK_NULL_HANDLE) {
             continue;
         }
         // No sampleable depth (MSAA on) means nothing to march to: say so, do not
         // draw a pass that would only copy its input.
-        if (pass.shader == "godrays" && context_->scene_depth_view() == VK_NULL_HANDLE) {
+        if ((godrays || haze) && context_->scene_depth_view() == VK_NULL_HANDLE) {
             if (!godrays_reported_) {
                 godrays_reported_ = true;
-                std::printf("[v1] godrays: off, the scene depth cannot be sampled "
-                            "(set MSAA 3D to Off)\n");
+                std::printf("[v1] %s: off, the scene depth cannot be sampled "
+                            "(set MSAA 3D to Off)\n", pass.shader.c_str());
                 std::fflush(stdout);
             }
             continue;
@@ -68,9 +72,9 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
         params.screen[3] = height > 0.0f ? 1.0f / height : 0.0f;
         params.time[0] = frame.seconds;
         params.time[1] = static_cast<float>(frame_index_);
-        if (pass.shader == "godrays") {
+        if (godrays || haze) {
             // p[0..3]: view-projection. p[4]: camera and the sun's visibility.
-            // p[5..7]: the shadow map's matrix rows.
+            // p[5..7]: the shadow map's matrix rows; the haze takes the sun's direction.
             for (int c = 0; c < 4; ++c) {
                 params.p[c][0] = frame.view_projection[c * 4 + 0];
                 params.p[c][1] = frame.view_projection[c * 4 + 1];
@@ -81,8 +85,12 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
             params.p[4][1] = frame.camera_position[1];
             params.p[4][2] = frame.camera_position[2];
             params.p[4][3] = frame.sun_visibility;
-            std::memcpy(params.p[5], frame.light_rows, sizeof(frame.light_rows));
-            if (!godrays_reported_) {
+            if (godrays) {
+                std::memcpy(params.p[5], frame.light_rows, sizeof(frame.light_rows));
+            } else {
+                std::memcpy(params.p[5], frame.sun_direction, sizeof(frame.sun_direction));
+            }
+            if (godrays && !godrays_reported_) {
                 godrays_reported_ = true;
                 std::printf("[v1] godrays: sun shadow map march, visibility %.2f, "
                             "direction %.2f,%.2f,%.2f\n",

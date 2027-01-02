@@ -21,6 +21,9 @@
 //   sky_turbidity   -> env.sky_light_color.w TIME            -> env.effects.z (frame seconds)
 //   moon_phase      -> env.sky_extra.z (declared and carried but never read, so neither does
 //                      this shader)
+//
+// The dawn/dusk band reads three more: the sun's elevation off daylight.y, its
+// warm colour off sun_warmth.rgb, and the sun's own direction off sun_direction.
 // -----------------------------------------------------------------------------
 
 #include "environment.glslinc"
@@ -70,6 +73,15 @@ void main() {
     float night_up = smoothstep(0.0, 0.65, max(dir.y, 0.0));
     vec3 night_sky = mix(env.night_horizon_color.rgb, env.zenith_color.rgb, night_up);
     vec3 base_sky = mix(day_sky, night_sky, night);
+
+    // Dawn/dusk band: a warm glow hugging the horizon around the sun's
+    // azimuth, strongest while the sun sits near the horizon. The fog tints
+    // toward the same colour with the same function, so the horizon cannot
+    // show an orange sky over a neutral fog.
+    const float band = dawn_dusk_band(dir);
+    if (band > 0.0) {
+        base_sky = mix(base_sky, env.sun_warmth.rgb * 1.2, clamp(band * 0.55, 0.0, 0.85));
+    }
 
     // Sun glow widens with turbidity.
     float sun_glow_w = mix(1.0, 2.2, haze);

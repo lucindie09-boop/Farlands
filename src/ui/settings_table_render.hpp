@@ -29,8 +29,8 @@ inline constexpr const char* kFogModeNames[] = {"Off", "Edge", "Linear", "Expone
 
 inline constexpr Row kRenderAtmosphereRows[] = {
     // Cycled through Off, Edge, Linear, Exponential, Sky by its button and stored as that
-    // index. The stored default is 3, Exponential.
-    {"fog_mode", "Fog Mode", RowKind::kChoice, 0.0, 4.0, 1.0, 5, 3, 0.0, false,
+    // index. The stored default is 4, Sky.
+    {"fog_mode", "Fog Mode", RowKind::kChoice, 0.0, 4.0, 1.0, 5, 4, 0.0, false,
      farlands::Color{1.0f, 1.0f, 1.0f, 1.0f}, {}, kFogModeNames},
 };
 

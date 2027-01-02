@@ -44,7 +44,7 @@ struct FrameEnvironment {
     float zenith_color[4] = {0.06f, 0.20f, 0.85f, 0.0f};  // rgb, w fog density
     float grade[4] = {1.0f, 1.0f, 0.35f, 0.012f};  // sat, contrast, aerial, height fog
     float camera[4] = {0.0f, 0.0f, 0.0f, 64.0f};  // xyz eye, w sea level
-    float daylight[4] = {1.0f, 0.6f, 3.0f, 1.0f};  // blend, sun elev, fog mode, exposure
+    float daylight[4] = {1.0f, 0.6f, 4.0f, 1.0f};  // blend, sun elev, fog mode, exposure
     float effects[4] = {25.0f, 1.0f, 0.0f, 1.0f};  // block noise 0..100, noise switch, seconds, textures_enabled
     // The moving lights -- a torch in a body's offhand -- as the chunk shader takes them:
     // xyz position and w radius, then the colour with its intensity already packed in.
@@ -198,7 +198,7 @@ private:
     // level: below it the fog thickens into the valleys.
     float sea_level_ = 200.0f;
     float block_noise_ = 25.0f;
-    int32_t fog_mode_ = 3;
+    int32_t fog_mode_ = 4;
     bool textures_enabled_ = true;
     farlands::Color day_zenith_color_{0.06f, 0.20f, 0.85f, 1.0f};
     farlands::Color night_zenith_color_{0.001f, 0.004f, 0.015f, 1.0f};

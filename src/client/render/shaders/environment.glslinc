@@ -186,6 +186,35 @@ vec3 player_light_glow(vec3 world) {
     return env.player_light_color.rgb * falloff * env.player_light_color.a;
 }
 
+// The dawn/dusk band's share of a view direction: how strongly the warm
+// horizon glow around the sun's azimuth covers it. The sky draws the glow
+// with this and the fog tints toward the same colour with it, so the two
+// cannot disagree about where the band is. Roughly 1.35 straight down the
+// sun's azimuth at the horizon while the sun is low, 0 at noon and away from
+// the sun. The sun travels in the x-y plane, so its azimuth is the sign of x.
+//
+// Below the horizon the band does not stop: the sky keeps drawing there
+// wherever the ground has dropped away, and that below-horizon haze is what
+// the fog fades into, so it thins slowly instead of ending at the horizon
+// line.
+float dawn_dusk_band(vec3 dir) {
+    const float dawn_dusk = 1.0 - smoothstep(0.05, 0.45, abs(env.daylight.y));
+    const vec3 sun = env.sun_direction.xyz;
+    const float az_len = length(sun.xz);
+    const float dir_len = length(dir.xz);
+    if (dawn_dusk <= 0.001 || az_len <= 0.0001 || dir_len <= 0.0001 || dir.y <= -0.75) {
+        return 0.0;
+    }
+    const float az_dot = dot(dir.xz / dir_len, sun.xz / az_len);
+    const float az_band = pow(clamp(az_dot, 0.0, 1.0), 3.0);
+    // Flat at the horizon, decaying upward; below it the same 1.35 continues
+    // and thins on a slower curve, so the glow reaches the bottom of the
+    // frame on the sun's side.
+    const float height_band = dir.y >= -0.05 ? exp(-max(dir.y, -0.05) * 6.0)
+                                             : 1.35 * exp((dir.y + 0.05) * 2.5);
+    return az_band * height_band * dawn_dusk;
+}
+
 vec3 aces_tonemap(vec3 x) {
     float a = 2.51;
     float b = 0.03;

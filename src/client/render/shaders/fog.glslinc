@@ -19,7 +19,16 @@ vec3 apply_fog(vec3 lit_color, vec3 world_position, vec3 world_normal, vec3 view
 
     float fog_amount = 0.0;
     float dist_factor = 0.0;
-    vec3 final_fog_color = aces_tonemap(env.fog_color.rgb);
+    // The dawn/dusk band is mixed in linear light and tonemapped once, the
+    // same order the sky uses: mixing after the tonemap would land the warm
+    // colour somewhere the sky's band is not. At the horizon the fog's base
+    // is the same horizon colour the sky grades from, so the two agree.
+    vec3 fog_base = env.fog_color.rgb;
+    const float band = dawn_dusk_band(view_direction);
+    if (band > 0.0) {
+        fog_base = mix(fog_base, env.sun_warmth.rgb * 1.2, clamp(band * 0.55, 0.0, 0.85));
+    }
+    vec3 final_fog_color = aces_tonemap(fog_base);
     vec3 scatter = vec3(0.0);
 
     if (fog_mode > 0 && fog_density > 0.001) {
@@ -67,6 +76,13 @@ vec3 apply_fog(vec3 lit_color, vec3 world_position, vec3 world_normal, vec3 view
                                   env.daylight.x);
             warm_color *= mix(vec3(1.0), env.sun_warmth.rgb, 0.6);
             gradient = mix(gradient, warm_color, warm * env.sky_warmth.w);
+            // The dawn/dusk band reaches this mode too: the sky's own wide
+            // warm shape, where `warm` above is only the tight sun lobe.
+            const float band4 = dawn_dusk_band(dir);
+            if (band4 > 0.0) {
+                gradient = mix(gradient, env.sun_warmth.rgb * 1.2,
+                               clamp(band4 * 0.55, 0.0, 0.85));
+            }
             final_fog_color = aces_tonemap(gradient);
         }
         fog_amount = clamp(fog_amount, 0.0, 1.0);

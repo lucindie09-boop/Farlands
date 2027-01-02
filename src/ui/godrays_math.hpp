@@ -7,7 +7,7 @@
 namespace VoxelEngine {
 
 // The god-ray pass's numbers, apart from the code that feeds them: how many taps the
-// march gets at a given viewport height, and the four fades that keep the shader from
+// march gets at a given viewport height, and the fades that keep the shader from
 // being handed a source it cannot smear from. Plain doubles, so the fades are testable.
 //
 // The god-rays overlay's numbers.
@@ -16,13 +16,13 @@ namespace VoxelEngine {
 // second it is fully visible.
 inline constexpr double kRayFrontFadeStart = -0.5;
 inline constexpr double kRayFrontFadeEnd = 0.25;
-// The sun's height at which the rays start fading out, so a sun on the horizon (where
-// the sky is bright on its own) is not a source.
+// Half the height band over which the shadow-shaft march fades across the horizon.
 inline constexpr double kRayHorizonFade = 0.10;
-// And the long ramp that fades the effect in with the sun's height: a short one reached
-// its steepest rise around 15 degrees, which read as the rays switching on there.
-inline constexpr double kRayLowSunFadeStart = 0.0;
-inline constexpr double kRayLowSunFadeEnd = 0.85;
+// The radial blur's own fade, by the sun's height: full for any sun at or above the
+// horizon, so the rays keep one strength all day, and gone by the time the drawn disc
+// has set.
+inline constexpr double kRaySetFadeStart = -0.07;
+inline constexpr double kRaySetFadeEnd = 0.0;
 // How far outside the screen a projected sun may go before it stops counting, so
 // edge-clamped samples cannot tint the frame.
 inline constexpr double kRayEdgeMargin = 0.15;
@@ -49,18 +49,14 @@ inline constexpr double kRayEdgeMargin = 0.15;
     return samples;
 }
 
-// How much of a body showing at `facing` is worth drawing: the near-camera fade, its
-// height above the horizon, and (for the sun only) the long low-sky ramp.
-[[nodiscard]] inline double ray_visibility(double facing, double height, bool low_sun_ramp) {
+// How much of the radial blur a sun showing at `facing` gets: the near-camera fade, and
+// whether it has set.
+[[nodiscard]] inline double ray_visibility(double facing, double height) {
     if (facing <= 0.0) {
         return 0.0;
     }
-    double visibility = ray_smoothstep(kRayFrontFadeStart, kRayFrontFadeEnd, facing) *
-                        ray_smoothstep(-kRayHorizonFade, kRayHorizonFade, height);
-    if (low_sun_ramp) {
-        visibility *= ray_smoothstep(kRayLowSunFadeStart, kRayLowSunFadeEnd, height);
-    }
-    return visibility;
+    return ray_smoothstep(kRayFrontFadeStart, kRayFrontFadeEnd, facing) *
+           ray_smoothstep(kRaySetFadeStart, kRaySetFadeEnd, height);
 }
 
 // Off-screen fade, applied to the projected UV on both axes: a body whose centre leaves

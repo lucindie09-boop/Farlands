@@ -94,30 +94,20 @@ TEST_CASE("the march's taps scale with the viewport, the quality, and the overri
     CHECK(ray_samples(1080.0, 200, 0) == 32);
 }
 
-TEST_CASE("a body's visibility fades at the camera plane, the horizon and the low sky") {
+TEST_CASE("the radial blur fades at the camera plane and once the sun has set") {
     // Facing the camera is the only place a source exists; behind it is nothing.
-    CHECK(ray_visibility(-1.0, 0.5, true) == doctest::Approx(0.0));
-    CHECK(ray_visibility(0.0, 0.5, true) == doctest::Approx(0.0));
-    // Well in front and well up: full, both bodies.
-    CHECK(ray_visibility(1.0, 1.0, true) == doctest::Approx(1.0));
-    CHECK(ray_visibility(1.0, 1.0, false) == doctest::Approx(1.0));
-    // On the horizon the sun is faded out entirely (the sunset sky is its own source);
-    // the moon only takes the horizon ramp.
-    CHECK(ray_visibility(1.0, 0.0, true) == doctest::Approx(0.0));
-    CHECK(ray_visibility(1.0, 0.0, false) == doctest::Approx(0.5));
-    // Halfway up the long ramp the sun is half there, which is why it reads as the sky
-    // brightening rather than as a switch at 15 degrees.
-    const double half = ray_visibility(1.0, 0.425, true);
-    CHECK(half > 0.2);
-    CHECK(half < 0.8);
-    // Monotone in height: no dip to race through on the way up.
-    double previous = -1.0;
+    CHECK(ray_visibility(-1.0, 0.5) == doctest::Approx(0.0));
+    CHECK(ray_visibility(0.0, 0.5) == doctest::Approx(0.0));
+    // The same full strength from the horizon to overhead.
     for (int i = 0; i <= 100; ++i) {
         const double height = static_cast<double>(i) / 100.0;
-        const double visibility = ray_visibility(1.0, height, true);
-        CHECK(visibility >= previous - 1e-12);
-        previous = visibility;
+        CHECK(ray_visibility(1.0, height) == doctest::Approx(1.0));
     }
+    // Fading just under the horizon, and nothing once the disc is down.
+    const double setting = ray_visibility(1.0, -0.035);
+    CHECK(setting > 0.2);
+    CHECK(setting < 0.8);
+    CHECK(ray_visibility(1.0, -0.07) == doctest::Approx(0.0));
 }
 
 TEST_CASE("off-screen bodies stop contributing, with a margin") {

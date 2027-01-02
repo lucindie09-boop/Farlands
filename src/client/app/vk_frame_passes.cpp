@@ -351,7 +351,7 @@ void sun_screen_source(const FramePasses& p, float uv[2], float* visibility,
     camera_forward(*p.camera, forward);
     const double facing = static_cast<double>(forward[0] * sun[0] + forward[1] * sun[1] +
                                               forward[2] * sun[2]);
-    const double showing = VoxelEngine::ray_visibility(facing, sun[1], true) *
+    const double showing = VoxelEngine::ray_visibility(facing, sun[1]) *
                            VoxelEngine::ray_edge_fade(uv[0]) * VoxelEngine::ray_edge_fade(uv[1]);
     *smear_visibility = static_cast<float>(showing);
 }

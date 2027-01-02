@@ -126,6 +126,18 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
                                     tap_scale)));
             params.p[0][3] = smear_visibility;
             params.p[1][0] = context_->scene_depth_view() != VK_NULL_HANDLE ? 1.0f : 0.0f;
+            // A screen position's view direction is forward + x * right + y * up. The
+            // projection's x, y and w rows hold those three, the first two scaled by
+            // 1 / tan of the half angle, so dividing by the squared length inverts it.
+            const float* vp = frame.view_projection;
+            const float sx = vp[0] * vp[0] + vp[4] * vp[4] + vp[8] * vp[8];
+            const float sy = vp[1] * vp[1] + vp[5] * vp[5] + vp[9] * vp[9];
+            for (int c = 0; c < 3; ++c) {
+                params.p[2][c] = vp[c * 4 + 3];
+                params.p[3][c] = vp[c * 4 + 0] / sx;
+                params.p[4][c] = vp[c * 4 + 1] / sy;
+                params.p[5][c] = frame.sun_direction[c];
+            }
             if (!godrays_reported_) {
                 godrays_reported_ = true;
                 std::printf("[v1] godrays: screen-space smear, sun at %.3f,%.3f, "

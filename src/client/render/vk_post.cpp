@@ -109,8 +109,8 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
             }
         } else if (godrays_blur) {
             // The smear's own params: the sun's screen position, the tap count the
-            // quality row buys, and the visibility the frame computed. It reads no
-            // depth and no shadow map, so MSAA does not gate it.
+            // quality row buys, and the visibility the frame computed. It needs no
+            // shadow map, and MSAA does not gate it: without depth it reads colour.
             params.p[0][0] = frame.sun_uv[0];
             params.p[0][1] = frame.sun_uv[1];
             // Faint sources march coarsely, but only while faint: past ~0.3 the
@@ -125,6 +125,7 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
                 4, static_cast<int>(VoxelEngine::ray_samples(height, godrays_quality_, 0) *
                                     tap_scale)));
             params.p[0][3] = smear_visibility;
+            params.p[1][0] = context_->scene_depth_view() != VK_NULL_HANDLE ? 1.0f : 0.0f;
             if (!godrays_reported_) {
                 godrays_reported_ = true;
                 std::printf("[v1] godrays: screen-space smear, sun at %.3f,%.3f, "

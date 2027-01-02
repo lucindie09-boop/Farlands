@@ -18,9 +18,8 @@ inline constexpr double kRayFrontFadeStart = -0.5;
 inline constexpr double kRayFrontFadeEnd = 0.25;
 // Half the height band over which the shadow-shaft march fades across the horizon.
 inline constexpr double kRayHorizonFade = 0.10;
-// The radial blur's own fade, by the sun's height: full for any sun at or above the
-// horizon, so the rays keep one strength all day, and gone by the time the drawn disc
-// has set.
+// The radial blur's own fade, by the sun's height: none for a sun at or above the
+// horizon, and gone by the time the drawn disc has set.
 inline constexpr double kRaySetFadeStart = -0.07;
 inline constexpr double kRaySetFadeEnd = 0.0;
 // How far outside the screen a projected sun may go before it stops counting, so

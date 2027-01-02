@@ -1,22 +1,26 @@
 #version 450
-// God rays: for every pixel, a straight march toward the sun's screen position, sampling the
-// frame and decaying as it goes. Bright sky near the sun is smeared outward behind whatever
-// occludes it.
+// God rays: for every pixel, a straight march toward the sun's screen position, counting the
+// open sky it crosses and decaying as it goes. Every open-sky tap near the sun gives off the
+// same light and anything drawn in front gives none, so the strength does not follow the
+// colour of the sky around the sun.
 //
-// p[0] is (sun u, sun v, taps, visibility);
-// `uv` and `visibility` are the driver's, which fades the source behind the camera and at the
-// horizon before the pass ever runs. The march is bounded and rejects off-frame taps, so a
-// sun just outside the frame cannot repeat an edge texel down every ray.
+// p[0] is (sun u, sun v, taps, visibility); p[1].x is 1 when the scene depth can be sampled.
+// `uv` and `visibility` are the driver's, which fades the source behind the camera and once
+// the sun has set. The march is bounded and rejects off-frame taps, so a sun just outside
+// the frame cannot repeat an edge texel down every ray.
 //
-// The numbers are the shader's own defaults: density 0.85, decay 0.975, weight 0.85,
-// exposure 0.55, threshold 0.18, max ray length 0.5, source radius 0.7.
+// Without depth (MSAA on) there is no telling sky from ground, so that case alone reads the
+// source from the frame's bright colours, and its strength does follow them.
 
 #include "post.glslinc"
 
 const float kDensity = 0.85;
 const float kDecay = 0.975;
 const float kWeight = 0.85;
-const float kExposure = 0.55;
+const float kExposure = 0.48;       // ray strength with depth
+const float kSourceInner = 0.05;    // the emitter around the sun, in screen heights
+const float kSourceOuter = 0.5;
+const float kColourExposure = 0.55; // the no-depth fallback's own numbers
 const float kThreshold = 0.18;
 const float kMaxRayLength = 0.5;
 const float kSourceRadius = 0.7;
@@ -42,6 +46,7 @@ void main() {
     // heights so it stays round on any window shape.
     const vec2 aspect = vec2(params.screen.w / params.screen.z, 1.0);
     const vec2 pixel = uv * params.screen.xy;
+    const bool has_depth = params.p[1].x > 0.5;
     const float jitter = fract(sin(dot(pixel, vec2(12.9898, 78.233))) * 43758.5453);
 
     if (visibility > 0.02 && light_dist > 0.0001) {
@@ -54,14 +59,22 @@ void main() {
             // step(edge, x) is 1 when x >= edge, so a tap off the frame contributes nothing.
             const float inside = step(0.0, sample_uv.x) * step(sample_uv.x, 1.0)
                                * step(0.0, sample_uv.y) * step(sample_uv.y, 1.0);
-            const float source = 1.0 - smoothstep(kSourceRadius * 0.35, kSourceRadius,
-                                                  length((sample_uv - light_uv) * aspect));
-            const vec3 samp = texture(scene_texture, sample_uv).rgb;
-            const float bright = max(luminance(samp) - kThreshold, 0.0) / (1.0 - kThreshold);
-            accum += samp * bright * source * inside * illumination_decay * kWeight;
+            const float from_sun = length((sample_uv - light_uv) * aspect);
+            const float weight = inside * illumination_decay * kWeight;
+            if (has_depth) {
+                // The sky writes no depth, so it alone is left at the cleared 1.0.
+                const float sky = step(1.0, texture(scene_depth, sample_uv).r);
+                accum += vec3(sky * weight
+                              * (1.0 - smoothstep(kSourceInner, kSourceOuter, from_sun)));
+            } else {
+                const vec3 samp = texture(scene_texture, sample_uv).rgb;
+                const float bright = max(luminance(samp) - kThreshold, 0.0) / (1.0 - kThreshold);
+                accum += samp * bright * weight
+                         * (1.0 - smoothstep(kSourceRadius * 0.35, kSourceRadius, from_sun));
+            }
             illumination_decay *= kDecay;
         }
-        accum *= kExposure / float(taps);
+        accum *= (has_depth ? kExposure : kColourExposure) / float(taps);
         accum *= visibility;
         accum *= kColour;
     }
